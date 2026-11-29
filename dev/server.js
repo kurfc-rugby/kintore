@@ -33,9 +33,8 @@ function seed() {
   const self = { '森 健太': 1, '松田 颯': 1, '原 拓海': 1, '村上 樹': 1, '遠藤 朝陽': 1, '福田 暖': 1 };
   const subs = { '西村 陸': ['No.8'], '岡本 蓮': ['FL'], '長谷川 湊': ['CTB'], '青木 律': ['WTB'], '村上 樹': ['SO'] };
   api({ op: 'bulkMembers', token: A, rows: people.map((p) => ({ id: id[p[0]], position: p[2], subs: subs[p[0]] || [], mode: self[p[0]] ? 'self' : 'leader' })) });
-  api({ op: 'saveMember', token: A, member: { id: id['前田 剛'], perm: 'leader' } });
-  api({ op: 'saveMember', token: A, member: { id: id['マネ 花子'], perm: 'manager' } });
-  api({ op: 'saveMember', token: A, member: { id: id['マネ さくら'], perm: 'manager' } });
+  // 権限は名簿の役割で決まる（マネ 花子・マネ さくらは名簿でマネージャー）
+  gas.accountingEdit((sh) => { const k = sh.data.findIndex((x) => x[0] === '前田 剛'); sh.data[k][sh.data[0].indexOf('役割')] = '副主将'; });
   function staff(mid, pin) {
     const t = api({ op: 'resetPin', token: A, id: mid });
     const l = api({ op: 'login', memberId: mid, pin: t.tempPin });

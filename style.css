@@ -1673,3 +1673,5 @@ button.banner { width: 100%; border: 0; font: inherit; font-size: 13px; text-ali
 .banner.rosterdown { background: var(--not-tint); color: var(--err-fg); }
 .banner.rosterdown span small { display: block; font-weight: 400; margin-top: 2px; }
 .banner.rosterdown .rd-msg { opacity: .8; font-size: 12px; }
+.perm-now { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 8px 0 2px; }
+.perm-now span { color: var(--muted, #666); font-size: 14px; }

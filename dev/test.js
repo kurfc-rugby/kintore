@@ -165,7 +165,8 @@ id['入部 太郎'] = M('入部 太郎').id;
 
 // ---------------- メニュー ----------------
 section('FWリーダーのメニュー（ポジション指定）');
-r = api({ op: 'saveMember', token: A, member: { id: id['前田 剛'], perm: 'leader' } });
+const ROLE = (name, role) => gas.accountingEdit((sh) => { const k = sh.data.findIndex((x) => x[0] === name); sh.data[k][sh.data[0].indexOf('役割')] = role; }); // 権限は名簿の役割で決まる
+ROLE('前田 剛', '副主将');
 function staffLogin(memberId, newPin) {
   const t = api({ op: 'resetPin', token: A, id: memberId });
   const l = api({ op: 'login', memberId, pin: t.tempPin });
@@ -173,8 +174,7 @@ function staffLogin(memberId, newPin) {
   return l.token;
 }
 const LD = staffLogin(id['前田 剛'], 'leader-pin-1');
-api({ op: 'saveMember', token: A, member: { id: id['マネ 花子'], perm: 'manager' } });
-api({ op: 'saveMember', token: A, member: { id: id['マネ さくら'], perm: 'manager' } });
+// マネ 花子・マネ さくらは名簿の役割がマネージャーなので、そのままマネージャー
 const M1 = staffLogin(id['マネ 花子'], 'manager-1-pin');
 const M2 = staffLogin(id['マネ さくら'], 'manager-2-pin');
 ok(api({ op: 'state', token: M1 }).me.perm === 'manager' && api({ op: 'state', token: LD }).me.perm === 'leader', 'マネージャー・FWリーダーがログインできる');
@@ -325,8 +325,9 @@ for (let i = 0; i < 5; i++) api({ op: 'login', memberId: id['マネ さくら'],
 ok(api({ op: 'login', memberId: id['マネ さくら'], pin: 'manager-2-pin' }).error === 'locked', '5回続けてまちがえると15分ロック');
 gas.clock.offset += 16 * 60000;
 ok(api({ op: 'login', memberId: id['マネ さくら'], pin: 'manager-2-pin' }).ok, '15分たつとログインできる');
-api({ op: 'saveMember', token: A, member: { id: id['マネ 花子'], perm: 'member' } });
-ok(api({ op: 'saveRecords', token: M1, date: '2026-11-13', items: [{ memberId: id['前田 剛'], done: true }] }).error === 'auth', '権限を外された人のログインはその場で無効');
+ROLE('マネ 花子', '部員');
+ok(/^(auth|forbidden)$/.test(api({ op: 'saveRecords', token: M1, date: '2026-11-13', items: [{ memberId: id['前田 剛'], done: true }] }).error || ''), '名簿の役割からマネージャーを外された人は、その場で記録できなくなる');
+ROLE('マネ 花子', 'マネージャー');
 gas.accountingEdit((sh) => { const k = sh.data.findIndex((x) => x[0] === 'マネ さくら'); sh.data[k][3] = false; });
 ok(api({ op: 'state', token: M2 }).me === null, '会計アプリで在籍を外された人はログインできなくなる');
 const dump = JSON.stringify(gas.dump());
@@ -426,7 +427,7 @@ section('自己ベスト・称号・ピンチ・最近の達成（集計）');
   ok(ev.some((e) => e.id === 'q' && e.key === 'c:50' && e.date === '2026-11-11'), '通算50回になった日が出る');
   ok(!ev.some((e) => e.id === 'p' && e.kind === 'goal'), '達成していない週は出ない');
 })();
-api({ op: 'saveMember', token: A, member: { id: id['村上 樹'], perm: 'manager' } });
+ROLE('村上 樹', 'マネージャー');
 const MX = staffLogin(id['村上 樹'], 'manager-x-pin');
 st = api({ op: 'state' });
 eq(st.exempts, [], '最初は免除なし');
@@ -453,21 +454,22 @@ ok(api({ op: 'exemptRequest', token: MX, from: '2026-11-10', to: '2026-11-12', r
 }
 { // 権限「主将」：副主将（メニューを作る）ができることはすべてできる
   const nm = '長谷川 湊', mid = api({ op: 'state' }).members.find((m) => m.name === nm).id;
-  ok(api({ op: 'saveMember', token: A, member: { id: mid, perm: 'captain' } }).ok, '権限を主将にできる');
+  ok(api({ op: 'saveMember', token: A, member: { id: mid, perm: 'captain' } }).error === 'bad_perm', 'アプリの編集では主将にできない（名簿の役割で決まる）');
+  ROLE(nm, '主将');
   const peopleSh = gas.sheet('部員設定'), pc = peopleSh.data[0].indexOf('権限');
-  ok(peopleSh.data.some((r) => r[pc] === '主将'), 'シートには「主将」と書く');
+  ok(!peopleSh.data.some((r) => r[pc] === '主将'), '部員設定には「主将」と書かない（名簿の役割で決まる）');
   const CP = staffLogin(mid, 'captain-pin-1');
   ok(api({ op: 'state', token: CP }).me.perm === 'captain', '主将がログインできる');
   const cm = api({ op: 'saveMenu', token: CP, menu: menu({ date: '2026-11-14', group: 'FW', title: '主将のメニュー' }) });
   ok(cm.ok, '主将はメニューを作れる');
   ok(api({ op: 'deleteMenu', token: CP, id: cm.menu ? cm.menu.id : cm.id }).ok, '主将はメニューを消せる');
   ok(api({ op: 'saveRecords', token: CP, date: '2026-11-13', items: [{ memberId: mid, done: true }] }).error === 'forbidden', '主将は実施記録はつけられない（マネージャーの仕事）');
-  api({ op: 'saveMember', token: A, member: { id: mid, perm: 'member' } });
-  // 前の呼び方（FWリーダー）でシートに書いてあっても、副主将として読む
+  ROLE(nm, '部員');
+  // 部員設定に前の版の「FWリーダー」（副主将）が残っていても使わない（名簿の役割が部員なら一般部員）
   const row = peopleSh.data.findIndex((r) => r[0] === mid);
   peopleSh.data[row][pc] = 'FWリーダー';
   gas.run('onEdit', { range: { getSheet: () => ({ getName: () => '部員設定' }) } });
-  ok(api({ op: 'state', token: A }).members.find((m) => m.id === mid).perm === 'leader', 'シートに前の呼び方「FWリーダー」とあっても、副主将として読む');
+  ok(api({ op: 'state', token: A }).members.find((m) => m.id === mid).perm === 'member', '部員設定に前の「FWリーダー」「主将」などが残っていても使わない（名簿の役割で決まる）');
   const mc = peopleSh.data[0].indexOf('取り組み方');
   peopleSh.data[row][mc] = 'リーダーメニュー';
   gas.run('onEdit', { range: { getSheet: () => ({ getName: () => '部員設定' }) } });
@@ -670,10 +672,14 @@ section('役職をまとめて付け替え');
 (function () {
   const st = api({ op: 'state', token: A });
   const kon = st.members.find((m) => m.name === '近藤 蒼');
-  let r = api({ op: 'bulkPerms', token: A, rows: [{ id: kon.id, perm: 'leader' }, { id: id['前田 剛'], perm: 'member' }] });
-  ok(r.ok && r.changed === 2 && r.pins.length === 1 && r.pins[0].name === '近藤 蒼' && /^\d{6}$/.test(r.pins[0].pin), '新しくログインする人には暗証番号を発行して返す');
-  ok(api({ op: 'state', token: LD }).me === null, '外れた人はログインできなくなる');
-  ok(api({ op: 'state' }).staff.some((s) => s.name === '近藤 蒼'), '新しいFWリーダーがログインの一覧に出る');
+  ok(api({ op: 'bulkPerms', token: A, rows: [{ id: kon.id, perm: 'leader' }] }).error === 'bad_perm', '主将・副主将・マネージャーはまとめて付け替えでも選べない（名簿の役割で決まる）');
+  let r = api({ op: 'bulkPerms', token: A, rows: [{ id: kon.id, perm: 'admin' }] });
+  ok(r.ok && r.changed === 1 && r.pins.length === 1 && r.pins[0].name === '近藤 蒼' && /^\d{6}$/.test(r.pins[0].pin), '管理者にした人には暗証番号を発行して返す');
+  ok(api({ op: 'state' }).staff.some((s) => s.name === '近藤 蒼'), '新しい管理者がログインの一覧に出る');
+  r = api({ op: 'bulkPerms', token: A, rows: [{ id: kon.id, perm: 'member' }] });
+  ok(r.ok && r.changed === 1 && api({ op: 'state' }).members.find((m) => m.id === kon.id).perm === 'member', '管理者を外せる');
+  ROLE('前田 剛', '部員');
+  ok(api({ op: 'state' }).members.find((m) => m.id === id['前田 剛']).perm === 'member', '名簿の役割を部員に戻すと、副主将の権限も外れる');
   ok(api({ op: 'bulkPerms', token: A, rows: [{ id: id['橋本 侑青'], perm: 'member' }] }).error === 'self', '自分自身の権限は変えられない');
   ok(api({ op: 'bulkPerms', token: MX2, rows: [{ id: kon.id, perm: 'member' }] }).ok !== true, '管理者以外は使えない');
   ok(api({ op: 'bulkPerms', token: A, rows: [{ id: kon.id, perm: 'boss' }] }).error === 'bad_perm', '決まった権限以外は入れない');
@@ -754,9 +760,8 @@ section('通知（Web Push）');
 })();
 
 section('v2.9：まとめて記録・節目の通知・新しいメニューの通知');
-api({ op: 'saveMember', token: A, member: { id: id['前田 剛'], perm: 'leader' } });
+ROLE('前田 剛', '副主将');
 const LD9 = staffLogin(id['前田 剛'], 'leader-pin-9');
-api({ op: 'saveMember', token: A, member: { id: id['マネ 花子'], perm: 'manager' } });
 const MG9 = staffLogin(id['マネ 花子'], 'manager-9-pin');
 (function () {
   const LD = LD9, M1 = MG9;

@@ -62,7 +62,7 @@ let r = api({ op: 'login', memberId: id['橋本 侑青'], pin: adminPin });
 api({ op: 'changePin', token: r.token, oldPin: adminPin, newPin: 'admin-pin-01' });
 let A = api({ op: 'login', memberId: id['橋本 侑青'], pin: 'admin-pin-01' }).token;
 // マネージャー
-api({ op: 'saveMember', token: A, member: { id: id['マネ 花子'], perm: 'manager' } });
+const ROLE = (name, role) => gas.accountingEdit((sh) => { const k = sh.data.findIndex((x) => x[0] === name); sh.data[k][sh.data[0].indexOf('役割')] = role; }); // 権限は名簿の役割で決まる（マネ 花子は名簿でマネージャー）
 const mt = api({ op: 'resetPin', token: A, id: id['マネ 花子'] });
 const ml = api({ op: 'login', memberId: id['マネ 花子'], pin: mt.tempPin });
 api({ op: 'changePin', token: ml.token, oldPin: mt.tempPin, newPin: 'manager-pin-1' });
@@ -102,8 +102,9 @@ ok(api({ op: 'register', memberId: id['マネ 花子'], pin: 'other-pin-1' }).er
   ok(api({ op: 'register', memberId: id['前田 剛'], pin: 'maeda-pin-1' }).error === 'staff', '管理者は自分で登録できない（ほかの管理者が暗証番号を出す）');
   const lg = api({ op: 'state' }).people.find((x) => x.id === id['前田 剛']);
   ok(lg && lg.admin === true && lg.staff === true, 'ログインの画面に、管理者かどうかが出る');
-  const bp = api({ op: 'bulkPerms', token: A, rows: [{ id: id['前田 剛'], perm: 'manager' }] });
-  ok(bp.ok && bp.pins.length === 0, '役職をマネージャーにしても、暗証番号は発行しない（本人が登録する）');
+  const bp = api({ op: 'bulkPerms', token: A, rows: [{ id: id['前田 剛'], perm: 'member' }] });
+  ROLE('前田 剛', 'マネージャー');
+  ok(bp.ok && bp.pins.length === 0 && api({ op: 'state', token: A }).members.find((m) => m.id === id['前田 剛']).perm === 'manager', '名簿の役割をマネージャーにすると権限もマネージャー（暗証番号は発行しない・本人が登録する）');
   const rg = api({ op: 'register', memberId: id['前田 剛'], pin: 'maeda-pin-1', deviceName: 'Android' });
   ok(rg.ok && rg.token && rg.me.perm === 'manager', 'マネージャーも名前を選んで暗証番号を決めると、そのままログインする');
   ok(gas.sheet('操作履歴').data.some((row) => row.join('|').includes('部員の登録') && row.join('|').includes('前田 剛')), '幹部の登録も操作履歴に残る');
@@ -111,7 +112,7 @@ ok(api({ op: 'register', memberId: id['マネ 花子'], pin: 'other-pin-1' }).er
   ok(api({ op: 'unregister', token: A, memberId: id['前田 剛'] }).ok, '管理者は幹部の登録も消せる（なりすましのとき）');
   ok(api({ op: 'state', token: rg.token }).needLogin === true || api({ op: 'state', token: rg.token }).me == null, '登録を消すと、その端末はログアウトになる');
   ok(api({ op: 'register', memberId: id['前田 剛'], pin: 'maeda-pin-2' }).ok, '本人がもう一度登録できる');
-  api({ op: 'bulkPerms', token: A, rows: [{ id: id['前田 剛'], perm: 'member' }] });
+  ROLE('前田 剛', '部員');
   const back = api({ op: 'login', memberId: id['前田 剛'], pin: 'maeda-pin-2' });
   ok(back.ok && back.me.perm === 'member', '役職を一般部員に戻しても、自分で決めた暗証番号はそのまま（ログインし直すだけ）');
   ok(api({ op: 'unregister', token: A, memberId: id['橋本 侑青'] }).error === 'staff', '管理者の登録は消せない（暗証番号の発行で出し直す）');
@@ -547,20 +548,21 @@ section('免除の申し込み（選手が申し込み、主将・副主将が�
   ok(s8.exJudge === 1 && s8.me.perm === 'captain', '名簿の役割が主将の選手は、自動で権限も主将（免除の申し込みを認められる）');
   setRole('石川 大地', '部員');
   ok(!api({ op: 'state', token: ISHI }).exJudge, '役割を戻すと、認められなくなる');
-  { // アプリの権限で主将・副主将にしても認められる（名簿の役割は部員のまま）
-    api({ op: 'saveMember', token: A, member: { id: id['小川 陽向'], perm: 'leader' } });
+  { // 主将・副主将は名簿の役割で決まる（アプリの編集では付けられない）
+    ok(api({ op: 'saveMember', token: A, member: { id: id['小川 陽向'], perm: 'leader' } }).error === 'bad_perm', 'アプリの編集では副主将にできない');
+    setRole('小川 陽向', '副主将');
     const ogw = api({ op: 'state', token: A }).members.find((m) => m.id === id['小川 陽向']);
-    ok(ogw.perm === 'leader' && !ogw.autoL, '権限を副主将にできる');
+    ok(ogw.perm === 'leader' && ogw.autoL, '名簿の役割を副主将にすると、権限も副主将');
     const rp = api({ op: 'resetPin', token: A, id: id['小川 陽向'] });
     const lg0 = api({ op: 'login', memberId: id['小川 陽向'], pin: rp.tempPin });
     api({ op: 'changePin', token: lg0.token, oldPin: rp.tempPin, newPin: 'ogawa-lead-1' });
     const OGL = api({ op: 'login', memberId: id['小川 陽向'], pin: 'ogawa-lead-1' }).token;
     ok(api({ op: 'state', token: OGL }).exJudge === 1, '権限が副主将の人は、免除の申し込みを認められる');
-    api({ op: 'saveMember', token: A, member: { id: id['小川 陽向'], perm: 'captain' } });
-    const OGC = api({ op: 'login', memberId: id['小川 陽向'], pin: 'ogawa-lead-1' }).token; // 権限を変えるとログインし直し（暗証番号はそのまま）
-    const sc = api({ op: 'state', token: OGC });
+    setRole('小川 陽向', '主将');
+    const sc = api({ op: 'state', token: OGL }); // 名簿の役割が変わっても、ログインはそのまま
     ok(sc.me && sc.me.perm === 'captain' && sc.exJudge === 1, '権限が主将の人も、免除の申し込みを認められる');
-    api({ op: 'saveMember', token: A, member: { id: id['小川 陽向'], perm: 'member' } });
+    setRole('小川 陽向', '部員');
+    ok(api({ op: 'state', token: OGL }).me.perm === 'member', '名簿の役割を部員に戻すと、すぐに一般部員になる');
   }
   const lg = api({ op: 'logs', token: A }).logs.map((x) => x.action).join(' ');
   ok(/免除を申し込み/.test(lg) && /免除の申し込みを認めた/.test(lg) && /免除の申し込みを認めなかった/.test(lg), '操作履歴に残る');

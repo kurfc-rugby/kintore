@@ -916,9 +916,19 @@ function mergeMember_(r, s) {
 }
 /** 名簿の役割が「主将」「副主将」の在籍の選手は、権限が一般部員でも、アプリの権限も主将・副主将（メニューを作れる・免除を認める）として扱う。
  *  部員設定の権限は書き換えない（副主将でなくなれば元に戻る）。管理者・マネージャーの人はそのまま */
-const ROLE_PERM = { '主将': 'captain', '副主将': 'leader' };
-function autoLeader_(r, s) { const p = (s && s.perm) || 'member'; return p === 'member' && !!ROLE_PERM[r.role] && !!r.active && !r.gone && !!r.player; }
-function memberPerm_(r, s) { return autoLeader_(r, s) ? ROLE_PERM[r.role] : ((s && s.perm) || 'member'); }
+// 権限は、管理者だけ「部員設定」で付け、ほかは会計アプリの名簿の役割どおり（主将・副主将・マネージャー）。
+// 部員設定に残っている「主将」「副主将」「マネージャー」は使わない（名簿と二重にならないように）
+const ROLE_PERM = { '主将': 'captain', '副主将': 'leader', 'マネージャー': 'manager' };
+function rolePerm_(r) {
+  const p = ROLE_PERM[r && r.role];
+  if (!p || !r.active || r.gone) return '';
+  return p === 'manager' || r.player ? p : ''; // 主将・副主将は選手だけ
+}
+/** 権限が名簿の役割で決まっているか（管理者でない・役割が主将／副主将／マネージャー） */
+function autoLeader_(r, s) { return ((s && s.perm) || '') !== 'admin' && !!rolePerm_(r); }
+function memberPerm_(r, s) { return ((s && s.perm) || '') === 'admin' ? 'admin' : (rolePerm_(r) || 'member'); }
+/** 部員（members_ の形）の権限を、部員設定の行から決め直す */
+function permOf_(m, s) { return memberPerm_({ role: m.clubRole, active: m.active, gone: m.gone, player: m.player }, s); }
 function memberById_(id) {
   return members_().filter(function (m) { return m.id === String(id); })[0] || null;
 }
@@ -926,8 +936,8 @@ function memberById_(id) {
 function peopleRow_(m) {
   if (m.set) return m.set;
   const now = now_();
-  // 名簿の役割（主将・副主将）から自動で付いた権限は書かない（書くと役割を外しても残る：A-013）
-  const row = { id: m.id, nameMemo: m.name, mode: m.mode, perm: m.autoLeader ? 'member' : m.perm, start: m.start, left: m.left,
+  // 名簿の役割（主将・副主将・マネージャー）で決まる権限は書かない（書くと役割を外しても残る：A-013）
+  const row = { id: m.id, nameMemo: m.name, mode: m.mode, perm: m.perm === 'admin' ? 'admin' : 'member', start: m.start, left: m.left,
     pinHash: '', pinSalt: '', mustChange: '0', failCount: '0', lockUntil: '', createdAt: now, updatedAt: '', pinReqAt: '' };
   insert_('people', [row]);
   m.set = row;
@@ -1764,16 +1774,18 @@ function describe_(m) {
 function applyAppFields_(m, d, me, now) {
   const s = peopleRow_(m);
   const modeChanged = d.mode !== undefined && s.mode !== d.mode;
-  const permChanged = d.perm !== undefined && s.perm !== d.perm;
+  const before = m.perm;
   if (d.mode !== undefined) s.mode = d.mode;
-  if (d.perm !== undefined) s.perm = d.perm;
+  if (d.perm !== undefined) s.perm = d.perm === 'admin' ? 'admin' : 'member'; // 部員設定に書くのは管理者かどうかだけ
+  const after = permOf_(m, s), permChanged = after !== before;
   if (d.start !== undefined) s.start = d.start;
   s.nameMemo = m.name; s.updatedAt = now;
   // 全員ログインのときは、役職が変わっても自分で決めた暗証番号はそのまま（以前は一般部員に戻すと消していた）
-  if (permChanged && !STAFF[s.perm] && !setlogOn_()) { s.pinHash = ''; s.pinSalt = ''; s.mustChange = '0'; s.failCount = '0'; s.lockUntil = ''; }
+  if (permChanged && !STAFF[after] && !setlogOn_()) { s.pinHash = ''; s.pinSalt = ''; s.mustChange = '0'; s.failCount = '0'; s.lockUntil = ''; }
   update_('people', s);
-  m.mode = s.mode; m.perm = s.perm; m.start = s.start;
-  if (permChanged) killSessions_(m.id, '');
+  m.mode = s.mode; m.perm = after; m.autoLeader = autoLeader_({ role: m.clubRole, active: m.active, gone: m.gone, player: m.player }, s); m.start = s.start;
+  // ログインを切るのは、管理者を付け外ししたときだけ（名簿の役割で決まる権限は、操作のたびに名簿から決め直すので切らなくてよい）
+  if ((before === 'admin') !== (after === 'admin')) killSessions_(m.id, '');
   return { modeChanged: modeChanged, permChanged: permChanged };
 }
 function rosterPatch_(m, d) {
@@ -1801,7 +1813,7 @@ function memberInput_(src, isNew) {
   }
   if (src.mode !== undefined) d.mode = src.mode === 'leader' ? 'leader' : 'self';
   if (src.perm !== undefined) {
-    if (!ENC.perm[src.perm]) throw err_('bad_perm', '権限が正しくありません。');
+    if (src.perm !== 'admin' && src.perm !== 'member') throw err_('bad_perm', '主将・副主将・マネージャーは、会計アプリの名簿の役割で決まります。ここで付けられるのは管理者だけです。');
     d.perm = src.perm;
   }
   if (src.start !== undefined) d.start = src.start ? reqDate_(src.start, '開始日') : '';
@@ -2916,7 +2928,7 @@ function opBulkPerms_(ctx) {
   const rows = Array.isArray(ctx.req.rows) ? ctx.req.rows : [];
   if (!rows.length) throw err_('empty', '変更がありません。');
   if (rows.length > 200) throw err_('too_many', '一度に変えられるのは200人までです。');
-  rows.forEach(function (r) { if (!ENC.perm[r && r.perm]) throw err_('bad_perm', '権限が正しくありません。'); });
+  rows.forEach(function (r) { if (!r || (r.perm !== 'admin' && r.perm !== 'member')) throw err_('bad_perm', '主将・副主将・マネージャーは、会計アプリの名簿の役割で決まります。ここで付け替えられるのは管理者だけです。'); });
   return withLock_(function () {
     const now = now_();
     const want = {};
@@ -2928,10 +2940,10 @@ function opBulkPerms_(ctx) {
     const pins = [], changed = [];
     Object.keys(want).forEach(function (id) {
       const m = memberById_(id);
-      if (!m || !m.active || m.gone || m.perm === want[id]) return;
-      if (m.autoLeader && want[id] === 'member') return; // 名簿の役割（主将・副主将）で決まっている人は、役割を変えないと一般部員に戻らない
+      if (!m || !m.active || m.gone || (m.perm === 'admin') === (want[id] === 'admin')) return;
       const before = m.perm;
       applyAppFields_(m, { perm: want[id] }, me, now);
+      if (m.perm === before) return;
       changed.push(m.name + '（' + ENC.perm[before] + '→' + ENC.perm[m.perm] + '）');
       // 全員ログインのときは、マネージャー・主将・副主将は自分で登録する。暗証番号を出すのは管理者にしたときだけ
       if (STAFF[m.perm] && !(m.set && m.set.pinHash) && (!setlogOn_() || m.perm === 'admin')) pins.push({ id: m.id, name: m.name, perm: m.perm, pin: issuePin_(m) });

@@ -374,10 +374,13 @@ const ok = (c, label) => { if (c) { pass++; console.log('  ✓ ' + label); } els
   await go('#settings');
   ok(await count('.warnbox [data-act="pin-reset"]') === 1, '設定から依頼の人に暗証番号を発行できる');
   await page.click('[data-act="perms-open"]');
-  await page.selectOption('select[aria-label="近藤 蒼の権限"]', 'leader');
+  ok(/名簿の役割で決まります/.test(await text('.sheet')) && await count('select[aria-label="近藤 蒼を管理者にするか"] option') === 2, 'まとめて付け替えは管理者だけ（主将・副主将・マネージャーは名簿の役割で決まる）');
+  await page.selectOption('select[aria-label="近藤 蒼を管理者にするか"]', 'admin');
   await page.click('form[data-form="perms"] button[type="submit"]'); await page.waitForTimeout(1100);
-  ok(await count('.pins .pin') === 1 && (await text('.pins')).includes('近藤 蒼'), '役職をまとめて付け替え、新しい人の暗証番号が出る');
+  ok(await count('.pins .pin') === 1 && (await text('.pins')).includes('近藤 蒼'), '管理者にした人の暗証番号が出る');
   await page.click('.sheet [data-act="sheet-close"]');
+  await page.click('[data-act="perms-open"]'); await page.selectOption('select[aria-label="近藤 蒼を管理者にするか"]', 'member');
+  await page.click('form[data-form="perms"] button[type="submit"]'); await page.waitForTimeout(1100); // 元に戻す
   await go('#members');
   ok((await text('.note.is-top')).includes('会計アプリと共通'), '名簿が会計アプリと共通であることを表示');
   await page.click('[data-act="bulk-open"]');

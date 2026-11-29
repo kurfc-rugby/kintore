@@ -112,7 +112,7 @@ const FONT_CSS = [['Noto Sans JP', 500, 'noto-sans-jp-latin-500-normal'], ['Noto
   await go('#home'); await shot('24-home-admin', false);
   await go('#settings'); await shot('25-settings-admin');
   await page.click('[data-act="perms-open"]'); await shot('26-perms', false);
-  await page.selectOption('select[aria-label="近藤 蒼の権限"]', 'leader'); await page.click('form[data-form="perms"] button[type="submit"]'); await page.waitForTimeout(1000); await shot('27-perms-pins', false);
+  await page.selectOption('select[aria-label="近藤 蒼を管理者にするか"]', 'admin'); await page.click('form[data-form="perms"] button[type="submit"]'); await page.waitForTimeout(1000); await shot('27-perms-pins', false);
   console.log(errors.length ? 'エラー:\n' + errors.join('\n') : 'エラーなし');
   await browser.close();
 })().catch((e) => { console.error(e); process.exit(1); });

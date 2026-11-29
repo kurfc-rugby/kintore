@@ -698,7 +698,8 @@ const shot = async (p, name) => { if (SHOT) { require('fs').mkdirSync(SHOT, { re
     await ad.p.reload(); await ad.p.waitForTimeout(1200);
     { const mt = await ad.p.locator('.profile').first().innerText(); ok(/副主将/.test(mt) && !/リーダー/.test(mt) && (mt.match(/副主将/g) || []).length === 1, '副主将の部員のページに「副主将」が1つだけ出る（リーダーとは出ない）'); }
     await ad.p.click('[data-act="member-edit"]'); await ad.p.waitForSelector('form[data-form="member"]');
-    ok(/副主将.*なので/.test(await ad.p.locator('.sheet').innerText()) && await ad.p.locator('.sheet select[name="perm"]').inputValue() === 'member', '編集画面：権限は一般部員のまま、副主将なので自動でリーダーと出る');
+    ok(/副主将/.test(await ad.p.locator('.sheet .perm-now').innerText()) && await ad.p.locator('.sheet select[name="perm"]').count() === 0 && !(await ad.p.isChecked('.sheet input[name="admin"]')) && /役割.*で決まります/.test(await ad.p.locator('.sheet').innerText()), '編集画面：権限は名簿の役割どおり「副主将」と出る（選ぶ欄はなく、「管理者にする」だけ）');
+    await ad.p.evaluate(() => { const el = document.querySelector('.sheet .perm-now'); if (el) el.scrollIntoView({ block: 'center' }); }); await shot(ad.p, '28-member-edit-perm');
     await ad.p.click('.sheet [data-act="sheet-close"]'); await ad.p.waitForTimeout(300);
     // 選手（森）：自分のページから免除を申し込む
     const pl = await loginAs('森 健太', 'mori-pin-1');

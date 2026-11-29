@@ -3,7 +3,7 @@
   'use strict';
   const L = window.KLogic;
   const API = window.KINTORE_API;
-  const VERSION = '2.27.2-t9';
+  const VERSION = '2.27.2-t10';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -2392,11 +2392,11 @@
     const rank = { admin: 0, captain: 1, leader: 2, manager: 3, member: 4 };
     const sorted = sortMembers(list).sort((a, b) => rank[a.perm] - rank[b.perm]);
     openSheet('役職をまとめて付け替え',
-      '<form data-form="perms" class="form"><p class="lead-line small">新年度に主将・副主将・マネージャーが交代するときに使います。変えた人だけ保存します。</p>' +
+      '<form data-form="perms" class="form"><p class="lead-line small">主将・副主将・マネージャーは、会計アプリの名簿の役割で決まります（交代は名簿の役割を変えます）。ここでは管理者だけを付け替えます。変えた人だけ保存します。</p>' +
       '<p class="hint">' + (loginAll() ? 'まだ登録していない人には、' : '新しくログインする人（一般部員から変えた人）には、') + '最初の暗証番号をまとめて発行して、次の画面に出します。' + (loginAll() ? 'もう自分で登録している人は、今の暗証番号のままです（役職を変えた人は、いったんログアウトされます）。一般部員に戻した人は、暗証番号が消えるので、自分でもう一度登録します。' : '一般部員に戻した人はログインできなくなります。') + '自分自身はここでは変えられません。</p>' +
-      '<ul class="pm-list">' + sorted.map((m) => '<li class="pm-top"><span><b>' + esc(m.name) + '</b><small>' + esc(m.grade || '') + (m.player ? '・' + esc(m.position || m.group || '') : '・' + esc(m.clubRole)) + (m.autoL ? '・名簿の役割で自動（変えるときは役割を）' : '') + '</small></span>' +
-        '<select name="p_' + m.id + '" data-cur="' + m.perm + '" aria-label="' + esc(m.name) + 'の権限"' + (m.id === me().id || m.autoL ? ' disabled' : '') + '>' +
-        PERM_OPTS.map((r) => '<option value="' + r + '"' + (m.perm === r ? ' selected' : '') + '>' + PERM[r] + '</option>').join('') + '</select></li>').join('') + '</ul>' +
+      '<ul class="pm-list">' + sorted.map((m) => '<li class="pm-top"><span><b>' + esc(m.name) + '</b><small>' + esc(m.grade || '') + (m.player ? '・' + esc(m.position || m.group || '') : '・' + esc(m.clubRole)) + (m.perm !== 'admin' && m.perm !== 'member' ? '・' + esc(PERM[m.perm]) + '（名簿の役割）' : '') + '</small></span>' +
+        '<select name="p_' + m.id + '" data-cur="' + (m.perm === 'admin' ? 'admin' : 'member') + '" aria-label="' + esc(m.name) + 'を管理者にするか"' + (m.id === me().id ? ' disabled' : '') + '>' +
+        ['member', 'admin'].map((r) => '<option value="' + r + '"' + ((m.perm === 'admin' ? 'admin' : 'member') === r ? ' selected' : '') + '>' + (r === 'admin' ? '管理者' : '管理者でない') + '</option>').join('') + '</select></li>').join('') + '</ul>' +
       '<p class="form-err" hidden></p><div class="actions sticky"><button type="button" class="btn" data-act="sheet-close">やめる</button><button class="btn primary" type="submit">変更を保存</button></div></form>', { wide: true });
   }
   async function openTrash() {
@@ -3280,9 +3280,9 @@
       '<fieldset><legend>サブのポジション<span class="opt">複数可</span></legend>' + posPicker('subs', v.subs || []) + '</fieldset>' +
       '<fieldset><legend>取り組み方</legend><div class="radios">' + radio('mode', 'leader', 'メニュー参加', v.mode) + radio('mode', 'self', '自主トレ', v.mode) + '</div>' +
       '<p class="hint">ポジションと取り組み方の変更は今日から反映され、昨日までの記録や集計は変わりません。</p></fieldset>' +
-      '<label>筋トレアプリの権限<select name="perm">' + PERM_OPTS.map((r) => '<option value="' + r + '"' + ((v.autoL ? 'member' : v.perm) === r ? ' selected' : '') + '>' + PERM[r] + '</option>').join('') + '</select></label>' +
-      (v.autoL ? '<p class="hint">名簿の役割が「' + esc(v.clubRole || PERM[v.perm]) + '」なので、ここが一般部員のままでも <b>' + permLabel(v) + '</b>（メニューを作れる' + (loginAll() ? '・免除の申し込みを認める' : '') + '）になります。</p>' : '') +
-      '<p class="hint">' + (loginAll() ? '一般部員は自分で登録してログインし、動画を送ります。' : '一般部員は見るだけ（ログインなし）。') + 'マネージャーは実施記録' + (loginAll() ? 'と動画の確認' : '') + '、主将・副主将はメニュー作り' + (loginAll() ? 'と免除の申し込みの確認' : '') + '、管理者はすべてを操作できます。</p>' +
+      '<div class="perm-now"><span>筋トレアプリの権限</span><b>' + (m ? (v.perm === 'admin' ? '管理者' : permLabel(v)) : '名簿の役割どおり') + '</b></div>' +
+      '<label class="check"><input type="checkbox" name="admin"' + (v.perm === 'admin' ? ' checked' : '') + (m && m.id === me().id ? ' disabled' : '') + '><span>管理者にする</span></label>' +
+      '<p class="hint">主将・副主将・マネージャーの権限は、上の「役割」（会計アプリの名簿と同じ）で決まります。ここで付けられるのは管理者だけです。' + (loginAll() ? '一般部員は自分で登録してログインし、動画を送ります。' : '') + 'マネージャーは実施記録' + (loginAll() ? 'と動画の確認' : '') + '、主将・副主将はメニュー作り' + (loginAll() ? 'と免除の申し込みの確認' : '') + '、管理者はすべてを操作できます。</p>' +
       '<details class="adv"><summary>くわしい設定</summary><label>記録の開始日<span class="opt">任意</span><input type="date" name="start" value="' + esc(v.start || '') + '"></label><p class="hint">入れると、この日より前は記録の対象になりません（途中入部など）。</p></details>' +
       '<p class="form-err" hidden></p>' +
       '<div class="actions"><button type="button" class="btn" data-act="sheet-close">やめる</button><button class="btn primary" type="submit">' + (m ? '変更を保存' : '部員を追加') + '</button></div>' +
@@ -5239,7 +5239,8 @@
     member: async (f, btn) => {
       const pos = ($('input[name="position"]:checked', f) || {}).value || '';
       const subs = $$('input[name="subs"]:checked', f).map((x) => x.value).filter((x) => x !== pos);
-      const member = { id: f.id ? f.id.value : '', grade: f.grade.value, clubRole: f.clubRole.value, position: pos, subs: subs, mode: ($('input[name="mode"]:checked', f) || {}).value || 'self', perm: f.perm.value, start: f.start.value };
+      const member = { id: f.id ? f.id.value : '', grade: f.grade.value, clubRole: f.clubRole.value, position: pos, subs: subs, mode: ($('input[name="mode"]:checked', f) || {}).value || 'self', start: f.start.value };
+      if (f.admin && !f.admin.disabled) member.perm = f.admin.checked ? 'admin' : 'member';
       if (!member.id) member.name = f.name.value;
       await busy(btn, async () => {
         try {
