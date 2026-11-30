@@ -10,7 +10,7 @@
  * 最初にやること：スプレッドシートのメニュー「筋トレ管理」→「管理者を登録」
  * 詳しくは 04_ドキュメント/筋トレ管理アプリ_使い方と引き継ぎ.md
  */
-const APP_VERSION = '2.27.3-t8';
+const APP_VERSION = '2.27.3-t9';
 const SCHEMA_VERSION = '12';
 const TZ = 'Asia/Tokyo';
 const SESSION_DAYS = 90;
@@ -782,6 +782,9 @@ function goalNum_(v) { v = parseInt(v, 10); return v >= 1 && v <= 7 ? v : DEFAUL
  * 週の目標回数の移り変わり [{from: 月曜の日付, goal}]（古い順）。それぞれの週は、その週の回数で数える。
  * 移り変わりが無い（v2.20 まで）ときは、今の設定がずっと続いていたことにする
  */
+/** 集計を始める日（設定 countFrom）。それより前の記録は数えない（消さない）。週の目標は、そのあとの最初の月曜の週から */
+function countFrom_() { const v = setting_('countFrom') || ''; return isDate_(v) ? v : ''; }
+function goalFrom_() { const f = countFrom_(); return !f ? '' : dow_(f) === 1 ? f : addDays_(weekStartOf_(f), 7); }
 function goalHist_() {
   if (REQ_ && REQ_.goalHist) return REQ_.goalHist;
   let list = [];
@@ -1518,7 +1521,7 @@ function finishPublic_(p, ctx) {
 }
 function buildState_(ctx, today, pub) {
   const base = { ok: true, version: APP_VERSION, today: today, me: ctx.me, staff: staffList_(), viewLock: !!setting_('viewPassHash'), weekGoal: weekGoal_(),
-    goalHist: goalHist_(), positions: positionsList_(), pushKey: vapidKeys_().pub };
+    goalHist: goalHist_(), positions: positionsList_(), pushKey: vapidKeys_().pub, countFrom: countFrom_() };
   lap_('b.head');
   if (!pub && base.viewLock && !ctx.me && !ctx.view) { base.locked = true; return { base: base }; }
   let from = ctx.req.from ? reqDate_(ctx.req.from, '開始日') : addDays_(today, -DEFAULT_BACK_DAYS);
@@ -2301,6 +2304,16 @@ function opSaveSettings_(ctx) {
         log_(me, '週の目標回数を変更', '週' + before + '回 → 週' + g + '回（' + Number(from.slice(5, 7)) + '/' + Number(from.slice(8, 10)) + 'の週から）');
       }
     }
+    if (ctx.req.countFrom !== undefined) {
+      const v = String(ctx.req.countFrom || '');
+      if (v && !isDate_(v)) throw err_('bad_date', '集計を始める日の形が正しくありません。');
+      if (v && v > addDays_(today_(), 366)) throw err_('bad_date', '集計を始める日は1年先までにしてください。');
+      const before = countFrom_();
+      if (v !== before) {
+        setSetting_('countFrom', v);
+        log_(me, '集計を始める日', (before || 'はじめの記録') + ' → ' + (v || 'はじめの記録'));
+      }
+    }
     if (ctx.req.viewPass !== undefined) {
       const p = String(ctx.req.viewPass == null ? '' : ctx.req.viewPass);
       if (p === '') {
@@ -2321,7 +2334,7 @@ function opSaveSettings_(ctx) {
       setSetting_('liftRatios', JSON.stringify(list));
       log_(me, '重さの目安を変更', list.map(function (x) { return x.name + '×' + x.ratio; }).join('、') || '（なし）');
     }
-    return { ok: true, viewLock: !!setting_('viewPassHash'), weekGoal: weekGoal_(), goalHist: goalHist_(), liftRatios: liftRatios_() };
+    return { ok: true, viewLock: !!setting_('viewPassHash'), weekGoal: weekGoal_(), goalHist: goalHist_(), liftRatios: liftRatios_(), countFrom: countFrom_() };
   });
 }
 
@@ -2914,7 +2927,8 @@ function lifeWire_() { return lifeAndPast_('').life; }
  */
 function lifeAndPast_(from) {
   const life = {};
-  const rows = table_('records').rows;
+  const cf = countFrom_();
+  const rows = cf ? table_('records').rows.filter(function (r) { return r.date >= cf; }) : table_('records').rows; // 集計を始める前は数えない
   rows.forEach(function (r) {
     if (r.status !== 'done') return;
     const x = life[r.memberId] || (life[r.memberId] = [0, r.date]);
@@ -3508,6 +3522,8 @@ function notifyPinRequest_(m) {
 }
 /** その人の今週の回数と必要な回数（免除の日数で減らす） */
 function weekStatus_(m, ws) {
+  const gf = goalFrom_();
+  if (gf && ws < gf) return { count: 0, need: 0, goal: weekGoalAt_(ws) }; // 集計を始める前の週は、週の目標に数えない（「今週あと○回」も送らない）
   const we = addDays_(ws, 6), g = weekGoalAt_(ws);
   let c = 0;
   table_('records').rows.forEach(function (r) { if (r.memberId === m.id && r.status === 'done' && r.date >= ws && r.date <= we) c++; });
@@ -3592,10 +3608,10 @@ const TOTAL_MARKS_ = [10, 30, 50, 100, 200, 300, 500];
 function weekStartOf_(d) { const w = dow_(d); return addDays_(d, w === 0 ? -6 : 1 - w); }
 /** その人の、ある週までの連続達成。now … その週の時点の連続、bestBefore … その週より前でいちばん長い連続（logic.js の personal と同じ数え方） */
 function goalStreakAt_(memberId, ws0) {
-  const done = {};
+  const done = {}, cf = countFrom_(), gf = goalFrom_();
   let first = '';
   table_('records').rows.forEach(function (r) {
-    if (r.memberId !== memberId || r.status !== 'done') return;
+    if (r.memberId !== memberId || r.status !== 'done' || (cf && r.date < cf)) return;
     done[r.date] = 1;
     if (!first || r.date < first) first = r.date;
   });
@@ -3609,8 +3625,8 @@ function goalStreakAt_(memberId, ws0) {
       if (ex.some(function (e) { return e.from <= d && e.to >= d; })) exDays++;
       if (done[d]) cnt++;
     }
-    const need = exDays >= 7 ? 0 : Math.ceil(weekGoalAt_(ws) * (7 - exDays) / 7);
-    if (need === 0) { if (ws === ws0) now = streak; continue; } // 免除の週はとばす
+    const need = exDays >= 7 || (gf && ws < gf) ? 0 : Math.ceil(weekGoalAt_(ws) * (7 - exDays) / 7);
+    if (need === 0) { if (ws === ws0) now = streak; continue; } // 免除の週・集計を始める前の週はとばす
     if (cnt >= need) streak++; else if (ws < ws0) streak = 0;
     if (ws < ws0) { if (streak > best) best = streak; } else now = cnt >= need ? streak : 0;
   }
@@ -3622,11 +3638,12 @@ function milestoneNotes_(inserted) {
   if (!inserted || !inserted.length) return out;
   const today = today_(), lastWs = addDays_(weekStartOf_(today), -7);
   const byMember = {};
-  inserted.forEach(function (r) { (byMember[r.memberId] = byMember[r.memberId] || []).push(r.date); });
+  const cf = countFrom_();
+  inserted.forEach(function (r) { if (!cf || r.date >= cf) (byMember[r.memberId] = byMember[r.memberId] || []).push(r.date); }); // 集計を始める前の記録は節目に数えない
   Object.keys(byMember).forEach(function (id) {
     const m = memberById_(id);
     if (!m || !m.player || !m.active) return;
-    const mine = table_('records').rows.filter(function (r) { return r.memberId === id && r.status === 'done'; }).map(function (r) { return r.date; }).sort();
+    const mine = table_('records').rows.filter(function (r) { return r.memberId === id && r.status === 'done' && (!cf || r.date >= cf); }).map(function (r) { return r.date; }).sort();
     // 通算：今回の記録で節目をまたいだか
     const total = mine.length, before = total - byMember[id].length;
     TOTAL_MARKS_.forEach(function (n) { if (before < n && total >= n) out.push({ id: id, kind: 'total', n: n }); });

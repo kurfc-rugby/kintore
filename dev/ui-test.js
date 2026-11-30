@@ -857,6 +857,39 @@ async function guideOverflow(pg) {
     ok(sw <= 360, '文字「特大」×幅360pxでも設定画面が横にはみ出さない（' + sw + 'px）');
     await c4.close();
   }
+  // 集計を始める日（管理者の設定）：前の記録は薄く出して数えない・その週は週の目標の前
+  {
+    console.log('■ 集計を始める日');
+    await logout().catch(() => {});
+    await login('管理 太郎（管理者）', 'test-admin-1');
+    const today = await page.evaluate(() => KLogic.todayJST());
+    const wsT = await page.evaluate((t) => KLogic.weekStart(t), today);
+    const dowT = await page.evaluate((t) => KLogic.dow(t), today);
+    const cf = await page.evaluate(([w, d]) => KLogic.addDays(w, d === 1 ? -6 : 1), [wsT, dowT]); // 今週（月曜なら先週）の火曜
+    await go('#settings'); await page.click('[data-act="countfrom-open"]'); await page.waitForSelector('form[data-form="countfrom"]');
+    await page.fill('form[data-form="countfrom"] input[name="from"]', cf);
+    if (process.argv[2]) await page.screenshot({ path: process.argv[2] + '/cf-1-setting.png' });
+    await page.click('form[data-form="countfrom"] button[type="submit"]'); await page.waitForTimeout(1500);
+    ok(/から数えます/.test(await text('#toast-root').catch(() => '')) && /から数えています/.test(await text('#main')), '管理者が「集計を始める日」を決めると、設定に出る');
+    // 前の記録がある人のページ：カレンダーに薄い「集計の前」が出る
+    const pre = await page.evaluate((c) => { const d = JSON.parse(localStorage.getItem('kintore.state2') || 'null'); if (!d) return ''; const r = d.records.find((x) => +x[2] === 1 && x[1] < c && x[1] >= KLogic.addDays(c, -20)); return r ? r[0] : ''; }, cf);
+    if (pre) {
+      await page.evaluate((id) => { location.hash = '#member/' + id; }, pre); await page.waitForTimeout(900);
+      if (await page.locator('[data-act="mmonth"][data-v="-1"]').count() && !(await page.locator('.mday.s-pre').count())) { await page.click('[data-act="mmonth"][data-v="-1"]'); await page.waitForTimeout(500); }
+      ok(await page.locator('.mday.s-pre').count() > 0 && /集計を始める前の記録/.test(await text('.legend')), '前の記録は、部員のカレンダーに薄く出て、凡例に「集計を始める前の記録（数えない）」');
+      if (process.argv[2]) await page.screenshot({ path: process.argv[2] + '/cf-2-member.png', fullPage: true });
+    } else ok(false, '（準備）集計の前の記録がある人が見つからない');
+    if (cf > wsT) { // 今週の途中から数え始めた：今週は週の目標の前
+      await go('#home'); await page.waitForTimeout(500);
+      ok(/週の目標は.+の週から数えます/.test(await text('#main')), 'ホームの「週3回の達成率」に「週の目標は○の週から数えます」');
+      if (process.argv[2]) await page.screenshot({ path: process.argv[2] + '/cf-3-home.png' });
+    }
+    await go('#settings'); await page.click('[data-act="countfrom-open"]'); await page.waitForSelector('form[data-form="countfrom"]');
+    await page.fill('form[data-form="countfrom"] input[name="from"]', '');
+    await page.click('form[data-form="countfrom"] button[type="submit"]'); await page.waitForTimeout(1200);
+    ok(/はじめの記録から数えています/.test(await text('#main')), '空にすると、はじめの記録から数えるのに戻る');
+    await logout().catch(() => {});
+  }
   // 文字「大」「特大」・狭い画面：案内がはみ出さない（B-001）、ランキングの名前を切らない（B-002）
   {
     console.log('■ 文字の大きさと画面の幅');

@@ -1717,3 +1717,5 @@ html[data-size="l"] .rec-btn, html[data-size="l"] .rec-lock, html[data-size="xl"
 .guide .seg { flex: 0 1 auto; max-width: 100%; min-width: 0; }
 .guide .seg button { flex: 0 0 auto; white-space: nowrap; line-height: 1.2; padding: 4px 10px; } /* 「ライト」「ダーク」は途中で割らない */
 .guide .seg button:last-child { flex: 1 1 auto; min-width: 0; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; } /* 「スマホに合わせる」だけ「スマホに／合わせる」で折り返す */
+/* 集計を始める前の記録（数えない）：薄く出す */
+.cell.s-pre, .mday.s-pre { background: var(--done); color: #fff; opacity: .35; }

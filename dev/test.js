@@ -1333,6 +1333,42 @@ section('途中で入った人・在籍を戻した人の週の目標（D-001・
   ok(gw.every((w) => w.exempt || w.ok !== false || w.from < t1), '離れていた週は、免除として数え、「届かず」にしない');
   gas.setToday(t0);
 }
+section('集計を始める日（12月から：それより前の記録は数えない・週の目標は次の月曜の週から）');
+{
+  const s0 = api({ op: 'state', token: A }), t0 = s0.today;
+  const ws0 = L.weekStart(t0), cf = L.addDays(ws0, 1); // 今週の火曜
+  const p = s0.members.find((x) => x.player && x.active && x.name === '前田 剛') || s0.members.find((x) => x.player && x.active);
+  gas.setToday(L.addDays(cf, 8)); // 来週の水曜
+  const days = [L.addDays(cf, -3), L.addDays(cf, -1), cf, L.addDays(cf, 1), L.addDays(cf, 7)];
+  days.forEach((d) => api({ op: 'saveRecords', token: A, date: d, items: [{ memberId: p.id, done: true }] }));
+  const lifeBefore = api({ op: 'state', token: A }).life[p.id][0];
+  ok(api({ op: 'saveSettings', token: M1, countFrom: cf }).ok !== true, 'マネージャーは集計を始める日を変えられない');
+  ok(api({ op: 'saveSettings', token: A, countFrom: '2026-13-40' }).error === 'bad_date', '正しくない日付は断る');
+  let r = api({ op: 'saveSettings', token: A, countFrom: cf });
+  let st = api({ op: 'state', token: A });
+  ok(r.ok && r.countFrom === cf && st.countFrom === cf, '管理者が集計を始める日を決められる（state に入る）');
+  const preN = Object.keys(st.life).length ? lifeBefore - st.life[p.id][0] : 0;
+  ok(preN >= 2 && st.life[p.id][1] >= cf, '通算（life）は、集計を始める日より前の記録を数えない（' + preN + '件を外す）');
+  const ix = L.buildIndex(st), pm = st.members.find((x) => x.id === p.id);
+  ok(ix.from === cf && ix.goalFrom === L.addDays(ws0, 7), '週の目標は、集計を始める日のあとの最初の月曜の週から（火曜なら次の週）');
+  ok(L.cellState(ix, pm, L.addDays(cf, -1), st.today) === 'pre' && L.cellState(ix, pm, cf, st.today) === 'done', '集計の前の記録は「pre」（薄く出す）、あとは「done」');
+  const ms = L.memberStats(ix, pm, L.addDays(cf, -7), st.today, st.today);
+  const want = st.records.filter((x) => x[0] === p.id && +x[2] === 1 && x[1] >= cf && x[1] <= st.today).length;
+  const all = st.records.filter((x) => x[0] === p.id && +x[2] === 1 && x[1] >= L.addDays(cf, -7) && x[1] <= st.today).length;
+  ok(ms.done === want && all - want >= 2, '回数は集計を始める日からだけ数える（' + ms.done + '回。前の' + (all - want) + '回は数えない）');
+  const ps = L.periodStats(st, ix, L.addDays(cf, -7), st.today, st.today, { goal: 3 });
+  ok(ps.rows.find((x) => x.id === p.id).done === want, 'ランキング（期間の集計）も、集計の前は数えない');
+  const gw = L.goalWeeks(ix, pm, L.addDays(cf, -7), st.today, st.today, 3).map((w) => w.from);
+  ok(gw.every((w) => w >= ix.goalFrom) && gw.indexOf(ws0) < 0, '集計を始める日を含む週（火曜始まり）は、週の目標に数えない');
+  ok(L.weekNeed(ix, pm, ws0, 3).pre === true && L.weekNeed(ix, pm, ix.goalFrom, 3).need > 0, 'その週は「週の目標の前」（need 0・pre）、次の週からふつうに数える');
+  const wsS = gas.run('withReq', (f) => f.weekStatus_({ id: p.id }, ws0));
+  ok(wsS.need === 0, 'サーバーも、その週は「今週あと○回」の対象にしない');
+  ok(api({ op: 'logs', token: A, limit: 3 }).logs.some((x) => x.action === '集計を始める日'), '操作履歴に残す');
+  r = api({ op: 'saveSettings', token: A, countFrom: '' });
+  st = api({ op: 'state', token: A });
+  ok(r.ok && !st.countFrom && st.life[p.id][0] === lifeBefore, '空にすると、はじめの記録から数えるのに戻る（記録は消えていない）');
+  gas.setToday(t0);
+}
 section('シートのキャッシュ');
 {
   // 1時間ごとの処理が覚え直したあとは、管理者の state もシートを読まない（名簿・ログインは別に覚えている）

@@ -3,7 +3,7 @@
   'use strict';
   const L = window.KLogic;
   const API = window.KINTORE_API;
-  const VERSION = '2.27.3-t8';
+  const VERSION = '2.27.3-t9';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -731,7 +731,7 @@
       '<div class="board-v"><span class="num" data-count="' + t.done + '">' + t.done + '</span><span class="unit">回</span></div>' +
       '<div class="board-s">' + prevWord + ' ' + pre.team.done + '回 ' + delta(t.done, pre.team.done, '回') + '</div></div>' +
       '<div class="board-side">' +
-      goalCell(t) +
+      goalCell(t, p.from) +
       '</div></section>';
     // ホームは「いまの状況」だけ。くわしい分析はランキングの「分析」へ
     if (isNow) h += todayCard();
@@ -753,14 +753,15 @@
   }
 
   // 週◯回（マスト）の達成。週間は人数、月間は「終わった週」の達成率
-  function goalCell(t) {
+  function goalCell(t, pfrom) {
     // 週間・月間とも「週◯回の達成率」。％＋メーター＋内訳1行の同じ形（切り替えで高さが変わらない）
     const g = t.goal;
     let r, sub;
     if (S.kind === 'week') {
       const n = t.goalNow + t.goalClosed, ok = t.goalNowOk + t.goalHit;
       r = n ? Math.round(ok / n * 100) : null;
-      sub = n ? '達成 ' + ok + '/' + n + '人' + (t.goalNowEx ? '・免除' + t.goalNowEx + '人' : '') : (t.goalNowEx ? '今週は全員免除' : 'まだ対象の人がいません');
+      const preWk = S.idx && S.idx.goalFrom && pfrom && L.weekStart(pfrom) < S.idx.goalFrom;
+      sub = preWk ? '週の目標は' + mdw(S.idx.goalFrom) + 'の週から数えます' : n ? '達成 ' + ok + '/' + n + '人' + (t.goalNowEx ? '・免除' + t.goalNowEx + '人' : '') : (t.goalNowEx ? '今週は全員免除' : 'まだ対象の人がいません');
     } else {
       r = t.goalClosed ? Math.round(t.goalHit / t.goalClosed * 100) : null;
       sub = t.goalClosed ? '達成 のべ' + t.goalHit + '/' + t.goalClosed + '週' : 'まだ終わった週がありません';
@@ -1004,7 +1005,7 @@
     const streak = L.streakWeeks(S.idx, m, today, S.data.range.from, g);
     const recent = cheersFor(m.id).filter((x) => x.at.slice(0, 10) >= L.addDays(today, -14));
     const sum = stampSum(recent);
-    const state = nd.need === 0 ? '今週は免除' : c >= nd.need ? '今週の週' + nd.need + '回 達成' : 'あと' + (nd.need - c) + '回で今週の達成';
+    const state = nd.pre ? '週の目標は' + mdw(S.idx.goalFrom) + 'の週から' : nd.need === 0 ? '今週は免除' : c >= nd.need ? '今週の週' + nd.need + '回 達成' : 'あと' + (nd.need - c) + '回で今週の達成';
     const hit = nd.need && c >= nd.need;
     if (hit && !store.get('cele:' + m.id + ':' + ws, 0)) S.celebrate = { key: 'cele:' + m.id + ':' + ws, text: '今週の週' + nd.need + '回を達成しました' };
     const ms = milestoneOf(m);
@@ -1215,7 +1216,8 @@
   // ---------- カレンダー ----------
   const CELL = {
     done: ['○', '実施した'], not: ['×', '実施していない'], today: ['・', '今日の対象（記録待ち）'],
-    planned: ['・', '予定'], none: ['', '予定なし'], out: ['', '在籍期間外'], ex: ['免', '免除（けが・オフなど）']
+    planned: ['・', '予定'], none: ['', '予定なし'], out: ['', '在籍期間外'], ex: ['免', '免除（けが・オフなど）'],
+    pre: ['○', '集計を始める前の記録（数えない）']
   };
   const cellOf = (k) => (k === 'today' && loginAll() ? ['・', '今日の対象（動画待ち）'] : CELL[k]); // 全員ログイン版は、動画を送ると「実施した」
   function cellHtml(state) {
@@ -1223,7 +1225,7 @@
     return '<span class="cell s-' + state + '" title="' + c[1] + '"><span aria-hidden="true">' + c[0] + '</span><span class="sr">' + c[1] + '</span></span>';
   }
   function legend() {
-    return '<ul class="legend">' + ['done', 'not', 'today', 'planned', 'ex', 'none'].map((k) => '<li>' + cellHtml(k) + cellOf(k)[1] + '</li>').join('') + '</ul>';
+    return '<ul class="legend">' + ['done', 'not', 'today', 'planned', 'ex', 'none'].concat(S.idx && S.idx.from ? ['pre'] : []).map((k) => '<li>' + cellHtml(k) + cellOf(k)[1] + '</li>').join('') + '</ul>';
   }
   function sortMembers(list) {
     const ord = {};
@@ -1324,7 +1326,7 @@
       stampBar(m.id, ms.key, { small: true }) + '</div></section>';
     h += '<div class="tiles">' +
       (wn.need === 0
-        ? '<div class="tile"><div class="tile-k">今週</div><div class="tile-v"><span class="num">' + sw.done + '</span>回</div><div class="tile-s">今週は免除</div></div>'
+        ? '<div class="tile"><div class="tile-k">今週</div><div class="tile-v"><span class="num">' + sw.done + '</span>回</div><div class="tile-s">' + (wn.pre ? '週の目標は' + mdw(S.idx.goalFrom) + 'の週から' : '今週は免除') + '</div></div>'
         : '<div class="tile' + (wc >= wn.need ? ' t-ok' : '') + '"><div class="tile-k">今週</div><div class="tile-v"><span class="num">' + sw.done + '</span>回<small>/' + wn.need + '</small></div>' +
           '<div class="tile-s">' + (wc >= wn.need ? '週' + wn.need + '回 達成' : 'あと' + (wn.need - wc) + '回') + (wn.ex ? '（免除' + wn.ex + '日）' : '') + '</div>' +
           '<div class="tile-s cmp">' + vsLastWeek(wc, lastWeekSoFar(m, today)) + '</div></div>') +
@@ -1357,7 +1359,7 @@
       // その日の動画があれば、押すと開く（動画は3か月で消えるので、それより前の日は出ない）
       h += cl ? '<button type="button" class="' + cls + '" data-act="clip-open" data-id="' + cl.id + '" aria-label="' + mdw(dt) + '：' + cellOf(st)[1] + '。動画を見る">' + inner + '<i class="mday-cam" aria-hidden="true"></i></button>'
         : '<span class="' + cls + '">' + inner + '</span>';
-      const r = L.getRec(S.idx, m.id, dt);
+      const r = L.getRec(S.idx, m.id, dt) || (st === 'pre' ? S.idx.pre[m.id + '|' + dt] : null);
       if (r || st === 'not' || st === 'today' || cl) hist.push({ dt: dt, st: st, r: r, menus: menus, clip: cl });
     });
     h += '</div></div>' + legend() + '</section>';
@@ -2386,6 +2388,7 @@
         backupItem() +
         '</ul><h3 class="sub3">部のルール</h3><ul class="links">' +
         '<li><button data-act="goal-open">週の目標回数（マスト）<small>いまは週' + goal() + '回以上</small></button></li>' +
+        (can('admin') ? '<li><button data-act="countfrom-open">集計を始める日<small>' + (S.data.countFrom ? mdw(S.data.countFrom) + 'から数えています' : 'はじめの記録から数えています') + '</small></button></li>' : '') +
         '<li><button data-act="offs-open">部全体のオフ期間<small>試験期間・合宿など、全員の目標をなしにする期間</small></button></li>' +
         '<li><button data-act="lifts-open">重さの目安（体重×倍率）<small>' + esc((S.data.liftRatios || []).map((x) => x.name + '×' + x.ratio).join('・') || '未設定') + '</small></button></li>' +
 (loginAll() ? '' :         '<li><button data-act="viewlock">閲覧の合言葉<small>' + (S.data.viewLock ? '設定中：合言葉を知っている人だけ見られます' : '未設定：URLを知っていればだれでも見られます') + '</small></button></li>') +
@@ -3464,6 +3467,16 @@
       '<label><input type="radio" name="from" value="this" checked><span>今週から（' + mdw(ws) + '〜）</span></label>' +
       '<label><input type="radio" name="from" value="next"><span>来週から（' + mdw(next) + '〜）</span></label></div></fieldset>' +
       (histHtml ? '<p class="lead-line small">これまでの回数</p>' + histHtml : '') +
+      '<p class="form-err" role="alert" hidden></p>' +
+      '<div class="actions"><button type="button" class="btn" data-act="sheet-close">やめる</button><button class="btn primary" type="submit">保存</button></div></form>');
+  }
+  /** 集計を始める日（管理者）。それより前の記録は数えない（消さない）。週の目標は、その日のあとの最初の月曜の週から */
+  function openCountFrom() {
+    const cur = S.data.countFrom || '';
+    openSheet('集計を始める日',
+      '<form data-form="countfrom" class="form"><p class="lead-line small">この日より前の記録は、ランキング・回数・通算・称号・週の目標などに<b>数えません</b>（記録は消えません。カレンダーと履歴には薄く出ます）。</p>' +
+      '<label>集計を始める日<span class="opt">空にすると、はじめの記録から</span><input type="date" name="from" value="' + esc(cur) + '"></label>' +
+      '<p class="hint">週の目標（週' + goal() + '回）は、この日のあとの最初の月曜の週から数えます（例：12/1（火）なら 12/7 の週から）。</p>' +
       '<p class="form-err" role="alert" hidden></p>' +
       '<div class="actions"><button type="button" class="btn" data-act="sheet-close">やめる</button><button class="btn primary" type="submit">保存</button></div></form>');
   }
@@ -4822,6 +4835,7 @@
     },
     'pin-change': () => openPinChange(false),
     'goal-open': () => openGoal(),
+    'countfrom-open': () => openCountFrom(),
     'offs-open': () => openOffs(),
     'exempt-new': (el) => openExempt(el.dataset.id),
     'exreq-new': () => openExReqForm(),
@@ -5515,6 +5529,14 @@
           const fromNext = f.from && f.from.value === 'next';
           await api('saveSettings', { weekGoal: Number(f.goal.value), weekGoalFrom: fromNext ? 'next' : 'this' });
           closeSheet(); await loadState(); render(); toast((fromNext ? '来週から' : '今週から') + '週の目標を ' + f.goal.value + '回以上にしました');
+        } catch (e) { sheetError(e.message); }
+      });
+    },
+    countfrom: async (f, btn) => {
+      await busy(btn, async () => {
+        try {
+          const r = await api('saveSettings', { countFrom: f.from.value || '' });
+          closeSheet(); await loadState(); render(); toast(r.countFrom ? mdw(r.countFrom) + 'から数えます' : 'はじめの記録から数えます');
         } catch (e) { sheetError(e.message); }
       });
     },
