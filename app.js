@@ -3,7 +3,7 @@
   'use strict';
   const L = window.KLogic;
   const API = window.KINTORE_API;
-  const VERSION = '2.27.3-t3';
+  const VERSION = '2.27.3-t4';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -514,11 +514,14 @@
     });
   }
   function toast(msg, kind) {
+    // 同じ文のお知らせがまだ出ていれば、重ねずにそれを出し直す（通信できないとき、同時に何本も失敗して同じ文が並ばないように）
+    const same = Array.from($('#toast-root').children).find((x) => x.textContent === String(msg) && !x.classList.contains('out'));
+    if (same) { clearTimeout(same._t); same._t = setTimeout(() => { same.classList.add('out'); setTimeout(() => same.remove(), 300); }, kind === 'err' ? 5000 : 2600); return; }
     const el = document.createElement('div');
     el.className = 'toast' + (kind ? ' ' + kind : '');
     el.textContent = msg;
     $('#toast-root').appendChild(el);
-    setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 300); }, kind === 'err' ? 5000 : 2600);
+    el._t = setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 300); }, kind === 'err' ? 5000 : 2600);
   }
   let sheetLocked = false;
   // 閉じるときの動きは「抜け殻」（操作できない複製）で見せる。中身はすぐ消すので、閉じた直後に次のシートを開いても混ざらない
@@ -3065,7 +3068,7 @@
     }
     tip.style.left = tx / k + 'px'; tip.style.top = ty / k + 'px';
   }
-  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__tourEl = () => TOUR && TOUR.el; window.__clipCacheClear = () => { S.clipCache = {}; }; window.__clipThumbReset = () => { S.clipThumb = {}; THUMB.asked = {}; }; } // 開発時のテスト用
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__tourEl = () => TOUR && TOUR.el; window.__clipCacheClear = () => { S.clipCache = {}; S.clipErr = {}; }; window.__clipThumbReset = () => { S.clipThumb = {}; THUMB.asked = {}; }; } // 開発時のテスト用
   function endTour(done) {
     if (!TOUR) return;
     const t = TOUR; TOUR = null;
@@ -4378,8 +4381,10 @@
   function clipsNow(key, from, to, extra) {
     const c = S.clipCache[key];
     if (Array.isArray(c)) return c;
-    if (c === undefined && !S.clipErr[key]) loadClips(key, Object.assign({ from: from, to: to }, extra || {}));
-    if (from < L.addDays(S.data.today, -STATE_CLIP_DAYS) || (extra && extra.queue)) return c;
+    const own = from < L.addDays(S.data.today, -STATE_CLIP_DAYS) || (extra && extra.queue); // 手元に一覧が無い（読めないと何も出せない）
+    // 最近35日の分は手元の一覧を出しておけるので、裏の読み直しに失敗しても知らせない
+    if (c === undefined && !S.clipErr[key]) loadClips(key, Object.assign({ from: from, to: to }, extra || {}), own ? null : { quiet: true });
+    if (own) return c;
     const mid = extra && extra.memberId;
     return (S.data.clips || []).filter((x) => !x.local && x.d >= from && x.d <= to && (!mid || x.m === mid)).sort((a, b) => (a.at < b.at ? 1 : -1));
   }
@@ -4449,7 +4454,7 @@
   // 先読みの途中でその一覧を開いた（画面が待っている）もの。先読みが終わったら描き直す
   S.clipWait = {};
   async function loadClips(key, payload, opt) {
-    const ahead = !!(opt && opt.ahead);
+    const ahead = !!(opt && opt.ahead), quiet = !!(opt && opt.quiet);
     if (S.clipCache[key] && S.clipCache[key] !== 'loading') return S.clipCache[key];
     if (S.clipCache[key] === 'loading') { if (!ahead) S.clipWait[key] = payload; return null; }
     S.clipCache[key] = 'loading';
@@ -4461,7 +4466,7 @@
       if (!ahead || S.clipWait[key]) prefetchClips(r.clips);
     } catch (e) {
       delete S.clipCache[key];
-      if (!ahead) { S.clipErr[key] = e.message || 'error'; toast(e.message, 'err'); }
+      if (!ahead) { S.clipErr[key] = e.message || 'error'; if (!quiet) toast(e.message, 'err'); }
       // 先読みに失敗して、画面が待っていたら、もう一度取りに行く
       if (ahead && S.clipWait[key]) { const pl = S.clipWait[key]; delete S.clipWait[key]; return loadClips(key, pl); }
     }

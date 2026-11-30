@@ -806,6 +806,19 @@ const shot = async (p, name) => { if (SHOT) { require('fs').mkdirSync(SHOT, { re
     const t2 = await q.p.locator('#main').innerText();
     ok(await q.p.locator('.clip-err').count() === 0 && (await q.p.locator('.clip-grid').count() > 0 || /確認が要る動画はありません/.test(t2)), '［もう一度］で一覧が出る');
     if (process.argv[2]) await q.p.screenshot({ path: process.argv[2] + '/b003-2-retry.png' });
+    // 電波が無いとき（機内モード）：同時にいくつ失敗しても、同じお知らせを何枚も重ねない
+    await q.p.evaluate(() => { location.hash = '#clips'; }); await q.p.waitForTimeout(1200);
+    await q.p.evaluate(() => window.__clipCacheClear && window.__clipCacheClear()); // 一覧を忘れて、通信できない中で読み直させる
+    await q.c.setOffline(true);
+    await q.p.evaluate(() => { location.hash = '#home'; }); await q.p.waitForTimeout(300);
+    await q.p.evaluate(() => { location.hash = '#clips/queue'; }); await q.p.waitForTimeout(300);
+    await q.p.evaluate(() => { location.hash = '#clips'; }); await q.p.waitForTimeout(300);
+    if (await q.p.locator('.clip-grid .clip-card').count()) { await q.p.click('.clip-grid .clip-card'); }
+    await q.p.waitForTimeout(2500);
+    const toasts = await q.p.evaluate(() => Array.from(document.querySelectorAll('#toast-root .toast:not(.out)')).map((x) => x.textContent));
+    ok(toasts.length === 1, '電波が無いとき、お知らせは1枚だけ（' + toasts.length + '枚：' + toasts.join(' / ') + '）');
+    if (process.argv[2]) await q.p.screenshot({ path: process.argv[2] + '/b003-3-offline.png' });
+    await q.c.setOffline(false);
     await q.c.close();
   }
 
