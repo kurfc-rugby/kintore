@@ -195,7 +195,11 @@ function create(opts) {
         getFileById: (id) => { const f = drive.files[id]; if (!f || f.trashed) throw new Error('no file'); return f; }
       };
     })(),
-    UrlFetchApp: { fetchAll: (reqs) => reqs.map((r) => { push.sent.push(r); const code = push.respond(r); return { getResponseCode: () => code }; }) },
+    // respond が 'throw' を返す宛先があると、まとめて送る fetchAll は全体が例外になる（本物と同じ。存在しないホストなど）
+    UrlFetchApp: {
+      fetchAll: (reqs) => { if (reqs.some((r) => push.respond(r) === 'throw')) throw new Error('DNS error: ' + reqs.find((r) => push.respond(r) === 'throw').url); return reqs.map((r) => { push.sent.push(r); const code = push.respond(r); return { getResponseCode: () => code }; }); },
+      fetch: (url, o) => { const r = Object.assign({ url: url }, o || {}); const code = push.respond(r); if (code === 'throw') throw new Error('DNS error: ' + url); push.sent.push(r); return { getResponseCode: () => code }; }
+    },
     ScriptApp: { getProjectTriggers: () => push.triggers.slice(), deleteTrigger: (t) => { push.triggers = push.triggers.filter((x) => x !== t); },
       newTrigger: (fn) => { const b = { timeBased: () => b, everyHours: () => b, create: () => { const t = { getHandlerFunction: () => fn }; push.triggers.push(t); return t; } }; return b; } },
     SpreadsheetApp, Utilities,
@@ -207,7 +211,7 @@ function create(opts) {
   if (opts.withLibrary !== false) sandbox.KurfcRoster = KurfcRoster;
   vm.createContext(sandbox);
   const code = fs.readFileSync(path.join(__dirname, '..', 'gas', 'Code.gs'), 'utf8');
-  vm.runInContext(code + '\n;this.__fn = {handle_, setup, registerAdmin_, onEdit, doPost, doGet, onOpen, menuRegisterAdmin, pinHash_, today_, pushHourly, warmTables_, renameClipFolder_, setupPush, ecSign_, utf8_, pruneStamps_: function (d) { REQ_ = { tables: {}, ss: null, roster: null }; try { pruneStamps_(d); } finally { REQ_ = null; } }, menuBackupNow, menuRestoreBackup, withReq: function (f) { REQ_ = { tables: {}, ss: null, roster: null }; try { return f({ setupTestEnv, purgeClips_, archiveClips_, dailyMaint_, expireClips_, attachPendingMaybe_, clipCode_, backupNow_, restoreBackup_, archiveLogs_, weeklyBackup_, backupBook_, readBackupTab_, goalHist_, weekGoalAt_, pushEmoji_, withEmoji_, insert_, pushTargets_, pushSelfOk_, pushRowsOf_, dayNeedsRecord_, healRecentRecords_, ensureHourly_, weekStatus_ }); } finally { REQ_ = null; } }};', sandbox, { filename: 'Code.gs' });
+  vm.runInContext(code + '\n;this.__fn = {handle_, setup, registerAdmin_, onEdit, doPost, doGet, onOpen, menuRegisterAdmin, pinHash_, today_, pushHourly, warmTables_, renameClipFolder_, setupPush, ecSign_, utf8_, pruneStamps_: function (d) { REQ_ = { tables: {}, ss: null, roster: null }; try { pruneStamps_(d); } finally { REQ_ = null; } }, menuBackupNow, menuRestoreBackup, withReq: function (f) { REQ_ = { tables: {}, ss: null, roster: null }; try { return f({ setupTestEnv, purgeClips_, archiveClips_, dailyMaint_, expireClips_, attachPendingMaybe_, clipCode_, backupNow_, restoreBackup_, archiveLogs_, weeklyBackup_, backupBook_, readBackupTab_, goalHist_, weekGoalAt_, pushEmoji_, withEmoji_, insert_, pushTargets_, pushSelfOk_, pushRowsOf_, dayNeedsRecord_, healRecentRecords_, ensureHourly_, weekStatus_, sendPush_ }); } finally { REQ_ = null; } }};', sandbox, { filename: 'Code.gs' });
   const fn = sandbox.__fn;
   vm.runInContext('RL.min = RL.six = RL.umin = RL.usix = 1e9;', sandbox); // 呼び出しの回数の制限（E-010）は、テストでは使うときだけ（setRateLimit）
 

@@ -1719,3 +1719,4 @@ html[data-size="l"] .rec-btn, html[data-size="l"] .rec-lock, html[data-size="xl"
 .guide .seg button:last-child { flex: 1 1 auto; min-width: 0; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; } /* 「スマホに合わせる」だけ「スマホに／合わせる」で折り返す */
 /* 集計を始める前の記録（数えない）：薄く出す */
 .cell.s-pre, .mday.s-pre { background: var(--done); color: #fff; opacity: .35; }
+.clip-own-note { margin: 0; font-size: 13px; color: var(--sub); }

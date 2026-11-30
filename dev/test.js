@@ -180,6 +180,7 @@ const M1 = staffLogin(id['マネ 花子'], 'manager-1-pin');
 const M2 = staffLogin(id['マネ さくら'], 'manager-2-pin');
 ok(api({ op: 'state', token: M1 }).me.perm === 'manager' && api({ op: 'state', token: LD }).me.perm === 'leader', 'マネージャー・FWリーダーがログインできる');
 const menu = (o) => Object.assign({ title: 'メニュー', content: 'スクワット', detail: '', note: '' }, o);
+gas.setToday('2026-11-09'); // メニューは今日以降にしか作れない（A-011）ので、作った日を 11/9（月）にする
 r = api({ op: 'saveMenu', token: LD, menu: menu({ date: '2026-11-10', group: 'FW', title: 'FW火曜' }) });
 eq(r.menu.targets.slice().sort(), [id['前田 剛'], id['石川 大地'], id['橋本 侑青']].sort(), 'FW向けメニューの対象はFWのメニュー参加者（自主トレの森は入らない）。最初の設定は過去の日付にも使う。11/13 に追加した新人 一年は、入る前の 11/10 の対象にならない（D-001）');
 const wTue = r.menu;
@@ -192,6 +193,7 @@ r = api({ op: 'saveMenu', token: LD, menu: menu({ date: '2026-11-13', positions:
 eq(r.menu.group, 'ALL', 'FWとBKのポジションを混ぜると対象グループは全体');
 const wMix = r.menu;
 r = api({ op: 'saveMenu', token: LD, menu: menu({ date: '2026-11-16', group: 'ALL', title: '来週全体' }) });
+gas.setToday('2026-11-13');
 const wNext = r.menu;
 ok(!wNext.targets.includes(id['森 健太']), '退部した人は来週のメニューの対象に入らない');
 ok(api({ op: 'saveMenu', token: M1, menu: menu({ date: '2026-11-14', group: 'FW' }) }).error === 'forbidden', 'マネージャーはメニューを作れない');
@@ -820,8 +822,8 @@ const MG9 = staffLogin(id['マネ 花子'], 'manager-9-pin');
   gas.push.sent.length = 0;
   api({ op: 'saveMenu', token: LD, menu: { id: mr.menu.id, date: '2027-01-12', group: 'ALL', title: '下半身の日（改）', content: 'スクワット' } });
   ok(gas.push.sent.length === 0, 'メニューを直したときは知らせない');
-  api({ op: 'saveMenu', token: LD, menu: { date: '2027-01-08', group: 'ALL', title: '過去の日', content: 'x' } });
-  ok(gas.push.sent.length === 0, '過去の日のメニューは知らせない');
+  const pastR = api({ op: 'saveMenu', token: LD, menu: { date: '2027-01-08', group: 'ALL', title: '過去の日', content: 'x' } });
+  ok(pastR.error === 'past_date' && gas.push.sent.length === 0, '過ぎた日のメニューは作れない（知らせもしない：A-011）');
   const pg = api({ op: 'state' }).members.find((m) => m.id === P).group;
   api({ op: 'saveMenu', token: LD, menu: { date: '2027-01-13', group: pg === 'FW' ? 'BK' : 'FW', title: 'ちがうグループ', content: 'x' } });
   ok(gas.push.sent.length === 0, '対象でない人には知らせない');
@@ -1395,6 +1397,46 @@ section('部員向けの作り置きに古い中身が新しい印で入らな�
   rec.data.splice(k, 1);
   gas.run('onEdit', { range: { getSheet: () => ({ getName: () => '実施記録' }) } });
   ok(before && !seen(api0({ op: 'state' })), 'スプレッドシートを手で直したら、ログインなしの画面にもすぐ出る（作り置きを作り直す）');
+}
+section('メニューは今日以降の日にだけ作る（A-011）');
+{
+  const t = api({ op: 'state', token: A }).today, y = L.addDays(t, -1), tm = L.addDays(t, 1);
+  const mm = (o) => Object.assign({ group: 'ALL', title: 'A-011', content: 'スクワット', detail: '', note: '' }, o);
+  let r = api({ op: 'saveMenu', token: A, menu: mm({ date: y }) });
+  ok(r.error === 'past_date', '過ぎた日（昨日）には、メニューを作れない');
+  r = api({ op: 'saveMenu', token: A, menu: mm({ date: t, title: 'A-011 今日' }) });
+  ok(r.ok, '今日のメニューは作れる');
+  const fut = api({ op: 'saveMenu', token: A, menu: mm({ date: tm, title: 'A-011 明日' }) });
+  ok(fut.ok && api({ op: 'copyMenu', token: A, id: fut.menu.id, dates: [y, L.addDays(t, 2)] }).error === 'past_date', '過ぎた日にはコピーできない');
+  ok(api({ op: 'saveMenu', token: A, menu: mm({ id: fut.menu.id, date: y, title: 'A-011 明日' }) }).error === 'past_date', '明日のメニューを過ぎた日へ動かすことはできない');
+  // 過ぎた日のメニュー（作ったあとで日がたった）：名前や内容は直せるが、対象（グループ）は変えられない
+  gas.setToday(L.addDays(t, 3));
+  ok(api({ op: 'saveMenu', token: A, menu: mm({ id: fut.menu.id, date: tm, title: 'A-011 明日（直した）' }) }).ok, '過ぎた日のメニューも、名前や内容は直せる');
+  ok(api({ op: 'saveMenu', token: A, menu: mm({ id: fut.menu.id, date: tm, group: 'FW', title: 'A-011 明日（直した）' }) }).error === 'past_date', '過ぎた日のメニューの対象（グループ）は変えられない');
+  gas.setToday(t);
+}
+section('版のちがい（F-004・F-005・F-008）');
+{
+  ok(L.newerVersion('2.27.3-t12', '2.27.3-t11') && L.newerVersion('2.28.0', '2.27.9') && L.newerVersion('2.27.10', '2.27.9'), '版の比べ方：数字のかたまりを数として比べる（2.27.10 は 2.27.9 より新しい）');
+  ok(!L.newerVersion('2.27.3', '2.27.3') && !L.newerVersion('2.27.2', '2.27.3') && !L.newerVersion('', '2.27.3'), '同じ版・古い版・空のときは「新しい」としない');
+  const sv = gas.props.getProperty('SCHEMA');
+  ok(sv === '12', 'シートの形の版が記録されている');
+  gas.props.setProperty('SCHEMA', '99'); gas.forget();
+  api({ op: 'state' });
+  ok(gas.props.getProperty('SCHEMA') === '99', 'シートの形の版が、このコードより新しいときは、作り直さない（古い版のコードに戻したとき：F-004）');
+  gas.props.setProperty('SCHEMA', '11'); gas.forget();
+  api({ op: 'state' });
+  ok(gas.props.getProperty('SCHEMA') === '12', 'シートの形の版が古いときは、いまの版に直す');
+  // 知らせの TTL は受け箱（6時間）に合わせる
+  const t = api({ op: 'state', token: A }).today;
+  gas.push.sent.length = 0;
+  const EPV = 'https://fcm.googleapis.com/fcm/send/ttl-test-' + Date.now();
+  const plv = api({ op: 'state' }).members.find((m) => m.player && m.active);
+  const rg = api({ op: 'pushRegister', sub: { endpoint: EPV }, memberId: plv.id, kinds: ['menu'] });
+  const mr = api({ op: 'saveMenu', token: A, menu: { date: L.addDays(t, 1), group: 'ALL', title: 'TTL確認', content: 'x', detail: '', note: '' } });
+  const sent = gas.push.sent.filter((r) => r.url === EPV);
+  ok(rg.ok && mr.ok && sent.length === 1 && sent[0].headers.TTL === '21600', '知らせの有効期限（TTL）は、中身を置く受け箱と同じ6時間（F-008）');
+  api({ op: 'pushUnregister', sub: { endpoint: EPV } });
 }
 section('シートのキャッシュ');
 {

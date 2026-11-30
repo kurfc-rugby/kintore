@@ -639,7 +639,7 @@ section('通知の宛先は、ログインしている本人で決める（E-003
   let r = api({ op: 'pushRegister', token: MORI2, sub: { endpoint: EVIL }, memberId: IS, kinds: ['goal', 'cheer', 'milestone', 'menu'] });
   ok(r.ok && r.push.memberId === MO, '他人（石川）の名前を送っても、ログインしている本人（森）として登録される');
   r = api({ op: 'pushRegister', token: G, sub: { endpoint: 'https://fcm.googleapis.com/fcm/send/e003-guest:APA91b-test' }, memberId: IS, kinds: ['goal', 'cheer'] });
-  ok(r.ok && r.push.memberId === '' && !r.push.kinds.length, '見るだけの人は、だれかの名前で本人あての通知を受け取れない');
+  ok(r.ok && (!r.push || (r.push.memberId === '' && !r.push.kinds.length)), '見るだけの人は、だれかの名前で本人あての通知を受け取れない（受け取れる種類が無ければ、宛先も残さない：E-006）');
   // 前の版で、森が石川の名前で登録した行（宛先は石川、登録したのは森）が残っているとき
   gas.run('withReq', (f) => f.insert_('push', [{ id: 'p-e003-old', endpoint: OLD, memberId: IS, staffId: MO, kinds: 'goal,cheer,milestone,menu', device: '', createdAt: '2026-11-01 10:00:00', updatedAt: '2026-11-01 10:00:00', okAt: '', failCount: '0' }]));
   r = api({ op: 'pushRegister', token: ISHI, sub: { endpoint: OWN }, memberId: IS, kinds: ['goal', 'cheer'] });
@@ -824,6 +824,80 @@ section('呼び出しの回数を抑える・テスト環境では1時間ごと�
   gas.props.setProperty('TEST_HOURLY', '1'); gas.forget(); gas.run('withReq', (f) => f.ensureHourly_());
   ok(gas.push.triggers.some((t) => t.getHandlerFunction() === 'pushHourly'), 'TEST_HOURLY=1 のときだけ、テスト環境でも入れる');
   gas.props.deleteProperty('TEST_HOURLY');
+}
+section('幹部も自分の動画は自分で判断できない（E-005）');
+{
+  const ps = api({ op: 'state' }).people;
+  const NS = ps.find((x) => x.name === '新規 副将').id;
+  const TS = api({ op: 'login', memberId: NS, pin: 'e001-pin-1' }).token;
+  const vid3 = (k) => Buffer.from('e005-' + k + '-' + 'r'.repeat(2000)).toString('base64');
+  const up = (tok, k, at) => api({ op: 'clipUpload', token: tok, mime: 'video/mp4', data: vid3(k), thumb, recordedAt: at, code: gas.run('withReq', (f) => f.clipCode_(at.slice(0, 10))) });
+  // 取り消された日に撮り直した「確認待ち」
+  const u1 = up(TS, 1, jst(2));
+  const u2 = u1.ok && api({ op: 'clipCancel', token: MG, id: u1.clip.id, reason: 'e005' }).ok ? up(TS, 2, jst(1)) : u1;
+  ok(u2.ok && u2.pending, '（準備）副主将の撮り直しが「確認待ち」になる');
+  const q = api({ op: 'clips', token: TS, queue: true, from: jst(60 * 24 * 3).slice(0, 10), to: jst(0).slice(0, 10) });
+  ok(q.ok && !q.clips.some((c) => c.id === u2.clip.id), '自分の確認待ちは、自分の「確認」の一覧に出ない');
+  ok(!api({ op: 'state', token: TS }).clipQueue || api({ op: 'state', token: MG }).clipQueue >= 1, '（確認が要る数も、自分の分は数えない）');
+  let r = api({ op: 'clipApprove', token: TS, id: u2.clip.id });
+  ok(r.error === 'own_clip' && /ほかの幹部/.test(r.message), '自分の確認待ちを自分で「実施した」にはできない');
+  r = api({ op: 'clipCancel', token: TS, id: u2.clip.id, reason: '自分で' });
+  ok(r.error === 'own_clip', '自分の動画を自分で取り消すこともできない');
+  const mq = api({ op: 'clips', token: MG, queue: true, from: jst(60 * 24 * 3).slice(0, 10), to: jst(0).slice(0, 10) });
+  ok(mq.clips.some((c) => c.id === u2.clip.id) && api({ op: 'clipApprove', token: MG, id: u2.clip.id }).ok, 'ほかの幹部の一覧には出て、今までどおり判断できる');
+}
+section('暗証番号の決まり・まちがいの数え方（E-008）');
+{
+  gas.accountingEdit((sh) => { sh.data.push(['暗証 試験', '1年', '部員', true, sh.data.length * 10]); });
+  const ps = api({ op: 'state' }).people;
+  const free = ps.find((x) => x.name === '暗証 試験');
+  const weak = ['123456', '000000', '654321', '121212', '123123', 'abcdef', '20040517', 'password'];
+  const bad = weak.filter((p) => { const r = api({ op: 'register', memberId: free.id, pin: p }); return !(r.error === 'weak_pin'); });
+  ok(free && !bad.length, '登録で当てられやすい番号（同じ数字・連番・くり返し・生年月日の形など）を断る' + (bad.length ? '：通った ' + bad.join(',') : ''));
+  const r = api({ op: 'register', memberId: free.id, pin: 'e008-ok-pin' });
+  ok(r.ok, 'ふつうの番号なら登録できる');
+  const T = r.token;
+  // 今の番号のまちがいも数える（5回で止まる）
+  for (let i = 0; i < 5; i++) api({ op: 'changePin', token: T, oldPin: 'wrong-' + i, newPin: 'e008-new-pin' });
+  let c = api({ op: 'changePin', token: T, oldPin: 'e008-ok-pin', newPin: 'e008-new-pin' });
+  ok(c.error === 'locked', '番号を変える画面で今の番号を5回まちがえると、しばらく変えられない');
+  ok(api({ op: 'logs', token: A, limit: 20 }).logs.some((x) => x.action === '暗証番号の変更に失敗'), '変更のまちがいも操作履歴に残る');
+  gas.clock.offset += 16 * 60e3;
+  c = api({ op: 'changePin', token: T, oldPin: 'e008-ok-pin', newPin: '111111' });
+  ok(c.error === 'weak_pin', '変えるときも、当てられやすい番号は断る');
+  ok(api({ op: 'changePin', token: T, oldPin: 'e008-ok-pin', newPin: 'e008-new-pin' }).ok, '時間がたてば、正しい番号で変えられる');
+  // 部全体のまちがい：10分で30回を超えたら、ログインを少し止める
+  gas.clock.offset += 10 * 60e3;
+  const others = ps.filter((x) => x.reg).slice(0, 8);
+  let n = 0;
+  for (let k = 0; k < 4; k++) others.forEach((x) => { api({ op: 'login', memberId: x.id, pin: 'guess-' + k + '-' + n++ }); });
+  const g = api({ op: 'login', memberId: free.id, pin: 'e008-new-pin' });
+  ok(n >= 30 && g.error === 'locked' && /部全体/.test(g.message), '部全体で30回まちがえると、正しい番号でもしばらくログインできない');
+  ok(gas.props.getProperty('LF_ALERT_DAY'), '管理者に知らせた印が付く（1日1回まで）');
+  gas.clock.offset += 11 * 60e3;
+  ok(api({ op: 'login', memberId: free.id, pin: 'e008-new-pin' }).ok, '10分たてば、またログインできる');
+}
+section('通知の宛先は1人5台まで・本物の通知サービスだけ（E-006）');
+{
+  const ep = (k) => 'https://fcm.googleapis.com/fcm/send/e006-' + k + ':APA91b-test';
+  const rows = () => gas.sheet('通知の宛先').data.slice(1);
+  const col = (n) => gas.sheet('通知の宛先').data[0].indexOf(n);
+  const mineN = () => rows().filter((r) => (r[col('ログインした人のID')] || r[col('部員ID（本人が選んだ名前）')]) === IS).length;
+  ok(api({ op: 'pushRegister', token: ISHI, sub: { endpoint: 'https://nothing-here.googleapis.com/x/abcdef' }, kinds: ['cheer'] }).error === 'bad_push', '実在しない通知サービスのホスト（googleapis.com の下の作り名）は断る');
+  ok(api({ op: 'pushRegister', token: ISHI, sub: { endpoint: 'https://web.push.apple.com/e006-iphone' }, kinds: ['cheer'] }).ok, 'iPhone（Apple）の宛先は登録できる');
+  for (let k = 1; k <= 8; k++) { gas.clock.offset += 1000; api({ op: 'pushRegister', token: ISHI, sub: { endpoint: ep(k) }, kinds: ['cheer'] }); }
+  const left = rows().map((r) => r[col('宛先')]);
+  ok(mineN() === 5 && left.indexOf(ep(8)) >= 0 && left.indexOf(ep(1)) < 0, '1人の端末は5台まで。超えたら前の端末から入れかわる（' + mineN() + '台）');
+  // 種類を0にすると、宛先を残さない
+  const r0 = api({ op: 'pushRegister', token: ISHI, sub: { endpoint: ep(8) }, kinds: [] });
+  ok(r0.ok && r0.push === null && rows().every((r) => r[col('宛先')] !== ep(8)), '受け取る種類が0なら、宛先を残さない');
+  // まとめて送るときに1件が例外になっても、ほかは届き、失敗も数える
+  gas.push.respond = (q) => (q.url === ep(7) ? 'throw' : 201);
+  gas.push.sent.length = 0;
+  const out = gas.run('withReq', (f) => f.sendPush_(f.pushTargets_('cheer').filter((x) => (x.staffId || x.memberId) === IS), () => ({ title: 't', body: 'b' })));
+  gas.push.respond = () => 201;
+  const r7 = rows().find((r) => r[col('宛先')] === ep(7));
+  ok(out.sent >= 3 && r7 && +r7[col('失敗回数')] === 1, '1件が送れない（例外）ときも、ほかの端末には届き、送れなかった宛先の失敗を数える（' + out.sent + '件届いた）');
 }
 section('シートのキャッシュ');
 ok(afChecks > 10 && !afBad.length, '書いたあとに一緒に返す最新の情報は、読み直したものと同じ（' + afChecks + '回）' + (afBad.length ? '：違い ' + afBad.slice(0, 6).join(' / ') : ''));

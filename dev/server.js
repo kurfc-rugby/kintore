@@ -48,7 +48,9 @@ function seed() {
   const LD = staff(id['前田 剛'], 'test-lead-1');
   st = api({ op: 'state' });
   const today = st.today;
+  const off0 = gas.clock.offset; // メニューは今日以降にしか作れない（A-011）ので、作る日の日付にしてから作る
   for (let d = L.addDays(L.weekStart(today), -42); d <= L.addDays(today, 9); d = L.addDays(d, 1)) {
+    if (d < today) gas.setToday(d); else gas.clock.offset = off0;
     const w = L.dow(d);
     const mk = (menu) => api({ op: 'saveMenu', token: LD, menu: Object.assign({ date: d, detail: '', note: '' }, menu) });
     if (w === 1) {
@@ -114,7 +116,7 @@ seed();
 if (process.env.SETLOG) { gas.run('withReq', (f) => f.setupTestEnv()); console.log('setlog（テスト環境）で動かします'); }
 
 const TYPES = { '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.webp': 'image/webp', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.mp4': 'video/mp4', '.jpg': 'image/jpeg', '.json': 'application/json; charset=utf-8' };
-let OPDELAY = {}, OPFAIL = {}; const OPLOG = [];
+let OPDELAY = {}, OPFAIL = {}, FAKEVER = ''; const OPLOG = [];
 http.createServer((req, res) => {
   if (req.url.split('?')[0] === '/__ops') { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(OPLOG.splice(0))); return; }
   const url = req.url.split('?')[0];
@@ -133,6 +135,10 @@ http.createServer((req, res) => {
     OPFAIL = {}; new URL(req.url, 'http://x').searchParams.forEach((v, k) => { OPFAIL[k] = +v; });
     res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: true, fail: OPFAIL })); return;
   }
+  if (url === '/__ver') { // テスト用：サーバーの版をちがう版に見せる（例 /__ver?v=9.0.0。空で元に戻す）
+    FAKEVER = new URL(req.url, 'http://x').searchParams.get('v') || '';
+    res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: true, ver: FAKEVER })); return;
+  }
   if (url === '/__delay') { // テスト用：操作ごとに返事を遅らせる（例 /__delay?clipStart=3000&clipDraft=1500）
     OPDELAY = {}; new URL(req.url, 'http://x').searchParams.forEach((v, k) => { OPDELAY[k] = +v; });
     res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: true, delay: OPDELAY })); return;
@@ -149,6 +155,7 @@ http.createServer((req, res) => {
         let out;
         if (OPFAIL[op] > 0) { OPFAIL[op]--; out = JSON.stringify({ ok: false, error: 'server_error', message: 'サーバーでエラーが起きました。少し待ってもう一度試してください。' }); OPLOG.push(op + '!@' + (Date.now() % 100000)); setTimeout(() => { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(out); }, d > 0 ? d : 0); return; }
         try { out = gas.run('doPost', { postData: { contents: body } }).text; } catch (e) { out = JSON.stringify({ ok: false, error: 'server_error', message: String(e) }); }
+        if (FAKEVER && op === 'state') { try { const o = JSON.parse(out); if (o.version) { o.version = FAKEVER; out = JSON.stringify(o); } } catch (e) { /* noop */ } }
         OPLOG.push(op + '@' + (Date.now() % 100000));
         setTimeout(() => { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(out); }, d > 0 ? d : 0);
       }, d < 0 ? -d : 0);

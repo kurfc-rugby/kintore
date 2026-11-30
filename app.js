@@ -3,7 +3,7 @@
   'use strict';
   const L = window.KLogic;
   const API = window.KINTORE_API;
-  const VERSION = '2.27.3-t11';
+  const VERSION = '2.27.3-t12';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -133,6 +133,14 @@
     el.innerHTML = '<span>アプリの新しいバージョンがあります</span><button class="btn small" data-act="sw-update">更新する</button>';
     document.body.appendChild(el);
   }
+  // サーバーのほうが新しい版なら、画面（アプリ）も新しい版があるか見に行く（F-005：古い画面のまま使い続けない）。1回の起動で1回だけ
+  let verAsked = false;
+  function checkServerVersion(d) {
+    if (verAsked || !d || !d.version || !L.newerVersion(d.version, VERSION)) return;
+    verAsked = true;
+    if (PWA.reg) PWA.reg.update().catch(() => { /* つながらなければ、次に開いたとき */ });
+    if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') window.__verAsked = d.version;
+  }
   // ---------- 通知 ----------
   const PUSH = { endpoint: null, ready: false };
   const PUSH_KINDS = [
@@ -172,7 +180,7 @@
       }
     }
     const r = await api('pushRegister', { sub: sub.toJSON(), memberId: PREF.self || '', kinds: kinds, deviceName: deviceName() });
-    PUSH.endpoint = sub.endpoint; store.set('pushKinds', r.push.kinds); store.set('pushSync', L.todayJST());
+    PUSH.endpoint = sub.endpoint; store.set('pushKinds', r.push ? r.push.kinds : []); store.set('pushSync', L.todayJST()); // 種類が0ならサーバーは宛先を残さない（E-006）
     if (!quiet && S.route.name === 'settings') render();
     return r.push;
   }
@@ -241,7 +249,7 @@
       if (perm !== 'granted') { sheetErrorIn(f, '通知が許可されませんでした。「許可」を押すと受け取れます。'); if (after) after(false); else render(); return; }
     }
     await busy(btn, async () => {
-      try { const r = await registerPush(kinds); if (after) after(true, r); else toast(r.kinds.length ? '通知をオンにしました。「テスト通知を送る」で確かめられます' : '受け取れる通知がありません（自分の名前を選んでください）'); }
+      try { const r = (await registerPush(kinds)) || { kinds: [] }; if (after) after(true, r); else toast(r.kinds.length ? '通知をオンにしました。「テスト通知を送る」で確かめられます' : '受け取れる通知がありません（自分の名前を選んでください）'); }
       catch (e) { sheetErrorIn(f, e.message); }
     });
   }
@@ -424,6 +432,7 @@
 
   function setData(d) {
     S.data = d;
+    checkServerVersion(d);
     const gate = d.locked || d.needLogin;
     S.idx = gate ? null : L.buildIndex(d);
     // 全員ログイン（setlog）：「わたし」はログインした本人だけ。選手なら自分の名前を自動で選び、選手でない人（幹部・見るだけ）は、
@@ -1999,7 +2008,8 @@
     openSheet(w ? 'メニューを編集' : 'メニューを作成',
       '<form data-form="menu" class="form">' + (w ? '<input type="hidden" name="id" value="' + w.id + '">' : '') +
       (!w && tpls.length ? '<label>型から作る<span class="opt">任意</span><select data-act-change="tpl-fill"><option value="">使わない</option>' + tpls.map((t) => '<option value="' + t.id + '">' + esc(t.title) + (t.repeat.length ? '（' + repeatLabel(t) + '）' : '') + '</option>').join('') + '</select></label>' : '') +
-      '<label>実施予定日<input type="date" name="date" value="' + v.date + '" required></label>' +
+      '<label>実施予定日<input type="date" name="date" value="' + v.date + '"' + (w && w.date < S.data.today ? ' readonly' : ' min="' + S.data.today + '"') + ' required></label>' +
+      (w && w.date < S.data.today ? '<p class="hint">過ぎた日のメニューは、名前や内容だけ直せます（日付・対象を変えると、その日に記録の無い人が「実施していない」になるため）。</p>' : '') + // A-011
       menuFields(v, { focus: !w && !prefill }) +
       (w && w.templateId && !w.edited ? '<p class="hint">このメニューは繰り返しの型から作られています。ここで直すと、型を直してもこの日はそろわなくなります。</p>' : '') +
       '<p class="form-err" hidden></p>' +
@@ -2199,7 +2209,7 @@
       (changed ? '・<em>未保存</em>' : row.vid ? '・動画で記録' : (row.saved && row.by ? '・記録：' + esc(nameOf(row.by)) : '')) +
       (can('admin') && row.saved && !changed && !row.vid ? '・<button class="textbtn" data-act="rec-del" data-id="' + m.id + '">取り消す</button>' : '') + '</small></div>' +
       (row.locked
-        ? '<div class="rec-lock" title="' + (row.vid ? '動画でついた記録です。外すときは「動画」から取り消します' : 'ほかのマネージャーがつけた記録です') + '">' + icon(row.vid ? 'cam' : 'lock') + '<span>実施した</span></div>'
+        ? '<div class="rec-lock" title="' + (row.vid ? '動画でついた記録です。外すときは、その日の動画を開いて「取り消す」を押します' : 'ほかのマネージャーがつけた記録です') + '">' + icon(row.vid ? 'cam' : 'lock') + '<span>実施した</span></div>'
         : '<button class="rec-btn" data-act="rec-toggle" data-id="' + m.id + '" aria-pressed="' + cur + '">' + icon('check') + '<span>実施した</span></button>') +
       '</li>';
   }
@@ -2379,7 +2389,7 @@
     if (can('admin')) {
       h += '<section class="block"><div class="block-h"><h2>管理者メニュー</h2></div><h3 class="sub3">部員と記録</h3><ul class="links">' +
         '<li><a href="#members">部員の追加・編集・権限<small>ポジション・取り組み方の設定は「まとめて編集」が便利です</small></a></li>' +
-        '<li><button data-act="perms-open">役職をまとめて付け替え<small>新年度の主将・副主将・マネージャーの交代。新しい人の暗証番号もまとめて発行します</small></button></li>' +
+        '<li><button data-act="perms-open">役職をまとめて付け替え<small>' + (loginAll() ? '管理者の付け替え（主将・副主将・マネージャーは会計アプリの名簿の役割で決まります）。新しく管理者にした人だけ、最初の暗証番号を発行します' : '新年度の主将・副主将・マネージャーの交代。新しい人の暗証番号もまとめて発行します') + '</small></button></li>' +
         '<li><button data-act="trash-open">取り消した記録<small>まちがえて取り消した「実施した」を戻せます</small></button></li>' +
         (loginAll() ? '<li><button data-act="regs-open">部員の登録<small>だれが登録したか。本人ではない登録は消せます</small></button></li>' +
           '<li><button data-act="guests-open">見るだけの人<small>監督・コーチ・OB など。' + (S.data.guests || []).length + '人</small></button></li>' : '') +
@@ -2422,7 +2432,7 @@
     const sorted = sortMembers(list).sort((a, b) => rank[a.perm] - rank[b.perm]);
     openSheet('役職をまとめて付け替え',
       '<form data-form="perms" class="form"><p class="lead-line small">主将・副主将・マネージャーは、会計アプリの名簿の役割で決まります（交代は名簿の役割を変えます）。ここでは管理者だけを付け替えます。変えた人だけ保存します。</p>' +
-      '<p class="hint">' + (loginAll() ? 'まだ登録していない人には、' : '新しくログインする人（一般部員から変えた人）には、') + '最初の暗証番号をまとめて発行して、次の画面に出します。' + (loginAll() ? 'もう自分で登録している人は、今の暗証番号のままです（役職を変えた人は、いったんログアウトされます）。一般部員に戻した人は、暗証番号が消えるので、自分でもう一度登録します。' : '一般部員に戻した人はログインできなくなります。') + '自分自身はここでは変えられません。</p>' +
+      '<p class="hint">' + (loginAll() ? '新しく管理者にした人で、まだ登録していない人には、最初の暗証番号を発行して次の画面に出します。もう自分で登録している人は、今の暗証番号のままです（管理者を付け外しした人は、いったんログアウトされます）。' : '新しくログインする人（一般部員から変えた人）には、最初の暗証番号をまとめて発行して、次の画面に出します。一般部員に戻した人はログインできなくなります。') + '自分自身はここでは変えられません。</p>' +
       '<ul class="pm-list">' + sorted.map((m) => '<li class="pm-top"><span><b>' + esc(m.name) + '</b><small>' + esc(m.grade || '') + (m.player ? '・' + esc(m.position || m.group || '') : '・' + esc(m.clubRole)) + (m.perm !== 'admin' && m.perm !== 'member' ? '・' + esc(PERM[m.perm]) + '（名簿の役割）' : '') + '</small></span>' +
         '<select name="p_' + m.id + '" data-cur="' + (m.perm === 'admin' ? 'admin' : 'member') + '" aria-label="' + esc(m.name) + 'を管理者にするか"' + (m.id === me().id ? ' disabled' : '') + '>' +
         ['member', 'admin'].map((r) => '<option value="' + r + '"' + ((m.perm === 'admin' ? 'admin' : 'member') === r ? ' selected' : '') + '>' + (r === 'admin' ? '管理者' : '管理者でない') + '</option>').join('') + '</select></li>').join('') + '</ul>' +
@@ -2440,6 +2450,21 @@
     } catch (e) { openSheet('取り消した記録', '<p class="form-err">' + esc(e.message) + '</p>'); }
   }
   function openPinRequest() {
+    // 全員ログイン版：ログイン画面で選んだ名前で頼む（名前の一覧は出さない。C-001）
+    if (loginAll()) {
+      const ppl = (S.data && S.data.people) || [], sel = ppl.find((x) => x.id === S.loginId);
+      if (!sel) return;
+      if (ppl.filter((x) => x.admin).length <= 1) {
+        openSheet('暗証番号を忘れたとき', '<p class="lead-line small">管理者が ' + esc(sel.name) + ' さん1人だけなので、アプリからは頼めません。</p>' +
+          '<p class="hint">部のスプレッドシート（KURFC 筋トレ管理アプリ（データ））のメニュー<b>「筋トレ管理」→「管理者を登録／暗証番号を出し直す」</b>で、新しい暗証番号を出してください。</p>' +
+          '<div class="actions"><button class="btn primary" data-act="sheet-close">閉じる</button></div>');
+        return;
+      }
+      openSheet('暗証番号を忘れたとき',
+        '<form data-form="pinreq" class="form"><input type="hidden" name="memberId" value="' + esc(sel.id) + '"><p class="lead-line small"><b>' + esc(sel.name) + '</b> さんの暗証番号の出し直しを、ほかの管理者に頼みます。新しい最初の暗証番号を出してもらったら、その番号でログインしてください。</p>' +
+        '<p class="form-err" hidden></p><div class="actions"><button type="button" class="btn" data-act="sheet-close">戻る</button><button class="btn primary" type="submit">依頼を送る</button></div></form>');
+      return;
+    }
     const staff = (S.data && S.data.staff) || [];
     openSheet('暗証番号を忘れたとき',
       '<form data-form="pinreq" class="form"><p class="lead-line small">管理者に「暗証番号を出し直してほしい」と依頼を送ります。管理者が新しい最初の暗証番号を出したら、本人に直接伝えてもらってください。</p>' +
@@ -2490,7 +2515,7 @@
       (loginAll() ? '<tr><td><b>動画が取り消された</b><small>本人だけ。理由つき</small></td><td>取り消されたらすぐ</td></tr>' +
         '<tr><td><b>動画の確認</b><small>幹部だけ。確認待ちの動画・「審議」</small></td><td>届いたらすぐ</td></tr>' +
         '<tr><td><b>免除の申し込み</b><small>主将・副主将・管理者だけ</small></td><td>届いたらすぐ</td></tr>' +
-        '<tr><td><b>みんなの動画</b><small>オンにした人だけ。だれが出したか（自分の動画は来ない）</small></td><td>だれかが出すたびにすぐ</td></tr>' +
+        '<tr><td><b>みんなの動画</b><small>通知をオンにすると届きます（数が多いので、いらなければ「設定」→「通知」で外す）。だれが出したか（自分の動画は来ない）</small></td><td>だれかが出すたびにすぐ</td></tr>' +
         '<tr><td><b>免除が認められた・認められなかった</b><small>申し込んだ本人</small></td><td>決まったらすぐ</td></tr>' : '') +
       '<tr><td><b>暗証番号の再発行の依頼</b><small>管理者だけ（ログインして設定）</small></td><td>依頼が来たらすぐ</td></tr></tbody></table>' +
       '<div class="toolbar">' + goBtn('#settings/push', '通知の設定を開く') + '</div>' +
@@ -2517,7 +2542,7 @@
       ['about', 'all', 'このアプリでできること', '全体の流れ',
         (loginAll() ? '<ul class="dots"><li>選手は、筋トレをしたらアプリで <b>2秒の動画</b> を撮って送ります。送るとその日は <b>「実施した」</b> になります</li>' +
         '<li>全員が <b>自分の名前と暗証番号でログイン</b> して使います。ログインした本人が「わたし」です</li>' +
-        '<li>みんなの動画は <b>「動画」</b> で見られます。応援スタンプを送れます。筋トレしているように見えない動画は<b>「審議」</b>を押すと、幹部が確認します（押したことは本人には伝わりません）。幹部は確認して取り消すこともできます</li>' +
+        '<li>みんなの動画は、ホームの<b>「今日の動画」→「すべて見る」</b>で見られます。応援スタンプを送れます。筋トレしているように見えない動画は<b>「審議」</b>を押すと、幹部が確認します（押したことは本人には伝わりません）。幹部は確認して取り消すこともできます</li>' +
         '<li><b>週' + g + '回以上（月曜〜日曜）がマスト</b>。ホームで「まだの人」、ランキングで回数がわかります</li>' +
         '<li>主将・副主将のメニュー・自己ベスト・称号・体重の変化・通知もあります</li></ul>' +
         '<div class="flow"><span>筋トレ<small>アプリで2秒撮る</small></span>' + icon('next') + '<span>送る<small>自動で「実施した」</small></span>' + icon('next') + '<span>みんな<small>動画・ランキングで見る</small></span></div>' :
@@ -2531,8 +2556,8 @@
         '<ul class="dots"><li><b>iPhone</b>：送り終わるまでアプリを開いたままにしてください（閉じると、次にアプリを開いたときに続きを送ります）</li>' +
         '<li><b>Android</b>：「待たずに戻る」で閉じても、裏で送ります</li>' +
         '<li>電波が弱くて送れないと、画面の上に<b>「送れていない動画」</b>が出ます。電波のよいところで<b>「送る」</b>を押すと送り直せます</li>' +
-        '<li>動画は<b>3か月</b>で消えます。みんなの動画は<b>「動画」</b>で見られます</li>' +
-        '<li>幹部に取り消されると「実施した」が外れます。撮り直すと<b>確認待ち</b>になり、幹部が確認すると「実施した」に戻ります</li>' +
+        '<li>動画は<b>3か月</b>で消えます。みんなの動画は、ホームの<b>「今日の動画」→「すべて見る」</b>で見られます</li>' +
+        '<li>幹部に取り消されると「実施した」が外れます。<b>その日のうちに</b>撮り直すと<b>確認待ち</b>になり、幹部が確認すると「実施した」に戻ります。次の日からはその日の分を撮り直せないので、筋トレしていたらマネージャーに伝えてください</li>' +
         '<li>動画が24時間届かないときも、「実施した」は自動で外れます</li></ul>' +
         tip('「今日の数字」は毎日変わる数字です。アプリのカメラで、その日に撮ったことがわかるようにしています。')] : null,
       loginAll() ? ['icon', 'all', '自分のアイコン', '絵文字・写真',
@@ -2568,7 +2593,7 @@
       loginAll() ? ['new', 'all', '新しくなったところ', '動画で記録・全員ログイン・アイコン・免除の申し込み',
         '<ul class="dots"><li><b>動画で「実施した」</b>：選手は筋トレをしたらアプリで2秒の動画を送ります。送るとその日は「実施した」になります（マネージャーが押さなくてよくなりました）</li>' +
         '<li><b>全員ログイン</b>：自分の名前と暗証番号で登録して使います。ログインした本人が「わたし」です</li>' +
-        '<li><b>みんなの動画</b>：「動画」でその日の動画が見られます。応援スタンプを送れます。筋トレしているように見えない動画は「審議」で幹部に確認してもらえます</li>' +
+        '<li><b>みんなの動画</b>：ホームの「今日の動画」→「すべて見る」で、その日の動画が見られます。応援スタンプを送れます。筋トレしているように見えない動画は「審議」で幹部に確認してもらえます</li>' +
         '<li><b>アイコン</b>：自分のページで、絵文字か写真のアイコンを決められます</li>' +
         '<li><b>免除の申し込み</b>：けが・病気・試験で休むときは、自分のページから申し込めます。主将・副主将が認めると免除になります</li>' +
         '<li><b>カレンダーから動画</b>：自分のページのカレンダーで、印のある日を押すと、その日の動画が開きます</li>' +
@@ -2620,7 +2645,7 @@
         '<ul class="dots"><li>忘れたとき：ログイン画面の<b>「暗証番号を忘れたとき」</b>→ 名前を選んで依頼 → 管理者が新しい番号を出してくれます</li>' +
         '<li>5回まちがえると15分ログインできません</li><li>なくしたスマホは「設定」→「ログインしている端末」からログアウトできます</li></ul>'],
       loginAll() ? ['clipcheck', 'manager', '動画を確認する', '確認待ち・審議・取り消す',
-        steps(['「動画」の <b>「確認」</b>（数字は確認が要る本数。ホームにも出ます）', '<b>確認待ち</b>（取り消された日に撮り直した動画）は、見て<b>「確認して『実施した』に」</b>', '部員が<b>「審議」</b>を押した動画は、見て<b>「問題なし」</b>か<b>「取り消す」</b>（理由は本人に届きます）']) +
+        steps(['ホームの<b>「確認が要る動画」</b>を押す（または「今日の動画」→「すべて見る」→上の<b>「確認」</b>。数字は確認が要る本数）', '<b>確認待ち</b>（取り消された日に撮り直した動画）は、見て<b>「確認して『実施した』に」</b>', '部員が<b>「審議」</b>を押した動画は、見て<b>「問題なし」</b>か<b>「取り消す」</b>（理由は本人に届きます）']) +
         '<ul class="dots"><li>取り消すと、その日の「実施した」が外れます</li><li>動画が24時間届かなかった日は、自動で取り消されます</li></ul>'] : null,
       ['record', 'manager', '実施記録をつける', '押すだけ・まとめて・確認して保存',
         steps(['下の <b>「記録」</b> を開く（日付は今日。' + kbd('‹') + ' で前の日にもつけられます）', 'やった人の <b>「実施した」</b> を押す（もう一度押すと戻る）', '<b>「保存する」</b>→ 内容を確かめて <b>「この内容で保存」</b>']) +
@@ -2666,7 +2691,9 @@
         '<li>「設定」→ <b>「見るだけの人」</b>：監督・コーチ・OB などを追加すると、最初の暗証番号が出ます。本人に直接伝えてください</li>' +
         '<li>アイコンがふさわしくないときは、その人のページで<b>「アイコンを元に戻す」</b></li></ul>'] : null,
       ['roles', 'admin', '役職の交代・暗証番号', '新年度の主将・副主将・マネージャー',
-        steps(['「設定」→ <b>「役職をまとめて付け替え」</b>', '新しい主将・副主将・マネージャーを選んで保存 → <b>最初の暗証番号</b>がまとめて出るので本人に伝える' + (loginAll() ? '（もう自分で登録している人は、今の暗証番号のまま。一般部員に戻した人は、自分でもう一度登録します）' : '')]) +
+        (loginAll()
+          ? steps(['主将・副主将・マネージャーの交代は、<b>会計アプリの名簿の「役割」</b>を変える（筋トレアプリにもそのまま反映。本人は自分の暗証番号のまま）', '管理者を変えるときは「設定」→ <b>「役職をまとめて付け替え」</b>で選んで保存 → 新しく管理者にした人で、まだ登録していない人には<b>最初の暗証番号</b>が出るので本人に伝える'])
+          : steps(['「設定」→ <b>「役職をまとめて付け替え」</b>', '新しい主将・副主将・マネージャーを選んで保存 → <b>最初の暗証番号</b>がまとめて出るので本人に伝える'])) +
         '<ul class="dots"><li>暗証番号の<b>再発行の依頼</b>はホームと設定に出ます →「発行」</li><li>通知の「暗証番号の再発行の依頼」をオンにすると、スマホにも届きます</li></ul>'],
       ['settings', 'admin', '部のルールの設定', loginAll() ? '週の目標回数・オフ期間' : '週の目標回数・オフ期間・合言葉',
         '<ul class="dots"><li><b>週の目標回数</b>：いまは週' + g + '回（1〜7回）</li><li><b>部全体のオフ期間</b>：試験期間・合宿など、全員の目標をなしに</li>' +
@@ -2872,7 +2899,7 @@
       { r: 'home', sel: '.selfcard', t: 'わたし', p: '自分の今週の回数と、<b>あと何回で達成</b>かが出ます。届いた応援もここ。押すと自分のページ（自己ベスト・称号・体重の変化）。' },
       { r: 'home', sel: '.home-clips', login: 1, t: '今日の1本を撮る', p: () => (mePlayer() ? '筋トレをしたら' : '選手は筋トレをしたら') + '<b>「今日の1本を撮る」</b>（または下の<b>「撮る」</b>）で<b>2秒の動画</b>を送ります。日時と今日の数字は自動で入り、送るとその日は<b>「実施した」</b>になります。みんなの動画もここで見られます。' },
       { r: 'clips', login: 1, sel: () => $('.view-clips .clip-grid') || $('.view-clips .clip-unit') || $('.view-clips .toolbar'), t: 'みんなの動画・審議',
-        p: () => '<b>「動画」</b>では、部員みんなのその日の動画が見られます（日・週で切り替え）。押すと大きく見られて、応援スタンプも送れます。' +
+        p: () => 'ここが<b>みんなの動画</b>です（ホームの「今日の動画」→「すべて見る」で来られます）。部員みんなのその日の動画が見られます（日・週で切り替え）。押すと大きく見られて、応援スタンプも送れます。' +
           (me() && me().perm !== 'guest' ? '<br>筋トレしているように見えない動画は、<b>「審議」</b>を押すと、幹部が動画を見て判断します。<b>押したことは本人には伝わりません</b>。' : '') },
       { r: 'home', sel: '.todaycard', t: '今日のメニュー', p: '主将・副主将が出した今日のメニューです。押すと内容と、種目ごとの<b>フォームの動画</b>が見られます。' },
       { r: 'home', sel: '.board', t: '部全体の数字', p: '部全体の実施回数と、<b>週{g}回（マスト）</b>を達成した人の割合です。すぐ上で<b>週間・月間</b>を切り替えられ、矢印で前の週・月も見られます。' },
@@ -2910,7 +2937,7 @@
     admin: { name: '管理者', perm: 'admin', steps: [
       { r: 'settings', sel: '.links a[href="#members"]', t: '部員', p: '部員の追加・編集・権限。ポジションや取り組み方は<b>「まとめて編集」</b>が便利です。' },
       { r: 'members', sel: '[data-act="bulk-open"]', t: 'まとめて編集', p: '学年・ポジション・取り組み方を、表でまとめて直せます。' },
-      { r: 'settings', sel: '[data-act="perms-open"]', t: '役職の付け替え', p: '新年度の主将・副主将・マネージャーの交代はここ。新しい人の<b>暗証番号</b>もまとめて発行します。' },
+      { r: 'settings', sel: '[data-act="perms-open"]', t: '役職の付け替え', p: () => (loginAll() ? '<b>管理者</b>の付け替えはここ（主将・副主将・マネージャーは、会計アプリの名簿の役割で決まります）。新しく管理者にした人だけ、最初の<b>暗証番号</b>を発行します。' : '新年度の主将・副主将・マネージャーの交代はここ。新しい人の<b>暗証番号</b>もまとめて発行します。') },
       { r: 'settings', sel: '[data-act="regs-open"]', login: 1, t: '部員の登録', p: 'だれがいつ登録したか。本人ではない登録や、暗証番号を忘れた選手は<b>「登録を消す」</b>→ 本人がもう一度登録できます。' },
       { r: 'settings', sel: '[data-act="guests-open"]', login: 1, t: '見るだけの人', p: '監督・コーチ・OB などを追加すると、<b>最初の暗証番号</b>が出ます。本人に直接伝えてください。' },
       { r: 'settings', sel: '[data-act="trash-open"]', t: '取り消した記録', p: 'まちがえて取り消した「実施した」を戻せます。' },
@@ -3171,7 +3198,7 @@
     return '<div class="pmain setup-push"><label class="pk swk swmain"><span><b>通知を受け取る</b><small class="pstate' + (on ? ' on' : denied ? ' ng' : '') + '">' + state + '</small></span>' +
       '<input type="checkbox" class="sw" role="switch" data-act-change="setup-push"' + (on ? ' checked' : '') + (denied ? ' disabled' : '') + ' aria-label="通知を受け取る"></label>' +
       (denied ? pushDeniedHelp() : '') + '<p class="form-err" hidden></p></div>' +
-      '<p class="hint">' + (on ? '届くもの' : 'オンにすると届くもの') + '：' + kinds.map((k) => k[1]).join('・') + '。いらないものは「設定」→「通知」で外せます。</p>';
+      '<p class="hint">' + (on ? '届くもの' : 'オンにすると届くもの') + '：' + kinds.map((k) => k[1]).join('・') + '。いらないものは「設定」→「通知」で外せます。' + (kinds.some((k) => k[0] === 'clipnew') ? '<b>みんなの動画</b>は、だれかが出すたびに届くので数が多くなります。多いと感じたら、これだけ外してください。' : '') + '</p>';
   }
   /** もう登録している人で、アイコンがまだの人に1回だけ聞く（この端末で1回） */
   function maybeIconAsk() {
@@ -3283,7 +3310,7 @@
       '<form data-form="pin" class="form">' +
       (forced ? '<p class="lead-line small">最初のログインです。自分だけが知っている暗証番号に変えてください。</p><input type="hidden" name="oldPin" value="' + esc(oldPin || '') + '">'
         : '<label>今の暗証番号<input type="password" name="oldPin" autocomplete="current-password" required autofocus></label>') +
-      '<label>新しい暗証番号<span class="opt">半角6文字以上</span><input type="password" name="newPin" autocomplete="new-password" minlength="6" required' + (forced ? ' autofocus' : '') + '></label>' +
+      '<label>新しい暗証番号<span class="opt">半角6文字以上（123456 のような番号は不可）</span><input type="password" name="newPin" autocomplete="new-password" minlength="6" required' + (forced ? ' autofocus' : '') + '></label>' +
       '<label>もう一度<input type="password" name="newPin2" autocomplete="new-password" minlength="6" required></label>' +
       '<p class="form-err" hidden></p>' +
       '<div class="actions">' + (forced ? '<button type="button" class="btn" data-act="logout">ログアウト</button>' : '<button type="button" class="btn" data-act="sheet-close">やめる</button>') +
@@ -3776,7 +3803,7 @@
     } else if (sel) {
       form = '<form data-form="register" class="form"><input type="hidden" name="memberId" value="' + esc(sel.id) + '">' +
         '<p class="lead-line small"><b>' + esc(sel.name) + '</b> さん、はじめての登録です。自分だけが知っている暗証番号を決めてください。次からはこの暗証番号でログインします。</p>' +
-        '<label>暗証番号<span class="opt">半角6文字以上</span><input type="password" name="pin" autocomplete="new-password" minlength="6" required autofocus></label>' +
+        '<label>暗証番号<span class="opt">半角6文字以上（123456 のような番号は不可）</span><input type="password" name="pin" autocomplete="new-password" minlength="6" required autofocus></label>' +
         '<label>もう一度<input type="password" name="pin2" autocomplete="new-password" minlength="6" required></label>' +
         '<p class="form-err" role="alert" hidden></p><button class="btn primary wide" type="submit">登録してはじめる</button>' +
         '<p class="hint">自分の名前で登録してください。ほかの人の名前で登録すると、管理者が消します。</p></form>';
@@ -4628,7 +4655,8 @@
     const name = memberName(c.m);
     const acts = [];
     if (m && m.perm !== 'guest' && !own && c.st !== 'canceled' && !c.local) acts.push('<button class="btn' + (c.mine ? ' on' : '') + '" data-act="clip-flag" data-id="' + esc(c.id) + '" aria-pressed="' + !!c.mine + '">' + (c.mine ? '審議を取り消す' : '審議') + '</button>');
-    if (staff && c.st !== 'canceled') {
+    if (staff && c.st !== 'canceled' && own) acts.push('<p class="clip-own-note">自分の動画は、ほかの幹部が確認します。</p>'); // E-005
+    if (staff && c.st !== 'canceled' && !own) {
       if (c.st === 'pending' || c.nf) acts.push('<button class="btn primary" data-act="clip-approve" data-id="' + esc(c.id) + '">' + (c.st === 'pending' ? '確認して「実施した」に' : '問題なし') + '</button>');
       acts.push('<button class="btn danger" data-act="clip-cancel-open" data-id="' + esc(c.id) + '">取り消す</button>');
     }

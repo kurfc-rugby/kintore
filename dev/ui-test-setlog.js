@@ -822,6 +822,21 @@ async function guideOverflow(pg) {
     ok(!g.gate && g.login, 'ホーム画面のアイコンから開くと、いつもどおりログイン画面');
   }
 
+  // サーバーのほうが新しい版なら、画面の新しい版を見に行く（F-005）
+  {
+    console.log('■ サーバーと画面の版がちがうとき');
+    const q = await mk();
+    await q.p.goto(BASE); await q.p.waitForTimeout(1500);
+    ok(await q.p.evaluate(() => window.__verAsked === undefined), '同じ版のときは、何もしない');
+    await q.p.evaluate(() => fetch('/__ver?v=9.0.0'));
+    await q.p.reload(); await q.p.waitForTimeout(1500);
+    ok(await q.p.evaluate(() => window.__verAsked === '9.0.0'), 'サーバーのほうが新しい版なら、画面の新しい版を見に行く');
+    await q.p.evaluate(() => fetch('/__ver?v=1.0.0'));
+    await q.p.reload(); await q.p.waitForTimeout(1500);
+    ok(await q.p.evaluate(() => window.__verAsked === undefined), 'サーバーのほうが古い版なら、見に行かない');
+    await q.p.evaluate(() => fetch('/__ver?v='));
+    await q.c.close();
+  }
   // 動画の一覧の読み込みが1回失敗しても「読み込んでいます…」のままにならない（B-003）
   {
     console.log('■ 動画の一覧が読めなかったとき');

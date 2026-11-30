@@ -529,10 +529,19 @@
     return out;
   }
 
+  /** 版の比べ方（F-005）：'2.27.3-t11' のような版で、a が b より新しいか。数字のかたまりを前から比べる */
+  function newerVersion(a, b) {
+    const na = String(a || '').match(/\d+/g) || [], nb = String(b || '').match(/\d+/g) || [];
+    for (let i = 0; i < Math.max(na.length, nb.length); i++) {
+      const x = Number(na[i] || 0), y = Number(nb[i] || 0);
+      if (x !== y) return x > y;
+    }
+    return false;
+  }
   function pct(rate) { return rate === null || rate === undefined ? '－' : Math.round(rate * 100) + '%'; }
 
   return {
-    pad: pad, ymd: ymd, parse: parse, fmt: fmt, isDate: isDate, addDays: addDays, dow: dow, weekStart: weekStart,
+    newerVersion: newerVersion, pad: pad, ymd: ymd, parse: parse, fmt: fmt, isDate: isDate, addDays: addDays, dow: dow, weekStart: weekStart,
     weekRange: weekRange, monthRange: monthRange, addMonths: addMonths, todayJST: todayJST, dateList: dateList,
     prevPeriod: prevPeriod, nextPeriod: nextPeriod,
     buildIndex: buildIndex, getRec: getRec, inRoster: inRoster, inRosterRange: inRosterRange, isTarget: isTarget, hasPosition: hasPosition,
