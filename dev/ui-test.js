@@ -715,7 +715,14 @@ async function guideOverflow(pg) {
     }
     await p3.waitForTimeout(400);
     const href = await p3.locator('.rrank a').first().getAttribute('href');
-    const push = await p3.evaluate((h) => new Promise((res) => { location.hash = h; requestAnimationFrame(() => res(document.documentElement.dataset.vt || '')); }), href);
+    // 切り替えの動きの種類（data-vt）を、付いた瞬間に見る（次の描画を待つだけだと、hashchange より先に見てしまうことがある）
+    const push = await p3.evaluate((h) => new Promise((res) => {
+      const seen = [];
+      const mo = new MutationObserver(() => { const v = document.documentElement.dataset.vt; if (v) seen.push(v); });
+      mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-vt'] });
+      location.hash = h;
+      setTimeout(() => { mo.disconnect(); res(seen[0] || document.documentElement.dataset.vt || ''); }, 500);
+    }), href);
     await p3.waitForTimeout(600);
     ok(push === 'push' && await p3.locator('.main.view-member').count() === 1, '部員の詳細へは右から進む動き');
     await p3.goBack(); await p3.waitForTimeout(600);

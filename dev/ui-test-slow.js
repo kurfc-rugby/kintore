@@ -68,7 +68,7 @@ const shot = async (p, name) => { if (SHOT) { require('fs').mkdirSync(SHOT, { re
     await p.waitForTimeout(300);
     ok(await p.locator('form[data-form="register"] button[type="submit"][disabled]').count() === 1, '返事を待つ間は「登録」のボタンが押せない（くるくるが出る）');
     await p.waitForSelector('.board', { timeout: 25000 });
-    const ops = await opsOf(p);
+    const ops = await opsOf();
     ok(ops.filter((o) => /^register/.test(o)).length === 1, '「登録」を3回押しても、送るのは1回（' + ops.filter((o) => /^register/.test(o)).length + '回）');
     await skipSetup(p);
     ok(await p.locator('.home-clips').count() === 1, '往復2秒でもホームが出る');
@@ -91,10 +91,15 @@ const shot = async (p, name) => { if (SHOT) { require('fs').mkdirSync(SHOT, { re
 
     console.log('■ Google のエラー画面（HTML）が返ったとき：読み込み');
     await hook(p, '/__html?n=1&op=state&status=200');
+    await opsOf();
+    await p.reload(); await p.waitForTimeout(9000);
+    const ops1 = (await opsOf()).filter((o) => /^state/.test(o)).map((o) => o.replace(/@\d+/, ''));
+    ok(await p.locator('.banner.err').count() === 0 && ops1.join() === 'state#,state', '1回だけ HTML が返ったときは、少し待って自動でやり直す（エラーを出さない）（' + ops1.join(' ') + '）');
+    await hook(p, '/__html?n=3&op=state&status=200'); // 3回続けて（やり直しても）だめ
     await p.reload();
     await p.waitForSelector('.banner.err', { timeout: 20000 }).catch(() => {});
     const ban = await p.locator('.banner.err').innerText().catch(() => '');
-    ok(/読み込んだ情報を表示しています/.test(ban) && await p.locator('.home-clips').count() === 1, '読み込みで HTML が返っても、前に読み込んだ情報を出して、そう伝える（' + ban.replace(/\s+/g, ' ').slice(0, 60) + '）');
+    ok(/読み込んだ情報を表示しています/.test(ban) && await p.locator('.home-clips').count() === 1, 'やり直しても HTML が返るときは、前に読み込んだ情報を出して、そう伝える（' + ban.replace(/\s+/g, ' ').slice(0, 60) + '）');
     await shot(p, '03-state-html');
     await p.click('.banner.err [data-act="reload"]');
     await p.waitForSelector('.banner.err', { state: 'detached', timeout: 20000 }).catch(() => {});
@@ -105,7 +110,7 @@ const shot = async (p, name) => { if (SHOT) { require('fs').mkdirSync(SHOT, { re
   {
     console.log('■ Google のエラー画面（HTML）が返ったとき：はじめて開いた端末');
     const { p } = await mk();
-    await hook(p, '/__html?n=1&op=state&status=500');
+    await hook(p, '/__html?n=3&op=state&status=500');
     await p.goto(BASE);
     await p.waitForSelector('.boot [data-act="reload"]', { timeout: 20000 }).catch(() => {});
     const bt = await p.locator('.boot').innerText().catch(() => '');
@@ -125,7 +130,7 @@ const shot = async (p, name) => { if (SHOT) { require('fs').mkdirSync(SHOT, { re
     await p.fill('form[data-form="mlogin"] input[name="pin"]', 'test-mgr-01');
     await p.click('form[data-form="mlogin"] button[type="submit"]'); await p.waitForSelector('.board', { timeout: 25000 }); await skipSetup(p);
     // 動画の「確認」の一覧で 429（混み合い）の HTML
-    await hook(p, '/__html?n=1&op=clips&status=429');
+    await hook(p, '/__html?n=3&op=clips&status=429');
     await p.evaluate(() => { location.hash = '#clips/queue'; });
     await p.waitForSelector('.clip-err, .clip-grid, .empty:not(.loading)', { timeout: 20000 }).catch(() => {});
     ok(await p.locator('.clip-err [data-act="clips-retry"]').count() === 1, '動画の一覧で 429（混み合い）の HTML が返ると「読み込めませんでした［もう一度］」');
@@ -137,22 +142,24 @@ const shot = async (p, name) => { if (SHOT) { require('fs').mkdirSync(SHOT, { re
     const who = await row.locator('.rec-n b').innerText();
     await row.locator('.rec-btn').click();
     await p.click('[data-act="rec-confirm"]'); await p.waitForSelector('[data-act="rec-save"]');
-    // 1回目：サーバーは保存したが、返事が HTML（保存できたかどうか、画面からはわからない）
-    await hook(p, '/__html?n=1&op=saveRecords&status=500&done=1');
-    await opsOf(p);
+    // 3回続けて HTML（やり直してもだめ）：エラーを出し、入れた内容は残す
+    await hook(p, '/__html?n=3&op=saveRecords&status=500');
+    await opsOf();
     await p.click('[data-act="rec-save"]');
-    await p.waitForSelector('#sheet-root .form-err, #sheet-root .sheet-err, .sheet .err', { timeout: 20000 }).catch(() => {});
+    await p.waitForSelector('#sheet-root .form-err', { timeout: 30000 }).catch(() => {});
     await p.waitForTimeout(500);
     const errT = await p.locator('#sheet-root').innerText().catch(() => '');
-    ok(/正しい返事がありませんでした/.test(errT), '保存で HTML が返ると、確認の画面のまま「サーバーから正しい返事がありませんでした」と出る');
+    ok(/正しい返事がありませんでした/.test(errT), 'やり直しても保存で HTML が返ると、確認の画面のまま「サーバーから正しい返事がありませんでした」と出る');
     ok(await p.locator('.rec-row.changed').count() === 1, '入れた内容は消えない（もう一度押せる）');
     await shot(p, '05-save-html');
-    // 2回目：ふつうに返る。同じ記録が二重にならない
+    // サーバーは保存したが、返事が HTML（保存できたかどうか、画面からはわからない）→ 自動でやり直す（同じ記録は二重にならない）
+    await hook(p, '/__html?n=1&op=saveRecords&status=500&done=1');
+    await opsOf();
     await p.evaluate(() => { const b = document.querySelector('[data-act="rec-save"]'); b.click(); b.click(); });
-    await p.waitForFunction(() => [...document.querySelectorAll('.toast')].some((t) => /保存しました/.test(t.textContent)), null, { timeout: 20000 }).catch(() => {});
-    ok((await toasts(p)).some((t) => /保存しました/.test(t)) && await p.locator('.rec-row.changed').count() === 0, 'もう一度「保存」を押すと保存できる');
-    const ops = await opsOf(p);
-    ok(ops.filter((o) => /^saveRecords/.test(o)).length === 2, '2回目は、続けて押しても1回だけ送る（1回目と合わせて2回）');
+    await p.waitForFunction(() => [...document.querySelectorAll('.toast')].some((t) => /保存しました/.test(t.textContent)), null, { timeout: 25000 }).catch(() => {});
+    ok((await toasts(p)).some((t) => /保存しました/.test(t)) && await p.locator('.rec-row.changed').count() === 0, '保存のあとで HTML が返っても、自動でやり直して「保存しました」');
+    const ops = (await opsOf()).filter((o) => /^saveRecords/.test(o)).map((o) => o.replace(/@\d+/, ''));
+    ok(ops.join() === 'saveRecords#,saveRecords', '「保存」を2回押しても送るのは1回。HTML のあとの自動のやり直しが1回（' + ops.join(' ') + '）');
     const st = await p.evaluate(() => fetch('/exec', { method: 'POST', body: JSON.stringify({ op: 'state', token: localStorage.getItem('kintoreTest.token') ? JSON.parse(localStorage.getItem('kintoreTest.token')) : '' }) }).then((r) => r.json()));
     const mem = (st.members || []).find((m) => m.name === who.replace(/免除$/, ''));
     const recs = mem ? (st.records || []).filter((r) => r[0] === mem.id && r[1] === st.today) : [];
@@ -166,8 +173,8 @@ const shot = async (p, name) => { if (SHOT) { require('fs').mkdirSync(SHOT, { re
     await register(p, '石川 大地', 'ishi-pin-1');
     await p.click('form[data-form="register"] button[type="submit"]'); await p.waitForSelector('.board', { timeout: 25000 }); await skipSetup(p);
     // ① が HTML（サーバーは何もしていない）
-    await hook(p, '/__html?n=1&op=clipStart&status=200');
-    await opsOf(p);
+    await hook(p, '/__html?n=3&op=clipStart&status=200'); // やり直しても3回続けてだめ
+    await opsOf();
     await shootAndSend(p);
     await p.waitForSelector('[data-act="cam-meter-close"]', { timeout: 30000 }).catch(() => {});
     const mt = await p.locator('#cam-meter').innerText().catch(() => '');
@@ -180,7 +187,7 @@ const shot = async (p, name) => { if (SHOT) { require('fs').mkdirSync(SHOT, { re
     if (await p.locator('.banner [data-act="clip-retry"]').count()) await p.click('.banner [data-act="clip-retry"]');
     await p.waitForFunction(() => !localStorage.getItem('kintoreTest.clipQueue'), null, { timeout: 40000 }).catch(() => {});
     await p.waitForTimeout(2500);
-    const ops = await opsOf(p);
+    const ops = await opsOf();
     const mine = await p.evaluate(() => fetch('/exec', { method: 'POST', body: JSON.stringify({ op: 'clips', nothumb: true, token: JSON.parse(localStorage.getItem('kintoreTest.token')) }) }).then((r) => r.json()));
     const meId = await p.evaluate(() => fetch('/exec', { method: 'POST', body: JSON.stringify({ op: 'state', token: JSON.parse(localStorage.getItem('kintoreTest.token')) }) }).then((r) => r.json()).then((s) => s.me.id));
     ok(!(await p.evaluate(() => localStorage.getItem('kintoreTest.clipQueue'))) && (mine.clips || []).filter((c) => c.m === meId).length === 1, '送り直すと届き、動画は1本だけ（' + ops.filter((o) => /^clip(Start|Upload)/.test(o)).join(' ').replace(/@\d+/g, '') + '）');
@@ -206,6 +213,50 @@ const shot = async (p, name) => { if (SHOT) { require('fs').mkdirSync(SHOT, { re
     const my = (mine.clips || []).filter((c) => c.m === s.me.id);
     ok(my.length === 1 && my[0].nv === 0, 'サーバーが受け取ったあとで HTML が返っても、送り直しで二重にならず、動画も届く（' + my.length + '本）');
     ok((s.records || []).filter((r) => r[0] === s.me.id && r[1] === s.today && +r[2] === 1).length === 1, '「実施した」も1つだけ');
+    await p.context().close();
+  }
+
+  {
+    console.log('■ 同時に送る本数・混んでいたときのやり直し（F-007）・動画の先読み（F-022）');
+    const { p } = await mk();
+    const vids = [];
+    p.on('request', (q) => { if (/"op":"clipVideo"/.test(q.postData() || '')) vids.push(Date.now()); });
+    await p.goto(BASE); await p.waitForSelector('.login-gate', { timeout: 20000 });
+    await pick(p, 'マネ 花子');
+    await p.fill('form[data-form="mlogin"] input[name="pin"]', 'test-mgr-01');
+    await p.click('form[data-form="mlogin"] button[type="submit"]'); await p.waitForSelector('.board', { timeout: 25000 }); await skipSetup(p);
+    await p.waitForTimeout(6000);
+    await hook(p, '/__inflight');
+    await p.reload(); await p.waitForSelector('.board', { timeout: 25000 }); await p.waitForTimeout(12000);
+    let inf = await hook(p, '/__inflight');
+    ok(inf.max <= 2, '開いた直後（読み込み・サムネイル・アイコン）も、サーバーへ同時に送るのは2本まで（最大' + inf.max + '本：' + inf.at.join('・') + '）');
+    // まとめて頼んでも2本ずつ。裏の読み込み（サムネイル・アイコン）は1本まで
+    await hook(p, '/__inflight');
+    const order = await p.evaluate(async () => {
+      const done = [];
+      const one = (op, pl) => window.__api(op, pl).then(() => done.push(op)).catch(() => done.push(op + '!'));
+      await Promise.all([one('icons', { ids: [] }), one('icons', { ids: [] }), one('clipThumbs', { ids: [] }), one('menuArchive'), one('trash')]);
+      return done;
+    });
+    inf = await hook(p, '/__inflight');
+    const bgAtMax = inf.at.filter((o) => o === 'icons' || o === 'clipThumbs').length;
+    ok(inf.max <= 2 && bgAtMax <= 1, '5つ同時に頼んでも、送るのは2本ずつ。裏の読み込みは1本まで（最大' + inf.max + '本：' + inf.at.join('・') + '）');
+    ok(order.indexOf('menuArchive') < order.indexOf('clipThumbs') && order.indexOf('trash') < order.indexOf('clipThumbs'), '押した操作（一覧を開くなど）は、裏の読み込みより先に送る（' + order.join('→') + '）');
+    // 混んでいて断られたら、読むだけの操作は少し待って2回までやり直す。保存できたかわからない操作はやり直さない
+    await hook(p, '/__html?n=2&op=state&status=429'); await opsOf();
+    const r1 = await p.evaluate(() => window.__api('state').then((r) => !!r.ok).catch((e) => 'err:' + e.code));
+    let o1 = (await opsOf()).filter((o) => /^state/.test(o)).map((o) => o.replace(/@\d+/, ''));
+    ok(r1 === true && o1.join() === 'state#,state#,state', '読み込みは、2回断られても3回目で読める（' + o1.join(' ') + '）');
+    await hook(p, '/__html?n=1&op=stamp&status=200'); await opsOf();
+    const r2 = await p.evaluate(() => window.__api('stamp', { target: 'x', event: 'g:2026-12-01', kind: 'clap' }).then(() => 'ok').catch((e) => e.code));
+    o1 = (await opsOf()).filter((o) => /^stamp/.test(o)).map((o) => o.replace(/@\d+/, ''));
+    ok(r2 === 'network' && o1.join() === 'stamp#', '応援など、届いたかわからない操作は、自動ではやり直さない（' + o1.join(' ') + '）');
+    // 動画の先読み：Wi‑Fi かどうかわからない端末（このテストのブラウザ）は、押すまで取らない
+    vids.length = 0;
+    await p.evaluate(() => { location.hash = '#clips'; }); await p.waitForTimeout(6000);
+    const n0 = vids.length;
+    if (await p.locator('.clip-grid .clip-card').count()) { await p.click('.clip-grid .clip-card'); await p.waitForTimeout(5000); }
+    ok(n0 === 0 && vids.length === 1, 'Wi‑Fi かわからないときは、動画を先に取らない（押したら1本だけ取る）（先読み' + n0 + '本・押したあと' + vids.length + '本）');
     await p.context().close();
   }
 

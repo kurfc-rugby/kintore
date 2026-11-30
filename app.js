@@ -3,7 +3,7 @@
   'use strict';
   const L = window.KLogic;
   const API = window.KINTORE_API;
-  const VERSION = '2.27.4-t1';
+  const VERSION = '2.27.4-t2';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -35,9 +35,25 @@
   const nl2br = (s) => esc(s).replace(/\n/g, '<br>');
   // 端末にしまう名前の頭。テスト環境は 'kintoreTest'（本番と同じ github.io なので混ざらないように）
   const SP = (window.KINTORE_STORE || 'kintore') + '.';
+  // 端末の保存場所（localStorage・約5MB）は、同じ github.io の本番・テスト環境・会計アプリで分け合っている。
+  // いっぱいで書けないときは、また取ってこられるもの（前に読み込んだ情報・アイコンの写真など）から消して書き直す（F-017）。
+  // ログイン（token）・送れていない動画の一覧（clipQueue）・記録の下書きなどは消さない。会計アプリのものにはさわらない
+  const SPARE = ['state2', 'icons', 'clipTimes'];
+  const OTHER_SP = SP === 'kintore.' ? 'kintoreTest.' : 'kintore.'; // 同じ場所を使う、もう一方の環境（本番⇔テスト）
   const store = {
     get(k, d) { try { const v = localStorage.getItem(SP + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
-    set(k, v) { try { localStorage.setItem(SP + k, JSON.stringify(v)); } catch (e) { /* 保存できなくても動く */ } },
+    set(k, v) {
+      let s;
+      try { s = JSON.stringify(v); } catch (e) { return false; }
+      const put = () => { try { localStorage.setItem(SP + k, s); return true; } catch (e) { return false; } };
+      if (put()) return true;
+      const drops = SPARE.filter((x) => x !== k).map((x) => SP + x).concat(SPARE.map((x) => OTHER_SP + x));
+      for (const d of drops) {
+        try { if (localStorage.getItem(d) == null) continue; localStorage.removeItem(d); } catch (e) { continue; }
+        if (put()) return true;
+      }
+      return false; // 保存できなくても動く（次に開いたときに読み込み直す）
+    },
     del(k) { try { localStorage.removeItem(SP + k); } catch (e) { /* noop */ } }
   };
   const md = (s) => +s.slice(5, 7) + '/' + +s.slice(8, 10);
@@ -382,7 +398,38 @@
       : RESEND_OK[op] ? '時間内に返事がありませんでした。電波のよい所で、もう一度「保存」を押してください（同じ記録が二重になることはありません）。'
         : '時間内に返事がありませんでした。保存できたかどうか、画面を読み込み直して確かめてから、もう一度試してください。' };
   }
-  async function api(op, payload) {
+  // 同時に送る本数（F-007）：ウェブアプリは持ち主1人の実行として数えられ、Google の「同時に動ける数」に上限がある。
+  // 1台から一度に送るのは2本まで。裏の読み込み（サムネイル・アイコン・動画の先読み）は1本まで（押した操作を待たせない）
+  const NET_MAX = 2, NET_BG_MAX = 1;
+  const BG_OPS = { clipThumbs: 1, icons: 1 };
+  const NET = { n: 0, bg: 0, q: [] };
+  function netNext() {
+    while (NET.n < NET_MAX && NET.q.length) {
+      let i = NET.q.findIndex((x) => !x.bg); // 押した操作を先に
+      if (i < 0) { if (NET.bg >= NET_BG_MAX) return; i = 0; }
+      const it = NET.q.splice(i, 1)[0];
+      NET.n++; if (it.bg) NET.bg++;
+      let done = false;
+      it.go(() => { if (done) return; done = true; NET.n--; if (it.bg) NET.bg--; netNext(); });
+    }
+  }
+  const netTake = (bg) => new Promise((go) => { NET.q.push({ bg: bg, go: go }); netNext(); });
+  // 混んでいて断られたとき（Google のエラー画面・429・5xx・サーバーのロック待ち）に、少し待って自動でやり直してよい操作（F-007）
+  // ＝読むだけ・同じ内容を送り直しても二重にならない操作。ほかの操作は、保存できたかどうかわからないので自動ではやり直さない
+  const RETRY_OK = Object.assign({ clipThumbs: 1, icons: 1, clipStart: 1, clipDraft: 1, clipUpload: 1 }, READ_OPS, RESEND_OK);
+  const RETRY_WAIT = [1200, 3000];
+  async function api(op, payload, opt) {
+    const free = await netTake(!!(opt && opt.bg) || !!BG_OPS[op]);
+    try {
+      for (let k = 0; ; k++) {
+        try { return await apiOnce(op, payload); } catch (e) {
+          if (!(e && e.busy) || !RETRY_OK[op] || k >= RETRY_WAIT.length) throw e;
+          await new Promise((ok) => setTimeout(ok, RETRY_WAIT[k] + Math.random() * 1500)); // みんなが同じ時刻にやり直さないよう、少しずらす
+        }
+      }
+    } finally { free(); }
+  }
+  async function apiOnce(op, payload) {
     const body = Object.assign({ op: op, device: DEVICE }, payload || {});
     if (S.token) body.token = S.token;
     if (S.viewToken) body.viewToken = S.viewToken;
@@ -400,10 +447,11 @@
       }
       try { j = await res.json(); } catch (e) {
         if (ctl && ctl.signal.aborted) throw timeoutError(op);
-        throw { code: 'network', message: 'サーバーから正しい返事がありませんでした。少し待ってもう一度試してください。' };
+        // Google のエラー画面（HTML）：同時に動ける数の上限など、混んでいるとき（busy＝やり直してよいことがある）
+        throw { code: 'network', busy: true, message: 'サーバーから正しい返事がありませんでした。少し待ってもう一度試してください。' };
       }
     } finally { clearTimeout(timer); }
-    if (!j.ok) throw { code: j.error, message: j.message || 'エラーが起きました。' };
+    if (!j.ok) throw { code: j.error, busy: j.error === 'busy', message: j.message || 'エラーが起きました。' };
     if (j._state) { if (j._state.ok) S.after = { d: j._state, at: Date.now() }; delete j._state; }
     return j;
   }
@@ -3098,7 +3146,7 @@
     }
     tip.style.left = tx / k + 'px'; tip.style.top = ty / k + 'px';
   }
-  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__tourEl = () => TOUR && TOUR.el; window.__clipCacheClear = () => { S.clipCache = {}; S.clipErr = {}; }; window.__guideOpen = (i, fakePush) => { if (fakePush && !PUSH.endpoint) PUSH.endpoint = 'https://example.invalid/dev'; openGuide(i); return guideList().length; }; window.__setupOpen = (i) => { openSetup(() => {}); if (SETUP && i) setupGo(i); return SETUP ? SETUP.list.length : 0; }; window.__clipThumbReset = () => { S.clipThumb = {}; THUMB.asked = {}; }; } // 開発時のテスト用
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__tourEl = () => TOUR && TOUR.el; window.__clipCacheClear = () => { S.clipCache = {}; S.clipErr = {}; }; window.__guideOpen = (i, fakePush) => { if (fakePush && !PUSH.endpoint) PUSH.endpoint = 'https://example.invalid/dev'; openGuide(i); return guideList().length; }; window.__setupOpen = (i) => { openSetup(() => {}); if (SETUP && i) setupGo(i); return SETUP ? SETUP.list.length : 0; }; window.__clipThumbReset = () => { S.clipThumb = {}; THUMB.asked = {}; }; window.__api = (op, payload, opt) => api(op, payload, opt); window.__net = () => ({ n: NET.n, bg: NET.bg, q: NET.q.length }); } // 開発時のテスト用
   function endTour(done) {
     if (!TOUR) return;
     const t = TOUR; TOUR = null;
@@ -4391,7 +4439,11 @@
       });
     } finally { clipRetrying = false; S.clipSending = false; render(); }
     if (left && !CAM.meter) toast('電波が弱くて送れませんでした。つながったら自動で送ります', 'err');
+    // 送れなかった動画は、電波があれば少しあとで自動で送り直す（サーバーが混んでいたときも）（F-007）。30秒・1分・…と間をあけて6回まで
+    if (left && navigator.onLine && clipAgainN < 6) { clearTimeout(clipAgainT); clipAgainT = setTimeout(() => { clipAgainN++; retryClips(); }, 30000 * (clipAgainN + 1)); }
+    if (!left) clipAgainN = 0;
   }
+  let clipAgainT = 0, clipAgainN = 0;
   function queueBanner() {
     const q = qList();
     if (!q.length || !S.data || !S.data.me) return '';
@@ -4516,10 +4568,10 @@
   }
   /** 動画を取ってきて、再生できる形（Blob の URL）にする。同じ動画を2回取りに行かない */
   S.clipLoad = {};
-  function clipVideoUrl(c) {
+  function clipVideoUrl(c, bg) {
     if (S.clipUrl[c.id]) return Promise.resolve(S.clipUrl[c.id]);
     if (S.clipLoad[c.id]) return S.clipLoad[c.id];
-    const p = api('clipVideo', { id: c.id }).then((r) => {
+    const p = api('clipVideo', { id: c.id }, { bg: !!bg }).then((r) => {
       const bin = atob(r.data), u = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
       return (S.clipUrl[c.id] = URL.createObjectURL(new Blob([u], { type: r.mime })));
@@ -4527,21 +4579,20 @@
     S.clipLoad[c.id] = p;
     return p;
   }
-  /** 一覧が出たら、上から3本の動画を裏で先に取っておく（押したらすぐ再生できる）。
-   *  1本ずつ順番に取る。スマホの「データセーバー」がオンのときはやめておく */
-  const prefetchQ = [];
-  let prefetching = false;
-  function prefetchClips(list, n) {
-    if (navigator.connection && navigator.connection.saveData) return;
-    (list || []).filter((c) => !c.nv && !c.gone && !c.local && c.st !== 'canceled' && !S.clipUrl[c.id]).slice(0, n || 3)
-      .forEach((c) => { if (!prefetchQ.some((x) => x.id === c.id)) prefetchQ.push(c); });
-    runPrefetch();
-  }
-  async function runPrefetch() {
-    if (prefetching) return;
-    prefetching = true;
-    try { while (prefetchQ.length) { const c = prefetchQ.shift(); try { await clipVideoUrl(c); } catch (e) { /* 押したときにもう一度 */ } } }
-    finally { prefetching = false; }
+  /** 一覧を見ていたら、いちばん上の動画を1本だけ裏で先に取っておく（押したらすぐ再生できる）（F-022）。
+   *  通信量と「同時に動ける数」を使いすぎないよう、Wi‑Fi のときだけ・一覧を2秒見てから。データセーバーがオンならしない。
+   *  Wi‑Fi かどうかがわからない端末（iPhone など）では先読みしない（押してから取る） */
+  let prefetchT = 0;
+  const onWifi = () => { const c = navigator.connection; return !!(c && !c.saveData && (c.type === 'wifi' || c.type === 'ethernet')); };
+  function prefetchClips(list) {
+    if (!onWifi()) return;
+    const c = (list || []).find((x) => !x.nv && !x.gone && !x.local && x.st !== 'canceled' && !S.clipUrl[x.id]);
+    if (!c) return;
+    clearTimeout(prefetchT);
+    prefetchT = setTimeout(() => {
+      if (!$('#app .clip-card[data-id="' + c.id + '"]') || S.clipUrl[c.id] || S.clipLoad[c.id]) return; // 一覧をもう見ていない・もう取った
+      clipVideoUrl(c, true).catch(() => { /* 押したときにもう一度 */ });
+    }, 2000);
   }
   const memberName = (id) => { const m = (S.data.members || []).find((x) => x.id === id); return m ? m.name : ''; };
   function clipCard(c, opt) {

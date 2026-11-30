@@ -240,12 +240,24 @@ function create(opts) {
     /** 会計アプリが名簿を書き換えたことにする（会計アプリは KurfcRoster.touch() を呼ぶ） */
     drive,
     accountingEdit: (fnEdit) => { fnEdit(master.getSheetByName('部員')); KurfcRoster.touch(); cache.remove('k:roster'); },
-    /** 同時に動くまね（F-002）：Code.gs の関数 name が呼ばれた直後に、別の実行 other を1回だけ差し込む */
-    interleave: (name, other) => {
+    /** 同時に動くまね（F-002）：Code.gs の関数 name が呼ばれた直後（before なら直前）に、別の実行 other を1回だけ差し込む */
+    interleave: (name, other, opt) => {
       const orig = sandbox[name];
       if (typeof orig !== 'function') throw new Error('no function ' + name);
-      sandbox[name] = function () { const r = orig.apply(this, arguments); sandbox[name] = orig; runOther(other); return r; };
+      sandbox[name] = function () {
+        sandbox[name] = orig;
+        if (opt && opt.before) { runOther(other); return orig.apply(this, arguments); }
+        const r = orig.apply(this, arguments); runOther(other); return r;
+      };
     },
+    /** Code.gs の関数 name が呼ばれたとき（1回だけ）、呼ばれる前に spy() を動かす（いまの実行のまま。のぞくだけ） */
+    spy: (name, fnSpy) => {
+      const orig = sandbox[name];
+      if (typeof orig !== 'function') throw new Error('no function ' + name);
+      sandbox[name] = function () { sandbox[name] = orig; fnSpy.apply(this, arguments); return orig.apply(this, arguments); };
+    },
+    /** いま、だれかがロックを持っているか */
+    lockHeld: () => kLock.held,
     /** 同時に動くまね（F-002）：次にキャッシュで re に合う鍵を読んだ直後に、別の実行 other を1回だけ差し込む */
     onCacheRead: (re, other) => { cacheHook = { re: re, other: other }; },
     /** 10分たったことにする（覚えておいた名簿・作り置きを忘れる） */

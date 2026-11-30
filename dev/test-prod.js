@@ -234,6 +234,36 @@ section('1時間ごとの処理（本番では入れる）');
   ok(gas.push.triggers.some((t) => t.getHandlerFunction() === 'pushHourly'), '本番では1時間ごとの処理（通知・毎日の作業・作り置き）を入れる');
 }
 
+section('1時間ごとの処理：変わっていない表は読み直さない・バックアップの書き込みはロックの外（F-021）');
+{
+  gas.cache.remove('k:warmfull');
+  const w1 = gas.run('warmTables_');
+  ok(w1.read >= 10 && w1.kept === 0, '6時間に1回は、全部の表をシートから読み直す（' + w1.read + '表）');
+  const w2 = gas.run('warmTables_');
+  ok(w2.read === 0 && w2.kept === w1.read, '次の1時間は、書きかわっていない表を読み直さない（期限だけのばす）（読み直し' + w2.read + '・のばした' + w2.kept + '）');
+  const today = gas.run('today_');
+  r = api({ op: 'saveExempt', token: MG, memberId: id['前田 剛'], from: today, to: today, reason: 'けが', note: '' });
+  const w3 = gas.run('warmTables_');
+  ok(r.ok && w3.read >= 1 && w3.read <= 3 && w3.kept >= w1.read - 3, '書きかわった表（免除など）だけ読み直す（読み直し' + w3.read + '表）');
+  // 作り置きの中身は、シートから読み直したものと同じ
+  const s1 = JSON.stringify(api({ op: 'state', token: A }), (k, v) => (k === '_t' ? undefined : v));
+  gas.forget();
+  const s2 = JSON.stringify(api({ op: 'state', token: A }), (k, v) => (k === '_t' ? undefined : v));
+  ok(s1 === s2, '読み直さなかった表の作り置きも、シートの中身と同じ');
+  // バックアップ：読むのはロックの中、書くのはロックの外（その間もほかの人が保存できる）
+  gas.props.setProperty('BACKUP_LAST', '2026-01-01');
+  let inRead = null, inWrite = null, saved = null;
+  gas.spy('backupRead_', () => { inRead = gas.lockHeld(); });
+  gas.spy('backupWrite_', () => { inWrite = gas.lockHeld(); });
+  gas.interleave('backupWrite_', () => { saved = gas.api({ op: 'saveExempt', token: MG, memberId: id['小川 陽向'], from: today, to: today, reason: '体調', note: '' }); }, { before: true });
+  const bk = gas.run('withReq', (f) => f.weeklyBackup_());
+  ok(bk && inRead === true && inWrite === false, '毎週のバックアップ：表を読むのはロックの中、書くのはロックの外（読む' + inRead + '・書く' + inWrite + '）');
+  ok(saved && saved.ok, 'バックアップを書いている間に、ほかの人が保存できる（ロックを持っていない）');
+  // 1時間ごとの処理にかかった時間を覚える
+  gas.run('pushHourly');
+  let hl = null; try { hl = JSON.parse(gas.props.getProperty('HOURLY_LAST') || 'null'); } catch (e) { hl = null; }
+  ok(hl && hl.ms >= 0 && hl.steps && 'daily' in hl.steps && 'backup' in hl.steps && hl.warm && 'read' in hl.warm, '1時間ごとの処理にかかった時間を、スクリプトのプロパティ（HOURLY_LAST）に残す');
+}
 section('見るだけの人を消す（guestDelete）');
 {
   const EP = 'https://fcm.googleapis.com/fcm/send/guest-device:APA91b-prod';

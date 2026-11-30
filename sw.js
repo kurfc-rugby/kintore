@@ -6,7 +6,7 @@
  *  通知（push）… 中身は来ないので、サーバー（pushInbox）に取りに行って表示する
  *  動画（Background Sync・Android）… 画面を閉じても、端末にしまった動画をサーバーに送る
  * 版を上げるときは VERSION と、index.html の ?v= を一緒に変える。 */
-const VERSION = '2.27.4-t1';
+const VERSION = '2.27.4-t2';
 try { importScripts('config.js?v=' + VERSION); } catch (e) { /* 読めなくても画面はしまっておいたもので動く */ }
 // テスト環境（KINTORE_STORE = 'kintoreTest'）は、本番としまう場所の名前を分ける（同じ github.io の中なので）
 const CPREFIX = (self.KINTORE_STORE || 'kintore') + '-';
@@ -158,11 +158,19 @@ async function sendClips() {
   let retry = false;
   for (const it of items) {
     if (!(await clipTx(db, 'readonly', (st) => st.get(it.at)))) continue; // 画面が先に送った
+    // Google が混んでいて断られた（エラーの画面（HTML）・429・5xx・ロック待ち）ときは、少し待って2回までやり直す（F-007）。
+    // clipStart・clipUpload は同じ動画を送り直しても二重にならない
     const post = async (body) => {
-      try {
-        const r = await fetch(self.KINTORE_API, { method: 'POST', redirect: 'follow', body: JSON.stringify(Object.assign({ device: it.device || '', token: it.token || '', mime: it.mime, thumb: it.thumb || '', recordedAt: it.at, code: it.code }, body)) });
-        return await r.json();
-      } catch (e) { return null; }
+      for (let k = 0; ; k++) {
+        let j = null, busy = false;
+        try {
+          const r = await fetch(self.KINTORE_API, { method: 'POST', redirect: 'follow', body: JSON.stringify(Object.assign({ device: it.device || '', token: it.token || '', mime: it.mime, thumb: it.thumb || '', recordedAt: it.at, code: it.code }, body)) });
+          try { j = await r.json(); } catch (e) { busy = true; }
+        } catch (e) { return null; } // 電波が無い
+        if (j && j.error === 'busy') busy = true;
+        if (!busy || k >= 2) return j;
+        await new Promise((ok) => setTimeout(ok, (k ? 3000 : 1200) + Math.random() * 1500));
+      }
     };
     let j = null;
     const tm = { at: it.at, by: '裏（Service Worker）', kb: Math.round(it.buf.byteLength / 1024) };

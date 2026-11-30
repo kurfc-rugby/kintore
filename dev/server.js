@@ -117,6 +117,8 @@ if (process.env.SETLOG) { gas.run('withReq', (f) => f.setupTestEnv()); console.l
 
 const TYPES = { '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.webp': 'image/webp', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.mp4': 'video/mp4', '.jpg': 'image/jpeg', '.json': 'application/json; charset=utf-8' };
 let OPDELAY = {}, OPFAIL = {}, FAKEVER = '', OPHTML = null; const OPLOG = [];
+// 同時に受けている /exec の数（F-007：1台から同時に送る本数を確かめる）。/__inflight で最大値を返して数え直す
+const INF = { n: 0, max: 0, ops: [] };
 // 本物の Apps Script がエラーのときに返す HTML の画面（同時に動ける数の上限・時間切れなど。JSON ではない）（F-003）
 const GAS_HTML = '<!DOCTYPE html><html><head><title>Error</title></head><body><div>Exception: Service invoked too many times for one user per minute.</div></body></html>';
 http.createServer((req, res) => {
@@ -141,6 +143,9 @@ http.createServer((req, res) => {
     FAKEVER = new URL(req.url, 'http://x').searchParams.get('v') || '';
     res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: true, ver: FAKEVER })); return;
   }
+  if (url === '/__inflight') {
+    res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ max: INF.max, now: INF.n, at: INF.ops })); INF.max = INF.n; INF.ops = []; return;
+  }
   if (url === '/__html') { // テスト用：次の n 回の返事を、本物の Apps Script のエラー画面（HTML）にする（F-003）
     // 例 /__html?n=1&op=state&status=200（op を省くとどの操作も。status は 200・429・500 など。done=1 なら、処理はしてから返事だけ HTML）
     const q = new URL(req.url, 'http://x').searchParams;
@@ -154,9 +159,12 @@ http.createServer((req, res) => {
   if (url === '/exec') {
     if (req.method !== 'POST') { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: true })); return; }
     let body = '';
+    INF.n++;
+    res.on('close', () => { INF.n--; });
     req.on('data', (c) => { body += c; });
     req.on('end', () => {
       let op = ''; try { op = JSON.parse(body).op || ''; } catch (e) { /* noop */ }
+      if (INF.n > INF.max) { INF.max = INF.n; INF.ops = [op]; } else if (INF.n === INF.max) INF.ops.push(op);
       const d = OPDELAY[op] != null ? OPDELAY[op] : OPDELAY.all != null ? OPDELAY.all : +(process.env.DELAY || 120);
       // 本物のエラー画面（HTML）で返す（F-003）。done でなければ処理はしない（同時に動ける数の上限などで、doPost まで来なかったとき）
       const html = OPHTML && OPHTML.n > 0 && (!OPHTML.op || OPHTML.op === op) ? OPHTML : null;

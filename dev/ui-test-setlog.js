@@ -49,9 +49,11 @@ async function guideOverflow(pg) {
 }
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
-  const mk = async () => {
+  const mk = async (o) => {
     const c = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, reducedMotion: 'reduce', permissions: ['camera', 'background-sync'] });
     await c.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+    // Wi‑Fi につながっているスマホのまね（Android の Chrome は navigator.connection.type でわかる）（F-022）
+    if (o && o.wifi) await c.addInitScript(() => { Object.defineProperty(navigator, 'connection', { configurable: true, value: { type: 'wifi', saveData: false, effectiveType: '4g', addEventListener() {}, removeEventListener() {} } }); });
     await c.addInitScript(() => { localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); });
     const p = await c.newPage();
     p.on('pageerror', (e) => errors.push(e.message));
@@ -171,7 +173,7 @@ async function guideOverflow(pg) {
   await p.evaluate(() => { location.hash = ''; }); await p.waitForTimeout(500);
 
   console.log('■ 別の部員が見る・審議');
-  const b = await mk();
+  const b = await mk({ wifi: true });
   const reqs = [];
   b.p.on('request', (q) => { const d = q.postData() || ''; if (/"op":"clipVideo"/.test(d)) reqs.push('video'); else if (/"op":"clips"/.test(d)) reqs.push('clips:' + (JSON.parse(d).from || '')); });
   await b.p.goto(BASE); await b.p.waitForSelector('.login-gate');
@@ -186,7 +188,7 @@ async function guideOverflow(pg) {
   await b.p.waitForTimeout(300);
   await b.p.evaluate(() => { location.hash = '#clips'; }); await b.p.waitForTimeout(2500);
   ok(await b.p.locator('.clip-grid .clip-card').count() >= 1, '「動画」の一覧に森さんの動画が出る');
-  ok(reqs.includes('video'), '一覧（ホームの今日の動画）が出たら、押す前に動画を先に取っておく');
+  ok(reqs.filter((x) => x === 'video').length === 1, 'Wi‑Fi のときは、一覧を見ていると、押す前にいちばん上の動画を1本だけ先に取っておく（F-022）（' + reqs.filter((x) => x === 'video').length + '本）');
   const yday = await b.p.evaluate(() => { const d = new Date(Date.now() + 9 * 3600e3 - 864e5); return d.toISOString().slice(0, 10); });
   ok(!reqs.includes('clips:' + yday), '最近35日の前の日は、手元の一覧ですぐ出るので先読みしない');
   await b.p.click('[data-act="clip-day"][data-v="-1"]'); await b.p.waitForTimeout(150);
@@ -928,6 +930,35 @@ async function guideOverflow(pg) {
     }
     ok(!bad.length, '幅320〜414px × 文字「標準・大・特大」で、案内の全ページの中のボタン・文字がはみ出さない' + (bad.length ? '（' + bad.slice(0, 8).join(' / ') + (bad.length > 8 ? ' ほか' + (bad.length - 8) + '件' : '') + '）' : ''));
     await g.c.close();
+  }
+
+  { // 端末の保存場所がいっぱいでも、ログインは残す（F-017）
+    console.log('■ 端末の保存場所（localStorage）がいっぱいのとき');
+    const q = await mk();
+    await q.p.goto(BASE); await q.p.waitForSelector('.login-gate');
+    const fill = await q.p.evaluate(() => {
+      // 同じ github.io の本番の環境が、前に読み込んだ情報で場所の大半を使っている。残りは会計アプリ（のつもり）の値で埋める
+      let size = 6 * 1024 * 1024;
+      while (size > 1024) { try { localStorage.setItem('kintore.state2', 'x'.repeat(size)); break; } catch (e) { size = Math.floor(size * 0.9); } }
+      let i = 0, step = 65536;
+      while (step >= 1) { try { localStorage.setItem('kaikei.fill' + i, 'y'.repeat(step)); i++; } catch (e) { step = Math.floor(step / 2); } }
+      let full = false; try { localStorage.setItem('probe', 'z'); localStorage.removeItem('probe'); } catch (e) { full = true; }
+      return { size: size, n: i, full: full };
+    });
+    ok(fill.full && fill.size > 1e6, '（準備）保存場所をいっぱいにした（本番の前の情報 ' + Math.round(fill.size / 1024) + 'KB・ほか ' + fill.n + '件）');
+    await pick(q.p, 'マネ 花子');
+    await q.p.fill('form[data-form="mlogin"] input[name="pin"]', 'test-mgr-01');
+    await q.p.click('form[data-form="mlogin"] button[type="submit"]'); await q.p.waitForSelector('.board', { timeout: 8000 }).catch(() => {});
+    await q.p.waitForTimeout(1500);
+    const after = await q.p.evaluate((n) => ({ token: !!localStorage.getItem('kintoreTest.token'), other: localStorage.getItem('kintore.state2') !== null,
+      kaikei: Array.from({ length: n }, (_, i) => localStorage.getItem('kaikei.fill' + i) !== null).every(Boolean) }), fill.n);
+    ok(after.token, 'いっぱいでも、ログイン（token）は保存できる');
+    ok(!after.other, 'そのために消すのは、また取ってこられる「前に読み込んだ情報」（ここでは本番の環境の分）');
+    ok(after.kaikei, '会計アプリなど、ほかのアプリの値は消さない');
+    await q.p.reload(); await q.p.waitForTimeout(2500);
+    ok(await q.p.locator('.board').count() === 1 && await q.p.locator('.login-gate').count() === 0, '開き直しても、ログインしたまま');
+    await q.p.evaluate(() => { Object.keys(localStorage).filter((k) => /^kaikei\.fill/.test(k)).forEach((k) => localStorage.removeItem(k)); });
+    await q.c.close();
   }
 
   ok(errors.length === 0, '画面のエラーなし' + (errors.length ? '：' + errors.join(' / ') : ''));

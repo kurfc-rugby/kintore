@@ -10,7 +10,7 @@
  * 最初にやること：スプレッドシートのメニュー「筋トレ管理」→「管理者を登録」
  * 詳しくは 04_ドキュメント/筋トレ管理アプリ_使い方と引き継ぎ.md
  */
-const APP_VERSION = '2.27.4-t1';
+const APP_VERSION = '2.27.4-t2';
 const SCHEMA_VERSION = '12';
 const TZ = 'Asia/Tokyo';
 const SESSION_DAYS = 90;
@@ -629,7 +629,12 @@ function tcacheGet_(tkey, gen) {
 function tcachePut_(tkey, gen, t) {
   try {
     const s = JSON.stringify({ col: t.col, width: t.width, rows: t.rows, lastRow: t.lastRow });
-    const z = Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(s, 'application/json')).getBytes());
+    tcachePutZ_(tkey, gen, Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(s, 'application/json')).getBytes()));
+  } catch (x) { console.error(x); }
+}
+/** 縮めた中身 z を覚える（大きければ分けて）。期限は TCACHE_TTL */
+function tcachePutZ_(tkey, gen, z) {
+  try {
     const key = tdataKey_(tkey, gen), o = {};
     if (z.length <= TCACHE_CHUNK) o[key] = 'Z' + z;
     else {
@@ -2499,7 +2504,8 @@ function weeklyBackup_() {
   const h = hourJST_();
   if (last && last > addDays_(today, -BACKUP_EVERY_DAYS - 1) && (h < 3 || h >= 6)) return null;
   try {
-    const res = withLock_(function () { return backupNow_(today); });
+    // 読むのはロックの中（表どうしがそろった写しにする）。大きな書き込みはロックの外（その間もみんなが保存できるように）（F-021）
+    const res = backupWrite_(today, backupSnapshot_());
     if (prop_('BACKUP_ERR')) { PropertiesService.getScriptProperties().deleteProperty('BACKUP_ERR'); if (REQ_ && REQ_.props) delete REQ_.props.BACKUP_ERR; }
     return res;
   } catch (x) { console.error(x); backupFailed_(x); return null; } // 黙って止まらないように知らせる（F-014）
@@ -2532,8 +2538,16 @@ function backupCell_(v, key) {
   return /^[=+\-@]/.test(x) ? "'" + x : x;
 }
 /** いまの状態を、name のタブに写す（同じ名前のタブがあれば作り直す）。戻り値 { name, rows, url } */
-function backupNow_(name) {
-  const src = ss_(), book = backupBook_(true);
+function backupNow_(name) { return backupWrite_(name, backupRead_()); }
+/** ロックの中で、全部の表を読む（ほかの人の保存と混ざらない写しにする）。読むだけなので、作り置きの印は変えない */
+function backupSnapshot_() {
+  if (REQ_ && REQ_.lockDepth) return backupRead_();
+  const lock = LockService.getScriptLock();
+  try { lock.waitLock(25000); } catch (x) { throw err_('busy', 'いま混み合っています。少し待ってもう一度試してください。'); }
+  try { SpreadsheetApp.flush(); return backupRead_(); } finally { lock.releaseLock(); }
+}
+function backupRead_() {
+  const src = ss_();
   const out = [];
   let width = 3, tables = 0;
   Object.keys(DEF).forEach(function (k) {
@@ -2550,7 +2564,12 @@ function backupNow_(name) {
     width = Math.max(width, head.length);
     tables++;
   });
-  const rows = out.map(function (r) { const a = r.slice(0, width); while (a.length < width) a.push(''); return a; });
+  return { out: out, width: width, tables: tables };
+}
+/** 読んだ写しを、バックアップのスプレッドシートの name のタブに書く（ロックは要らない） */
+function backupWrite_(name, snap) {
+  const book = backupBook_(true), width = snap.width, tables = snap.tables;
+  const rows = snap.out.map(function (r) { const a = r.slice(0, width); while (a.length < width) a.push(''); return a; });
   let sh = book.getSheetByName(name);
   // 1つのスプレッドシートのセルの上限に届かないように、古いタブから消す（F-014）。入らなければ、同じ名前のタブも含めて何も消さない
   makeRoomForBackup_(book, Math.max(rows.length, 1000) * width - (sh ? sh.getMaxRows() * sh.getMaxColumns() : 0), sh);
@@ -3655,12 +3674,13 @@ const STAMP_EMOJI = { clap: '👏', fire: '🔥', muscle: '💪', party: '🎉',
 /** 1時間ごと（時間主導のトリガー）。応援のまとめと、土日の「今週あと○回」 */
 function pushHourly() {
   REQ_ = { tables: {}, ss: null, roster: null };
+  const t0 = Date.now(), T = {};
   try {
     if (!hourlyWanted_()) { dropHourly_(); return; } // テスト環境：自分のトリガーを消して終わる
     ensureSchema_();
     if (setlogOn_()) flushCommits_(); // 「送る」のメモが残っていればシートに書く
-    // 毎日の作業・毎週のバックアップ・毎月の操作の記録の整理（失敗しても通知は続ける）
-    [dailyMaint_, weeklyBackup_, archiveLogs_].forEach(function (f) { try { f(); } catch (x) { console.error(x); } });
+    // 毎日の作業・毎週のバックアップ・毎月の操作の記録の整理（失敗しても通知は続ける）。それぞれにかかった時間も覚える（F-021）
+    [['daily', dailyMaint_], ['backup', weeklyBackup_], ['logs', archiveLogs_]].forEach(function (f) { const t = Date.now(); try { f[1](); } catch (x) { console.error(x); } T[f[0]] = Date.now() - t; });
     const now = new Date();
     const hour = +Utilities.formatDate(now, TZ, 'yyyy-MM-dd HH:mm:ss').slice(11, 13);
     const today = today_();
@@ -3672,14 +3692,31 @@ function pushHourly() {
       pushGoal_(today, slot);
     }
   } finally { REQ_ = null; }
-  warmTables_();
+  const w = warmTables_();
+  // 1時間ごとの処理にかかった時間（6分を超えると止まるので、増えてきたら気づけるように）。スクリプトのプロパティ HOURLY_LAST で見る
+  try { PropertiesService.getScriptProperties().setProperty('HOURLY_LAST', JSON.stringify({ at: now_(), ms: Date.now() - t0, steps: T, warm: w })); } catch (x) { /* noop */ }
 }
-/** シートの中身を読み直してキャッシュに覚え直す（朝いちばんの人も待たないように。1時間ごとの処理から呼ぶ） */
+/** 表の作り置きを、切れないように覚え直す（朝いちばんの人も待たないように。1時間ごとの処理から呼ぶ）。
+ *  書きかわっていない表（今の印の作り置きがある）は、シートを読まずに期限だけのばす（F-021：毎時すべての表を読み直していた）。
+ *  手で直したのに印が変わらなかったとき（版の履歴から戻した など）の念のため、6時間に1回は全部をシートから読み直す */
+const WARM_FULL_SEC = 21600;
 function warmTables_() {
   REQ_ = { tables: {}, ss: null, roster: null, warm: true };
+  const t0 = Date.now();
+  let read = 0, kept = 0;
   try {
-    Object.keys(DEF).forEach(function (k) { if (!TCACHE_SKIP[k]) { try { table_(k); } catch (x) { console.error(x); } } });
+    const c = CacheService.getScriptCache();
+    const full = !c.get('k:warmfull');
+    const g = tgens_(), pre = full ? {} : tcachePrefetch_();
+    Object.keys(DEF).forEach(function (k) {
+      if (TCACHE_SKIP[k]) return;
+      const p = pre[k];
+      if (p && p.g === g[k] && typeof p.z === 'string') { tcachePutZ_(k, g[k], p.z); kept++; return; }
+      try { table_(k); read++; } catch (x) { console.error(x); }
+    });
+    if (full) { try { c.put('k:warmfull', '1', WARM_FULL_SEC); } catch (x) { /* noop */ } }
   } finally { REQ_ = null; }
+  return { read: read, kept: kept, ms: Date.now() - t0 };
 }
 function pushCheers_() {
   const since = setting_('pushCheerAt') || now_();
