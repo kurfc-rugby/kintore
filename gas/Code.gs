@@ -998,31 +998,46 @@ function syncRoster_() {
   syncRosterNow_();
   try { cput_('k:synced', rosterInfo_().sig, ROSTER_TTL); } catch (x) { /* noop */ }
 }
+// 名簿を一度でも全部取り込んだか（ROSTER_SYNCED）。取り込んだあとに名簿に増えた人だけ、その日を開始日にする（D-001）
+function rosterSynced_() { return prop_('ROSTER_SYNCED') === '1'; }
+function markRosterSynced_() {
+  if (rosterSynced_()) return;
+  PropertiesService.getScriptProperties().setProperty('ROSTER_SYNCED', '1');
+  if (REQ_ && REQ_.props) REQ_.props.ROSTER_SYNCED = '1';
+}
 function syncRosterNow_() {
-  if (!needsSync_()) return;
+  if (!needsSync_()) { markRosterSynced_(); return; }
   withLock_(function () {
-    if (!needsSync_()) return;
+    if (!needsSync_()) { markRosterSynced_(); return; }
     const today = today_(), now = now_();
     const hist = historyIndex_();
+    const first = !rosterSynced_(); // はじめての取り込み（名簿の全員）。このときは開始日を入れない
     const newHist = [];
+    let activeChanged = false;
     members_().forEach(function (m) {
       if (m.gone) {
-        if (m.set && !m.set.left) { m.set.left = today; m.set.updatedAt = now; update_('people', m.set); }
+        if (m.set && !m.set.left) { m.set.left = today; m.set.updatedAt = now; update_('people', m.set); activeChanged = true; }
         return;
       }
-      if (!m.active && !m.left) { const s = peopleRow_(m); s.left = today; s.updatedAt = now; update_('people', s); m.left = today; }
-      if (m.active && m.left) { const s = peopleRow_(m); s.left = ''; s.updatedAt = now; update_('people', s); m.left = ''; }
+      if (!m.active && !m.left) { const s = peopleRow_(m); s.left = today; s.updatedAt = now; update_('people', s); m.left = today; activeChanged = true; }
+      if (m.active && m.left) {
+        absenceExempt_(m, m.left, ''); // 離れていた期間は「在籍なし」の免除（D-002）
+        const s = peopleRow_(m); s.left = ''; s.updatedAt = now; update_('people', s); m.left = ''; activeChanged = true;
+      }
       if (m.set && m.set.nameMemo !== m.name) { m.set.nameMemo = m.name; update_('people', m.set); }
       const list = hist[m.id];
       const last = list && list.length ? list[list.length - 1] : null;
       if (!last) {
+        // 会計アプリの名簿に新しく増えた人：今日から記録の対象（入部前の週を「届かず」に数えない。D-001）
+        if (!first && !m.start) { const s = peopleRow_(m); s.start = today; s.updatedAt = now; update_('people', s); m.start = today; }
         newHist.push({ memberId: m.id, effDate: m.start || OLD_DATE, group: m.group, mode: m.mode, position: m.position, subPositions: m.subs.join(','), by: '', at: now });
       } else if (histDiffers_(last, m)) {
         addHistory_(m, today, now, '', hist, newHist);
       }
     });
     insert_('history', newHist);
-    if (newHist.length) refreshFutureTargets_();
+    markRosterSynced_();
+    if (newHist.length || activeChanged) refreshFutureTargets_(); // 会計アプリで在籍を外す・戻すときも、今日以降のメニューの対象を作り直す（D-009）
   });
 }
 function needsSync_() {
@@ -1884,6 +1899,7 @@ function opSaveMember_(ctx) {
       }
       REQ_.roster = null; REQ_.members = null;
       m = memberById_(res.added[0].id);
+      if (!d.start) d.start = today; // 途中で入った人：入れなければ今日から記録の対象（D-001）
       applyAppFields_(m, d, me, now);
       addHistory_(m, OLD_DATE, now, me.id, historyIndex_(), null);
       log_(me, '部員を追加', m.name + '（' + describe_(m) + '）');
@@ -1985,7 +2001,7 @@ function opImportMembers_(ctx) {
       res.added.forEach(function (r) {
         const m = memberById_(r.id);
         const d = toAdd.filter(function (x) { return nameKey_(x.name) === nameKey_(r.name); })[0];
-        applyAppFields_(m, { mode: d.mode, perm: 'member' }, me, now);
+        applyAppFields_(m, { mode: d.mode, perm: 'member', start: today }, me, now); // 今日から記録の対象（D-001）
         addHistory_(m, OLD_DATE, now, me.id, historyIndex_(), null);
       });
       added = res.added.map(function (r) { return r.name; });
@@ -1998,6 +2014,16 @@ function opImportMembers_(ctx) {
   });
 }
 
+/** 在籍を戻したとき、離れていた期間（退部日〜昨日）を「在籍なし」の免除にする（D-002）。
+ *  免除の週は週の目標・連続に数えないので、離れていた週がさかのぼって「届かず」にならない */
+function absenceExempt_(m, leftDate, byId) {
+  const to = addDays_(today_(), -1);
+  if (!leftDate || leftDate > to || !m.player) return null;
+  const e = { id: 'x' + Utilities.getUuid().replace(/-/g, '').slice(0, 10), memberId: m.id, from: leftDate, to: to,
+    reason: '在籍なし', note: '在籍を外していた期間（自動）', createdBy: byId || '', createdAt: now_(), deletedBy: '', deletedAt: '' };
+  insert_('exempts', [e]);
+  return e;
+}
 function opSetMemberActive_(ctx) {
   const me = requireRole_(ctx, ['admin']);
   const id = String(ctx.req.id || '');
@@ -2011,10 +2037,11 @@ function opSetMemberActive_(ctx) {
     }
     rosterUpdate_(m.id, { active: active });
     const s = peopleRow_(m);
+    const ex = active ? absenceExempt_(m, s.left || m.left, me.id) : null; // 離れていた期間は「在籍なし」の免除（D-002）
     s.left = active ? '' : today_(); s.updatedAt = now_();
     update_('people', s);
     if (!active) { killSessions_(m.id, ''); dropPushOf_(m.id, ''); }
-    log_(me, active ? '部員を戻す' : '部員の在籍を外す', m.name + (active ? '' : '（過去の記録は残ります）'));
+    log_(me, active ? '部員を戻す' : '部員の在籍を外す', m.name + (active ? (ex ? '（離れていた ' + ex.from + '〜' + ex.to + ' は免除「在籍なし」）' : '') : '（過去の記録は残ります）'));
     REQ_.roster = null; REQ_.members = null;
     refreshFutureTargets_();
     return { ok: true, member: memberWire_(memberById_(m.id), true) };

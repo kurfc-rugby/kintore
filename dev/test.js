@@ -161,6 +161,7 @@ ok(M('近藤 蒼').grade === '2年', '進級（学年の変更）がすぐ筋ト
 ok(M('入部 太郎') && /^M\d{4}$/.test(M('入部 太郎').id) && /^M\d{4}$/.test(masterRow('入部 太郎')[col('部員ID')]), '会計アプリで足した人にIDが付き、筋トレに出る');
 ok(M('小川 陽向太') && M('小川 陽向太').id === id['小川 陽向'] && M('小川 陽向太').position === 'SH', '会計アプリで改名しても同じ人（ID・ポジションはそのまま）');
 ok(M('森 健太').active === false && M('森 健太').left === '2026-11-13', '会計アプリで在籍を外すと、筋トレではその日から退部扱い');
+ok(M('入部 太郎').start === '2026-11-13' && !M('近藤 蒼').start, '会計アプリで足した人は、その日が記録の開始日になる（入部前の週を数えない。前からいる人は空のまま）');
 id['入部 太郎'] = M('入部 太郎').id;
 
 // ---------------- メニュー ----------------
@@ -180,7 +181,7 @@ const M2 = staffLogin(id['マネ さくら'], 'manager-2-pin');
 ok(api({ op: 'state', token: M1 }).me.perm === 'manager' && api({ op: 'state', token: LD }).me.perm === 'leader', 'マネージャー・FWリーダーがログインできる');
 const menu = (o) => Object.assign({ title: 'メニュー', content: 'スクワット', detail: '', note: '' }, o);
 r = api({ op: 'saveMenu', token: LD, menu: menu({ date: '2026-11-10', group: 'FW', title: 'FW火曜' }) });
-eq(r.menu.targets.slice().sort(), [id['前田 剛'], id['石川 大地'], id['橋本 侑青'], id['新人 一年']].sort(), 'FW向けメニューの対象はFWのメニュー参加者（自主トレの森は入らない）。最初の設定は過去の日付にも使う');
+eq(r.menu.targets.slice().sort(), [id['前田 剛'], id['石川 大地'], id['橋本 侑青']].sort(), 'FW向けメニューの対象はFWのメニュー参加者（自主トレの森は入らない）。最初の設定は過去の日付にも使う。11/13 に追加した新人 一年は、入る前の 11/10 の対象にならない（D-001）');
 const wTue = r.menu;
 r = api({ op: 'saveMenu', token: LD, menu: menu({ date: '2026-11-12', positions: ['FL'], title: 'FL強化' }) });
 eq(r.menu.targets.slice().sort(), [id['石川 大地'], id['橋本 侑青']].sort(), 'ポジション指定（FL）はサブにFLがある人も対象（自主トレの人は入らない）');
@@ -288,7 +289,7 @@ gas.accountingEdit((sh) => { const k = sh.data.findIndex((x) => x[0] === '橋本
 st = api({ op: 'state' }); idx = L.buildIndex(st);
 const after = JSON.stringify(L.periodStats(st, idx, wk.from, wk.to, '2026-11-13').rows.map((x) => [x.name, x.done, x.targetDays, x.rate]));
 eq(after, before, '筋トレ側・名簿のシート側のどちらでポジションを変えても、昨日までの集計は変わらない');
-eq(st.menus.find((w) => w.id === wTue.id).targets.length, 4, '過去のメニューの対象者は登録時点のまま');
+eq(st.menus.find((w) => w.id === wTue.id).targets.length, 3, '過去のメニューの対象者は登録時点のまま');
 ok(!st.menus.find((w) => w.id === wNext.id).targets.includes(id['石川 大地']), '来週のメニューの対象は新しい設定で作り直される（自主トレになった石川は外れる）');
 const hist = gas.sheet('設定変更履歴').data;
 ok(hist.some((h) => h[0] === id['橋本 侑青'] && h[1] === '2026-11-13' && h[hist[0].indexOf('ポジション')] === 'SO'), '名簿のシートで直接変えたポジションも履歴に今日から残る');
@@ -1276,6 +1277,61 @@ section('途中で失敗しても一部だけ書かない（A-019）');
   t0 = trashN();
   r = api({ op: 'deleteRecord', token: A, date: D1, memberId: p1.id });
   ok(r.ok && trashN() === t0 + 1, '戻した記録をもう一度消すと、ゴミ箱に新しく写る');
+}
+section('途中で入った人・在籍を戻した人の週の目標（D-001・D-002・D-009）');
+{
+  // 開始日が空の人は、部で最初に記録した日の週から数える（使い始める前の週を「届かず」にしない）
+  const stL = { members: [{ id: 'A', player: true, active: true, start: '', left: '' }, { id: 'B', player: true, active: true, start: '2026-11-02', left: '' }],
+    records: [['A', '2026-11-12', 1, 0], ['A', '2026-11-13', 1, 0], ['A', '2026-11-14', 1, 0]], menus: [], exempts: [], life: { A: [3, '2026-11-12'] } };
+  const ix = L.buildIndex(stL);
+  const wa = L.goalWeeks(ix, stL.members[0], '2026-11-01', '2026-11-30', '2026-11-27').map((w) => w.from);
+  const wb = L.goalWeeks(ix, stL.members[1], '2026-11-01', '2026-11-30', '2026-11-27').map((w) => w.from);
+  ok(ix.teamStart === '2026-11-12' && wa[0] === '2026-11-09' && wa.indexOf('2026-11-02') < 0, '開始日が空の人は、部の最初の記録（11/12）より前の週（11/2の週）を数えない');
+  ok(wb[0] === '2026-11-02', '開始日を入れた人は、今までどおりその日から数える');
+  // アプリで追加・貼り付けで追加した人は、今日が開始日
+  const t0 = api({ op: 'state', token: A }).today;
+  let r = api({ op: 'saveMember', token: A, member: { name: '途中 入部', grade: '1年', position: 'PR', mode: 'self' } });
+  ok(r.ok && r.member.start === t0, 'アプリで部員を追加すると、開始日は今日（入れなければ）');
+  r = api({ op: 'saveMember', token: A, member: { name: '途中 二郎', grade: '1年', position: 'HO', mode: 'self', start: '2026-10-01' } });
+  ok(r.ok && r.member.start === '2026-10-01', '開始日を入れて追加すれば、その日');
+  r = api({ op: 'importMembers', token: A, rows: [{ name: '途中 三郎', position: 'LO', mode: 'leader' }] });
+  const mem = (n) => api({ op: 'state', token: A }).members.find((x) => x.name === n);
+  ok(r.ok && mem('途中 三郎') && mem('途中 三郎').start === t0, '一覧の貼り付けで足した人も、開始日は今日');
+  // 在籍を外して、10日後に戻す（アプリ）：離れていた期間は「在籍なし」の免除
+  const who = mem('途中 入部');
+  ok(api({ op: 'setMemberActive', token: A, id: who.id, active: false }).ok, '（準備）在籍を外す');
+  gas.setToday(L.addDays(t0, 10));
+  r = api({ op: 'setMemberActive', token: A, id: who.id, active: true });
+  let st = api({ op: 'state', token: A });
+  let ex = st.exempts.filter((e) => e.memberId === who.id && e.reason === '在籍なし');
+  ok(r.ok && ex.length === 1 && ex[0].from === t0 && ex[0].to === L.addDays(t0, 9), '在籍を戻すと、離れていた期間（外した日〜昨日）が免除「在籍なし」になる');
+  ok(!st.members.find((x) => x.id === who.id).left, '戻すと退部日は消える');
+  ok(api({ op: 'logs', token: A, limit: 3 }).logs.some((x) => x.action === '部員を戻す' && /在籍なし/.test(x.detail)), '操作履歴に、免除にした期間を残す');
+  // 同じ日に外して戻したときは、免除を作らない
+  api({ op: 'setMemberActive', token: A, id: who.id, active: false });
+  api({ op: 'setMemberActive', token: A, id: who.id, active: true });
+  ok(api({ op: 'state', token: A }).exempts.filter((e) => e.memberId === who.id && e.reason === '在籍なし').length === 1, '同じ日に外して戻したときは、免除を増やさない');
+  // 会計アプリで外して、戻す
+  const t1 = L.addDays(t0, 10);
+  const two = mem('途中 三郎');
+  // 来週のメニュー（全員が対象）を作っておく
+  const nd = L.addDays(t1, 10); // 戻した日（t1+7）よりあとのメニュー
+  const mr = api({ op: 'saveMenu', token: A, menu: { date: nd, group: 'ALL', positions: [], title: '在籍の確かめ', content: 'スクワット' } });
+  const tgt = () => (api({ op: 'state', token: A, from: nd, to: nd }).menus.find((x) => x.title === '在籍の確かめ') || {}).targets || [];
+  ok(mr.ok && tgt().indexOf(two.id) >= 0, '（準備）来週のメニューの対象に入っている');
+  gas.accountingEdit((sh) => { const k = sh.data.findIndex((x) => x[0] === '途中 三郎'); sh.data[k][3] = false; });
+  ok(tgt().indexOf(two.id) < 0, '会計アプリで在籍を外すと、今日以降のメニューの対象から外れる（D-009）');
+  gas.setToday(L.addDays(t1, 7));
+  gas.accountingEdit((sh) => { const k = sh.data.findIndex((x) => x[0] === '途中 三郎'); sh.data[k][3] = true; });
+  st = api({ op: 'state', token: A });
+  ex = st.exempts.filter((e) => e.memberId === two.id && e.reason === '在籍なし');
+  ok(ex.length === 1 && ex[0].from === t1 && ex[0].to === L.addDays(t1, 6), '会計アプリで戻しても、離れていた期間が免除「在籍なし」になる');
+  ok(tgt().indexOf(two.id) >= 0, '会計アプリで戻すと、今日以降のメニューの対象に戻る（D-009）');
+  // 離れていた週は「届かず」にならない
+  const ix2 = L.buildIndex(st), m2 = st.members.find((x) => x.id === two.id);
+  const gw = L.goalWeeks(ix2, m2, t1, L.addDays(t1, 6), st.today);
+  ok(gw.every((w) => w.exempt || w.ok !== false || w.from < t1), '離れていた週は、免除として数え、「届かず」にしない');
+  gas.setToday(t0);
 }
 section('シートのキャッシュ');
 {

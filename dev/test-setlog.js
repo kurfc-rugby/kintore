@@ -661,7 +661,9 @@ section('名簿の役割で自動で付いた主将・副主将は、部員設�
   const inPeople = (mid) => gas.sheet('部員設定').data.some((row) => row[0] === mid);
   gas.accountingEdit((sh) => { sh.data.push(['副将 十一', '2年', '副主将', true, sh.data.length * 10]); }); // 名簿に新しく入った副主将（まだ部員設定の行がない）
   const cand = api({ op: 'state', token: A }).members.find((m) => m.name === '副将 十一');
-  ok(!!cand && cand.player && !inPeople(cand.id), '名簿に新しく入った選手は、部員設定の行がまだない');
+  const prow = (mid) => { const sh = gas.sheet('部員設定'), h = sh.data[0]; const r0 = sh.data.find((row) => row[0] === mid); return r0 ? { perm: r0[h.indexOf('権限')], start: r0[h.indexOf('開始日')] } : null; };
+  const pr = cand && prow(cand.id);
+  ok(!!cand && cand.player && (!pr || (pr.perm !== '副主将' && pr.perm !== 'FWリーダー' && pr.start === api({ op: 'state', token: A }).today)), '名簿に新しく入った選手の部員設定の行には、開始日（今日）だけを書き、自動の権限は書かない（D-001・A-013）' + (pr ? '：' + JSON.stringify(pr) : ''));
   if (cand) {
     const s0 = api({ op: 'state', token: A }).members.find((m) => m.id === cand.id);
     ok(s0.perm === 'leader' && s0.autoL === 1, '名簿の役割が副主将なので、自動で副主将（リーダー）');

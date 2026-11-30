@@ -67,6 +67,10 @@
       if (e.memberId === 'ALL') exAll.push(v); else (ex[e.memberId] = ex[e.memberId] || []).push(v);
     });
     var idx = { rec: rec, tgt: tgt, menusByDate: menusByDate, ex: ex, exAll: exAll };
+    // 記録の開始日が空の人は、週の目標を部で最初に記録した日の週から数える（使い始める前の週を「届かず」に数えない。D-001）
+    var ts = teamStartOf(state);
+    idx.teamStart = ts;
+    (state.members || []).forEach(function (m) { if (m && !m.start) m.start0 = ts; else if (m) delete m.start0; });
     // 週の目標回数の移り変わり（古い順）。あれば、それぞれの週はその週の回数で数える
     if (state.goalHist && state.goalHist.length) {
       idx.goals = state.goalHist.filter(function (x) { return x && x.from; }).map(function (x) { return { from: x.from, goal: goalOf(x.goal) }; })
@@ -84,6 +88,14 @@
     var b = (idx.ex && idx.ex[id]) || [];
     for (i = 0; i < b.length; i++) if (date >= b[i].from && date <= b[i].to) return b[i];
     return null;
+  }
+  /** 部で最初に記録した日（通算 life の最初の日。無ければ読み込んだ記録から） */
+  function teamStartOf(state) {
+    var st = '';
+    var life = state.life || {};
+    Object.keys(life).forEach(function (k) { var f = life[k] && life[k][1]; if (f && (!st || f < st)) st = f; });
+    (state.records || []).forEach(function (r) { if (+r[2] === 1 && (!st || r[1] < st)) st = r[1]; });
+    return st;
   }
   function getRec(idx, id, date) { return idx.rec[id + '|' + date] || null; }
   function inRoster(m, date) {
@@ -278,6 +290,7 @@
       if (ws < from) continue; // 月の初めの週は、月曜が前の月なら前の月に入れる
       var we = addDays(ws, 6);
       if (!inRosterRange(m, ws, we)) continue;
+      if (!m.start && m.start0 && we < m.start0) continue; // 開始日が空の人：部で最初に記録した日より前の週は数えない（D-001）
       var c = weekCount(idx, m, ws), n = weekNeed(idx, m, ws, goal);
       var exempt = n.need === 0;
       out.push({ from: ws, to: we, count: c, need: n.need, ex: n.ex, exempt: exempt, ok: exempt ? null : c >= n.need, open: we >= today, left: exempt ? 0 : Math.max(0, n.need - c) });
