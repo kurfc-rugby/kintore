@@ -1532,6 +1532,8 @@ function buildState_(ctx, today, pub) {
     if (setlogOn_()) base.newRegs = newRegs_();
     const rdown = rosterDownInfo_();
     if (rdown) base.rosterDown = rdown;
+    const berr = backupErr_();
+    if (berr) base.backupErr = berr;
     try { const rt = JSON.parse(prop_('RL_TRIP') || 'null'); if (rt && String(rt.at).slice(0, 10) === today_()) base.rateTrip = rt; } catch (x) { /* noop */ }
     base.pinRequests = pinRequests_(); base.feedbackOpen = table_('feedback').rows.filter(function (f) { return !f.doneAt; }).length;
     base.backup = backupInfo_();
@@ -2295,7 +2297,7 @@ const LOG_KEEP_DAYS = 366;
 
 function backupInfo_() {
   const id = prop_('BACKUP_ID');
-  return { last: prop_('BACKUP_LAST') || '', url: id ? 'https://docs.google.com/spreadsheets/d/' + id + '/edit' : '', keepDays: BACKUP_KEEP_DAYS };
+  return { last: prop_('BACKUP_LAST') || '', url: id ? 'https://docs.google.com/spreadsheets/d/' + id + '/edit' : '', keepDays: BACKUP_KEEP_DAYS, err: backupErr_() };
 }
 function hourJST_() { return +now_().slice(11, 13); }
 /** 1時間ごとの処理から呼ぶ。前のバックアップから7日たったら、深夜（3〜5時）に取る。8日以上あいたら時間に関係なく取る */
@@ -2305,7 +2307,11 @@ function weeklyBackup_() {
   if (last && last > addDays_(today, -BACKUP_EVERY_DAYS)) return null;
   const h = hourJST_();
   if (last && last > addDays_(today, -BACKUP_EVERY_DAYS - 1) && (h < 3 || h >= 6)) return null;
-  return withLock_(function () { return backupNow_(today); });
+  try {
+    const res = withLock_(function () { return backupNow_(today); });
+    if (prop_('BACKUP_ERR')) { PropertiesService.getScriptProperties().deleteProperty('BACKUP_ERR'); if (REQ_ && REQ_.props) delete REQ_.props.BACKUP_ERR; }
+    return res;
+  } catch (x) { console.error(x); backupFailed_(x); return null; } // 黙って止まらないように知らせる（F-014）
 }
 /** バックアップのスプレッドシート（無ければ作る。消されていたら作り直す） */
 function backupBook_(create) {
@@ -2355,6 +2361,8 @@ function backupNow_(name) {
   });
   const rows = out.map(function (r) { const a = r.slice(0, width); while (a.length < width) a.push(''); return a; });
   let sh = book.getSheetByName(name);
+  // 1つのスプレッドシートのセルの上限に届かないように、古いタブから消す（F-014）。入らなければ、同じ名前のタブも含めて何も消さない
+  makeRoomForBackup_(book, Math.max(rows.length, 1000) * width - (sh ? sh.getMaxRows() * sh.getMaxColumns() : 0), sh);
   if (sh) book.deleteSheet(sh);
   sh = book.insertSheet(name, 1);
   if (sh.getMaxRows() < rows.length) sh.insertRowsAfter(sh.getMaxRows(), rows.length - sh.getMaxRows());
@@ -2366,6 +2374,38 @@ function backupNow_(name) {
   if (/^\d{4}-\d{2}-\d{2}$/.test(name)) PropertiesService.getScriptProperties().setProperty('BACKUP_LAST', name);
   return { name: name, rows: rows.length, tables: tables, url: 'https://docs.google.com/spreadsheets/d/' + book.getId() + '/edit' };
 }
+// ---- バックアップのファイルのセル数（F-014） ----
+// 1つのスプレッドシートに入るセルには上限がある（以前は1,000万、2026年9月から2,000万）。余裕をみて900万までにする
+const BK = { maxCells: 9000000 };
+function bookCells_(book) {
+  return book.getSheets().reduce(function (a, sh) { return a + sh.getMaxRows() * sh.getMaxColumns(); }, 0);
+}
+/** need セルを足しても入るように、古い日付のタブから消す。
+ *  古いタブを全部消しても入らないときは、何も消さずにエラー（今あるバックアップを失わないように） */
+function makeRoomForBackup_(book, need, keep) {
+  const tabs = book.getSheets().filter(function (sh) { return sh !== keep && /^\d{4}-\d{2}-\d{2}/.test(sh.getName()); })
+    .sort(function (a, b) { return a.getName() < b.getName() ? -1 : 1; }); // 古い順
+  const size = function (sh) { return sh.getMaxRows() * sh.getMaxColumns(); };
+  let total = bookCells_(book);
+  if (total + need <= BK.maxCells) return;
+  const floor = total - tabs.reduce(function (a, sh) { return a + size(sh); }, 0);
+  if (floor + need > BK.maxCells) throw err_('backup_full', 'バックアップのファイルに入りきりません（' + Math.round((floor + need) / 10000) + '万セル）。');
+  while (total + need > BK.maxCells && tabs.length) { const sh = tabs.shift(); total -= size(sh); book.deleteSheet(sh); }
+}
+/** バックアップが取れなかった：管理者のホームに出す（BACKUP_ERR）。「管理者へのお知らせ」の通知は1日1回 */
+function backupFailed_(x) {
+  try {
+    const p = PropertiesService.getScriptProperties(), at = now_();
+    const v = JSON.stringify({ at: at, msg: String(x && x.message || x || '').slice(0, 160) });
+    p.setProperty('BACKUP_ERR', v);
+    if (REQ_ && REQ_.props) REQ_.props.BACKUP_ERR = v;
+    if (p.getProperty('BACKUP_ALERT_DAY') !== at.slice(0, 10)) {
+      p.setProperty('BACKUP_ALERT_DAY', at.slice(0, 10));
+      notifyAdmins_('⚠️ バックアップが取れませんでした', '毎週の自動のバックアップが取れませんでした（' + String(x && x.message || x || '').slice(0, 80) + '）。', './');
+    }
+  } catch (y) { console.error(y); }
+}
+function backupErr_() { try { return JSON.parse(prop_('BACKUP_ERR') || 'null'); } catch (x) { return null; } }
 /** 2か月より古いタブを消す（いちばん新しいバックアップは残す） */
 function pruneBackups_(book) {
   const limit = addDays_(today_(), -BACKUP_KEEP_DAYS);
@@ -2389,7 +2429,7 @@ function readBackupTab_(sh) {
   return out;
 }
 /** バックアップから戻す。names … 戻すシート名の配列（空ならログイン以外の全部）。戻す前の状態は「日付 戻す前」のタブに残す */
-function restoreBackup_(tabName, names) {
+function restoreBackup_(tabName, names, opt) {
   const book = backupBook_(false);
   if (!book) throw new Error('バックアップのファイルが見つかりません。');
   const tab = book.getSheetByName(tabName);
@@ -2400,7 +2440,10 @@ function restoreBackup_(tabName, names) {
   const list = (names && names.length ? names : Object.keys(data)).filter(function (n) { return allowed[n] && data[n]; });
   if (!list.length) throw new Error('戻せるシートがありません。シートの名前を確かめてください。');
   return withLock_(function () {
-    const safe = backupNow_(today_() + ' 戻す前');
+    // 戻す前の写し。取れないとき（ファイルがいっぱいなど）は、確かめてから写しなしで戻せる（F-014）
+    let safe = '';
+    try { safe = backupNow_(today_() + ' 戻す前'); }
+    catch (x) { if (!(opt && opt.noSafe)) throw err_('no_safe', '戻す前の写しが取れませんでした（' + (x && x.message ? x.message : x) + '）。'); safe = null; }
     const ss = ss_();
     list.forEach(function (n) {
       const d = data[n];
@@ -2426,7 +2469,7 @@ function restoreBackup_(tabName, names) {
     REQ_.tables = {}; bumpAllTables_();
     try { prepareSheets_(); } catch (x) { console.error(x); } // 足りない列があれば足す（初期設定と同じ）
     log_(null, 'バックアップから戻した', tabName + '：' + list.join('、'));
-    return { restored: list, safe: safe.name };
+    return { restored: list, safe: safe ? safe.name : '' };
   });
 }
 function menuBackupNow() {
@@ -2457,8 +2500,16 @@ function menuRestoreBackup() {
     if (!text || bad.length) { ui.alert('シートの名前が違います：' + (bad.join('、') || '（空）')); return; }
     const ok = ui.alert('確認', '「' + tabName + '」の「' + (names.length ? names.join('、') : 'すべてのシート') + '」で、今のデータを置きかえます。\n置きかえる前の状態は、バックアップに「' + today_() + ' 戻す前」として残します。\n\n戻しますか？', ui.ButtonSet.YES_NO);
     if (ok !== ui.Button.YES) return;
-    const res = restoreBackup_(tabName, names);
-    ui.alert('戻しました', res.restored.join('、') + ' を「' + tabName + '」の状態に戻しました。\n戻す前の状態は「' + res.safe + '」のタブにあります。', ui.ButtonSet.OK);
+    let res;
+    try { res = restoreBackup_(tabName, names); }
+    catch (x) {
+      if (!(x && x.code === 'no_safe')) throw x;
+      // 戻す前の写しが取れない（バックアップのファイルがいっぱいなど）：確かめてから、写しなしで戻す（F-014）
+      const go = ui.alert('戻す前の写しが取れません', x.message + '\n\n写しを残さずに戻すと、今の状態には戻れなくなります。それでも戻しますか？', ui.ButtonSet.YES_NO);
+      if (go !== ui.Button.YES) return;
+      res = restoreBackup_(tabName, names, { noSafe: true });
+    }
+    ui.alert('戻しました', res.restored.join('、') + ' を「' + tabName + '」の状態に戻しました。\n' + (res.safe ? '戻す前の状態は「' + res.safe + '」のタブにあります。' : '戻す前の写しは残っていません。'), ui.ButtonSet.OK);
   } catch (x) {
     ui.alert('戻せませんでした：' + (x && x.message ? x.message : x));
   } finally { REQ_ = null; }

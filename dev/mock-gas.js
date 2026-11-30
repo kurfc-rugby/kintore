@@ -215,6 +215,7 @@ function create(opts) {
     ss, master, clock, uiLog, stats, KurfcRoster, libProps, libCache, props, push, cache,
     run: (name, ...args) => fn[name](...args),
     setRateLimit: (o) => vm.runInContext('Object.assign(RL, ' + JSON.stringify(o) + ')', sandbox),
+    setBackupMaxCells: (n) => vm.runInContext('BK.maxCells = ' + Number(n), sandbox),
     api: (req) => JSON.parse(fn.doPost({ postData: { contents: JSON.stringify(req) } }).text),
     sheet: (name) => ss.getSheetByName(name),
     masterSheet: () => master.getSheetByName('部員'),

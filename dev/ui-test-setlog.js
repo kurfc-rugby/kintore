@@ -468,7 +468,7 @@ const shot = async (p, name) => { if (SHOT) { require('fs').mkdirSync(SHOT, { re
       await q.waitForFunction((t) => { const e = document.querySelector('.tour-tip h2'); return !e || (e.innerText !== t && !document.querySelector('#tour-root.moving')); }, h, { timeout: 4000 }).catch(() => {}); await q.waitForTimeout(300);
     }
     const ex = holeOk['免除を申し込む'] || {}, rk = holeOk['ランキング'] || {};
-    ok(tt.length <= 10 && tt.indexOf('応援スタンプを送る') >= 0 && ex.ex && ex.inside, '選手の画面の案内（10か所以内）に、応援スタンプと「免除を申し込む」（ボタンを光らせる）がある（' + tt.join('→') + '）');
+    ok(tt.length <= 11 && tt.indexOf('応援スタンプを送る') >= 0 && ex.ex && ex.inside, '選手の画面の案内（今日のメニューがある日は11か所まで：11/30 決定）に、応援スタンプと「免除を申し込む」（ボタンを光らせる）がある（' + tt.join('→') + '）');
     ok(nums.every((n, k) => n === (k + 1) + ' / ' + nums.length), '案内の番号は飛ばない（' + nums.join('・') + '）');
     ok(holeOk.wait && (!holeOk.wait.loading || (holeOk.wait.wait && holeOk.wait.tip === '0')), '別の画面に移るとき、読み込み中なら吹き出しを出さず全体を暗くして待つ（手元の一覧ですぐ出るときは待たない）（' + JSON.stringify(holeOk.wait) + '）');
     ok(holeOk.late && holeOk.late.ok && holeOk.late.head === 0, '案内の途中で中身が後から読み込まれて場所がずれても、光らせる所と吹き出しが画面に収まり、上の見出しも固定のまま（' + JSON.stringify(holeOk.late) + '）');

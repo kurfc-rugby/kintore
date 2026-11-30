@@ -3,7 +3,7 @@
   'use strict';
   const L = window.KLogic;
   const API = window.KINTORE_API;
-  const VERSION = '2.27.2-t12';
+  const VERSION = '2.27.2-t13';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -722,7 +722,7 @@
     const ranked = rk.filter((r) => r.rank !== null);
     const prevWord = (S.kind === 'week' ? '前の週' : '前の月') + (pvTo !== pv.to ? 'の同じ時点' : '');
     const t = cur.team;
-    let h = rosterDownBanner() + rateTripBanner() + pinReqBanner() + newRegBanner() + exReqBanner() + selfCard() + homeClips() + periodBar();
+    let h = rosterDownBanner() + backupErrBanner() + rateTripBanner() + pinReqBanner() + newRegBanner() + exReqBanner() + selfCard() + homeClips() + periodBar();
     h += '<section class="board" aria-label="部全体の状況"><svg class="board-streaks" viewBox="25 40 85 66" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href="#jk-streaks"/></svg>' +
       '<div class="board-main"><div class="board-k">部全体の実施回数</div>' +
       '<div class="board-v"><span class="num" data-count="' + t.done + '">' + t.done + '</span><span class="unit">回</span></div>' +
@@ -1134,6 +1134,14 @@
       '<small>' + (at ? mdw(at.slice(0, 10)) + ' ' + at.slice(11, 16) + ' に読めた名簿で動いています（部員はそのまま使えます）。' : '') +
       '会計アプリの部員シートの見出し（名前・学年など）や共有を確かめてください。読めるようになると、このお知らせは自動で消えます。</small>' +
       (d.msg ? '<small class="rd-msg">' + esc(d.msg) + '</small>' : '') + '</span></div>';
+  }
+  /** 管理者：毎週のバックアップが取れなかったとき（F-014）。次に取れたら自動で消える */
+  function backupErrBanner() {
+    const d = can('admin') ? S.data.backupErr : null;
+    if (!d) return '';
+    const at = String(d.at || '');
+    return '<div class="banner warn draft rosterdown" role="alert">' + icon('alert') + '<span>毎週のバックアップが取れませんでした' +
+      '<small>' + (at ? mdw(at.slice(0, 10)) + ' ' + at.slice(11, 16) + ' ' : '') + esc(d.msg || '') + '。次に取れると、このお知らせは消えます。続くようなら知らせてください。</small></span></div>';
   }
   /** 管理者：今日、呼び出しが多すぎて一部を断ったとき（E-010） */
   function rateTripBanner() {
@@ -3397,7 +3405,8 @@
   function backupItem() {
     const b = S.data.backup;
     if (!b) return '';
-    const text = '毎週1回、別のスプレッドシートに写しを取ります。2か月より古い分は自動で消えます。' + (b.last ? '最後：' + mdw(b.last) : 'まだ取っていません（1時間以内に取ります）');
+    const text = '毎週1回、別のスプレッドシートに写しを取ります。2か月より古い分（ファイルがいっぱいのときはもっと前から）は自動で消えます。' + (b.last ? '最後：' + mdw(b.last) : 'まだ取っていません（1時間以内に取ります）') +
+      (b.err ? '　⚠️ ' + mdw(String(b.err.at).slice(0, 10)) + ' に取れませんでした（' + String(b.err.msg || '') + '）' : '');
     return b.url ? '<li><a href="' + esc(b.url) + '" target="_blank" rel="noopener noreferrer">自動バックアップ<small>' + text + '</small></a></li>'
       : '<li><span class="links-static">自動バックアップ<small>' + text + '</small></span></li>';
   }

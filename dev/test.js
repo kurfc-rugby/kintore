@@ -1143,6 +1143,39 @@ section('本番では1時間ごとの処理を入れる（F-006）');
   gas.push.triggers.length = 0; gas.forget(); gas.run('withReq', (f) => f.ensureHourly_());
   ok(gas.push.triggers.some((t) => t.getHandlerFunction() === 'pushHourly'), '本番は、トリガーが無ければリクエストのついでに入れ直す（今までどおり）');
 }
+section('バックアップのファイルがいっぱいになっても止まらない・取れなければ知らせる（F-014）');
+{
+  const bk = gas.run('withReq', (f) => f.backupBook_(false));
+  const tabs = () => bk.getSheets().map((s) => s.getName()).filter((n) => /^\d{4}-\d{2}-\d{2}/.test(n)).sort();
+  const cells = () => bk.getSheets().reduce((a, s) => a + s.getMaxRows() * s.getMaxColumns(), 0);
+  // 古い日付のタブを3つ用意する
+  const td = api({ op: 'state' }).today, dd = (k) => L.addDays(td, -k);
+  bk.getSheets().filter((s) => /^\d{4}-\d{2}-\d{2}/.test(s.getName())).forEach((s) => bk.deleteSheet(s)); // 前のテストのタブは片づける
+  [dd(21), dd(14), dd(7)].forEach((d) => gas.run('withReq', (f) => f.backupNow_(d)));
+  const before = tabs(), c0 = cells(), one = c0 / bk.getSheets().length;
+  gas.setBackupMaxCells(Math.floor(c0 + one * 0.5)); // 新しいタブを1つ足すと上限を超える
+  const r = gas.run('withReq', (f) => f.backupNow_(td));
+  const after = tabs();
+  ok(r.name === td && after.includes(td) && !after.includes(dd(21)) && after.includes(dd(7)) && cells() <= Math.floor(c0 + one * 0.5), 'セルの上限に届きそうなら、古いタブから消して新しいバックアップを取る（' + before.join(',') + ' → ' + after.join(',') + '）');
+  // どうしても入らない：毎週のバックアップは失敗を記録して、管理者に知らせる
+  gas.setBackupMaxCells(100);
+  gas.props.setProperty('BACKUP_LAST', '2000-01-01');
+  const keep = tabs().join();
+  const wb = gas.run('withReq', (f) => f.weeklyBackup_());
+  const st = api({ op: 'state', token: A });
+  ok(tabs().join() === keep, 'どうしても入らないときは、今あるバックアップを1つも消さない');
+  ok(wb === null && st.backupErr && /入りきりません/.test(st.backupErr.msg) && st.backup && st.backup.err, 'バックアップが取れないと、管理者のホームと設定に出る（黙って止まらない）');
+  // 戻す前の写しが取れなくても、確かめたうえで戻せる
+  const t0 = tabs()[tabs().length - 1];
+  const rs1 = (() => { try { gas.run('withReq', (f) => f.restoreBackup_(t0, ['実施記録'])); return 'ok'; } catch (x) { return x.code || x.message; } })();
+  const rs2 = gas.run('withReq', (f) => f.restoreBackup_(t0, ['実施記録'], { noSafe: true }));
+  ok(rs1 === 'no_safe' && rs2.restored.join() === '実施記録' && rs2.safe === '', '戻す前の写しが取れないときは、まず止まり（no_safe）、確かめたうえでなら写しなしで戻せる');
+  // 入るようになれば、次のバックアップで知らせが消える
+  gas.setBackupMaxCells(9000000);
+  gas.props.setProperty('BACKUP_LAST', '2000-01-01');
+  gas.run('withReq', (f) => f.weeklyBackup_());
+  ok(!api({ op: 'state', token: A }).backupErr, '次に取れたら、知らせは自動で消える');
+}
 section('シートのキャッシュ');
 {
   // 1時間ごとの処理が覚え直したあとは、管理者の state もシートを読まない（名簿・ログインは別に覚えている）
