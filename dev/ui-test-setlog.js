@@ -9,6 +9,25 @@ const failed = [], errors = [];
 function ok(cond, label) { if (cond) { pass++; console.log('  ✓ ' + label); } else { fail++; failed.push(label); console.log('  ✗ ' + label); } }
 const shot = async (p, name) => { if (SHOT) { require('fs').mkdirSync(SHOT, { recursive: true }); await p.screenshot({ path: SHOT + '/' + name + '.png' }); } };
 
+// 案内（.guide）の全ページを1枚ずつ開き（テスト通知のボタンも出す）、枠が画面に収まり、中のボタン・文字が枠からはみ出していないかを調べる（B-001）
+async function guideOverflow(pg) {
+  const out = [];
+  const n = await pg.evaluate(() => (window.__guideOpen ? window.__guideOpen(0, true) : 0));
+  if (!n) return ['案内を開けない'];
+  for (let i = 0; i < n; i++) {
+    await pg.evaluate((k) => window.__guideOpen(k, true), i); await pg.waitForTimeout(150);
+    const r = await pg.evaluate(() => {
+      const g = document.querySelector('.guide'); if (!g) return null;
+      const gb = g.getBoundingClientRect();
+      const inner = Array.from(g.querySelectorAll('*')).filter((e) => { const b = e.getBoundingClientRect(); return b.width > 0 && (b.left < gb.left - 1 || b.right > gb.right + 1); })
+        .map((e) => (e.textContent || e.tagName).trim().slice(0, 12)).filter((t, k, a) => t && a.indexOf(t) === k);
+      return { box: gb.left < 0 || gb.right > window.innerWidth + 0.5 ? Math.round(gb.left) + '〜' + Math.round(gb.right) : '', inner: inner.slice(0, 3), scroll: g.scrollWidth > g.clientWidth + 1 };
+    });
+    if (!r) { out.push((i + 1) + '/' + n + '：出ない'); continue; }
+    if (r.box || r.inner.length || r.scroll) out.push((i + 1) + '/' + n + '：' + (r.box ? '枠' + r.box + ' ' : '') + (r.inner.length ? r.inner.join('・') : '') + (r.scroll ? '（横にずれる）' : ''));
+  }
+  return out;
+}
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
   const mk = async () => {
@@ -820,6 +839,32 @@ const shot = async (p, name) => { if (SHOT) { require('fs').mkdirSync(SHOT, { re
     if (process.argv[2]) await q.p.screenshot({ path: process.argv[2] + '/b003-3-offline.png' });
     await q.c.setOffline(false);
     await q.c.close();
+  }
+
+  // 文字「大」「特大」・狭い画面：案内の全ページで、中のボタン・文字がはみ出さない（B-001）
+  {
+    console.log('■ 案内（文字の大きさと画面の幅）');
+    const g = await mk();
+    await g.p.goto(BASE); await g.p.waitForSelector('.login-gate');
+    await pick(g.p, 'マネ 花子');
+    await g.p.fill('form[data-form="mlogin"] input[name="pin"]', 'test-mgr-01');
+    await g.p.click('form[data-form="mlogin"] button[type="submit"]'); await g.p.waitForSelector('.board'); await g.p.waitForTimeout(800);
+    const bad = [];
+    for (const w of [320, 360, 390, 414]) {
+      for (const z of ['m', 'l', 'xl']) {
+        await g.p.setViewportSize({ width: w, height: 760 });
+        await g.p.evaluate((zz) => { localStorage.setItem('kintoreTest.size', JSON.stringify(zz)); localStorage.setItem('kintoreTest.guided', '999'); }, z);
+        await g.p.reload(); await g.p.waitForSelector('#main'); await g.p.waitForTimeout(600);
+        await g.p.evaluate(() => { location.hash = '#settings'; }); await g.p.waitForTimeout(500);
+        if (!await g.p.locator('[data-act="guide"]').count()) { bad.push(w + '/' + z + '：ボタンなし'); continue; }
+        await g.p.click('[data-act="guide"]'); await g.p.waitForSelector('.guide', { timeout: 3000 }).catch(() => {});
+        (await guideOverflow(g.p)).forEach((x) => bad.push(w + '/' + z + ' ' + x));
+        if (w === 360 && z === 'xl' && process.argv[2]) await g.p.screenshot({ path: process.argv[2] + '/b001-guide-last-360-xl.png' });
+        await g.p.evaluate(() => { const b = document.querySelector('.guide [data-act="guide-close"]'); if (b) b.click(); });
+      }
+    }
+    ok(!bad.length, '幅320〜414px × 文字「標準・大・特大」で、案内の全ページの中のボタン・文字がはみ出さない' + (bad.length ? '（' + bad.slice(0, 8).join(' / ') + (bad.length > 8 ? ' ほか' + (bad.length - 8) + '件' : '') + '）' : ''));
+    await g.c.close();
   }
 
   ok(errors.length === 0, '画面のエラーなし' + (errors.length ? '：' + errors.join(' / ') : ''));

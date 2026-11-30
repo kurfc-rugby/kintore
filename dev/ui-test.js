@@ -3,6 +3,25 @@ const { chromium } = require('playwright');
 const BASE = 'http://localhost:8765/';
 let pass = 0, fail = 0;
 const ok = (c, label) => { if (c) { pass++; console.log('  ✓ ' + label); } else { fail++; console.log('  ✗ ' + label); } };
+// 案内（.guide）の全ページを1枚ずつ開き（テスト通知のボタンも出す）、枠が画面に収まり、中のボタン・文字が枠からはみ出していないかを調べる（B-001）
+async function guideOverflow(pg) {
+  const out = [];
+  const n = await pg.evaluate(() => (window.__guideOpen ? window.__guideOpen(0, true) : 0));
+  if (!n) return ['案内を開けない'];
+  for (let i = 0; i < n; i++) {
+    await pg.evaluate((k) => window.__guideOpen(k, true), i); await pg.waitForTimeout(150);
+    const r = await pg.evaluate(() => {
+      const g = document.querySelector('.guide'); if (!g) return null;
+      const gb = g.getBoundingClientRect();
+      const inner = Array.from(g.querySelectorAll('*')).filter((e) => { const b = e.getBoundingClientRect(); return b.width > 0 && (b.left < gb.left - 1 || b.right > gb.right + 1); })
+        .map((e) => (e.textContent || e.tagName).trim().slice(0, 12)).filter((t, k, a) => t && a.indexOf(t) === k);
+      return { box: gb.left < 0 || gb.right > window.innerWidth + 0.5 ? Math.round(gb.left) + '〜' + Math.round(gb.right) : '', inner: inner.slice(0, 3), scroll: g.scrollWidth > g.clientWidth + 1 };
+    });
+    if (!r) { out.push((i + 1) + '/' + n + '：出ない'); continue; }
+    if (r.box || r.inner.length || r.scroll) out.push((i + 1) + '/' + n + '：' + (r.box ? '枠' + r.box + ' ' : '') + (r.inner.length ? r.inner.join('・') : '') + (r.scroll ? '（横にずれる）' : ''));
+  }
+  return out;
+}
 (async () => {
   const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME, args: ['--no-sandbox'] } : {});
   // 機能のテストは動きを止めて行う（動きは最後の「動き」でまとめて確かめる）
@@ -839,14 +858,14 @@ const ok = (c, label) => { if (c) { pass++; console.log('  ✓ ' + label); } els
         await p5.evaluate(() => { location.hash = '#settings'; }); await p5.waitForTimeout(500);
         if (await p5.locator('[data-act="guide"]').count()) {
           await p5.click('[data-act="guide"]'); await p5.waitForSelector('.guide', { timeout: 3000 }).catch(() => {});
-          const r = await p5.evaluate(() => { const g = document.querySelector('.guide'); if (!g) return null; const b = g.getBoundingClientRect(); return { l: Math.round(b.left), r: Math.round(b.right), w: window.innerWidth }; });
-          if (!r || r.l < 0 || r.r > r.w) bad.guide.push(w + '/' + z + '：' + (r ? r.l + '〜' + r.r + '（幅' + r.w + '）' : '出ない'));
+          if (!await p5.locator('.guide').count()) bad.guide.push(w + '/' + z + '：出ない');
+          else (await guideOverflow(p5)).forEach((x) => bad.guide.push(w + '/' + z + ' ' + x));
           if (w === 320 && z === 'xl' && process.argv[2]) await p5.screenshot({ path: process.argv[2] + '/b001-guide-320-xl.png' });
         } else bad.guide.push(w + '/' + z + '：ボタンなし');
         await c5.close();
       }
     }
-    ok(!bad.guide.length, '幅320〜414px × 文字「標準・大・特大」で、案内（.guide）が画面からはみ出さない' + (bad.guide.length ? '（' + bad.guide.join(' / ') + '）' : ''));
+    ok(!bad.guide.length, '幅320〜414px × 文字「標準・大・特大」で、案内（.guide）の全ページで、枠も中のボタン・文字もはみ出さない' + (bad.guide.length ? '（' + bad.guide.join(' / ') + '）' : ''));
     ok(!bad.rank.length, '幅320〜414px × 文字「標準・大・特大」で、ランキングの名前が省略されない' + (bad.rank.length ? '（' + bad.rank.join(' / ') + '）' : ''));
   }
   // 進級が途中で止まったとき（A-014）。学年が変わるので最後に

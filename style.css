@@ -1709,3 +1709,9 @@ html[data-size="l"] .rname.has-av > .av-sm, html[data-size="xl"] .rname.has-av >
 html[data-size="l"] .rec-n b, html[data-size="xl"] .rec-n b { white-space: normal; overflow-wrap: anywhere; }
 html[data-size="l"] .rec-n .ex-tag, html[data-size="xl"] .rec-n .ex-tag { display: block; width: fit-content; margin: 2px 0 0; }
 html[data-size="l"] .rec-btn, html[data-size="l"] .rec-lock, html[data-size="xl"] .rec-btn, html[data-size="xl"] .rec-lock { min-width: 96px; padding: 0 10px; }
+/* 案内の中のボタン・切りかえが、文字「大」「特大」や狭い画面で枠からはみ出さないように（B-001）。
+   入りきらなければボタンの文字を折り返し、並びは2段にする */
+.guide .btn { white-space: normal; line-height: 1.25; min-width: 0; max-width: 100%; padding-top: 6px; padding-bottom: 6px; }
+.guide .actions, .guide-acts { flex-wrap: wrap; gap: 8px; }
+.guide-prefs .seg { flex: 0 1 auto; max-width: 100%; min-width: 0; }
+.guide-prefs .seg button { flex: 1 1 auto; min-width: 0; white-space: normal; line-height: 1.2; padding: 4px 10px; }
