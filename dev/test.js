@@ -1369,6 +1369,33 @@ section('集計を始める日（12月から：それより前の記録は数え
   ok(r.ok && !st.countFrom && st.life[p.id][0] === lifeBefore, '空にすると、はじめの記録から数えるのに戻る（記録は消えていない）');
   gas.setToday(t0);
 }
+section('部員向けの作り置きに古い中身が新しい印で入らない（D-004）');
+{
+  const st0 = api({ op: 'state', token: A }), today = st0.today;
+  const who = st0.members.find((x) => x.player && x.active && !st0.records.some((r) => r[0] === x.id && r[1] === today));
+  const seen = (st) => st.records.some((r) => r[0] === who.id && r[1] === today && +r[2] === 1);
+  api0({ op: 'state' }); // ログインなし（作り置きを使う）を温めておく
+  // 部員の読み込みのちょうど途中（印を読むところ）で、別の人が「記録を書く→表の印→DV」を終えた
+  const rec = gas.sheet('実施記録'), head = rec.data[0];
+  const row = head.map((h) => ({ '部員ID': who.id, '日付': today, '実施状況': '実施した', 'メニュー対象': 'いいえ', '記録者ID': 'M9999', '記録日時': today + ' 20:00:00' })[h] || '');
+  let armed = true;
+  const gp = gas.props.getProperties;
+  gas.props.getProperties = function () {
+    if (armed) { armed = false; rec.data.push(row); gas.cache.put('k:tg:records', 'race0001', 21600); gas.props.setProperty('DV', 'dvRACE01'); }
+    return gp.apply(this, arguments);
+  };
+  const b = api0({ op: 'state' });
+  gas.props.getProperties = gp;
+  const c = api0({ op: 'state' });
+  ok(!armed && seen(c), 'その途中に別の人が書いても、あとから開いた人には新しい記録が見える（古い中身が新しい印で残らない）');
+  ok(seen(api0({ op: 'state', token: A })), '（幹部は毎回作るので、もちろん見える）');
+  // スプレッドシートを手で直したとき（onEdit）も、作り置きを作り直す
+  const before = seen(api0({ op: 'state' }));
+  const k = rec.data.findIndex((r, i) => i > 0 && r[0] === who.id && r[1] === today);
+  rec.data.splice(k, 1);
+  gas.run('onEdit', { range: { getSheet: () => ({ getName: () => '実施記録' }) } });
+  ok(before && !seen(api0({ op: 'state' })), 'スプレッドシートを手で直したら、ログインなしの画面にもすぐ出る（作り置きを作り直す）');
+}
 section('シートのキャッシュ');
 {
   // 1時間ごとの処理が覚え直したあとは、管理者の state もシートを読まない（名簿・ログインは別に覚えている）

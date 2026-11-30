@@ -10,7 +10,7 @@
  * 最初にやること：スプレッドシートのメニュー「筋トレ管理」→「管理者を登録」
  * 詳しくは 04_ドキュメント/筋トレ管理アプリ_使い方と引き継ぎ.md
  */
-const APP_VERSION = '2.27.3-t10';
+const APP_VERSION = '2.27.3-t11';
 const SCHEMA_VERSION = '12';
 const TZ = 'Asia/Tokyo';
 const SESSION_DAYS = 90;
@@ -223,7 +223,9 @@ function handle_(req) {
   try {
     if (!req || typeof req !== 'object') throw err_('bad_request', '送信内容が正しくありません。');
     const P = REQ_.pre = {}; let pt = Date.now(); const plap = function (k) { const n = Date.now(); P[k] = n - pt; pt = n; };
-    cachePre_(); propsAll_(); plap('pre');
+    // DV（データの印）を先に読み、表の印はそのあと（D-004）。逆だと、その間に書き込みが終わったとき、
+    // 古い表の中身を新しい DV の鍵で作り置きしてしまい、部員の画面が次の書き込みまで古いままになる
+    propsAll_(); cachePre_(); plap('pre');
     ensureSchema_(); plap('schema');
     syncRoster_(); plap('roster');
     maintFromRequest_(); plap('maint');
@@ -648,6 +650,8 @@ function onEdit(e) {
     if (keys.indexOf('people') >= 0) bumpPeopleGen_();
     if (keys.indexOf('sessions') >= 0) bumpSesGen_();
   } catch (x) { /* noop */ }
+  // 手で直したときも、部員向けの作り置きを作り直す（D-004）。アプリの表を直したときだけ
+  try { const nm = e && e.range ? e.range.getSheet().getName() : ''; if (Object.keys(DEF).some(function (k) { return DEF[k].name === nm; })) bumpDataVersion_(); } catch (x) { /* noop */ }
 }
 
 function rowArray_(t, o) {
