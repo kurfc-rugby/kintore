@@ -1138,6 +1138,11 @@ section('会計アプリの名簿が読めないあいだ、名簿の書き換�
   head[k] = '名前'; gas.forget(); gas.libCache.clear();
   ok(!api({ op: 'state', token: A }).rosterDown && api({ op: 'saveMember', token: A, member: { id: id['村上 樹'], grade: '3年' } }).ok, '元に戻すと、お知らせが消えて書き換えもできる');
 }
+section('本番では1時間ごとの処理を入れる（F-006）');
+{
+  gas.push.triggers.length = 0; gas.forget(); gas.run('withReq', (f) => f.ensureHourly_());
+  ok(gas.push.triggers.some((t) => t.getHandlerFunction() === 'pushHourly'), '本番は、トリガーが無ければリクエストのついでに入れ直す（今までどおり）');
+}
 section('シートのキャッシュ');
 {
   // 1時間ごとの処理が覚え直したあとは、管理者の state もシートを読まない（名簿・ログインは別に覚えている）

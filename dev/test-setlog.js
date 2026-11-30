@@ -796,6 +796,33 @@ section('「実施した」の動画があるのに記録が無いときは、�
   gas.ss.getSheetByName = realGet;
   gas.clock.offset = off0;
 }
+section('呼び出しの回数を抑える・テスト環境では1時間ごとの処理を入れない（E-010・F-006）');
+{
+  gas.forget();
+  gas.setRateLimit({ umin: 5 });
+  const anon = () => api({ op: 'ping' });
+  const rs = []; for (let i = 0; i < 6; i++) rs.push(anon());
+  ok(rs.slice(0, 5).every((x) => x.ok) && rs[5].error === 'busy', 'ログインしない操作は、1分に決まった回数を超えると「混み合っています」で断る');
+  ok(api({ op: 'state', token: MORI2 }).ok, 'ログインしている人の操作は、そのまま使える');
+  const sa = api({ op: 'state', token: A });
+  ok(sa.rateTrip && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(sa.rateTrip.at), '断った日は、管理者のホームに出る');
+  gas.clock.offset += 3 * 60000;
+  ok(anon().ok, '次の分になれば、また使える');
+  gas.setRateLimit({ umin: 1e9, usix: 3 }); gas.forget();
+  const r6 = []; for (let i = 0; i < 4; i++) r6.push(anon());
+  ok(r6.slice(0, 3).every((x) => x.ok) && r6[3].error === 'busy', '6時間あたりの回数でも断る');
+  gas.setRateLimit({ min: 1e9, six: 1e9, umin: 1e9, usix: 1e9 }); gas.forget();
+  ok(anon().ok, '（テストのために元に戻す）');
+  // テスト環境（ENV=test）：1時間ごとの処理は入れない。TEST_HOURLY=1 のときだけ入れる
+  gas.push.triggers.length = 0; gas.push.triggers.push({ getHandlerFunction: () => 'pushHourly' });
+  gas.run('pushHourly');
+  ok(!gas.push.triggers.some((t) => t.getHandlerFunction() === 'pushHourly'), 'テスト環境では、1時間ごとの処理が動いても、自分のトリガーを消して終わる');
+  gas.forget(); gas.run('withReq', (f) => f.ensureHourly_());
+  ok(!gas.push.triggers.some((t) => t.getHandlerFunction() === 'pushHourly'), 'テスト環境では、リクエストのついでにトリガーを入れ直さない');
+  gas.props.setProperty('TEST_HOURLY', '1'); gas.forget(); gas.run('withReq', (f) => f.ensureHourly_());
+  ok(gas.push.triggers.some((t) => t.getHandlerFunction() === 'pushHourly'), 'TEST_HOURLY=1 のときだけ、テスト環境でも入れる');
+  gas.props.deleteProperty('TEST_HOURLY');
+}
 section('シートのキャッシュ');
 ok(afChecks > 10 && !afBad.length, '書いたあとに一緒に返す最新の情報は、読み直したものと同じ（' + afChecks + '回）' + (afBad.length ? '：違い ' + afBad.slice(0, 6).join(' / ') : ''));
 ok(tcChecks > 20 && !tcBad.length, 'キャッシュから読んだ state は、シートから読んだものと同じ（' + tcChecks + '回）' + (tcBad.length ? '：違い ' + tcBad.slice(0, 5).join(' / ') : ''));

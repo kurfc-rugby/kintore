@@ -154,11 +154,52 @@ function doPost(e) {
   // 通知の中身を取りに来た端末（Service Worker）にはすぐ返す。ほかの操作のように、先に「送る」のメモをシートに書いたり
   // 名簿を確かめたりすると、そのあいだ待たされて、スマホが待ちきれずに「新しいお知らせがあります」とだけ出してしまう
   if (req && req.op === 'pushInbox') { try { return out_(opPushInbox_({ req: req })); } catch (x) { return out_({ ok: true, messages: [] }); } }
+  const gate = rateGate_(req);
+  if (gate) return out_(gate);
   const t0 = Date.now();
   LAST_T_ = null;
   const res = handle_(req);
   if (LAST_T_ && res && typeof res === 'object') res._t = Object.assign({ total: Date.now() - t0 }, LAST_T_);
   return out_(res);
+}
+// ---- 呼び出しの回数を抑える（E-010） ----
+// Apps Script の上限（一般アカウント：設定の読み書き 5万回/日・同時に30 など）はアカウントで共有（本番・テスト・会計）。
+// 大量に呼ばれても使い切らないように、設定やシートを読む前に、キャッシュ（回数の上限なし）で数えて断る。
+// min：1分あたり・six：6時間あたり（キャッシュは最長6時間なので6時間ごとに数え直す）。u〜：ログインしない操作（トークンなし）
+const RL = { min: 600, six: 5000, umin: 120, usix: 1500 };
+function rateGate_(req) {
+  try {
+    if (!req || typeof req !== 'object') return null;
+    const c = CacheService.getScriptCache();
+    const t = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm:ss'); // 例 2026-11-30 14:05:09
+    const m = t.slice(0, 16), w = t.slice(0, 10) + '-' + Math.floor(+t.slice(11, 13) / 6);
+    const anon = !req.token && !!LOGIN_FREE[String(req.op || '')];
+    const mk = ['rl:m:' + m].concat(anon ? ['rl:um:' + m] : []), wk = ['rl:w:' + w].concat(anon ? ['rl:uw:' + w] : []);
+    const got = c.getAll(mk.concat(wk));
+    const nm = mk.map(function (k) { return (+got[k] || 0) + 1; }), nw = wk.map(function (k) { return (+got[k] || 0) + 1; });
+    const pm = {}, pw = {};
+    mk.forEach(function (k, i) { pm[k] = String(nm[i]); });
+    wk.forEach(function (k, i) { pw[k] = String(nw[i]); });
+    c.putAll(pm, 120); c.putAll(pw, 21600); // 1分の数は2分で消す（キャッシュの件数の上限1000に響かないように）
+    const over = nm[0] > RL.min ? 'all-min' : nw[0] > RL.six ? 'all-6h' : anon && nm[1] > RL.umin ? 'anon-min' : anon && nw[1] > RL.usix ? 'anon-6h' : '';
+    if (!over) return null;
+    rateTrip_(c, w, over);
+    return { ok: false, error: 'busy', message: 'いま混み合っています。少し待ってもう一度試してください。' };
+  } catch (x) { console.error(x); return null; } // 数えられないときは止めない
+}
+/** 断り始めたとき（6時間に1回）：管理者のホームに出す・「管理者へのお知らせ」の通知は1日1回 */
+function rateTrip_(c, w, kind) {
+  if (c.get('rl:trip:' + w)) return;
+  c.put('rl:trip:' + w, '1', 21600);
+  REQ_ = { tables: {}, ss: null, roster: null };
+  try {
+    const p = PropertiesService.getScriptProperties(), at = now_(), day = at.slice(0, 10);
+    p.setProperty('RL_TRIP', JSON.stringify({ at: at, kind: kind }));
+    if (p.getProperty('RL_ALERT_DAY') !== day) {
+      p.setProperty('RL_ALERT_DAY', day);
+      notifyAdmins_('⚠️ 呼び出しが多すぎます', at.slice(11, 16) + ' ごろから、呼び出しが多すぎるため一部を断っています（Google の上限を使い切らないため）。いたずらの可能性があります。', './');
+    }
+  } catch (x) { console.error(x); } finally { REQ_ = null; }
 }
 /** かかった時間（調べるとき用。リクエストに timing:1 があるときだけ返事に付ける。中身は時間だけ） */
 let LAST_T_ = null;
@@ -1491,6 +1532,7 @@ function buildState_(ctx, today, pub) {
     if (setlogOn_()) base.newRegs = newRegs_();
     const rdown = rosterDownInfo_();
     if (rdown) base.rosterDown = rdown;
+    try { const rt = JSON.parse(prop_('RL_TRIP') || 'null'); if (rt && String(rt.at).slice(0, 10) === today_()) base.rateTrip = rt; } catch (x) { /* noop */ }
     base.pinRequests = pinRequests_(); base.feedbackOpen = table_('feedback').rows.filter(function (f) { return !f.doneAt; }).length;
     base.backup = backupInfo_();
   }
@@ -2211,10 +2253,17 @@ function maintFromRequest_() {
   if (hourly && on && on >= addDays_(today, -1)) { try { cput_('k:maint', today, 600); } catch (x) { /* noop */ } return; } // 1時間以内に1時間ごとの処理がする（10分は確かめ直さない）
   dailyMaint_();
 }
+/** テスト環境では、1時間ごとの処理を入れない（上限をアカウントで本番と分け合うため：F-006）。
+ *  試すときだけ、スクリプトのプロパティ TEST_HOURLY に 1 を入れる */
+function hourlyWanted_() { return !isTestEnv_() || prop_('TEST_HOURLY') === '1'; }
+function dropHourly_() {
+  try { ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'pushHourly') ScriptApp.deleteTrigger(t); }); } catch (x) { console.error(x); }
+}
 /** 1時間ごとの処理（時間主導のトリガー）があるか、1日1回確かめて、無ければ入れる */
 function ensureHourly_() {
   const c = CacheService.getScriptCache(), today = today_();
   if (cget_('k:trig') === today) return true;
+  if (!hourlyWanted_()) { dropHourly_(); try { c.put('k:trig', today, 21600); } catch (x) { /* noop */ } return false; }
   try {
     let has = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'pushHourly'; });
     if (!has) {
@@ -3293,6 +3342,7 @@ const STAMP_EMOJI = { clap: '👏', fire: '🔥', muscle: '💪', party: '🎉',
 function pushHourly() {
   REQ_ = { tables: {}, ss: null, roster: null };
   try {
+    if (!hourlyWanted_()) { dropHourly_(); return; } // テスト環境：自分のトリガーを消して終わる
     ensureSchema_();
     if (setlogOn_()) flushCommits_(); // 「送る」のメモが残っていればシートに書く
     // 毎日の作業・毎週のバックアップ・毎月の操作の記録の整理（失敗しても通知は続ける）
