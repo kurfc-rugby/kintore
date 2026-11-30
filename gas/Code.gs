@@ -10,7 +10,7 @@
  * 最初にやること：スプレッドシートのメニュー「筋トレ管理」→「管理者を登録」
  * 詳しくは 04_ドキュメント/筋トレ管理アプリ_使い方と引き継ぎ.md
  */
-const APP_VERSION = '2.27.3-t1';
+const APP_VERSION = '2.27.3-t2';
 const SCHEMA_VERSION = '12';
 const TZ = 'Asia/Tokyo';
 const SESSION_DAYS = 90;
@@ -1684,7 +1684,7 @@ function saveDay_(me, date, items) {
         logs.push(logRow_(me, '記録を取り消し', m.name + ' ' + date + '：' + ENC.status[ex.status] + ' → 記録なし'));
       }
     });
-    insert_('trash', removes.map(function (x) { return trashRow_(x, me, now); }));
+    insertTrash_(removes, me, now);
     removeMany_('records', removes);
     insert_('records', inserts);
     insert_('logs', logs);
@@ -1701,7 +1701,7 @@ function opDeleteRecord_(ctx) {
     if (!r) throw err_('not_found', 'その記録は見つかりません。');
     if (fromVideo_(r)) throw err_('from_video', '動画でついた「実施した」です。外すときは「動画」から取り消してください。');
     const m = memberById_(id);
-    insert_('trash', [trashRow_(r, me, now_())]);
+    insertTrash_([r], me, now_());
     remove_('records', r);
     log_(me, '記録を削除', (m ? m.name : id) + ' ' + date + '：' + ENC.status[r.status] + ' → 記録なし');
     return { ok: true, date: date, records: recordsWire_(date, date) };
@@ -2815,6 +2815,17 @@ function opMenuArchive_(ctx) {
 // 取り消した記録（ごみ箱）と復元（管理者・マネージャー。マネージャーは自分が取り消したものだけ戻せる）
 // ---------------------------------------------------------------------------
 const TRASH_LIST = 200;
+/** 取り消す記録をゴミ箱（取り消した記録）に写す。同じ記録（部員・日・記録日時が同じ）の写しがまだ戻されずに
+ *  入っていれば、もう入れない：写したあと記録を消す所で止まって送り直しても、ゴミ箱に2件たまらない（A-019） */
+function insertTrash_(recs, me, now) {
+  if (!recs.length) return;
+  const key = function (x) { return x.memberId + '|' + x.date + '|' + (x.createdAt || ''); };
+  const have = {};
+  table_('trash').rows.forEach(function (x) { if (!x.restoredAt) have[key(x)] = 1; });
+  const rows = [];
+  recs.forEach(function (r) { const k = key(r); if (have[k]) return; have[k] = 1; rows.push(trashRow_(r, me, now)); });
+  insert_('trash', rows);
+}
 function trashRow_(r, me, now) {
   return { id: newId_('r'), memberId: r.memberId, date: r.date, status: r.status, target: r.target, menuIds: r.menuIds,
     createdBy: r.createdBy, createdAt: r.createdAt, removedBy: me.id, removedAt: now, restoredBy: '', restoredAt: '' };
@@ -2938,6 +2949,13 @@ function opSaveBody_(ctx) {
     const now = now_();
     const cur = {};
     table_('body').rows.forEach(function (b) { if (!b.deletedAt) cur[b.memberId + '|' + b.date] = b; });
+    // 書く前に全員を確かめる：1人でも見つからなければ、だれの体重も変えずに止める（A-019）
+    const missing = [];
+    input.forEach(function (d) {
+      const m = memberById_(d.memberId);
+      if (!m || m.gone) { const n = m ? m.name : 'ID ' + d.memberId; if (missing.indexOf(n) < 0) missing.push(n); }
+    });
+    if (missing.length) throw err_('not_found', '名簿に見つからない人がいます（' + missing.join('、') + '）。退部などで名簿から外れた可能性があります。だれの体重も変えていません。画面を開き直してから入れ直してください。');
     const ins = [], names = [];
     let upd = 0;
     input.forEach(function (d) {
@@ -4640,7 +4658,7 @@ function expireClips_() {
       const others = all.some(function (x) { return x.id !== c.id && x.memberId === c.memberId && x.date === c.date && x.status === 'ok'; });
       if (!others) {
         const r = table_('records').rows.filter(function (x) { return x.memberId === c.memberId && x.date === c.date; })[0];
-        if (r && recByVideo_(r)) { insert_('trash', [trashRow_(r, sys, now)]); remove_('records', r); } // 手で付けた記録は残す（A-001）
+        if (r && recByVideo_(r)) { insertTrash_([r], sys, now); remove_('records', r); } // 手で付けた記録は残す（A-001）
       }
       const m = memberById_(c.memberId);
       log_(sys, '動画が届かず取り消した', (m ? m.name : c.memberId) + ' ' + c.date);
@@ -4808,7 +4826,7 @@ function opClipCancel_(ctx) {
     let removed = false, kept = false;
     if (!others) {
       const r = table_('records').rows.filter(function (x) { return x.memberId === c.memberId && x.date === c.date; })[0];
-      if (r && recByVideo_(r)) { insert_('trash', [trashRow_(r, me, now)]); remove_('records', r); removed = true; }
+      if (r && recByVideo_(r)) { insertTrash_([r], me, now); remove_('records', r); removed = true; }
       else if (r && r.status === 'done') kept = true; // 手で付けた「実施した」は残す
     }
     const m = memberById_(c.memberId);

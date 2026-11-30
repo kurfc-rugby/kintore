@@ -1232,6 +1232,51 @@ section('進級が途中で止まったとき（A-014）');
   ok(r.ok && r.up === 0 && !api({ op: 'state', token: A }).promoPending, '全員「そのまま」なら何も残らない');
 })();
 
+section('途中で失敗しても一部だけ書かない（A-019）');
+{
+  const st = api({ op: 'state', token: A });
+  const act = st.members.filter((m) => m.active && m.player);
+  const D = st.today, D1 = L.addDays(D, -1);
+  // 体重のまとめ入力：見つからない人が混ざっていたら、だれの体重も変えない
+  const p1 = act[0], p2 = act[1];
+  let r = api({ op: 'saveBody', token: A, rows: [{ memberId: p1.id, date: D, weight: 60 }] });
+  ok(r.ok, '（準備）体重を入れられる');
+  r = api({ op: 'saveBody', token: A, rows: [{ memberId: p1.id, date: D, weight: 99 }, { memberId: p2.id, date: D, weight: 70 }, { memberId: 'M9999', date: D, weight: 80 }] });
+  const bodyOf = (mid) => api({ op: 'state', token: A }).body.filter((b) => b[1] === mid && b[2] === D).map((b) => b[3]);
+  ok(r.error === 'not_found' && /M9999/.test(r.message) && /だれの体重も変えていません/.test(r.message), '名簿に見つからない人が混ざっていると、見つからない人を知らせて止まる');
+  ok(bodyOf(p1.id).join() === '60' && bodyOf(p2.id).length === 0, 'そのとき、前の行の人の体重も変わっていない（上書きも追加もしない）');
+  // 記録の取り消し：ゴミ箱に写したあと、記録を消す所で失敗 → 送り直してもゴミ箱は1件
+  const trashN = () => gas.sheet('取り消した記録').data.length - 1;
+  // 実施記録の行を消す所（deleteRow）を1回だけ失敗させる（ゴミ箱に写したあと）
+  const recSheet = gas.sheet('実施記録'), realDel = recSheet.deleteRow.bind(recSheet);
+  let armed = false, tripped = 0;
+  recSheet.deleteRow = function (n) { if (armed) { armed = false; tripped++; throw new Error('Service Spreadsheets failed while accessing document'); } return realDel(n); };
+  const arm = () => { armed = true; };
+  const hasRec = (mid, d) => api({ op: 'state', token: A }).records.some((x) => x[0] === mid && x[1] === d);
+  ok(api({ op: 'saveRecords', token: A, date: D1, items: [{ memberId: p2.id, done: true }] }).ok && hasRec(p2.id, D1), '（準備）記録を付けられる');
+  let t0 = trashN();
+  arm();
+  r = api0({ op: 'saveRecords', token: A, date: D1, items: [{ memberId: p2.id, done: false }] });
+  ok(tripped === 1 && r.ok !== true && trashN() === t0 + 1 && hasRec(p2.id, D1), '（再現）ゴミ箱に写したあと、記録を消す所で失敗すると、記録は残る');
+  r = api({ op: 'saveRecords', token: A, date: D1, items: [{ memberId: p2.id, done: false }] });
+  ok(r.ok && r.removed === 1 && !hasRec(p2.id, D1), '送り直すと、記録は消える');
+  ok(trashN() === t0 + 1, 'ゴミ箱には同じ記録が2件たまらない（1件のまま）');
+  // 管理者の「記録の削除」も同じ
+  api({ op: 'saveRecords', token: A, date: D1, items: [{ memberId: p1.id, done: true }] });
+  t0 = trashN();
+  arm();
+  r = api0({ op: 'deleteRecord', token: A, date: D1, memberId: p1.id });
+  ok(tripped === 2 && r.ok !== true, '（再現）記録の削除でも、途中で失敗させる');
+  r = api({ op: 'deleteRecord', token: A, date: D1, memberId: p1.id });
+  ok(r.ok && !hasRec(p1.id, D1) && trashN() === t0 + 1, '記録の削除も、送り直すと消えて、ゴミ箱は1件のまま');
+  recSheet.deleteRow = realDel;
+  // ゴミ箱から戻して、もう一度取り消したときは、新しく写す（戻した写しは数えない）
+  const tr = api({ op: 'trash', token: A }).trash.find((x) => x.memberId === p1.id && x.date === D1);
+  ok(tr && api({ op: 'restoreRecord', token: A, id: tr.id }).ok && hasRec(p1.id, D1), '（準備）ゴミ箱から戻せる');
+  t0 = trashN();
+  r = api({ op: 'deleteRecord', token: A, date: D1, memberId: p1.id });
+  ok(r.ok && trashN() === t0 + 1, '戻した記録をもう一度消すと、ゴミ箱に新しく写る');
+}
 section('シートのキャッシュ');
 {
   // 1時間ごとの処理が覚え直したあとは、管理者の state もシートを読まない（名簿・ログインは別に覚えている）
