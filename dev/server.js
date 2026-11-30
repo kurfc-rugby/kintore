@@ -123,6 +123,12 @@ http.createServer((req, res) => {
     gas.accountingEdit((sh) => { const k = sh.data.findIndex((x) => x[0] === q.get('name')); if (k > 0) sh.data[k][sh.data[0].indexOf('役割')] = q.get('role'); });
     res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: true })); return;
   }
+  if (url === '/__rosterfail') { // テスト用：名簿の書き込みを N 回目だけ失敗させる（例 /__rosterfail?at=3。進級が途中で止まったとき）
+    const at = +new URL(req.url, 'http://x').searchParams.get('at') || 1, lib = gas.KurfcRoster, orig = lib.__orig || lib.update;
+    let c = 0; lib.__orig = orig;
+    lib.update = function () { c++; if (c === at) { lib.update = orig; throw new Error('名簿をほかの人が保存中です。少し待ってからもう一度試してください。'); } return orig.apply(this, arguments); };
+    res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: true, at: at })); return;
+  }
   if (url === '/__delay') { // テスト用：操作ごとに返事を遅らせる（例 /__delay?clipStart=3000&clipDraft=1500）
     OPDELAY = {}; new URL(req.url, 'http://x').searchParams.forEach((v, k) => { OPDELAY[k] = +v; });
     res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: true, delay: OPDELAY })); return;

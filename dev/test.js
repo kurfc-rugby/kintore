@@ -1176,6 +1176,62 @@ section('バックアップのファイルがいっぱいになっても止ま�
   gas.run('withReq', (f) => f.weeklyBackup_());
   ok(!api({ op: 'state', token: A }).backupErr, '次に取れたら、知らせは自動で消える');
 }
+section('進級が途中で止まったとき（A-014）');
+// ほかのテストに影響しないよう、最後のほうで（学年・在籍が変わるため）
+(function () {
+  const lib = gas.KurfcRoster, orig = lib.update;
+  const failAt = (k) => { let c = 0; lib.update = function () { c++; if (c === k) throw new Error('名簿をほかの人が保存中です。少し待ってからもう一度試してください。'); return orig.apply(this, arguments); }; };
+  const restore = () => { lib.update = orig; };
+  const NEXT = { '1年': '2年', '2年': '3年', '3年': '4年', 'M1': 'M2' };
+  const snap = () => { const st = api({ op: 'state', token: A }); const o = {}; st.members.forEach((m) => { o[m.id] = { grade: m.grade, active: m.active, name: m.name }; }); return { st: st, g: o }; };
+  const sigOf = (st) => st.members.filter((m) => m.active).sort((x, y) => (x.id < y.id ? -1 : 1)).map((m) => m.id + ':' + (m.grade || '')).join(',');
+  let b = snap();
+  const list = b.st.members.filter((m) => m.active).sort((x, y) => (x.id < y.id ? -1 : 1));
+  const ups = list.filter((m) => NEXT[m.grade]);
+  const gradOne = list.find((m) => m.grade === '4年' && m.name !== '橋本 侑青' && !m.finance);
+  const choice = {}; if (gradOne) choice[gradOne.id] = 'grad';
+  ok(ups.length >= 5, '（準備）上がる人が5人以上いる');
+  failAt(3);
+  let r = api({ op: 'promote', token: A, sig: sigOf(b.st), choice: choice });
+  restore();
+  ok(r.error === 'promo_partial' && /2人まで済み/.test(r.message) && /続きを進める/.test(r.message), '3人目で名簿の書き込みが失敗すると、どこまで済んだかを知らせて止まる');
+  let a = snap();
+  const changed = list.filter((m) => a.g[m.id].grade !== m.grade || a.g[m.id].active !== m.active);
+  ok(changed.length === 2, '止まった時点で変わっているのは、済んだ2人だけ');
+  ok(a.st.promoPending && a.st.promoPending.done === 2 && a.st.promoPending.left.length === a.st.promoPending.total - 2 && /保存中/.test(a.st.promoPending.err), '管理者の画面に「途中で止まった進級」（済み・残り・原因）を返す');
+  ok(!api({ op: 'state', token: LD }).promoPending, '管理者以外には返さない');
+  ok(api({ op: 'logs', token: A, limit: 5 }).logs.some((x) => x.action === '進級' && /途中で止まった/.test(x.detail)), '操作履歴に「途中で止まった」を残す');
+  r = api({ op: 'promote', token: A, sig: sigOf(a.st), choice: {} });
+  ok(r.error === 'promo_pending', '開き直して最初から進級しようとしても、続きが残っているあいだは断る（2学年上がらない）');
+  ok(api({ op: 'promote', token: LD, resume: true }).ok !== true && api({ op: 'promote', token: LD, discard: true }).ok !== true, '管理者以外は続きを進めたり、やめたりできない');
+  // 止まっているあいだに、会計アプリで残りの1人の学年が直された
+  const leftUp = ups.find((m) => a.g[m.id].grade === m.grade && m.id !== (gradOne && gradOne.id));
+  gas.accountingEdit((sh) => { const k = sh.data.findIndex((x) => x[0] === leftUp.name); sh.data[k][col('学年')] = NEXT[leftUp.grade]; });
+  r = api({ op: 'promote', token: A, resume: true });
+  ok(r.ok && r.resumed && r.skipped.indexOf(leftUp.name) >= 0, '続きを進めると、そのあいだに学年が変わっていた人は飛ばして知らせる');
+  a = snap();
+  ok(ups.every((m) => a.g[m.id].grade === NEXT[m.grade]), '全員ちょうど1学年だけ上がる（済んだ人がもう一度上がらない）');
+  ok(!gradOne || (a.g[gradOne.id].active === false && a.g[gradOne.id].grade === '4年'), '「卒業」の人も続きで在籍が外れる');
+  ok(!a.st.promoPending, '終わると「途中で止まった進級」は消える');
+  ok(api({ op: 'logs', token: A, limit: 5 }).logs.some((x) => x.action === '進級' && /（続き）/.test(x.detail) && /飛ばした 1人/.test(x.detail)), '操作履歴に続きの結果を残す');
+  ok(api({ op: 'promote', token: A, resume: true }).error === 'changed', '続きが無いのに「続きを進める」を押しても何もしない');
+  // もう一度止めて、こんどは「続きをやめる」
+  b = snap();
+  failAt(1);
+  r = api({ op: 'promote', token: A, sig: sigOf(b.st), choice: {} });
+  restore();
+  ok(r.error === 'promo_partial' && /0人まで済み/.test(r.message), '1人目で失敗しても続きが残る');
+  r = api({ op: 'promote', token: A, discard: true });
+  a = snap();
+  ok(r.ok && !a.st.promoPending && Object.keys(b.g).every((id) => a.g[id].grade === b.g[id].grade), '「続きをやめる」で続きを消す（学年は変わらない）');
+  ok(api({ op: 'logs', token: A, limit: 5 }).logs.some((x) => x.action === '進級' && /続きをやめた/.test(x.detail)), '操作履歴に「続きをやめた」を残す');
+  // 全員「そのまま」なら、名簿を書かないので続きも残らない
+  b = snap();
+  const allStay = {}; b.st.members.filter((m) => m.active).forEach((m) => { allStay[m.id] = 'stay'; });
+  r = api({ op: 'promote', token: A, sig: sigOf(b.st), choice: allStay });
+  ok(r.ok && r.up === 0 && !api({ op: 'state', token: A }).promoPending, '全員「そのまま」なら何も残らない');
+})();
+
 section('シートのキャッシュ');
 {
   // 1時間ごとの処理が覚え直したあとは、管理者の state もシートを読まない（名簿・ログインは別に覚えている）

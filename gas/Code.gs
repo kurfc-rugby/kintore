@@ -10,7 +10,7 @@
  * 最初にやること：スプレッドシートのメニュー「筋トレ管理」→「管理者を登録」
  * 詳しくは 04_ドキュメント/筋トレ管理アプリ_使い方と引き継ぎ.md
  */
-const APP_VERSION = '2.27.2';
+const APP_VERSION = '2.27.3-t1';
 const SCHEMA_VERSION = '12';
 const TZ = 'Asia/Tokyo';
 const SESSION_DAYS = 90;
@@ -1532,6 +1532,8 @@ function buildState_(ctx, today, pub) {
     if (setlogOn_()) base.newRegs = newRegs_();
     const rdown = rosterDownInfo_();
     if (rdown) base.rosterDown = rdown;
+    const ppend = promoPendingWire_();
+    if (ppend) base.promoPending = ppend;
     const berr = backupErr_();
     if (berr) base.backupErr = berr;
     try { const rt = JSON.parse(prop_('RL_TRIP') || 'null'); if (rt && String(rt.at).slice(0, 10) === today_()) base.rateTrip = rt; } catch (x) { /* noop */ }
@@ -2034,44 +2036,125 @@ function promoteTargets_() {
 function promoteSig_(list) {
   return list.map(function (m) { return m.id + ':' + (m.grade || ''); }).join(',');
 }
+// 進級は名簿（会計アプリ）を1人ずつ書く。途中で失敗しても、どこまで進んだかを PROMO に残して、
+// 「続きを進める」で残りの人だけ進める（開き直してやり直すと2学年上がる、を防ぐ。A-014）。
+//   PROMO = { at, by, byName, sig, steps: [[id, 'g'|'x', 前の学年, 後の学年, 名前], …], n: 済んだ数, up, grad, stay, notGrad, skipped, err }
+const PROMO_KEY = 'PROMO';
+function promoJob_() { try { return JSON.parse(prop_(PROMO_KEY) || 'null'); } catch (x) { return null; } }
+function promoSave_(job) {
+  const v = JSON.stringify(job);
+  PropertiesService.getScriptProperties().setProperty(PROMO_KEY, v);
+  if (REQ_ && REQ_.props) REQ_.props[PROMO_KEY] = v;
+}
+function promoClear_() {
+  PropertiesService.getScriptProperties().deleteProperty(PROMO_KEY);
+  if (REQ_ && REQ_.props) delete REQ_.props[PROMO_KEY];
+}
+/** 管理者の画面に出す「途中で止まった進級」 */
+function promoPendingWire_() {
+  const j = promoJob_();
+  if (!j || !j.steps) return null;
+  return { at: j.at, byName: j.byName || '', done: j.n, total: j.steps.length, err: j.err || '',
+    left: j.steps.slice(j.n).map(function (s) { return { name: s[4], from: s[2], to: s[1] === 'x' ? '卒業' : s[3] }; }) };
+}
 function opPromote_(ctx) {
   const me = requireRole_(ctx, ['admin']);
   const choice = ctx.req.choice && typeof ctx.req.choice === 'object' ? ctx.req.choice : {};
   return withLock_(function () {
+    const pending = promoJob_();
+    if (ctx.req.discard) {
+      if (!pending) throw err_('changed', '途中で止まっている進級はありません。画面を開き直してください。');
+      promoClear_();
+      log_(me, '進級', '途中で止まった進級の続きをやめた（済み ' + pending.n + '人・残り ' + (pending.steps.length - pending.n) + '人はそのまま）');
+      return { ok: true, discarded: true };
+    }
+    if (ctx.req.resume) {
+      if (!pending) throw err_('changed', '途中で止まっている進級はありません。画面を開き直してください。');
+      return promoRun_(me, pending, true);
+    }
+    if (pending) throw err_('promo_pending', '前回の進級が途中で止まっています。画面を開き直して、「続きを進める」か「続きをやめる」を選んでください。');
     const list = promoteTargets_();
     if (String(ctx.req.sig || '') !== promoteSig_(list)) {
       throw err_('changed', '名簿がほかの所で変わったか、進級がすでに済んでいます。画面を開き直してから、もう一度確かめてください。');
     }
+    // 先に全員分の予定を作る（名簿はまだ書かない）
     const admins = activeAdmins_().length;
-    let up = 0, grad = 0, stay = 0, gradAdmins = 0;
-    const gradNames = [], errs = [];
+    let stay = 0, gradAdmins = 0;
+    const steps = [], errs = [];
     list.forEach(function (m) {
       const g = m.grade || '';
       if (GRADE_NEXT[g]) {
         if (choice[m.id] === 'stay') { stay++; return; } // 留年など
-        rosterUpdate_(m.id, { grade: GRADE_NEXT[g] }); up++; return;
+        steps.push([m.id, 'g', g, GRADE_NEXT[g], m.name]); return;
       }
       if (!GRADE_TOP[g]) return;
       const c = GRADE_TOP[g].indexOf(choice[m.id]) >= 0 ? choice[m.id] : 'stay';
-      if (c === 'M1') { rosterUpdate_(m.id, { grade: 'M1' }); up++; return; }
+      if (c === 'M1') { steps.push([m.id, 'g', g, 'M1', m.name]); return; }
       if (c !== 'grad') { stay++; return; }
       if (m.id === me.id) { errs.push(m.name + '（自分自身）'); stay++; return; }
       if (m.finance) { errs.push(m.name + '（財務は会計アプリで）'); stay++; return; }
       if (m.perm === 'admin' && admins - gradAdmins <= 1) { errs.push(m.name + '（最後の管理者）'); stay++; return; }
       if (m.perm === 'admin') gradAdmins++;
-      rosterUpdate_(m.id, { active: false });
-      const s = peopleRow_(m);
-      s.left = today_(); s.updatedAt = now_();
-      update_('people', s);
-      killSessions_(m.id, '');
-      dropPushOf_(m.id, '');
-      grad++; gradNames.push(m.name);
+      steps.push([m.id, 'x', g, '', m.name]);
     });
-    log_(me, '進級', '学年を上げた ' + up + '人・卒業 ' + grad + '人' + (gradNames.length ? '（' + gradNames.join('、') + '）' : '') + '・そのまま ' + stay + '人');
-    REQ_.roster = null; REQ_.members = null;
-    if (grad) refreshFutureTargets_();
-    return { ok: true, up: up, grad: grad, stay: stay, notGrad: errs };
+    if (steps.length) noRosterWriteInTest_(); // テスト環境では名簿を書けない（予定も残さない）
+    const job = { at: now_(), by: me.id, byName: me.name, sig: promoteSig_(list), steps: steps, n: 0, up: 0, grad: 0, stay: stay, notGrad: errs, skipped: [], err: '' };
+    if (steps.length) promoSave_(job);
+    return promoRun_(me, job, false);
   });
+}
+/** 予定（job）を n 番目から進める。1人終わるごとに PROMO を書く。失敗したらそこで止めて知らせる */
+function promoRun_(me, job, resume) {
+  const byId = {};
+  members_().forEach(function (m) { byId[m.id] = m; });
+  let admins = resume ? activeAdmins_().length : 0;
+  let graded = false;
+  try {
+    while (job.n < job.steps.length) {
+      const s = job.steps[job.n], id = s[0], m = byId[id];
+      let rosterDone = false;
+      if (resume) {
+        // 止まっているあいだに会計アプリで学年・在籍が変わった人は飛ばす（二重に上げない）
+        const sameGrade = !!m && !m.gone && (m.grade || '') === s[2];
+        if (s[1] === 'x' && sameGrade && !m.active) rosterDone = true; // 名簿は書けて、そのあとで止まった人：残りの片付けだけする
+        else if (!sameGrade || !m.active) { job.skipped.push(s[4]); job.n++; promoSave_(job); continue; }
+        if (s[1] === 'x' && !rosterDone && m.perm === 'admin') {
+          if (admins <= 1) { job.notGrad.push(s[4] + '（最後の管理者）'); job.stay++; job.n++; promoSave_(job); continue; }
+          admins--;
+        }
+      }
+      if (s[1] === 'g') {
+        rosterUpdate_(id, { grade: s[3] }); job.up++;
+      } else {
+        if (!rosterDone) rosterUpdate_(id, { active: false });
+        const row = peopleRow_(m);
+        row.left = today_(); row.updatedAt = now_();
+        update_('people', row);
+        killSessions_(id, '');
+        dropPushOf_(id, '');
+        job.grad++; graded = true;
+      }
+      job.n++;
+      if (job.n < job.steps.length) promoSave_(job); // 次の人から続けられるように
+    }
+  } catch (x) {
+    const msg = x && x.message ? String(x.message) : String(x);
+    job.err = msg.slice(0, 200);
+    try { promoSave_(job); } catch (y) { console.error(y); }
+    REQ_.roster = null; REQ_.members = null;
+    if (graded) refreshFutureTargets_();
+    log_(me, '進級', '途中で止まった：' + job.n + '人まで済み・残り ' + (job.steps.length - job.n) + '人（' + job.err + '）');
+    throw err_('promo_partial', '進級が途中で止まりました（' + job.n + '人まで済み・残り ' + (job.steps.length - job.n) + '人）。' +
+      '少し待ってから「続きを進める」を押すと、残りの人だけ進めます。（原因：' + job.err + '）');
+  }
+  promoClear_();
+  const gradNames = job.steps.filter(function (s) { return s[1] === 'x' && job.skipped.indexOf(s[4]) < 0 && !job.notGrad.some(function (e) { return e.indexOf(s[4] + '（') === 0; }); })
+    .map(function (s) { return s[4]; });
+  log_(me, '進級', (resume ? '（続き）' : '') + '学年を上げた ' + job.up + '人・卒業 ' + job.grad + '人' + (gradNames.length ? '（' + gradNames.join('、') + '）' : '') +
+    '・そのまま ' + job.stay + '人' + (job.skipped.length ? '・飛ばした ' + job.skipped.length + '人（' + job.skipped.join('、') + '）' : ''));
+  REQ_.roster = null; REQ_.members = null;
+  if (job.grad) refreshFutureTargets_();
+  return { ok: true, up: job.up, grad: job.grad, stay: job.stay, notGrad: job.notGrad, skipped: job.skipped, resumed: !!resume };
 }
 
 // ---------------------------------------------------------------------------

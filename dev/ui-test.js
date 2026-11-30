@@ -819,6 +819,36 @@ const ok = (c, label) => { if (c) { pass++; console.log('  ✓ ' + label); } els
     ok(sw <= 360, '文字「特大」×幅360pxでも設定画面が横にはみ出さない（' + sw + 'px）');
     await c4.close();
   }
+  // 進級が途中で止まったとき（A-014）。学年が変わるので最後に
+  {
+    console.log('■ 進級が途中で止まったとき');
+    await logout().catch(() => {});
+    await login('管理 太郎（管理者）', 'test-admin-1');
+    await go('#members'); await page.click('[data-act="promote-open"]'); await page.waitForSelector('form[data-form="promote"]');
+    await page.evaluate(() => fetch('/__rosterfail?at=3'));
+    await page.click('form[data-form="promote"] button[type="submit"]');
+    await page.waitForSelector('form[data-form="promoteResume"]', { timeout: 8000 }).catch(() => {});
+    const rs = await text('.sheet');
+    ok(await count('form[data-form="promoteResume"]') === 1 && /2人まで済み/.test(rs) && /進級が途中で止まりました/.test(rs), '途中で止まると、続きの画面になり、どこまで済んだかと理由が出る');
+    if (process.argv[2]) await page.screenshot({ path: process.argv[2] + '/promo-1-stopped.png' });
+    await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+    await go('#home');
+    ok(/進級が途中で止まっています/.test(await text('#main')), '管理者のホームに「進級が途中で止まっています」が出る');
+    if (process.argv[2]) await page.screenshot({ path: process.argv[2] + '/promo-2-home.png' });
+    await page.click('.banner [data-act="promote-open"]'); await page.waitForSelector('form[data-form="promoteResume"]');
+    ok(await count('form[data-form="promote"]') === 0, 'ホームから開くと、最初からの進級ではなく続きの画面が出る');
+    if (process.argv[2]) await page.screenshot({ path: process.argv[2] + '/promo-3-resume.png', fullPage: true });
+    await page.click('form[data-form="promoteResume"] button[type="submit"]'); await page.waitForTimeout(1500);
+    ok(/進級の続きが終わりました/.test(await text('.toast').catch(() => '')) && !/進級が途中で止まっています/.test(await text('#main')), '「続きを進める」で残りが進み、ホームのお知らせが消える');
+    if (process.argv[2]) await page.screenshot({ path: process.argv[2] + '/promo-4-done.png' });
+    // もう一度止めて「続きをやめる」
+    await go('#members'); await page.click('[data-act="promote-open"]'); await page.waitForSelector('form[data-form="promote"]');
+    await page.evaluate(() => fetch('/__rosterfail?at=1'));
+    await page.click('form[data-form="promote"] button[type="submit"]');
+    await page.waitForSelector('form[data-form="promoteResume"]', { timeout: 8000 }).catch(() => {});
+    await page.click('[data-act="promo-discard"]'); await page.waitForTimeout(1500);
+    ok(await count('form[data-form="promoteResume"]') === 0 && /続きをやめました/.test(await text('.toast').catch(() => '')), '「続きをやめる」で続きの画面とお知らせが消える');
+  }
   ok(errors.length === 0, '画面のエラーなし' + (errors.length ? ': ' + errors.join(' / ') : ''));
   console.log('\n合格 ' + pass + ' / 不合格 ' + fail);
   await browser.close();

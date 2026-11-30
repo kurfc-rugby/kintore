@@ -3,7 +3,7 @@
   'use strict';
   const L = window.KLogic;
   const API = window.KINTORE_API;
-  const VERSION = '2.27.2';
+  const VERSION = '2.27.3-t1';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -722,7 +722,7 @@
     const ranked = rk.filter((r) => r.rank !== null);
     const prevWord = (S.kind === 'week' ? '前の週' : '前の月') + (pvTo !== pv.to ? 'の同じ時点' : '');
     const t = cur.team;
-    let h = rosterDownBanner() + backupErrBanner() + rateTripBanner() + pinReqBanner() + newRegBanner() + exReqBanner() + selfCard() + homeClips() + periodBar();
+    let h = rosterDownBanner() + promoBanner() + backupErrBanner() + rateTripBanner() + pinReqBanner() + newRegBanner() + exReqBanner() + selfCard() + homeClips() + periodBar();
     h += '<section class="board" aria-label="部全体の状況"><svg class="board-streaks" viewBox="25 40 85 66" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href="#jk-streaks"/></svg>' +
       '<div class="board-main"><div class="board-k">部全体の実施回数</div>' +
       '<div class="board-v"><span class="num" data-count="' + t.done + '">' + t.done + '</span><span class="unit">回</span></div>' +
@@ -1134,6 +1134,14 @@
       '<small>' + (at ? mdw(at.slice(0, 10)) + ' ' + at.slice(11, 16) + ' に読めた名簿で動いています（部員はそのまま使えます）。' : '') +
       '会計アプリの部員シートの見出し（名前・学年など）や共有を確かめてください。読めるようになると、このお知らせは自動で消えます。</small>' +
       (d.msg ? '<small class="rd-msg">' + esc(d.msg) + '</small>' : '') + '</span></div>';
+  }
+  /** 管理者：進級が途中で止まったまま（A-014）。続きを進めるか、やめるまで出す */
+  function promoBanner() {
+    const p = can('admin') ? S.data.promoPending : null;
+    if (!p) return '';
+    return '<div class="banner warn draft rosterdown" role="alert">' + icon('alert') + '<span>進級が途中で止まっています' +
+      '<small>' + p.done + '人まで済み・残り ' + (p.total - p.done) + '人。「進級を開く」から、続きを進めるか、やめるかを選んでください。</small></span>' +
+      '<button type="button" class="btn small primary" data-act="promote-open">進級を開く</button></div>';
   }
   /** 管理者：毎週のバックアップが取れなかったとき（F-014）。次に取れたら自動で消える */
   function backupErrBanner() {
@@ -3326,7 +3334,21 @@
   }
   // 進級：1年→2年→3年→4年、M1→M2。4年・M2は卒業／進学／そのままを選ぶ（サーバーの opPromote_ と同じ決まり）
   const GRADE_NEXT = { '1年': '2年', '2年': '3年', '3年': '4年', 'M1': 'M2' };
+  /** 途中で止まった進級の続き（A-014）。残りの人だけを進める */
+  function openPromoteResume(p) {
+    const at = String(p.at || '');
+    const rows = p.left.map((x) => '<li class="pm-top"><span><b>' + esc(x.name) + '</b></span><span class="pm-to">' + esc(x.from || '') + ' → ' + esc(x.to || '') + '</span></li>').join('');
+    openSheet('進級の続き',
+      '<form data-form="promoteResume" class="form">' +
+      '<p class="lead-line small">' + (at ? mdw(at.slice(0, 10)) + ' ' + at.slice(11, 16) + ' に' : '') + (p.byName ? esc(p.byName) + ' さんが始めた' : '') + '進級が、途中で止まっています。<b>' + p.done + '人まで済み</b>・残り <b>' + (p.total - p.done) + '人</b>です。</p>' +
+      (p.err ? '<p class="hint">止まった原因：' + esc(p.err) + '</p>' : '') +
+      '<p class="hint">「続きを進める」は、下の残りの人だけを進めます（済んだ人がもう一度上がることはありません）。止まっているあいだに会計アプリで学年や在籍が変わった人は、飛ばします。</p>' +
+      '<h3 class="pm-h">残りの人（' + p.left.length + '人）</h3><ul class="pm-list">' + rows + '</ul>' +
+      '<p class="form-err" hidden></p>' +
+      '<div class="actions"><button type="button" class="btn" data-act="promo-discard">続きをやめる</button><button class="btn primary" type="submit">続きを進める</button></div></form>');
+  }
   function openPromote() {
+    if (S.data.promoPending) return openPromoteResume(S.data.promoPending);
     const me0 = me();
     const list = S.data.members.filter((m) => m.active).sort((a, b) => (a.id < b.id ? -1 : 1));
     const sig = list.map((m) => m.id + ':' + (m.grade || '')).join(',');
@@ -3360,6 +3382,19 @@
       (other.length ? '<p class="hint">学年が「1年〜4年・M1・M2」以外の ' + other.length + '人（' + other.map((m) => esc(m.name)).join('、') + '）は、そのままです。</p>' : '') +
       '<p class="form-err" hidden></p>' +
       '<div class="actions"><button type="button" class="btn" data-act="sheet-close">やめる</button><button class="btn primary" type="submit">進級する</button></div></form>');
+  }
+  function promoteDone(r) {
+    return (r.resumed ? '進級の続きが終わりました：' : '進級しました：') + '学年を上げた ' + r.up + '人・卒業 ' + r.grad + '人・そのまま ' + r.stay + '人' +
+      (r.notGrad.length ? '（卒業にできなかった人：' + r.notGrad.join('、') + '）' : '') +
+      (r.skipped && r.skipped.length ? '（会計アプリで変わっていたため飛ばした人：' + r.skipped.join('、') + '）' : '');
+  }
+  /** 進級が途中で止まった・前の進級が残っている：続きの画面を出して、そこに理由を書く */
+  async function promoteFailed(e) {
+    if (e.code !== 'promo_partial' && e.code !== 'promo_pending') { sheetError(e.message); return; }
+    closeSheet();
+    try { await loadState(); } catch (x) { /* 読み直せなくても、理由は出す */ }
+    render();
+    if (S.data.promoPending) { openPromote(); sheetError(e.message); } else toast(e.message, 'err');
   }
   function openImport() {
     openSheet('一覧を貼り付け',
@@ -5114,6 +5149,14 @@
     'clip-cancel-open': () => { const b = $('#clip-cancel'); if (b) { b.hidden = false; const i = $('input[name="reason"]', b); if (i) i.focus(); } },
     'clip-cancel-close': () => { const b = $('#clip-cancel'); if (b) b.hidden = true; },
     'regs-open': () => openRegs(),
+    'promo-discard': async (el) => {
+      const p = S.data.promoPending;
+      if (!p || !confirm('進級の続きをやめますか？\n\n済んだ ' + p.done + '人はそのまま（上がったまま）で、残りの ' + (p.total - p.done) + '人は今の学年のままになります。')) return;
+      await busy(el, async () => {
+        try { await api('promote', { discard: true }); closeSheet(); await loadState(); render(); toast('進級の続きをやめました'); }
+        catch (e) { sheetError(e.message); }
+      });
+    },
     'regs-ack': async (el) => {
       el.disabled = true;
       try { const r = await api('regsAck', { upto: el.dataset.upto }); S.data.newRegs = r.newRegs || []; render(); toast('確認しました'); }
@@ -5308,8 +5351,17 @@
         try {
           const r = await api('promote', { sig: f.sig.value, choice: choice });
           closeSheet(); await loadState(); render();
-          toast('進級しました：学年を上げた ' + r.up + '人・卒業 ' + r.grad + '人・そのまま ' + r.stay + '人' + (r.notGrad.length ? '（卒業にできなかった人：' + r.notGrad.join('、') + '）' : ''));
-        } catch (e) { sheetError(e.message); }
+          toast(promoteDone(r));
+        } catch (e) { await promoteFailed(e); }
+      });
+    },
+    promoteResume: async (f, btn) => {
+      await busy(btn, async () => {
+        try {
+          const r = await api('promote', { resume: true });
+          closeSheet(); await loadState(); render();
+          toast(promoteDone(r));
+        } catch (e) { await promoteFailed(e); }
       });
     },
     push: async (f, btn) => { await enablePush(f, btn, $$('input[name="kinds"]:checked', f).map((x) => x.value)); },
