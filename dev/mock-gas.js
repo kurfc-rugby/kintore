@@ -117,18 +117,32 @@ function create(opts) {
   function cacheStore() {
     const c = {};
     const size = (v) => { if (String(v).length > 100000) throw new Error('キャッシュの値が大きすぎます'); };
-    return { get: (k) => (k in c ? c[k] : null), put: (k, v) => { size(v); c[k] = String(v); }, remove: (k) => { delete c[k]; },
+    // 同時に動くまね（F-002）：決まった鍵を読んだ直後に、別の実行を差し込む（読んだ値は差し込む前のもの）
+    const peek = (keys) => { const h = cacheHook; if (h && keys.some((k) => h.re.test(k))) { cacheHook = null; runOther(h.other); } };
+    return { get: (k) => { const v = (k in c ? c[k] : null); peek([k]); return v; }, put: (k, v) => { size(v); c[k] = String(v); }, remove: (k) => { delete c[k]; },
       putAll: (o) => { Object.keys(o).forEach((k) => { size(o[k]); c[k] = String(o[k]); }); },
-      getAll: (keys) => { const o = {}; keys.forEach((k) => { if (k in c) o[k] = c[k]; }); return o; },
+      getAll: (keys) => { const o = {}; keys.forEach((k) => { if (k in c) o[k] = c[k]; }); peek(keys); return o; },
       removeAll: (keys) => { keys.forEach((k) => delete c[k]); },
       clear: () => { Object.keys(c).forEach((k) => delete c[k]); }, _all: c };
   }
-  function lockStore(name) {
-    let held = false;
-    return { getScriptLock: () => ({
-      waitLock: () => { if (held) throw new Error('lock ' + name); held = true; },
-      tryLock: () => { if (held) return false; held = true; return true; },
-      releaseLock: () => { held = false; } }) };
+  // ロック：1つの実行の中では待たない（持っていたら即エラー）。差し込んだ別の実行（runOther）は、
+  // 本物と同じくロックが空くまで待ち、ロックを放したときに動く
+  function lockStore(name, st) {
+    st = st || { held: false, waiters: [] };
+    return { _st: st, getScriptLock: () => ({
+      waitLock: () => { if (st.held) throw new Error('lock ' + name); st.held = true; },
+      tryLock: () => { if (st.held) return false; st.held = true; return true; },
+      hasLock: () => st.held,
+      releaseLock: () => { const was = st.held; st.held = false; if (was) st.waiters.splice(0).forEach((f) => f()); } }) };
+  }
+  let cacheHook = null;
+  const kLock = { held: false, waiters: [] };
+  /** 別の実行として f を動かす（いまの実行の REQ_ は外して、あとで戻す）。いまロックを持っていたら、放すまで待たせる */
+  function runOther(f) {
+    if (kLock.held) { kLock.waiters.push(() => runOther(f)); return; }
+    sandbox.__req = vm.runInContext('REQ_', sandbox);
+    vm.runInContext('REQ_ = null;', sandbox);
+    try { f(); } finally { vm.runInContext('REQ_ = __req; __req = undefined;', sandbox); }
   }
   const props = propStore(), cache = cacheStore();
   const push = { sent: [], triggers: [], respond: () => 201 };
@@ -205,7 +219,7 @@ function create(opts) {
     SpreadsheetApp, Utilities,
     PropertiesService: { getScriptProperties: () => props },
     CacheService: { getScriptCache: () => cache },
-    LockService: lockStore('kintore'),
+    LockService: lockStore('kintore', kLock),
     ContentService: { createTextOutput: (t) => ({ text: t, setMimeType() { return this; } }), MimeType: { JSON: 'json' } }
   };
   if (opts.withLibrary !== false) sandbox.KurfcRoster = KurfcRoster;
@@ -226,6 +240,14 @@ function create(opts) {
     /** 会計アプリが名簿を書き換えたことにする（会計アプリは KurfcRoster.touch() を呼ぶ） */
     drive,
     accountingEdit: (fnEdit) => { fnEdit(master.getSheetByName('部員')); KurfcRoster.touch(); cache.remove('k:roster'); },
+    /** 同時に動くまね（F-002）：Code.gs の関数 name が呼ばれた直後に、別の実行 other を1回だけ差し込む */
+    interleave: (name, other) => {
+      const orig = sandbox[name];
+      if (typeof orig !== 'function') throw new Error('no function ' + name);
+      sandbox[name] = function () { const r = orig.apply(this, arguments); sandbox[name] = orig; runOther(other); return r; };
+    },
+    /** 同時に動くまね（F-002）：次にキャッシュで re に合う鍵を読んだ直後に、別の実行 other を1回だけ差し込む */
+    onCacheRead: (re, other) => { cacheHook = { re: re, other: other }; },
     /** 10分たったことにする（覚えておいた名簿・作り置きを忘れる） */
     forget: () => cache.clear(),
     books,

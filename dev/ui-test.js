@@ -691,8 +691,12 @@ async function guideOverflow(pg) {
     ok(await p3.evaluate(() => [...document.querySelectorAll('.seg button')].every((b) => !b.style.viewTransitionName)), 'タブを移ったあと、区切りボタンには滑るための名前が残らない（画面と一緒に動く）');
     // 週の初め（月曜）は同率1位が多すぎて表彰台を出さないことがあるので、そのときは月間で確かめる
     if (!(await p3.locator('.podium .pod').count())) { await p3.click('[data-act="kind"][data-v="month"]').catch(() => {}); await p3.evaluate(() => { location.hash = '#home'; }); await p3.waitForTimeout(500); await p3.evaluate(() => { location.hash = '#rank'; }); await p3.waitForTimeout(300); }
+    // 月の初め（1日など）は月間も同率が多いので、先月で確かめる
+    let prevMonth = false;
+    if (!(await p3.locator('.podium .pod').count())) { prevMonth = true; await p3.click('[data-act="period"][data-v="-1"]').catch(() => {}); await p3.waitForTimeout(400); await p3.evaluate(() => { location.hash = '#home'; }); await p3.waitForTimeout(500); await p3.evaluate(() => { location.hash = '#rank'; }); await p3.waitForTimeout(300); }
     const pod = await p3.evaluate(() => { const el = document.querySelector('.main.enter .podium .pod'); return el ? getComputedStyle(el).animationName : ''; });
     ok(pod === 'pod-rise', 'ランキングを開くと表彰台がせり上がる');
+    if (prevMonth) { await p3.click('[data-act="period"][data-v="1"]').catch(() => {}); await p3.waitForTimeout(400); }
     if (await p3.locator('[data-act="kind"][data-v="week"][aria-pressed="false"]').count()) { await p3.click('[data-act="kind"][data-v="week"]'); await p3.waitForTimeout(400); }
     const kinds = await p3.locator('[data-act="kind"]').count();
     if (kinds) {

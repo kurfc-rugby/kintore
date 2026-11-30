@@ -116,7 +116,9 @@ seed();
 if (process.env.SETLOG) { gas.run('withReq', (f) => f.setupTestEnv()); console.log('setlog（テスト環境）で動かします'); }
 
 const TYPES = { '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.webp': 'image/webp', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.mp4': 'video/mp4', '.jpg': 'image/jpeg', '.json': 'application/json; charset=utf-8' };
-let OPDELAY = {}, OPFAIL = {}, FAKEVER = ''; const OPLOG = [];
+let OPDELAY = {}, OPFAIL = {}, FAKEVER = '', OPHTML = null; const OPLOG = [];
+// 本物の Apps Script がエラーのときに返す HTML の画面（同時に動ける数の上限・時間切れなど。JSON ではない）（F-003）
+const GAS_HTML = '<!DOCTYPE html><html><head><title>Error</title></head><body><div>Exception: Service invoked too many times for one user per minute.</div></body></html>';
 http.createServer((req, res) => {
   if (req.url.split('?')[0] === '/__ops') { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(OPLOG.splice(0))); return; }
   const url = req.url.split('?')[0];
@@ -139,7 +141,13 @@ http.createServer((req, res) => {
     FAKEVER = new URL(req.url, 'http://x').searchParams.get('v') || '';
     res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: true, ver: FAKEVER })); return;
   }
-  if (url === '/__delay') { // テスト用：操作ごとに返事を遅らせる（例 /__delay?clipStart=3000&clipDraft=1500）
+  if (url === '/__html') { // テスト用：次の n 回の返事を、本物の Apps Script のエラー画面（HTML）にする（F-003）
+    // 例 /__html?n=1&op=state&status=200（op を省くとどの操作も。status は 200・429・500 など。done=1 なら、処理はしてから返事だけ HTML）
+    const q = new URL(req.url, 'http://x').searchParams;
+    OPHTML = +q.get('n') > 0 ? { n: +q.get('n'), op: q.get('op') || '', status: +q.get('status') || 200, done: q.get('done') === '1' } : null;
+    res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: true, html: OPHTML })); return;
+  }
+  if (url === '/__delay') { // テスト用：操作ごとに返事を遅らせる（例 /__delay?clipStart=3000&clipDraft=1500。all=2000 で、ほかの操作もすべて）
     OPDELAY = {}; new URL(req.url, 'http://x').searchParams.forEach((v, k) => { OPDELAY[k] = +v; });
     res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: true, delay: OPDELAY })); return;
   }
@@ -149,14 +157,19 @@ http.createServer((req, res) => {
     req.on('data', (c) => { body += c; });
     req.on('end', () => {
       let op = ''; try { op = JSON.parse(body).op || ''; } catch (e) { /* noop */ }
-      const d = OPDELAY[op] != null ? OPDELAY[op] : +(process.env.DELAY || 120);
+      const d = OPDELAY[op] != null ? OPDELAY[op] : OPDELAY.all != null ? OPDELAY.all : +(process.env.DELAY || 120);
+      // 本物のエラー画面（HTML）で返す（F-003）。done でなければ処理はしない（同時に動ける数の上限などで、doPost まで来なかったとき）
+      const html = OPHTML && OPHTML.n > 0 && (!OPHTML.op || OPHTML.op === op) ? OPHTML : null;
+      if (html) html.n--;
       // マイナスの遅れ＝処理そのものを遅らせる（サーバーで後から着いたのと同じ）
       setTimeout(() => {
         let out;
+        if (html && !html.done) { OPLOG.push(op + '#@' + (Date.now() % 100000)); setTimeout(() => { res.writeHead(html.status, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(GAS_HTML); }, d > 0 ? d : 0); return; }
         if (OPFAIL[op] > 0) { OPFAIL[op]--; out = JSON.stringify({ ok: false, error: 'server_error', message: 'サーバーでエラーが起きました。少し待ってもう一度試してください。' }); OPLOG.push(op + '!@' + (Date.now() % 100000)); setTimeout(() => { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(out); }, d > 0 ? d : 0); return; }
         try { out = gas.run('doPost', { postData: { contents: body } }).text; } catch (e) { out = JSON.stringify({ ok: false, error: 'server_error', message: String(e) }); }
         if (FAKEVER && op === 'state') { try { const o = JSON.parse(out); if (o.version) { o.version = FAKEVER; out = JSON.stringify(o); } } catch (e) { /* noop */ } }
-        OPLOG.push(op + '@' + (Date.now() % 100000));
+        OPLOG.push(op + (html ? '#' : '') + '@' + (Date.now() % 100000));
+        if (html) { setTimeout(() => { res.writeHead(html.status, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(GAS_HTML); }, d > 0 ? d : 0); return; }
         setTimeout(() => { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(out); }, d > 0 ? d : 0);
       }, d < 0 ? -d : 0);
     });

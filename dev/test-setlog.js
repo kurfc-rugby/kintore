@@ -899,6 +899,45 @@ section('通知の宛先は1人5台まで・本物の通知サービスだけ（
   const r7 = rows().find((r) => r[col('宛先')] === ep(7));
   ok(out.sent >= 3 && r7 && +r7[col('失敗回数')] === 1, '1件が送れない（例外）ときも、ほかの端末には届き、送れなかった宛先の失敗を数える（' + out.sent + '件届いた）');
 }
+section('同時に動いたとき（F-002）');
+{
+  const sha = (t) => require('crypto').createHash('sha256').update(t).digest('hex');
+  const sh = gas.sheet('ログイン'), hd = sh.data[0], cH = hd.indexOf('トークンハッシュ'), cE = hd.indexOf('有効期限');
+  const rowOf = (tok) => sh.data.find((x) => x[cH] === sha(tok));
+  // ① ログインの期限をのばす間に、ほかの人がログアウトして行がずれても、別の人の行に書かない
+  const P1 = api0({ op: 'login', memberId: id['石川 大地'], pin: 'ishi-pin-1' }).token;
+  const P2 = api0({ op: 'login', memberId: id['森 健太'], pin: 'mori-pin-1' }).token;
+  const P3 = api0({ op: 'login', memberId: id['マネ 花子'], pin: 'manager-pin-1' }).token;
+  const soon = new Date(Date.now() + gas.clock.offset + 9 * 3600e3 + 86400e3).toISOString().replace('T', ' ').slice(0, 19);
+  rowOf(P2)[cE] = soon; // あと1日で切れる（開くとのばす）
+  rowOf(P3)[cE] = new Date(Date.now() + gas.clock.offset + 9 * 3600e3 + 30 * 86400e3).toISOString().replace('T', ' ').slice(0, 19); // ほかの人と見分けがつく期限
+  const p3Exp = rowOf(P3)[cE];
+  gas.forget();
+  gas.interleave('findSession_', () => api0({ op: 'logout', token: P1 })); // 森のログインを確かめた直後に、石川がログアウト（上の行が消えて、行がずれる）
+  const st2 = api0({ op: 'state', token: P2 });
+  const far = new Date(Date.now() + gas.clock.offset + 9 * 3600e3 + 170 * 86400e3).toISOString().replace('T', ' ').slice(0, 19);
+  ok(st2.me && st2.me.id === id['森 健太'] && !rowOf(P1), '（準備）森のログインを確かめている間に、石川がログアウトした');
+  ok(rowOf(P2) && rowOf(P2)[cE] > far, 'ずれたあとでも、森のログインの期限がのびる（行を探し直して書く）');
+  ok(rowOf(P3)[cE] === p3Exp, '別の人（マネージャー）のログインの期限は変わらない');
+  ok(sh.data.slice(1).every((x) => !x.some((v) => v !== '' && v !== undefined) || x[cH]), 'トークンの無い、書きかけの行ができない');
+  api0({ op: 'logout', token: P3 }); api0({ op: 'logout', token: P2 });
+  // ② 同じ端末へ、2つの実行が同時にお知らせを送っても、受け箱の中身が消えない
+  const E = 'https://fcm.googleapis.com/fcm/send/f002-device:APA91b-test';
+  const T = api0({ op: 'login', memberId: id['石川 大地'], pin: 'ishi-pin-1' }).token;
+  ok(api0({ op: 'pushRegister', token: T, sub: { endpoint: E }, kinds: ['cheer'] }).ok, '（準備）通知を登録');
+  api0({ op: 'pushInbox', endpoint: E });
+  const toE = (title) => gas.run('withReq', (f) => f.sendPush_(f.pushTargets_('cheer').filter((x) => x.endpoint === E), () => ({ title: title, body: 'b' })));
+  gas.onCacheRead(/^inbox:/, () => toE('二つ目')); // 1つ目の実行が受け箱を読んだ直後に、2つ目の実行が同じ端末へ送る
+  toE('一つ目');
+  let box = api0({ op: 'pushInbox', endpoint: E }).messages.map((m) => m.title);
+  ok(box.indexOf('一つ目') >= 0 && box.indexOf('二つ目') >= 0, '同時に2つ送っても、受け箱に2つとも残る（' + box.join('・') + '）');
+  // ③ 受け箱を取り出す間に、新しいお知らせが来ても消えない（次に取り出せる）
+  gas.onCacheRead(/^inbox:/, () => toE('三つ目'));
+  const b1 = api0({ op: 'pushInbox', endpoint: E }).messages.map((m) => m.title);
+  const b2 = api0({ op: 'pushInbox', endpoint: E }).messages.map((m) => m.title);
+  ok(b1.concat(b2).indexOf('三つ目') >= 0, '取り出している間に来たお知らせも、消えずに次で取り出せる（' + b1.join('・') + '／' + b2.join('・') + '）');
+  api0({ op: 'pushUnregister', sub: { endpoint: E } }); api0({ op: 'logout', token: T });
+}
 section('シートのキャッシュ');
 ok(afChecks > 10 && !afBad.length, '書いたあとに一緒に返す最新の情報は、読み直したものと同じ（' + afChecks + '回）' + (afBad.length ? '：違い ' + afBad.slice(0, 6).join(' / ') : ''));
 ok(tcChecks > 20 && !tcBad.length, 'キャッシュから読んだ state は、シートから読んだものと同じ（' + tcChecks + '回）' + (tcBad.length ? '：違い ' + tcBad.slice(0, 5).join(' / ') : ''));

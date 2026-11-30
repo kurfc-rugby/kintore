@@ -10,7 +10,7 @@
  * 最初にやること：スプレッドシートのメニュー「筋トレ管理」→「管理者を登録」
  * 詳しくは 04_ドキュメント/筋トレ管理アプリ_使い方と引き継ぎ.md
  */
-const APP_VERSION = '2.27.3';
+const APP_VERSION = '2.27.4-t1';
 const SCHEMA_VERSION = '12';
 const TZ = 'Asia/Tokyo';
 const SESSION_DAYS = 90;
@@ -3415,6 +3415,31 @@ function vapidHeader_(endpoint) {
 // 知らせ（TTL）もそれに合わせる。6時間をこえて届いた知らせは中身が無く、空の通知になってしまうため（F-008）
 const INBOX_TTL = 21600;
 function pushKey_(endpoint) { return 'inbox:' + sha256Hex_(endpoint).slice(0, 40); }
+/** 受け箱を「読む→足す（取り出す）→書く」の間に、ほかの実行が同じ宛先の受け箱を書くと、1件消える（F-002）。
+ *  短いロックの中で、まとめて読んでまとめて書く（キャッシュを2回さわるだけなので、すぐ終わる）。
+ *  ロックが取れないときは、ロックなしで書く（通知は届く。まれに中身が「新しいお知らせがあります」になるだけ） */
+function inboxLocked_(fn) {
+  if (REQ_ && REQ_.lockDepth) return fn(); // もうロックの中
+  const lock = LockService.getScriptLock();
+  let got = false;
+  try { got = lock.tryLock(5000); } catch (x) { got = false; }
+  try { return fn(); } finally { if (got) lock.releaseLock(); }
+}
+function inboxAdd_(adds) {
+  const cache = CacheService.getScriptCache();
+  inboxLocked_(function () {
+    const keys = [];
+    adds.forEach(function (a) { if (keys.indexOf(a.k) < 0) keys.push(a.k); });
+    let got = {};
+    try { got = cache.getAll(keys) || {}; } catch (x) { got = {}; }
+    const boxes = {};
+    keys.forEach(function (k) { let b = []; try { b = JSON.parse(got[k] || '[]'); } catch (x) { b = []; } boxes[k] = Array.isArray(b) ? b : []; });
+    adds.forEach(function (a) { boxes[a.k].push(a.msg); });
+    const out = {};
+    keys.forEach(function (k) { out[k] = JSON.stringify(boxes[k].slice(-5)); });
+    try { cache.putAll(out, INBOX_TTL); } catch (x) { console.error(x); }
+  });
+}
 function cleanEndpoint_(v) {
   const s = String(v || '');
   const m = s.match(/^https:\/\/([^\/?#]+)\/[^\s<>"']{4,1500}$/);
@@ -3436,20 +3461,16 @@ function pushEmoji_(who, fallback) {
 function withEmoji_(em, title) { return em ? em + ' ' + title : title; }
 function sendPush_(rows, msgOf, opt) {
   const light = !!(opt && opt.light); // 速さが大事な操作から：届いた記録（okAt）は書かない。届かない宛先があったときだけロックを取る
-  const cache = CacheService.getScriptCache();
-  const reqs = [], used = [];
+  const reqs = [], used = [], adds = [];
   rows.forEach(function (r) {
     const m = msgOf(r);
     if (!m) return;
-    const k = pushKey_(r.endpoint);
-    let box = [];
-    try { box = JSON.parse(cache.get(k) || '[]'); } catch (x) { box = []; }
-    box.push({ title: String(m.title).slice(0, 60), body: String(m.body || '').slice(0, 200), url: m.url || './', tag: m.tag || '' });
-    cache.put(k, JSON.stringify(box.slice(-5)), INBOX_TTL);
+    adds.push({ k: pushKey_(r.endpoint), msg: { title: String(m.title).slice(0, 60), body: String(m.body || '').slice(0, 200), url: m.url || './', tag: m.tag || '' } });
     reqs.push({ url: r.endpoint, method: 'post', headers: { Authorization: vapidHeader_(r.endpoint), TTL: String(INBOX_TTL), Urgency: 'normal' }, payload: '', muteHttpExceptions: true });
     used.push(r);
   });
   if (!reqs.length) return { sent: 0, gone: 0 };
+  inboxAdd_(adds); // 知らせより先に中身を置く（端末は知らせを受けてから取りに来る）
   let res = [];
   try { res = UrlFetchApp.fetchAll(reqs); } catch (x) {
     // どれか1つの宛先で送れない（存在しないホストなど）と、まとめて送る全体が例外になる。1件ずつ送り直し、
@@ -3557,9 +3578,13 @@ function opPushInbox_(ctx) {
   if (!endpoint) return { ok: true, messages: [] };
   const cache = CacheService.getScriptCache();
   const k = pushKey_(endpoint);
-  let box = [];
-  try { box = JSON.parse(cache.get(k) || '[]'); } catch (x) { box = []; }
-  cache.remove(k);
+  // 取り出す間に新しいお知らせが足されると、消してしまう（F-002）。足すのと同じロックの中で取り出す
+  const box = inboxLocked_(function () {
+    let b = [];
+    try { b = JSON.parse(cache.get(k) || '[]'); } catch (x) { b = []; }
+    cache.remove(k);
+    return Array.isArray(b) ? b : [];
+  });
   return { ok: true, messages: box };
 }
 /** 通知の宛先がブラウザの都合で変わったとき（Service Worker から）。前の宛先を知っている端末だけが移せる */
@@ -4066,18 +4091,31 @@ function noRosterWriteInTest_() {
   if (isTestEnv_()) throw err_('test_env', 'テスト環境では部員名簿（会計アプリ）は変えられません。');
 }
 function sessionDays_() { return setlogOn_() ? LONG_SESSION_DAYS : SESSION_DAYS; }
-/** 開くたびに期限をのばす（1日に1回だけ書く。ロックも作り置きの印も使わない） */
+/** 開くたびに期限をのばす（1日に1回だけ書く。作り置きの印は使わない）
+ *  覚えておいた行の番号は、ほかの実行がログインの行を消す（ログアウトなど）とずれ、別の人の行に書いてしまう（F-002）。
+ *  短いロックの中で、トークンの印で行を探し直してから書く。ロックがすぐ取れないときは、次に開いたときにのばす */
 function extendSession_(s) {
   const want = nowPlusMin_(LONG_SESSION_DAYS * 1440);
   if (s.expiresAt >= nowPlusMin_((LONG_SESSION_DAYS - 1) * 1440)) return;
+  if (REQ_ && REQ_.lockDepth) return; // ロックの中からは呼ばない（念のため）
+  const lock = LockService.getScriptLock();
+  let got = false;
+  try { got = lock.tryLock(3000); } catch (x) { got = false; }
+  if (!got) return;
   try {
-    const t = table_('sessions');
-    if (!s._r) return;
-    t.sheet.getRange(s._r, t.col.expiresAt + 1).setValue(want);
+    SpreadsheetApp.flush(); // ほかの実行が消した・足した行を読めるように
+    const t = table_('sessions'), sh = t.sheet, n = sh.getLastRow();
+    if (n < 2) return;
+    const hs = sh.getRange(2, t.col.tokenHash + 1, n - 1, 1).getValues();
+    let row = 0;
+    for (let i = 0; i < hs.length; i++) { if (String(hs[i][0]).trim() === s.tokenHash) { row = i + 2; break; } }
+    if (!row) return; // もう消えていた（ログアウトなど）
+    sh.getRange(row, t.col.expiresAt + 1).setValue(want);
+    SpreadsheetApp.flush();
     touch_('sessions');
-    s.expiresAt = want;
+    s.expiresAt = want; s._r = row;
     bumpSesGen_();
-  } catch (x) { console.error(x); }
+  } catch (x) { console.error(x); } finally { lock.releaseLock(); }
 }
 
 // ---- ログインの画面に出す名前の一覧（ログインしていない人に返すのはこれだけ） ----

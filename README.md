@@ -31,8 +31,11 @@
 
 ```
 node dev/test.js            # サーバー・集計・名簿連動のテスト（模擬環境。本番のデータには触りません）
+node dev/test-setlog.js     # 全員ログイン版（テスト環境の設定）のテスト
+node dev/test-prod.js       # 全員ログイン版を本番と同じ設定（ENV なし）で：名簿の書き換え・バックアップ・役割ごとの権限
 node dev/server.js          # http://localhost:8765 で、テスト用データ入りの画面を開ける
 node dev/ui-test.js         # 画面の自動テスト（先に server.js を起動。playwright が必要）
+SETLOG=1 node dev/server.js 8766 && node dev/ui-test-setlog.js   # 全員ログイン版の画面の自動テスト
 ```
 
 ## 集計のルール
