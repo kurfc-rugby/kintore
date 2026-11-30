@@ -15,11 +15,30 @@ async function guideOverflow(pg) {
       const gb = g.getBoundingClientRect();
       const inner = Array.from(g.querySelectorAll('*')).filter((e) => { const b = e.getBoundingClientRect(); return b.width > 0 && (b.left < gb.left - 1 || b.right > gb.right + 1); })
         .map((e) => (e.textContent || e.tagName).trim().slice(0, 12)).filter((t, k, a) => t && a.indexOf(t) === k);
-      return { box: gb.left < 0 || gb.right > window.innerWidth + 0.5 ? Math.round(gb.left) + '〜' + Math.round(gb.right) : '', inner: inner.slice(0, 3), scroll: g.scrollWidth > g.clientWidth + 1 };
+      // 短いボタン・切りかえ（「戻る」「これにする」「ライト」など）が途中で2行に割れていないか
+      const split = Array.from(g.querySelectorAll('.actions .btn, .seg button:not(:last-child)')).filter((e) => { const rg = document.createRange(); rg.selectNodeContents(e); const ys = new Set(Array.from(rg.getClientRects()).filter((x) => x.width > 0).map((x) => Math.round(x.top))); return ys.size > 1; }).map((e) => '割れ:' + e.textContent.trim());
+      return { box: gb.left < 0 || gb.right > window.innerWidth + 0.5 ? Math.round(gb.left) + '〜' + Math.round(gb.right) : '', inner: inner.slice(0, 3).concat(split), scroll: g.scrollWidth > g.clientWidth + 1 };
     });
     if (!r) { out.push((i + 1) + '/' + n + '：出ない'); continue; }
     if (r.box || r.inner.length || r.scroll) out.push((i + 1) + '/' + n + '：' + (r.box ? '枠' + r.box + ' ' : '') + (r.inner.length ? r.inner.join('・') : '') + (r.scroll ? '（横にずれる）' : ''));
   }
+  // はじめの設定（ログインしているときだけ開ける）も同じように1枚ずつ
+  await pg.evaluate(() => { document.querySelector('#guide-root').innerHTML = ''; });
+  const m = await pg.evaluate(() => (window.__setupOpen ? window.__setupOpen(0) : 0));
+  for (let i = 0; i < m; i++) {
+    await pg.evaluate((k) => window.__setupOpen(k), i); await pg.waitForTimeout(150);
+    const r = await pg.evaluate(() => {
+      const g = document.querySelector('.guide'); if (!g) return null;
+      const gb = g.getBoundingClientRect();
+      const inner = Array.from(g.querySelectorAll('*')).filter((e) => { const b = e.getBoundingClientRect(); return b.width > 0 && (b.left < gb.left - 1 || b.right > gb.right + 1); })
+        .map((e) => (e.textContent || e.tagName).trim().slice(0, 12)).filter((t, k, a) => t && a.indexOf(t) === k);
+      // 短いボタン・切りかえ（「戻る」「これにする」「ライト」など）が途中で2行に割れていないか
+      const split = Array.from(g.querySelectorAll('.actions .btn, .seg button:not(:last-child)')).filter((e) => { const rg = document.createRange(); rg.selectNodeContents(e); const ys = new Set(Array.from(rg.getClientRects()).filter((x) => x.width > 0).map((x) => Math.round(x.top))); return ys.size > 1; }).map((e) => '割れ:' + e.textContent.trim());
+      return { box: gb.left < 0 || gb.right > window.innerWidth + 0.5 ? Math.round(gb.left) + '〜' + Math.round(gb.right) : '', inner: inner.slice(0, 3).concat(split), scroll: g.scrollWidth > g.clientWidth + 1 };
+    });
+    if (r && (r.box || r.inner.length || r.scroll)) out.push('はじめの設定' + (i + 1) + '/' + m + '：' + (r.box ? '枠' + r.box + ' ' : '') + (r.inner.length ? r.inner.join('・') : '') + (r.scroll ? '（横にずれる）' : ''));
+  }
+  if (m) await pg.evaluate(() => { document.querySelector('#guide-root').innerHTML = ''; });
   return out;
 }
 (async () => {

@@ -1595,16 +1595,16 @@ body.cam-open { overflow: hidden; }
 .profile-t h1 { display: flex; align-items: center; gap: 8px; }
 .icon-bar { margin: -6px 0 12px; }
 .icon-bar .btn .av { margin-right: 6px; }
-.ice { display: grid; gap: 12px; }
+.ice { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; } /* 中身の幅で広がらない（B-001） */
 .ice-prev { display: grid; place-items: center; padding: 4px 0; }
-.ice-crop { width: min(70vw, 256px); height: auto; aspect-ratio: 1; border-radius: 50%; touch-action: none; cursor: grab; box-shadow: 0 0 0 3px var(--ink); background: #fff; }
+.ice-crop { width: min(calc(70vw / var(--zoom)), 256px); height: auto; aspect-ratio: 1; border-radius: 50%; touch-action: none; cursor: grab; box-shadow: 0 0 0 3px var(--ink); background: #fff; }
 .ice-tabs { justify-self: center; }
 .ice-h { font-size: 13px; font-weight: 800; color: var(--sub); margin: 2px 0 -4px; }
-.ice-emojis { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
+.ice-emojis { display: grid; grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); gap: 4px; } /* 狭い・文字が大きいときは列を減らす（B-001） */
 .ice-em { aspect-ratio: 1; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); font-size: 22px; line-height: 1; padding: 0; }
 .ice-em.on { border: 2px solid var(--ink); background: var(--soft); }
 .ice-other { display: grid; gap: 4px; font-size: 13px; font-weight: 700; color: var(--sub); }
-.ice-other input { font-size: 18px; }
+.ice-other input { font-size: 18px; min-width: 0; width: 100%; }
 .ice-colors { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; max-width: 360px; }
 .ice-col { width: 100%; height: auto; aspect-ratio: 1; padding: 0; border-radius: 50%; border: 0; background: var(--av); box-shadow: 0 0 0 1px var(--line); }
 .ice-col.on { box-shadow: 0 0 0 3px var(--paper), 0 0 0 5px var(--ink); }
@@ -1711,7 +1711,9 @@ html[data-size="l"] .rec-n .ex-tag, html[data-size="xl"] .rec-n .ex-tag { displa
 html[data-size="l"] .rec-btn, html[data-size="l"] .rec-lock, html[data-size="xl"] .rec-btn, html[data-size="xl"] .rec-lock { min-width: 96px; padding: 0 10px; }
 /* 案内の中のボタン・切りかえが、文字「大」「特大」や狭い画面で枠からはみ出さないように（B-001）。
    入りきらなければボタンの文字を折り返し、並びは2段にする */
-.guide .btn { white-space: normal; line-height: 1.25; min-width: 0; max-width: 100%; padding-top: 6px; padding-bottom: 6px; }
 .guide .actions, .guide-acts { flex-wrap: wrap; gap: 8px; }
-.guide-prefs .seg { flex: 0 1 auto; max-width: 100%; min-width: 0; }
-.guide-prefs .seg button { flex: 1 1 auto; min-width: 0; white-space: normal; line-height: 1.2; padding: 4px 10px; }
+.guide .actions .btn { flex: 1 1 0; min-width: max-content; } /* 「戻る」「これにする」などは途中で割らない。2つ並ばなければ2段にする */
+.guide .guide-acts .btn { flex: 0 1 auto; min-width: 0; max-width: 100%; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.25; padding-top: 6px; padding-bottom: 6px; } /* 長いボタンだけ、入りきらなければ文字を折り返す */
+.guide .seg { flex: 0 1 auto; max-width: 100%; min-width: 0; }
+.guide .seg button { flex: 0 0 auto; white-space: nowrap; line-height: 1.2; padding: 4px 10px; } /* 「ライト」「ダーク」は途中で割らない */
+.guide .seg button:last-child { flex: 1 1 auto; min-width: 0; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; } /* 「スマホに合わせる」だけ「スマホに／合わせる」で折り返す */
