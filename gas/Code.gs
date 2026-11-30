@@ -230,10 +230,10 @@ function dispatch_(op, ctx) {
   switch (op) {
     case 'ping': return { ok: true, version: APP_VERSION, today: today_() };
     case 'register': return opRegister_(ctx);
-    case 'clipStart': return opClipStart_(ctx);
+    case 'clipStart': return healAgain_(opClipStart_(ctx), ctx);
     case 'clipDraft': return opClipDraft_(ctx);
     case 'clipDraftDrop': return opClipDraftDrop_(ctx);
-    case 'clipUpload': return opClipUpload_(ctx);
+    case 'clipUpload': return healAgain_(opClipUpload_(ctx), ctx);
     case 'clips': return opClips_(ctx);
     case 'clipThumbs': return opClipThumbs_(ctx);
     case 'clipVideo': return opClipVideo_(ctx);
@@ -2449,6 +2449,7 @@ function archiveLogs_() {
 
 function dailyMaint_() {
   if (setlogOn_()) { try { purgeClips_(); archiveClips_(); } catch (x) { console.error(x); } }
+  if (setlogOn_()) { try { healRecentRecords_(); } catch (x) { console.error(x); } }
   const today = today_();
   if (setting_('maintOn') === today) return;
   withLock_(function () {
@@ -4103,7 +4104,7 @@ function flushCommits_() {
           if (m && !(c && c.status !== 'draft')) {
             clipAddRow_(m, { m: m, mime: cm.m, at: at, date: cm.d }, c ? '' : commitThumb_(key, cm.n), null, null, null, c && c.status === 'draft' ? c : null, cm.id);
             c = findClip_(mid, at);
-          }
+          } else if (c) healDayRecord_(mid, c.date, 'メモの書き出し'); // 前の回で行だけ書けて、記録が書けなかったとき
           if (c) attachPend_(c);
           commitDel_(key, cm.n);
           n++;
@@ -4172,6 +4173,52 @@ const needHeal_ = function (memberId, at) {
   const l = clipRowsFor_(memberId, at);
   return l.some(function (c) { return c.status !== 'draft' && !c.fileId; }) && l.some(function (c) { return c.status === 'draft' && c.fileId; });
 };
+// ---- 「実施した」の動画があるのに、その日の記録が無いときに直す（A-015） ----
+// 動画の行を書いたあと、記録を書く途中でシートが一時的にエラーになると、動画は「実施した」なのに記録が無いまま残る。
+// 送り直し（again）・メモの書き出し・毎日の手入れで見つけて付け直す
+const CLIP_SYS = { id: 'system', name: '自動', perm: 'admin' };
+function dayNeedsRecord_(memberId, date) {
+  if (!memberId || !date) return false;
+  if (!table_('clips').rows.some(function (c) { return c.memberId === memberId && c.date === date && c.status === 'ok'; })) return false;
+  return !table_('records').rows.some(function (r) { return r.memberId === memberId && r.date === date && r.status === 'done'; });
+}
+/** ロックの中で呼ぶ。付け直したら true。記録は本人が動画で付けた形（取り消せば外れる：A-001） */
+function healDayRecord_(memberId, date, why) {
+  if (!dayNeedsRecord_(memberId, date)) return false;
+  const m = memberById_(memberId);
+  try {
+    const r = saveDay_({ id: memberId, name: m ? m.name : '', perm: 'admin' }, date, [{ memberId: memberId, done: true }]);
+    if (r.saved + r.updated > 0) { log_(CLIP_SYS, '記録を直した', (m ? m.name : memberId) + ' ' + date + '（「実施した」の動画があるのに記録が無かった・' + why + '）'); return true; }
+  } catch (x) { console.error(x); }
+  return false;
+}
+/** 送り直し（again）の返事を返す前に、記録が無ければ付け直す */
+function healAgain_(res, ctx) {
+  try {
+    const me = ctx && ctx.me, c = res && res.again && res.clip;
+    if (!me || !c || !c.d || c.m !== me.id || !dayNeedsRecord_(me.id, c.d)) return res;
+    const run = function () { return healDayRecord_(me.id, c.d, '送り直し'); };
+    const fixed = REQ_ && REQ_.lockDepth ? run() : withLock_(run, { keepRoster: true });
+    if (fixed) { res.records = recordsWire_(c.d, c.d); res.recorded = true; }
+  } catch (x) { console.error(x); } // 直せなくても、送り直しの返事はそのまま返す
+  return res;
+}
+/** 毎日の手入れ：直近14日で「実施した」の動画があって記録が無い日を直す */
+function healRecentRecords_() {
+  const from = addDays_(today_(), -14), seen = {};
+  const need = table_('clips').rows.filter(function (c) {
+    const k = c.memberId + '|' + c.date;
+    if (c.status !== 'ok' || c.date < from || seen[k]) return false;
+    seen[k] = 1;
+    return dayNeedsRecord_(c.memberId, c.date);
+  });
+  if (!need.length) return 0;
+  return withLock_(function () {
+    let n = 0;
+    need.forEach(function (c) { if (healDayRecord_(c.memberId, c.date, '毎日の手入れ')) n++; });
+    return n;
+  }, { keepRoster: true });
+}
 /** 行を足して「実施した」にする（ロックの中で呼ぶ）。file が無ければ動画待ち */
 function clipAddRow_(me, k, thumb, file, bytes, T, draft, presetId) {
   let tt = Date.now(); const lap = function (key) { if (!T) return; const n = Date.now(); T[key] = (T[key] || 0) + n - tt; tt = n; };

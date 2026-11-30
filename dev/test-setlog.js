@@ -763,6 +763,39 @@ section('動画を取り消しても、記録画面で手で付けた「実施�
   cc = api({ op: 'clipCancel', token: A, id: v2.clip.id, reason: 'やっぱり違う' });
   ok(cc.ok && cc.removed && !dayRec(NS), '確認して付いた記録も、動画を取り消すと外れる（動画の記録として扱う）');
 }
+section('「実施した」の動画があるのに記録が無いときは、自動で付け直す（A-015）');
+{
+  const realGet = gas.ss.getSheetByName.bind(gas.ss);
+  let failOn = null;
+  gas.ss.getSheetByName = (n) => { if (failOn && n === failOn) { failOn = null; throw new Error('Service Spreadsheets timed out while accessing document'); } return realGet(n); };
+  const ps = api({ op: 'state' }).people;
+  const NB = ps.find((x) => x.name === '新規 部員').id;
+  const TB = api({ op: 'login', memberId: NB, pin: 'e001-pin-3' }).token;
+  const dayRec = (d) => api({ op: 'state', token: MG }).records.some((x) => x[0] === NB && x[1] === d && x[2] === 1);
+  // 1. 送り直しで直る（記録を書くところで1回だけ失敗）
+  const off0 = gas.clock.offset;
+  gas.clock.offset += 2 * 86400000; // 2日先（まだ記録の無い日）
+  const at1 = jst(5), d1 = at1.slice(0, 10);
+  const args = { op: 'clipUpload', token: TB, mime: 'video/mp4', data: Buffer.from('a015-1-' + 'r'.repeat(2000)).toString('base64'), thumb, recordedAt: at1, code: gas.run('withReq', (f) => f.clipCode_(d1)) };
+  failOn = '実施記録';
+  const u1 = api(args);
+  const okRowNoRec = gas.run('withReq', (f) => f.dayNeedsRecord_(NB, d1));
+  ok(!u1.ok && okRowNoRec, '（再現）記録を書くところで失敗すると、動画は「実施した」なのに記録が無い');
+  const u2 = api(args);
+  ok(u2.ok && u2.again && u2.recorded && dayRec(d1), '送り直すと、記録が付け直される');
+  ok(gas.sheet('操作履歴').data.some((row) => row.join('|').includes('記録を直した') && row.join('|').includes('送り直し')), '直したことは操作履歴に残る');
+  // 2. 毎日の手入れで直る（送り直さなかったとき）
+  gas.clock.offset += 86400000; // さらに次の日
+  const at2 = jst(5), d2 = at2.slice(0, 10);
+  failOn = '実施記録';
+  api(Object.assign({}, args, { data: Buffer.from('a015-2-' + 'r'.repeat(2000)).toString('base64'), recordedAt: at2, code: gas.run('withReq', (f) => f.clipCode_(d2)) }));
+  ok(gas.run('withReq', (f) => f.dayNeedsRecord_(NB, d2)), '（再現）もう1日、記録が無い日を作る');
+  const fixed = gas.run('withReq', (f) => f.healRecentRecords_());
+  ok(fixed === 1 && dayRec(d2) && !gas.run('withReq', (f) => f.dayNeedsRecord_(NB, d2)), '毎日の手入れで、記録の無い日を見つけて付け直す');
+  ok(gas.run('withReq', (f) => f.healRecentRecords_()) === 0, '直すものが無ければ何もしない');
+  gas.ss.getSheetByName = realGet;
+  gas.clock.offset = off0;
+}
 section('シートのキャッシュ');
 ok(afChecks > 10 && !afBad.length, '書いたあとに一緒に返す最新の情報は、読み直したものと同じ（' + afChecks + '回）' + (afBad.length ? '：違い ' + afBad.slice(0, 6).join(' / ') : ''));
 ok(tcChecks > 20 && !tcBad.length, 'キャッシュから読んだ state は、シートから読んだものと同じ（' + tcChecks + '回）' + (tcBad.length ? '：違い ' + tcBad.slice(0, 5).join(' / ') : ''));
