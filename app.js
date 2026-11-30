@@ -3,7 +3,7 @@
   'use strict';
   const L = window.KLogic;
   const API = window.KINTORE_API;
-  const VERSION = '2.27.3-t9';
+  const VERSION = '2.27.3-t10';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -1344,7 +1344,7 @@
     }
     if (tab === 'body') return h + (bodyBlock(m) || emptyState('list', '体重の記録はまだありません', '幹部が測定した値を入れると、ここに変化が出ます。'));
     const atNow = mo.from === tm.from;
-    h += memberClips(m.id, mo);
+    // カレンダーを先に、その月の動画は下に（動画の一覧があとから読み込まれても、カレンダーが動かないように）
     h += '<section class="block"><div class="mcal-nav"><button class="ibtn" data-act="mmonth" data-v="-1" aria-label="前の月">' + icon('back') + '</button>' +
       '<b>' + ymLabel(mo.from) + '</b><button class="ibtn" data-act="mmonth" data-v="1" aria-label="次の月"' + (atNow ? ' disabled' : '') + '>' + icon('next') + '</button></div>' +
       '<div class="mcal"><div class="mcal-w">' + ['月', '火', '水', '木', '金', '土', '日'].map((w) => '<span>' + w + '</span>').join('') + '</div><div class="mcal-g">';
@@ -1364,13 +1364,13 @@
     });
     h += '</div></div>' + legend() + '</section>';
     // 履歴はカレンダーと同じ中身なので、押したら開く（だれが記録したか・その日のメニュー名を見たいとき用）
-    if (!hist.length) return h + exemptBlock(m);
+    if (!hist.length) return h + memberClips(m.id, mo) + exemptBlock(m);
     h += '<section class="block"><details class="goal-more hist-box"><summary>' + ymLabel(mo.from) + 'の履歴を見る（' + hist.length + '件）</summary>';
     h += '<ul class="hist">' + hist.reverse().map((x) =>
       '<li>' + cellHtml(x.st) + '<span class="hist-d">' + mdw(x.dt) + '</span>' +
       '<span class="hist-t">' + cellOf(x.st)[1] + (x.menus.length ? '<small>' + x.menus.map((w) => esc(w.title)).join('、') + '</small>' : '') + '</span>' +
       (x.clip ? '<button class="textbtn hist-v" data-act="clip-open" data-id="' + x.clip.id + '">' + icon('cam') + '動画</button>' : x.r && x.r.by ? '<span class="hist-b">記録：' + esc(nameOf(x.r.by)) + '</span>' : '') + '</li>').join('') + '</ul></details>';
-    return h + '</section>' + exemptBlock(m);
+    return h + '</section>' + memberClips(m.id, mo) + exemptBlock(m);
   }
 
   // ---------- 部員ページ：自己ベスト・称号・体組成・応援 ----------

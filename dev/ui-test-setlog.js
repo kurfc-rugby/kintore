@@ -860,6 +860,29 @@ async function guideOverflow(pg) {
     await q.c.close();
   }
 
+  // 部員ページ：カレンダーが先、その月の動画は下（動画があとから読み込まれても、カレンダーが動かない）
+  {
+    console.log('■ 部員ページのカレンダーと動画の並び');
+    const v = await mk();
+    await v.p.goto(BASE); await v.p.waitForSelector('.login-gate');
+    await pick(v.p, 'マネ 花子');
+    await v.p.fill('form[data-form="mlogin"] input[name="pin"]', 'test-mgr-01');
+    await v.p.click('form[data-form="mlogin"] button[type="submit"]'); await v.p.waitForSelector('.board'); await v.p.waitForTimeout(800);
+    const mid = await v.p.evaluate(() => { const d = JSON.parse(localStorage.getItem('kintoreTest.state2') || 'null'); const c = d && (d.clips || []).find((x) => x.m); return c ? c.m : ''; });
+    await v.p.evaluate(() => fetch('/__delay?clips=2500'));
+    await v.p.evaluate((id) => { window.__clipCacheClear && window.__clipCacheClear(); location.hash = '#member/' + id; }, mid); await v.p.waitForSelector('.mcal', { timeout: 5000 }).catch(() => {});
+    await v.p.waitForTimeout(300);
+    const y0 = await v.p.evaluate(() => { const c = document.querySelector('.mcal'); return c ? Math.round(c.getBoundingClientRect().top + window.scrollY) : null; });
+    await v.p.waitForTimeout(3500);
+    const y1 = await v.p.evaluate(() => { const c = document.querySelector('.mcal'); return c ? Math.round(c.getBoundingClientRect().top + window.scrollY) : null; });
+    const order = await v.p.evaluate(() => { const cal = document.querySelector('.mcal'), h = [...document.querySelectorAll('#main h2')].find((x) => /^動画（/.test(x.textContent)); return cal && h ? !!(cal.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_FOLLOWING) : null; });
+    ok(!!mid && order === true, 'カレンダーが先、その月の動画はその下');
+    ok(y0 !== null && y0 === y1, '動画があとから読み込まれても、カレンダーの位置が動かない（' + y0 + '→' + y1 + '）');
+    if (process.argv[2]) await v.p.screenshot({ path: process.argv[2] + '/member-order.png', fullPage: true });
+    await v.p.evaluate(() => fetch('/__delay?' + Date.now()));
+    await v.c.close();
+  }
+
   // 文字「大」「特大」・狭い画面：案内の全ページで、中のボタン・文字がはみ出さない（B-001）
   {
     console.log('■ 案内（文字の大きさと画面の幅）');
