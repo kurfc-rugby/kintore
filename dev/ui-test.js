@@ -819,6 +819,36 @@ const ok = (c, label) => { if (c) { pass++; console.log('  ✓ ' + label); } els
     ok(sw <= 360, '文字「特大」×幅360pxでも設定画面が横にはみ出さない（' + sw + 'px）');
     await c4.close();
   }
+  // 文字「大」「特大」・狭い画面：案内がはみ出さない（B-001）、ランキングの名前を切らない（B-002）
+  {
+    console.log('■ 文字の大きさと画面の幅');
+    const bad = { guide: [], rank: [] };
+    for (const w of [320, 360, 390, 414]) {
+      for (const z of ['m', 'l', 'xl']) {
+        const c5 = await browser.newContext({ viewport: { width: w, height: 760 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+        const p5 = await c5.newPage();
+        p5.on('dialog', (d) => d.accept());
+        await p5.goto(BASE); await p5.waitForSelector('#main');
+        await p5.evaluate((zz) => { localStorage.setItem('kintore.size', JSON.stringify(zz)); localStorage.setItem('kintore.guided', '999'); }, z);
+        await p5.reload(); await p5.waitForSelector('#main'); await p5.waitForTimeout(500);
+        await p5.evaluate(() => { location.hash = '#rank'; }); await p5.waitForTimeout(700);
+        const cut = await p5.evaluate(() => Array.from(document.querySelectorAll('.rrank .rname b')).filter((b) => b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1).map((b) => b.textContent));
+        const rows = await p5.locator('.rrank').count();
+        if (!rows || cut.length) bad.rank.push(w + '/' + z + '：' + (rows ? cut.length + '人（' + cut.slice(0, 3).join('、') + '）' : '行なし'));
+        if (w === 390 && z === 'xl' && process.argv[2]) await p5.screenshot({ path: process.argv[2] + '/b002-rank-390-xl.png' });
+        await p5.evaluate(() => { location.hash = '#settings'; }); await p5.waitForTimeout(500);
+        if (await p5.locator('[data-act="guide"]').count()) {
+          await p5.click('[data-act="guide"]'); await p5.waitForSelector('.guide', { timeout: 3000 }).catch(() => {});
+          const r = await p5.evaluate(() => { const g = document.querySelector('.guide'); if (!g) return null; const b = g.getBoundingClientRect(); return { l: Math.round(b.left), r: Math.round(b.right), w: window.innerWidth }; });
+          if (!r || r.l < 0 || r.r > r.w) bad.guide.push(w + '/' + z + '：' + (r ? r.l + '〜' + r.r + '（幅' + r.w + '）' : '出ない'));
+          if (w === 320 && z === 'xl' && process.argv[2]) await p5.screenshot({ path: process.argv[2] + '/b001-guide-320-xl.png' });
+        } else bad.guide.push(w + '/' + z + '：ボタンなし');
+        await c5.close();
+      }
+    }
+    ok(!bad.guide.length, '幅320〜414px × 文字「標準・大・特大」で、案内（.guide）が画面からはみ出さない' + (bad.guide.length ? '（' + bad.guide.join(' / ') + '）' : ''));
+    ok(!bad.rank.length, '幅320〜414px × 文字「標準・大・特大」で、ランキングの名前が省略されない' + (bad.rank.length ? '（' + bad.rank.join(' / ') + '）' : ''));
+  }
   // 進級が途中で止まったとき（A-014）。学年が変わるので最後に
   {
     console.log('■ 進級が途中で止まったとき');

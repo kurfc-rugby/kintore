@@ -515,8 +515,8 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
   .board-side { border-top: 0; padding-top: 0; border-left: 1px solid rgba(255,255,255,.3); padding-left: 16px; }
   .board-v .num { font-size: 92px; }
   .tiles { grid-template-columns: repeat(4, 1fr); }
-  .sheet, .gsheet { left: 50%; right: auto; bottom: auto; top: 50%; transform: translate(-50%, -50%); width: min(520px, 92vw); border-radius: 14px; max-height: calc(88vh / var(--zoom)); }
-  .sheet.wide, .gsheet.wide { width: min(640px, 94vw); }
+  .sheet, .gsheet { left: 50%; right: auto; bottom: auto; top: 50%; transform: translate(-50%, -50%); width: min(520px, calc(92vw / var(--zoom))); border-radius: 14px; max-height: calc(88vh / var(--zoom)); }
+  .sheet.wide, .gsheet.wide { width: min(640px, calc(94vw / var(--zoom))); }
   .podium { max-width: 520px; margin-left: auto; margin-right: auto; }
   .pitch { height: 640px; max-width: 560px; margin-left: auto; margin-right: auto; }
   .pnode { width: 76px; }
@@ -754,7 +754,7 @@ html[data-theme="dark"] .board-streaks { opacity: .8; }
 
 /* ---------- 使い方ガイド ---------- */
 .guide-bg { position: fixed; inset: 0; z-index: 80; background: rgba(0, 0, 0, .55); }
-.guide { position: fixed; z-index: 81; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(400px, 92vw); max-height: calc(90dvh / var(--zoom)); overflow: auto; background: var(--paper); border-radius: 14px; padding: 22px 18px 14px; text-align: center; border-top: 6px solid var(--enji-bg); animation: pop .22s ease-out; }
+.guide { position: fixed; z-index: 81; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(400px, calc(92vw / var(--zoom))); max-height: calc(90dvh / var(--zoom)); overflow: auto; background: var(--paper); border-radius: 14px; padding: 22px 18px 14px; text-align: center; border-top: 6px solid var(--enji-bg); animation: pop .22s ease-out; }
 @keyframes pop { from { opacity: 0; transform: translate(-50%, -46%); } }
 .guide-i { width: 56px; height: 56px; margin: 0 auto 10px; border-radius: 50%; background: var(--enji-bg); color: #fff; display: flex; align-items: center; justify-content: center; }
 .guide-i .ic { width: 28px; height: 28px; }
@@ -1676,3 +1676,36 @@ button.banner { width: 100%; border: 0; font: inherit; font-size: 13px; text-ali
 .banner.rosterdown .rd-msg { opacity: .8; font-size: 12px; }
 .perm-now { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 8px 0 2px; }
 .perm-now span { color: var(--muted, #666); font-size: 14px; }
+
+/* 画面が狭い（360px未満）・文字が「大」「特大」：ランキングの名前を1文字に切らない（B-002）。
+   名前は2行まで折り返し、実施率は回数の下へ、アイコンは隠す。記録の画面は「免除」を名前の下に */
+@media (max-width: 359px) {
+  .rhead, .rrank a { grid-template-columns: 30px minmax(0, 1fr) auto; grid-template-areas: "rk nm ct" "rk nm rt"; column-gap: 8px; row-gap: 0; }
+  .rhead > :nth-child(1), .rrank .rk { grid-area: rk; }
+  .rhead > :nth-child(2), .rrank .rname { grid-area: nm; }
+  .rhead > :nth-child(3), .rrank .rcount { grid-area: ct; }
+  .rhead > :nth-child(4), .rrank .rrate { grid-area: rt; text-align: right; }
+  .rk { font-size: 17px; }
+  .rcount .num { font-size: 22px; }
+  .rrate { font-size: 10px; }
+  .rrate .num { font-size: 13px; }
+  .rname b { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .rname.has-av > .av-sm { display: none; }
+  .rec-n b { white-space: normal; overflow-wrap: anywhere; }
+  .rec-n .ex-tag { display: block; width: fit-content; margin: 2px 0 0; }
+  .rec-btn, .rec-lock { min-width: 96px; padding: 0 10px; }
+}
+html[data-size="l"] .rhead, html[data-size="l"] .rrank a, html[data-size="xl"] .rhead, html[data-size="xl"] .rrank a { grid-template-columns: 30px minmax(0, 1fr) auto; grid-template-areas: "rk nm ct" "rk nm rt"; column-gap: 8px; row-gap: 0; }
+html[data-size="l"] .rhead > :nth-child(1), html[data-size="l"] .rrank .rk, html[data-size="xl"] .rhead > :nth-child(1), html[data-size="xl"] .rrank .rk { grid-area: rk; }
+html[data-size="l"] .rhead > :nth-child(2), html[data-size="l"] .rrank .rname, html[data-size="xl"] .rhead > :nth-child(2), html[data-size="xl"] .rrank .rname { grid-area: nm; }
+html[data-size="l"] .rhead > :nth-child(3), html[data-size="l"] .rrank .rcount, html[data-size="xl"] .rhead > :nth-child(3), html[data-size="xl"] .rrank .rcount { grid-area: ct; }
+html[data-size="l"] .rhead > :nth-child(4), html[data-size="l"] .rrank .rrate, html[data-size="xl"] .rhead > :nth-child(4), html[data-size="xl"] .rrank .rrate { grid-area: rt; text-align: right; }
+html[data-size="l"] .rk, html[data-size="xl"] .rk { font-size: 17px; }
+html[data-size="l"] .rcount .num, html[data-size="xl"] .rcount .num { font-size: 22px; }
+html[data-size="l"] .rrate, html[data-size="xl"] .rrate { font-size: 10px; }
+html[data-size="l"] .rrate .num, html[data-size="xl"] .rrate .num { font-size: 13px; }
+html[data-size="l"] .rname b, html[data-size="xl"] .rname b { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+html[data-size="l"] .rname.has-av > .av-sm, html[data-size="xl"] .rname.has-av > .av-sm { display: none; }
+html[data-size="l"] .rec-n b, html[data-size="xl"] .rec-n b { white-space: normal; overflow-wrap: anywhere; }
+html[data-size="l"] .rec-n .ex-tag, html[data-size="xl"] .rec-n .ex-tag { display: block; width: fit-content; margin: 2px 0 0; }
+html[data-size="l"] .rec-btn, html[data-size="l"] .rec-lock, html[data-size="xl"] .rec-btn, html[data-size="xl"] .rec-lock { min-width: 96px; padding: 0 10px; }
