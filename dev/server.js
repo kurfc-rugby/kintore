@@ -114,7 +114,7 @@ seed();
 if (process.env.SETLOG) { gas.run('withReq', (f) => f.setupTestEnv()); console.log('setlog（テスト環境）で動かします'); }
 
 const TYPES = { '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.webp': 'image/webp', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.mp4': 'video/mp4', '.jpg': 'image/jpeg', '.json': 'application/json; charset=utf-8' };
-let OPDELAY = {}; const OPLOG = [];
+let OPDELAY = {}, OPFAIL = {}; const OPLOG = [];
 http.createServer((req, res) => {
   if (req.url.split('?')[0] === '/__ops') { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(OPLOG.splice(0))); return; }
   const url = req.url.split('?')[0];
@@ -128,6 +128,10 @@ http.createServer((req, res) => {
     let c = 0; lib.__orig = orig;
     lib.update = function () { c++; if (c === at) { lib.update = orig; throw new Error('名簿をほかの人が保存中です。少し待ってからもう一度試してください。'); } return orig.apply(this, arguments); };
     res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: true, at: at })); return;
+  }
+  if (url === '/__fail') { // テスト用：操作を次の N 回だけ失敗させる（例 /__fail?clips=1。動画の一覧が読めないとき）
+    OPFAIL = {}; new URL(req.url, 'http://x').searchParams.forEach((v, k) => { OPFAIL[k] = +v; });
+    res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: true, fail: OPFAIL })); return;
   }
   if (url === '/__delay') { // テスト用：操作ごとに返事を遅らせる（例 /__delay?clipStart=3000&clipDraft=1500）
     OPDELAY = {}; new URL(req.url, 'http://x').searchParams.forEach((v, k) => { OPDELAY[k] = +v; });
@@ -143,6 +147,7 @@ http.createServer((req, res) => {
       // マイナスの遅れ＝処理そのものを遅らせる（サーバーで後から着いたのと同じ）
       setTimeout(() => {
         let out;
+        if (OPFAIL[op] > 0) { OPFAIL[op]--; out = JSON.stringify({ ok: false, error: 'server_error', message: 'サーバーでエラーが起きました。少し待ってもう一度試してください。' }); OPLOG.push(op + '!@' + (Date.now() % 100000)); setTimeout(() => { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(out); }, d > 0 ? d : 0); return; }
         try { out = gas.run('doPost', { postData: { contents: body } }).text; } catch (e) { out = JSON.stringify({ ok: false, error: 'server_error', message: String(e) }); }
         OPLOG.push(op + '@' + (Date.now() % 100000));
         setTimeout(() => { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(out); }, d > 0 ? d : 0);

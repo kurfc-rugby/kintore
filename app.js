@@ -3,7 +3,7 @@
   'use strict';
   const L = window.KLogic;
   const API = window.KINTORE_API;
-  const VERSION = '2.27.3-t2';
+  const VERSION = '2.27.3-t3';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -628,7 +628,7 @@
         tick(8);
         // 通信が長引いても、くるくるが出たままにならないように（20秒で止める）
         const guard = setTimeout(() => { busyPull = false; hide(); }, 20000);
-        try { await loadState(); render(); }
+        try { clipsForget(); await loadState(); render(); }
         finally { clearTimeout(guard); busyPull = false; hide(); }
         toast(S.loadError ? S.loadError : '最新の情報に更新しました', S.loadError ? 'err' : '');
         return;
@@ -4359,6 +4359,18 @@
 
   // ---- 動画の一覧・再生 ----
   S.clipCache = {}; S.clipThumb = {}; S.clipUrl = {};
+  // 読み込みに失敗した一覧（B-003）。失敗を「読み込み済み」として覚えない：ここに印を付けて［もう一度］を出し、押すか引っぱって更新で読み直す
+  S.clipErr = {};
+  /** 引っぱって更新・再読み込み：失敗した一覧の印と「確認」の一覧を忘れて、次に開いたときに読み直す */
+  function clipsForget() {
+    S.clipErr = {};
+    if (S.clipCache.queue !== 'loading') delete S.clipCache.queue;
+  }
+  /** 一覧がまだ無いときの表示：読み込み中か、読み込めなかった（［もう一度］） */
+  function clipsPending(key, small) {
+    if (S.clipErr[key]) return '<p class="empty' + (small ? ' small' : '') + ' clip-err" role="alert">動画の一覧を読み込めませんでした。<button type="button" class="btn small" data-act="clips-retry" data-key="' + esc(key) + '">もう一度</button></p>';
+    return '<p class="empty' + (small ? ' small' : '') + ' loading">読み込んでいます…</p>';
+  }
   /** 動画の一覧を読む。opt.ahead：先読み（画面は描き直さない・エラーも出さない・動画は先に取らない） */
   /** 一覧をすぐ出す：読み込み済みならそれ。まだでも、最近35日の分はアプリを開いたときに届いている一覧（サムネイルなし）から作る。
    *  そのうえで裏で最新の一覧を取り直す（届いたら差しかえ）。35日より前で、まだ読んでいなければ undefined */
@@ -4366,7 +4378,7 @@
   function clipsNow(key, from, to, extra) {
     const c = S.clipCache[key];
     if (Array.isArray(c)) return c;
-    if (c === undefined) loadClips(key, Object.assign({ from: from, to: to }, extra || {}));
+    if (c === undefined && !S.clipErr[key]) loadClips(key, Object.assign({ from: from, to: to }, extra || {}));
     if (from < L.addDays(S.data.today, -STATE_CLIP_DAYS) || (extra && extra.queue)) return c;
     const mid = extra && extra.memberId;
     return (S.data.clips || []).filter((x) => !x.local && x.d >= from && x.d <= to && (!mid || x.m === mid)).sort((a, b) => (a.at < b.at ? 1 : -1));
@@ -4441,13 +4453,15 @@
     if (S.clipCache[key] && S.clipCache[key] !== 'loading') return S.clipCache[key];
     if (S.clipCache[key] === 'loading') { if (!ahead) S.clipWait[key] = payload; return null; }
     S.clipCache[key] = 'loading';
+    if (!ahead) delete S.clipErr[key];
     try {
       const r = await api('clips', THUMB.old ? payload : Object.assign({ nothumb: true }, payload)); // サムネイルは別に、見えるものから（サーバーが古ければ一覧と一緒に）
       r.clips.forEach((c) => { if (c.th) S.clipThumb[c.id] = c.th; });
       S.clipCache[key] = r.clips;
       if (!ahead || S.clipWait[key]) prefetchClips(r.clips);
     } catch (e) {
-      if (ahead) delete S.clipCache[key]; else { S.clipCache[key] = null; toast(e.message, 'err'); }
+      delete S.clipCache[key];
+      if (!ahead) { S.clipErr[key] = e.message || 'error'; toast(e.message, 'err'); }
       // 先読みに失敗して、画面が待っていたら、もう一度取りに行く
       if (ahead && S.clipWait[key]) { const pl = S.clipWait[key]; delete S.clipWait[key]; return loadClips(key, pl); }
     }
@@ -4504,10 +4518,10 @@
       (mePlayer() ? '<button class="btn primary" data-act="cam-open">' + icon('cam') + '撮る</button>' : '') + '</div>';
     if (tab === 'queue') {
       const list = S.clipCache.queue;
-      if (list === undefined) loadClips('queue', { from: L.addDays(today, -35), to: today, queue: true });
+      if (list === undefined && !S.clipErr.queue) loadClips('queue', { from: L.addDays(today, -35), to: today, queue: true });
       h += '<section class="block"><div class="block-h"><h2>確認が要る動画</h2><span class="count">' + (Array.isArray(list) ? list.length + '本' : '') + '</span></div>' +
         '<p class="lead-line small">取り消された日に撮り直した「確認待ち」と、部員が「審議」を押した動画です。見て「問題なし」か「取り消す」を押してください。</p>' +
-        (!Array.isArray(list) ? '<p class="empty loading">読み込んでいます…</p>' : list.length ? '<div class="clip-grid">' + list.map((c) => clipCard(c, { date: true })).join('') + '</div>' : '<p class="empty">確認が要る動画はありません。</p>') + '</section>';
+        (!Array.isArray(list) ? clipsPending('queue') : list.length ? '<div class="clip-grid">' + list.map((c) => clipCard(c, { date: true })).join('') + '</div>' : '<p class="empty">確認が要る動画はありません。</p>') + '</section>';
       return h;
     }
     const keep = L.addDays(today, -CLIP_KEEP);
@@ -4525,7 +4539,7 @@
       h += '<div class="pbar clip-pbar"><div class="pnav"><button class="ibtn" data-act="clip-week" data-v="-1" aria-label="前の週"' + (L.addDays(ws, -1) < keep ? ' disabled' : '') + '>' + icon('back') + '</button>' +
         '<div class="plabel"><b>' + wk + '</b><span>' + mdw(ws) + '〜' + mdw(we) + (Array.isArray(list) ? '・' + list.length + '本' : '') + '</span></div>' +
         '<button class="ibtn" data-act="clip-week" data-v="1" aria-label="次の週"' + (ws >= thisWs ? ' disabled' : '') + '>' + icon('next') + '</button></div></div>';
-      if (!Array.isArray(list)) return h + '<section class="block"><p class="empty loading">読み込んでいます…</p></section>';
+      if (!Array.isArray(list)) return h + '<section class="block">' + clipsPending(key) + '</section>';
       if (!list.length) return h + '<section class="block"><p class="empty">' + (ws === thisWs ? '今週はまだだれも出していません。' : 'この週の動画はありません。') + '</p></section>';
       const days = [];
       for (let d = to; d >= from; d = L.addDays(d, -1)) { const l = list.filter((c) => c.d === d); if (l.length) days.push([d, l]); }
@@ -4540,7 +4554,7 @@
     h += '<div class="pbar clip-pbar"><div class="pnav"><button class="ibtn" data-act="clip-day" data-v="-1" aria-label="前の日"' + (prev < keep ? ' disabled' : '') + '>' + icon('back') + '</button>' +
       '<div class="plabel"><b>' + (day === today ? '今日' : day === L.addDays(today, -1) ? '昨日' : (Math.round((L.parse(today) - L.parse(day)) / 864e5)) + '日前') + '</b><span>' + mdw(day) + '・' + n + '本</span></div>' +
       '<button class="ibtn" data-act="clip-day" data-v="1" aria-label="次の日"' + (day >= today ? ' disabled' : '') + '>' + icon('next') + '</button></div></div>';
-    h += '<section class="block">' + (!Array.isArray(list) ? '<p class="empty loading">読み込んでいます…</p>'
+    h += '<section class="block">' + (!Array.isArray(list) ? clipsPending('d:' + day)
       : list.length ? '<div class="clip-grid">' + list.map((c) => clipCard(c)).join('') + '</div>'
         : '<p class="empty">' + (day === today ? 'まだだれも出していません。' + (mePlayer() ? '「撮る」から今日の1本を出そう。' : '') : 'この日の動画はありません。') + '</p>') + '</section>';
     return h;
@@ -4569,7 +4583,7 @@
     const head = '<section class="block"><div class="block-h"><h2>動画（' + +mo.from.slice(5, 7) + '月）</h2><span class="count">3か月で消えます</span></div>';
     if (mo.to < keep) return head + '<p class="empty small">この月の動画は、もう消えています（3か月で消えます）。</p></section>';
     const list = clipsNow(key, mo.from < keep ? keep : mo.from, mo.to > today ? today : mo.to, { memberId: id });
-    return head + (!Array.isArray(list) ? '<p class="empty small loading">読み込んでいます…</p>' : list.length ? '<div class="clip-grid">' + list.map((c) => clipCard(c, { date: true, noName: true })).join('') + '</div>' : '<p class="empty small">この月の動画はありません。</p>') + '</section>';
+    return head + (!Array.isArray(list) ? clipsPending(key, true) : list.length ? '<div class="clip-grid">' + list.map((c) => clipCard(c, { date: true, noName: true })).join('') + '</div>' : '<p class="empty small">この月の動画はありません。</p>') + '</section>';
   }
   /** その人の、日付ごとの動画（見られるもの：消えていない・下書きでない）。部員のページのカレンダーと履歴から開く。1日に何本かあれば、実施した＞確認待ち＞取り消し、同じなら新しい方 */
   function clipDayMap(mid, mo) {
@@ -4798,7 +4812,7 @@
       try { await api('logout', {}); } catch (e) { /* 通信できなくても端末側は消す */ }
       const all = loginAll();
       S.token = ''; store.del('token'); pendingOldPin = '';
-      if (all) { store.del('state2'); store.del('clipQueue'); CLIPQ.clear(); S.clipCache = {}; S.clipThumb = {}; S.clipUrl = {}; }
+      if (all) { store.del('state2'); store.del('clipQueue'); CLIPQ.clear(); S.clipCache = {}; S.clipErr = {}; S.clipThumb = {}; S.clipUrl = {}; }
       closeSheet(); await loadState(); render(); toast('ログアウトしました');
     },
     'pin-change': () => openPinChange(false),
@@ -5048,7 +5062,7 @@
     'arch-new': (el) => { const w = S.archive.list.find((x) => x.id === el.dataset.id); if (w) openMenuForm('', { group: w.group, positions: w.positions, title: w.title, content: w.content, detail: w.detail, note: w.note, video: w.video }); },
 
     viewlock: () => openViewLock(),
-    reload: async (el) => { await busy(el, async () => { await loadState(); render(); if (!S.loadError) toast('最新の情報に更新しました'); }); },
+    reload: async (el) => { await busy(el, async () => { clipsForget(); await loadState(); render(); if (!S.loadError) toast('最新の情報に更新しました'); }); },
     'logs-more': (el) => busy(el, () => loadLogs(S.logs.list.length)),
     // 記録
     'rec-toggle': (el) => {
@@ -5149,6 +5163,7 @@
     'clip-cancel-open': () => { const b = $('#clip-cancel'); if (b) { b.hidden = false; const i = $('input[name="reason"]', b); if (i) i.focus(); } },
     'clip-cancel-close': () => { const b = $('#clip-cancel'); if (b) b.hidden = true; },
     'regs-open': () => openRegs(),
+    'clips-retry': (el) => { delete S.clipErr[el.dataset.key]; render(); },
     'promo-discard': async (el) => {
       const p = S.data.promoPending;
       if (!p || !confirm('進級の続きをやめますか？\n\n済んだ ' + p.done + '人はそのまま（上がったまま）で、残りの ' + (p.total - p.done) + '人は今の学年のままになります。')) return;

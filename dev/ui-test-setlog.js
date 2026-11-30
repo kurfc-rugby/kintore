@@ -784,6 +784,31 @@ const shot = async (p, name) => { if (SHOT) { require('fs').mkdirSync(SHOT, { re
     ok(!g.gate && g.login, 'ホーム画面のアイコンから開くと、いつもどおりログイン画面');
   }
 
+  // 動画の一覧の読み込みが1回失敗しても「読み込んでいます…」のままにならない（B-003）
+  {
+    console.log('■ 動画の一覧が読めなかったとき');
+    const q = await mk();
+    await q.p.goto(BASE); await q.p.waitForSelector('.login-gate');
+    await pick(q.p, 'マネ 花子');
+    await q.p.fill('form[data-form="mlogin"] input[name="pin"]', 'test-mgr-01');
+    await q.p.click('form[data-form="mlogin"] button[type="submit"]'); await q.p.waitForSelector('.board'); await q.p.waitForTimeout(800);
+    await q.p.evaluate(() => fetch('/__fail?clips=1'));
+    await q.p.evaluate(() => { location.hash = '#clips/queue'; }); await q.p.waitForTimeout(1500);
+    const t1 = await q.p.locator('#main').innerText();
+    ok(await q.p.locator('.clip-err [data-act="clips-retry"]').count() === 1 && /読み込めませんでした/.test(t1) && !/読み込んでいます/.test(t1), '「確認」の一覧が読めないと「読み込めませんでした［もう一度］」が出る（読み込み中のままにならない）');
+    if (process.argv[2]) await q.p.screenshot({ path: process.argv[2] + '/b003-1-fail.png' });
+    await q.p.evaluate(() => fetch('/__ops'));
+    await q.p.evaluate(() => { location.hash = '#home'; }); await q.p.waitForTimeout(500);
+    await q.p.evaluate(() => { location.hash = '#clips/queue'; }); await q.p.waitForTimeout(1200);
+    const ops = await q.p.evaluate(() => fetch('/__ops').then((r) => r.json()));
+    ok(ops.filter((x) => /^clips[!@]/.test(x)).length === 0 && await q.p.locator('.clip-err').count() === 1, '失敗したあとは、勝手に何度も読みに行かない（［もう一度］を待つ）');
+    await q.p.click('[data-act="clips-retry"]'); await q.p.waitForTimeout(1500);
+    const t2 = await q.p.locator('#main').innerText();
+    ok(await q.p.locator('.clip-err').count() === 0 && (await q.p.locator('.clip-grid').count() > 0 || /確認が要る動画はありません/.test(t2)), '［もう一度］で一覧が出る');
+    if (process.argv[2]) await q.p.screenshot({ path: process.argv[2] + '/b003-2-retry.png' });
+    await q.c.close();
+  }
+
   ok(errors.length === 0, '画面のエラーなし' + (errors.length ? '：' + errors.join(' / ') : ''));
   console.log('\n合格 ' + pass + ' / 不合格 ' + fail);
   if (fail) console.log('不合格：\n- ' + failed.join('\n- '));
