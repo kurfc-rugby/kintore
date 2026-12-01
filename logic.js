@@ -1,5 +1,6 @@
 /*
- * KURFC 筋トレ管理アプリ — 集計ロジック（画面とテストで共用）
+ * KURFC 筋トレ管理アプリ — 集計ロジック（画面・サーバー・テストで共用）
+ * サーバー（Apps Script）にも「logic.gs」として同じ中身を入れて使う（F-012：週の必要回数・連続・在籍の判定・日付の計算を1か所に）
  *
  * 用語
  *   実施回数   … マネージャーが「実施した」と記録した日数
@@ -10,7 +11,7 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.KLogic = factory();
-})(typeof self !== 'undefined' ? self : this, function () {
+})(typeof self !== 'undefined' ? self : typeof globalThis !== 'undefined' ? globalThis : this, function () { // self：ブラウザ、globalThis：Apps Script
   'use strict';
 
   // ---------- 日付（すべて 'YYYY-MM-DD' の文字列・Asia/Tokyo の暦日） ----------
@@ -333,6 +334,25 @@
   }
 
 
+  /**
+   * ある週（月曜 ws0）の時点の、週の目標の連続達成。now … その週に達成していれば、その週までの連続（していなければ0）、
+   * bestBefore … その週より前でいちばん長かった連続。免除の週・集計を始める前の週はとばす（連続を切らない）。
+   * サーバーの節目の通知（「連続○週・自己ベスト」）はこれで数える
+   */
+  function streakAt(idx, m, ws0, goal) {
+    var ds = doneDates(idx, m.id);
+    if (!ds.length) return { now: 0, bestBefore: 0 };
+    var streak = 0, best = 0, now = 0;
+    for (var ws = weekStart(ds[0]); ws <= ws0; ws = addDays(ws, 7)) {
+      var nd = weekNeed(idx, m, ws, goal);
+      if (nd.need === 0) { if (ws === ws0) now = streak; continue; }
+      var ok = weekCount(idx, m, ws) >= nd.need;
+      if (ok) streak++; else if (ws < ws0) streak = 0;
+      if (ws < ws0) { if (streak > best) best = streak; } else now = ok ? streak : 0;
+    }
+    return { now: now, bestBefore: best };
+  }
+
   // ---------- 自己ベスト・称号（1人の全期間の記録から） ----------
   //  idx は buildIndex({ records: その人の全記録, exempts: その人と部全体の免除 }) で作る
   var STREAK_MARKS = [4, 8, 12, 26, 52];
@@ -559,7 +579,7 @@
     buildIndex: buildIndex, getRec: getRec, inRoster: inRoster, inRosterRange: inRosterRange, isTarget: isTarget, hasPosition: hasPosition,
     cellState: cellState, memberStats: memberStats, periodStats: periodStats, positionStats: positionStats, rank: rank, dayStatus: dayStatus,
     DEFAULT_GOAL: DEFAULT_GOAL, goalOf: goalOf, goalAt: goalAt, weekCount: weekCount, weekNeed: weekNeed, exemptOn: exemptOn, goalWeeks: goalWeeks, goalSummary: goalSummary, streakWeeks: streakWeeks, pct: pct,
-    personal: personal, badgeList: badgeList, pinchList: pinchList, slipList: slipList, TOTAL_MARKS: TOTAL_MARKS, feedEvents: feedEvents, doneDates: doneDates,
+    personal: personal, streakAt: streakAt, firstMonday: firstMonday, badgeList: badgeList, pinchList: pinchList, slipList: slipList, TOTAL_MARKS: TOTAL_MARKS, feedEvents: feedEvents, doneDates: doneDates,
     exKey: exKey, exLines: exLines, exMatch: exMatch, exInText: exInText
   };
 });

@@ -1462,6 +1462,105 @@ section('シートのキャッシュ');
   const te = api0({ op: 'state', token: A, timing: 1 })._t.reads;
   ok(te.some((x) => /^settings:\d/.test(x)) && te.filter((x) => !/:c$/.test(x) && !/^(people|sessions):/.test(x)).length === 1, '手で直した表だけ、シートから読み直す（' + te.join(' ') + '）');
 }
+section('画面とサーバーで同じ集計・app.js の作り方（F-012）');
+{
+  // app.js は src/app/ の画面ごとのファイルをつないだもの。直接直すと、次に作り直したときに消える
+  const fs = require('fs'), path = require('path'), B = require('./build.js');
+  const appNow = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+  ok(B.files().length >= 10 && B.build() === appNow, 'app.js は src/app/ の ' + B.files().length + ' ファイルをつないだものと同じ（直すときは src/app/ を直して node dev/build.js）');
+  ok(B.files().every((f) => fs.readFileSync(path.join(__dirname, '..', 'src', 'app', f), 'utf8').startsWith(f === '00-core.js' ? '/*' : '  // ===== src/app/' + f + '：')), 'src/app/ のどのファイルも、先頭に名前と中身の見出しがある');
+  // サーバーは、週の必要回数・連続・通算の節目・在籍の判定・日付の計算を自分で持たず、logic.js（logic.gs）を使う
+  const code = fs.readFileSync(path.join(__dirname, '..', 'gas', 'Code.gs'), 'utf8');
+  ok(!/exDays|goalStreakAt_|TOTAL_MARKS_|getUTCDay|setUTCDate|Date\.UTC/.test(code), 'サーバーは週の必要回数・連続・通算の節目・日付の計算を自分では数えない');
+  ok(['KLogic.weekNeed', 'KLogic.weekCount', 'KLogic.streakAt', 'KLogic.inRoster', 'KLogic.goalAt', 'KLogic.TOTAL_MARKS', 'KLogic.doneDates', 'KLogic.addDays', 'KLogic.weekStart', 'KLogic.isDate', 'KLogic.firstMonday'].every((k) => code.indexOf(k) >= 0), 'サーバーの集計は logic.js の関数を使う');
+  // 模擬サーバーのデータで：サーバーの「今週あと○回」と、画面の週の数え方が同じ
+  const t0 = api({ op: 'state', token: A }).today, st = api({ op: 'state', token: A, from: L.addDays(t0, -700), to: t0 });
+  const ix = L.buildIndex(st);
+  const players = st.members.filter((m) => m.player);
+  const firstRec = st.records.reduce((a, r) => (!a || r[1] < a ? r[1] : a), '');
+  const weeks = [];
+  for (let ws = L.weekStart(firstRec); ws <= st.today; ws = L.addDays(ws, 7)) weeks.push(ws);
+  const srv = gas.run('withReq', (f) => {
+    const sx = f.logicIdx_(), byId = {};
+    f.members_().forEach((m) => { byId[m.id] = m; });
+    return {
+      st: players.map((m) => weeks.map((ws) => f.weekStatus_({ id: m.id }, ws, sx))),
+      ro: players.map((m) => weeks.map((ws) => (byId[m.id] ? f.inRoster_(byId[m.id], ws) : null))),
+      goal: weeks.map((ws) => f.weekGoalAt_(ws))
+    };
+  });
+  let n = 0, bad = [];
+  players.forEach((m, i) => weeks.forEach((ws, j) => {
+    n++;
+    const nd = L.weekNeed(ix, m, ws, st.weekGoal), g = L.goalAt(ix.goals, ws, st.weekGoal);
+    const want = nd.pre ? { count: 0, need: 0, goal: g } : { count: L.weekCount(ix, m, ws), need: nd.need, goal: g };
+    if (JSON.stringify(srv.st[i][j]) !== JSON.stringify(want)) bad.push(m.id + ' ' + ws + ' ' + JSON.stringify(srv.st[i][j]) + '≠' + JSON.stringify(want));
+    if (srv.ro[i][j] !== null && srv.ro[i][j] !== L.inRoster(m, ws)) bad.push('在籍 ' + m.id + ' ' + ws);
+  }));
+  ok(n > 100 && !bad.length, 'サーバーの週の回数・必要な回数・在籍の判定は、画面と同じ（' + players.length + '人×' + weeks.length + '週）' + (bad.length ? '：違い ' + bad.slice(0, 4).join(' / ') : ''));
+  ok(weeks.every((ws, j) => srv.goal[j] === L.goalAt(ix.goals, ws, st.weekGoal)), 'サーバーの週の目標回数は、画面と同じ');
+  // ばらばらのデータで：logic.js の数え方は、以前のサーバーの数え方（F-012 で logic.js にまとめる前）と同じ答え
+  let rnd = 7; const R = () => { rnd = (rnd * 16807) % 2147483647; return rnd / 2147483647; };
+  const oldIn = (m2, d) => { if (!m2.player || m2.gone && !m2.left) return false; if (m2.start && d < m2.start) return false; if (m2.left && d >= m2.left) return false; if (!m2.active && !m2.left) return false; return true; };
+  let cmp = 0; const diff = [], rosterCases = [];
+  for (let t = 0; t < 120; t++) {
+    const start = L.addDays('2026-01-05', Math.floor(R() * 60)), days = 30 + Math.floor(R() * 200), ids = ['m1', 'm2', 'm3'];
+    const recs = [];
+    for (let i = 0; i < days; i++) ids.forEach((id) => { const p = R(); if (p < 0.55) recs.push({ memberId: id, date: L.addDays(start, i), status: p < 0.47 ? 'done' : 'not' }); });
+    const exs = [];
+    for (let k = 0; k < Math.floor(R() * 4); k++) { const f = L.addDays(start, Math.floor(R() * days)); exs.push({ id: 'e' + k, memberId: R() < 0.3 ? 'ALL' : ids[Math.floor(R() * 3)], from: f, to: L.addDays(f, Math.floor(R() * 12)), deletedAt: R() < 0.15 ? 'x' : '' }); }
+    const hist = [{ from: '2000-01-01', goal: 3 }];
+    if (R() < 0.5) hist.push({ from: L.weekStart(L.addDays(start, Math.floor(R() * days))), goal: 1 + Math.floor(R() * 5) });
+    const cf = R() < 0.4 ? L.addDays(start, Math.floor(R() * days / 2)) : '';
+    const gf = !cf ? '' : L.dow(cf) === 1 ? cf : L.addDays(L.weekStart(cf), 7);
+    const goalAt = (ws) => { let g = 3; hist.forEach((x) => { if (x.from <= ws) g = x.goal; }); return g; };
+    const oldStatus = (id, ws) => {
+      if (gf && ws < gf) return { count: 0, need: 0, goal: goalAt(ws) };
+      const we = L.addDays(ws, 6), g = goalAt(ws);
+      let c = 0; recs.forEach((r) => { if (r.memberId === id && r.status === 'done' && r.date >= ws && r.date <= we) c++; });
+      const ex = exs.filter((e) => !e.deletedAt && (e.memberId === id || e.memberId === 'ALL') && e.from <= we && e.to >= ws);
+      let exDays = 0; for (let i = 0; i < 7; i++) { const d = L.addDays(ws, i); if (ex.some((e) => e.from <= d && e.to >= d)) exDays++; }
+      return { count: c, need: exDays >= 7 ? 0 : Math.ceil(g * (7 - exDays) / 7), goal: g };
+    };
+    const oldStreak = (id, ws0) => {
+      const done = {}; let first = '';
+      recs.forEach((r) => { if (r.memberId !== id || r.status !== 'done' || (cf && r.date < cf)) return; done[r.date] = 1; if (!first || r.date < first) first = r.date; });
+      if (!first) return { now: 0, bestBefore: 0 };
+      const ex = exs.filter((e) => !e.deletedAt && (e.memberId === id || e.memberId === 'ALL'));
+      let streak = 0, best = 0, now = 0;
+      for (let ws = L.weekStart(first); ws <= ws0; ws = L.addDays(ws, 7)) {
+        let exDays = 0, cnt = 0;
+        for (let i = 0; i < 7; i++) { const d = L.addDays(ws, i); if (ex.some((e) => e.from <= d && e.to >= d)) exDays++; if (done[d]) cnt++; }
+        const need = exDays >= 7 || (gf && ws < gf) ? 0 : Math.ceil(goalAt(ws) * (7 - exDays) / 7);
+        if (need === 0) { if (ws === ws0) now = streak; continue; }
+        if (cnt >= need) streak++; else if (ws < ws0) streak = 0;
+        if (ws < ws0) { if (streak > best) best = streak; } else now = cnt >= need ? streak : 0;
+      }
+      return { now: now, bestBefore: best };
+    };
+    const rx = L.buildIndex({ records: recs.map((r) => [r.memberId, r.date, r.status === 'done' ? 1 : 0, 0, 'x']), exempts: exs.filter((e) => !e.deletedAt), goalHist: hist, countFrom: cf });
+    ids.forEach((id) => {
+      const m = { id: id };
+      for (let w = L.weekStart(start); w <= L.addDays(start, days); w = L.addDays(w, 7)) {
+        cmp += 2;
+        const nd = L.weekNeed(rx, m, w, 3), g = L.goalAt(rx.goals, w, 3);
+        const a = oldStatus(id, w), b = nd.pre ? { count: 0, need: 0, goal: g } : { count: L.weekCount(rx, m, w), need: nd.need, goal: g };
+        if (JSON.stringify(a) !== JSON.stringify(b)) diff.push('週 ' + t + ' ' + id + ' ' + w);
+        if (JSON.stringify(oldStreak(id, w)) !== JSON.stringify(L.streakAt(rx, m, w, 3))) diff.push('連続 ' + t + ' ' + id + ' ' + w);
+      }
+      const mm = { id: id, player: R() < 0.9, start: R() < 0.5 ? L.addDays(start, 10) : '', left: R() < 0.3 ? L.addDays(start, 50) : '', active: R() < 0.1 ? undefined : R() < 0.8, gone: R() < 0.3 };
+      for (let i = 0; i < days; i += 7) {
+        cmp++;
+        const d = L.addDays(start, i);
+        rosterCases.push([mm, d, oldIn(mm, d)]);
+      }
+    });
+  }
+  // 在籍の判定は、サーバーの inRoster_ で（名簿から消えた人・active が無い人も含めて）
+  const srvIn = gas.run('withReq', (f) => rosterCases.map((c) => f.inRoster_(c[0], c[1])));
+  rosterCases.forEach((c, i) => { if (srvIn[i] !== c[2]) diff.push('在籍 ' + JSON.stringify(c[0]) + ' ' + c[1]); });
+  ok(cmp > 5000 && !diff.length, 'ばらばらのデータ（免除・部全体のオフ・目標回数の変更・集計を始める日）でも、以前のサーバーと同じ答え（' + cmp + '通り）' + (diff.length ? '：違い ' + diff.slice(0, 4).join(' / ') : ''));
+}
 ok(afChecks > 10 && !afBad.length, '書いたあとに一緒に返す最新の情報は、読み直したものと同じ（' + afChecks + '回）' + (afBad.length ? '：違い ' + afBad.slice(0, 6).join(' / ') : ''));
 ok(tcChecks > 20 && !tcBad.length, 'キャッシュから読んだ state は、シートから読んだものと同じ（' + tcChecks + '回）' + (tcBad.length ? '：違い ' + tcBad.slice(0, 5).join(' / ') : ''));
 console.log('\n==============================');

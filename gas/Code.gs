@@ -10,7 +10,7 @@
  * 最初にやること：スプレッドシートのメニュー「筋トレ管理」→「管理者を登録」
  * 詳しくは 04_ドキュメント/筋トレ管理アプリ_使い方と引き継ぎ.md
  */
-const APP_VERSION = '2.27.4-t4';
+const APP_VERSION = '2.27.4-t5';
 const SCHEMA_VERSION = '12';
 const TZ = 'Asia/Tokyo';
 const SESSION_DAYS = 90;
@@ -359,18 +359,10 @@ function err_(code, message) {
 function today_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'); }
 function now_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm:ss'); }
 function nowPlusMin_(min) { return Utilities.formatDate(new Date(Date.now() + min * 60000), TZ, 'yyyy-MM-dd HH:mm:ss'); }
-function isDate_(s) {
-  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
-  const a = s.split('-');
-  const d = new Date(Date.UTC(+a[0], +a[1] - 1, +a[2]));
-  return d.getUTCFullYear() === +a[0] && d.getUTCMonth() === +a[1] - 1 && d.getUTCDate() === +a[2];
-}
-function addDays_(s, n) {
-  const a = s.split('-');
-  const d = new Date(Date.UTC(+a[0], +a[1] - 1, +a[2] + n));
-  return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + d.getUTCDate()).slice(-2);
-}
-function dow_(s) { const a = s.split('-'); return new Date(Date.UTC(+a[0], +a[1] - 1, +a[2])).getUTCDay(); } // 0=日
+// 日付の計算・週の必要回数・連続・在籍の判定は、画面と同じ logic.js（このプロジェクトの「logic.gs」）を使う（F-012：ルールを1か所に）
+function isDate_(s) { return KLogic.isDate(s); } // YYYY-MM-DD で、ある日付か（2月30日などは×）
+function addDays_(s, n) { return KLogic.addDays(s, n); }
+function dow_(s) { return KLogic.dow(s); } // 0=日
 function reqDate_(v, label) {
   const s = String(v == null ? '' : v);
   if (!isDate_(s)) throw err_('bad_date', (label || '日付') + 'が正しくありません。');
@@ -795,7 +787,7 @@ function goalNum_(v) { v = parseInt(v, 10); return v >= 1 && v <= 7 ? v : DEFAUL
  */
 /** 集計を始める日（設定 countFrom）。それより前の記録は数えない（消さない）。週の目標は、そのあとの最初の月曜の週から */
 function countFrom_() { const v = setting_('countFrom') || ''; return isDate_(v) ? v : ''; }
-function goalFrom_() { const f = countFrom_(); return !f ? '' : dow_(f) === 1 ? f : addDays_(weekStartOf_(f), 7); }
+function goalFrom_() { const f = countFrom_(); return f ? KLogic.firstMonday(f) : ''; } // 集計を始める日のあとの最初の月曜（画面と同じ）
 function goalHist_() {
   if (REQ_ && REQ_.goalHist) return REQ_.goalHist;
   let list = [];
@@ -809,11 +801,7 @@ function goalHist_() {
   return list;
 }
 /** その週（月曜の日付）の目標回数 */
-function weekGoalAt_(ws) {
-  let g = DEFAULT_WEEK_GOAL;
-  goalHist_().forEach(function (x) { if (x.from <= ws) g = x.goal; });
-  return g;
-}
+function weekGoalAt_(ws) { return KLogic.goalAt(goalHist_(), ws, DEFAULT_WEEK_GOAL); } // 画面と同じ（logic.js）
 /** 今週の目標回数 */
 function weekGoal_() { return weekGoalAt_(weekStartOf_(today_())); }
 function setSetting_(key, value) {
@@ -1437,13 +1425,8 @@ function opViewLogin_(ctx) {
 // ---------------------------------------------------------------------------
 // 部員の状態（在籍・その日の所属と取り組み方）
 // ---------------------------------------------------------------------------
-function inRoster_(m, date) {
-  if (!m.player || m.gone && !m.left) return false;
-  if (m.start && date < m.start) return false;
-  if (m.left && date >= m.left) return false;
-  if (!m.active && !m.left) return false;
-  return true;
-}
+/** その日に在籍しているか。画面に送るときと同じく「名簿から消えた人（gone）は在籍していない」にそろえてから、画面と同じ判定（logic.js）に渡す */
+function inRoster_(m, date) { return KLogic.inRoster({ player: m.player, active: !!m.active && !m.gone, start: m.start, left: m.left }, date); }
 function historyIndex_() {
   const by = {};
   table_('history').rows.forEach(function (h) { (by[h.memberId] = by[h.memberId] || []).push(h); });
@@ -3664,17 +3647,19 @@ function notifyPinRequest_(m) {
     sendPush_(rows, function () { return { title: withEmoji_(pushEmoji_(m, '🔑'), '暗証番号の再発行の依頼'), body: m.name + ' さん（' + ENC.perm[m.perm] + '）から。設定から発行してください。', url: './#settings', tag: 'pinreq' }; });
   } catch (x) { console.error(x); }
 }
-/** その人の今週の回数と必要な回数（免除の日数で減らす） */
-function weekStatus_(m, ws) {
-  const gf = goalFrom_();
-  if (gf && ws < gf) return { count: 0, need: 0, goal: weekGoalAt_(ws) }; // 集計を始める前の週は、週の目標に数えない（「今週あと○回」も送らない）
-  const we = addDays_(ws, 6), g = weekGoalAt_(ws);
-  let c = 0;
-  table_('records').rows.forEach(function (r) { if (r.memberId === m.id && r.status === 'done' && r.date >= ws && r.date <= we) c++; });
-  const ex = table_('exempts').rows.filter(function (e) { return !e.deletedAt && (e.memberId === m.id || e.memberId === 'ALL') && e.from <= we && e.to >= ws; });
-  let exDays = 0;
-  for (let i = 0; i < 7; i++) { const d = addDays_(ws, i); if (ex.some(function (e) { return e.from <= d && e.to >= d; })) exDays++; }
-  return { count: c, need: exDays >= 7 ? 0 : Math.ceil(g * (7 - exDays) / 7), goal: g };
+/** 画面と同じ集計（logic.js）に渡す索引を、記録・免除・週の目標回数の移り変わり・集計を始める日から作る（F-012）。
+ *  記録の表をなめるので、何人分も数えるときは1回作って渡す */
+function logicIdx_() {
+  const recs = table_('records').rows.map(function (r) { return [r.memberId, r.date, r.status === 'done' ? 1 : 0, r.target === '1' ? 1 : 0, r.updatedBy || r.createdBy]; });
+  const ex = table_('exempts').rows.filter(function (e) { return !e.deletedAt; }).map(function (e) { return { id: e.id, memberId: e.memberId, from: e.from, to: e.to, reason: e.reason }; });
+  return KLogic.buildIndex({ records: recs, exempts: ex, goalHist: goalHist_(), countFrom: countFrom_() });
+}
+/** その人のその週の回数と必要な回数（免除の日数で減らす）。集計を始める前の週は数えない（「今週あと○回」も送らない） */
+function weekStatus_(m, ws, idx) {
+  idx = idx || logicIdx_();
+  const g = KLogic.goalAt(idx.goals, ws, DEFAULT_WEEK_GOAL), nd = KLogic.weekNeed(idx, m, ws, DEFAULT_WEEK_GOAL);
+  if (nd.pre) return { count: 0, need: 0, goal: g };
+  return { count: KLogic.weekCount(idx, m, ws), need: nd.need, goal: g };
 }
 const STAMP_EMOJI = { clap: '👏', fire: '🔥', muscle: '💪', party: '🎉', hundred: '💯', rugby: '🏉', crown: '👑', star: '⭐', cheer: '📣' };
 /** 1時間ごと（時間主導のトリガー）。応援のまとめと、土日の「今週あと○回」 */
@@ -3744,11 +3729,12 @@ function pushCheers_() {
   });
 }
 function pushGoal_(today, slot) {
-  const ws = (function () { const w = dow_(today); return addDays_(today, w === 0 ? -6 : 1 - w); })();
+  const ws = weekStartOf_(today);
+  let idx = null;
   sendPush_(pushTargets_('goal').filter(pushSelfOk_), function (r) {
     const m = memberById_(r.memberId);
     if (!m || !m.active || m.gone || !m.player) return null;
-    const st = weekStatus_(m, ws);
+    const st = weekStatus_(m, ws, idx || (idx = logicIdx_()));
     if (st.need === 0 || st.count >= st.need) return null;
     const left = st.need - st.count;
     return { title: withEmoji_('⏰', '今週あと' + left + '回'), body: (slot === 'sun' ? '今日が今週の最後の日です。' : '日曜までに週' + st.need + '回。') + 'いま ' + st.count + '回です。' + (setlogOn_() ? '筋トレをしたら、今日の1本を撮って送ろう。' : ''), url: './#member/' + m.id, tag: 'goal' };
@@ -3766,34 +3752,7 @@ function setupPush() {
 // ---------------------------------------------------------------------------
 // 記録の節目の通知（v2.9）：週の目標を達成して連続が自己ベストに並んだ・更新した／通算○回
 // ---------------------------------------------------------------------------
-const TOTAL_MARKS_ = [10, 30, 50, 100, 200, 300, 500];
-function weekStartOf_(d) { const w = dow_(d); return addDays_(d, w === 0 ? -6 : 1 - w); }
-/** その人の、ある週までの連続達成。now … その週の時点の連続、bestBefore … その週より前でいちばん長い連続（logic.js の personal と同じ数え方） */
-function goalStreakAt_(memberId, ws0) {
-  const done = {}, cf = countFrom_(), gf = goalFrom_();
-  let first = '';
-  table_('records').rows.forEach(function (r) {
-    if (r.memberId !== memberId || r.status !== 'done' || (cf && r.date < cf)) return;
-    done[r.date] = 1;
-    if (!first || r.date < first) first = r.date;
-  });
-  if (!first) return { now: 0, bestBefore: 0 };
-  const ex = table_('exempts').rows.filter(function (e) { return !e.deletedAt && (e.memberId === memberId || e.memberId === 'ALL'); });
-  let streak = 0, best = 0, now = 0;
-  for (let ws = weekStartOf_(first); ws <= ws0; ws = addDays_(ws, 7)) {
-    let exDays = 0, cnt = 0;
-    for (let i = 0; i < 7; i++) {
-      const d = addDays_(ws, i);
-      if (ex.some(function (e) { return e.from <= d && e.to >= d; })) exDays++;
-      if (done[d]) cnt++;
-    }
-    const need = exDays >= 7 || (gf && ws < gf) ? 0 : Math.ceil(weekGoalAt_(ws) * (7 - exDays) / 7);
-    if (need === 0) { if (ws === ws0) now = streak; continue; } // 免除の週・集計を始める前の週はとばす
-    if (cnt >= need) streak++; else if (ws < ws0) streak = 0;
-    if (ws < ws0) { if (streak > best) best = streak; } else now = cnt >= need ? streak : 0;
-  }
-  return { now: now, bestBefore: best };
-}
+function weekStartOf_(d) { return KLogic.weekStart(d); } // 月曜
 /** 保存したあと（ロックの外）で節目を数えて知らせる。失敗しても、保存は成功のまま（F-016） */
 function milestonesAfter_(inserted) {
   if (!inserted || !inserted.length) return;
@@ -3807,22 +3766,24 @@ function milestoneNotes_(inserted) {
   const byMember = {};
   const cf = countFrom_();
   inserted.forEach(function (r) { if (!cf || r.date >= cf) (byMember[r.memberId] = byMember[r.memberId] || []).push(r.date); }); // 集計を始める前の記録は節目に数えない
+  let idx = null; // 画面と同じ数え方（logic.js）。1回だけ作る
   Object.keys(byMember).forEach(function (id) {
     const m = memberById_(id);
     if (!m || !m.player || !m.active) return;
-    const mine = table_('records').rows.filter(function (r) { return r.memberId === id && r.status === 'done' && (!cf || r.date >= cf); }).map(function (r) { return r.date; }).sort();
+    idx = idx || logicIdx_();
+    const mine = KLogic.doneDates(idx, id); // 集計を始める前の記録は入らない
     // 通算：今回の記録で節目をまたいだか
     const total = mine.length, before = total - byMember[id].length;
-    TOTAL_MARKS_.forEach(function (n) { if (before < n && total >= n) out.push({ id: id, kind: 'total', n: n }); });
+    KLogic.TOTAL_MARKS.forEach(function (n) { if (before < n && total >= n) out.push({ id: id, kind: 'total', n: n }); });
     // 週の目標：今回の記録で達成した週（今週・先週）
     const weeks = {};
     byMember[id].forEach(function (d) { const ws = weekStartOf_(d); if (ws >= lastWs) weeks[ws] = (weeks[ws] || 0) + 1; });
     Object.keys(weeks).sort().forEach(function (ws) {
       const we = addDays_(ws, 6);
       const cnt = mine.filter(function (d) { return d >= ws && d <= we; }).length;
-      const st = weekStatus_(m, ws);
+      const st = weekStatus_(m, ws, idx);
       if (st.need === 0 || cnt < st.need || cnt - weeks[ws] >= st.need) return; // 今回で届いたときだけ
-      const sk = goalStreakAt_(id, ws);
+      const sk = KLogic.streakAt(idx, m, ws, DEFAULT_WEEK_GOAL);
       if (sk.now >= 2 && sk.now >= sk.bestBefore) out.push({ id: id, kind: sk.now > sk.bestBefore ? 'best' : 'tie', n: sk.now, goal: st.goal });
     });
   });

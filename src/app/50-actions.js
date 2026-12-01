@@ -1,0 +1,958 @@
+  // ===== src/app/50-actions.js：ルーティング・操作（ボタン・フォーム） =====
+  // ---------- ルーティング ----------
+  let prevHash = '';
+  function parseHash() {
+    const h = (location.hash || '#home').slice(1).split('/');
+    return { name: h[0] || 'home', arg: h[1] ? decodeURIComponent(h[1]) : '' };
+  }
+  // 詳細の画面（一覧から進む先）。深さで「進む・戻る」の動きを決める
+  const DEPTH = { member: 1, logs: 1, archive: 1, help: 1, feedback: 1 };
+  function onHash() {
+    // 案内の途中にスマホの「戻る」などで画面が変わったら、「閉じる」と同じにする
+    if (TOUR && TOUR.hash != null && (location.hash.replace(/^#?$/, '#home') !== (TOUR.hash || '#home'))) { const t = TOUR; t.from = location.hash || '#home'; endTour(false); return; }
+    const next = parseHash(), prev = S.route;
+    if (S.route.name === 'record' && next.name !== 'record' && !recLeaveOk()) { history.replaceState(null, '', '#record'); return; }
+    if (next.name === 'record' && next.arg && L.isDate(next.arg)) { S.rec.date = next.arg; S.rec.edits = {}; }
+    if (next.name === 'member' && S.route.arg !== next.arg) S.memberMonth = null;
+    if (next.name !== 'logs') S.logs = null;
+    if (next.name !== 'archive') S.archive = null;
+    if (next.name !== 'feedback') S.fb = null;
+    const newSection = prevHash.split('/')[0] !== location.hash.split('/')[0];
+    const da = DEPTH[prev.name] || 0, db = DEPTH[next.name] || 0;
+    const kind = prev.name === next.name ? 'swap' : db > da ? 'push' : db < da ? 'pop' : 'tab';
+    S.route = next;
+    if (prev.name !== next.name) S.enter = true;
+    prevHash = location.hash;
+    closeSheet();
+    vt(() => {
+      render();
+      if (newSection) window.scrollTo(0, 0);
+    }, kind);
+  }
+
+  // ---------- 操作 ----------
+  let pendingOldPin = '';
+  const setFilter = (key) => (el) => {
+    const v = el.dataset.v;
+    if (key === 'group') { S.group = v; S.position = ''; }
+    else S.position = S.position === v ? '' : v;
+    vt(render, 'swap');
+  };
+  const acts = {
+    'sheet-close': () => { if (!sheetLocked) closeSheet(); },
+    'sheet-bg': () => { if (!sheetLocked) closeSheet(); },
+    'go-back': (el, ev) => { if (history.length > 1 && prevHash) { ev.preventDefault(); history.back(); } },
+    kind: (el) => { if (S.kind === el.dataset.v) return; S.kind = el.dataset.v; store.set('kind', S.kind); vt(render, 'swap'); },
+    period: (el) => {
+      const p = curPeriod();
+      const n = +el.dataset.v < 0 ? L.prevPeriod(S.kind, p.from) : L.nextPeriod(S.kind, p.from);
+      if (n.from > S.data.today) return;
+      S.anchor = n.from; vt(render, +el.dataset.v < 0 ? 'prev' : 'next');
+    },
+    'f-group': setFilter('group'),
+    'rank-tab': (el) => { if ((S.rankTab || 'list') === el.dataset.v) return; S.rankTab = el.dataset.v; vt(render, 'swap'); },
+    'to-stats': () => { S.rankTab = 'stats'; },
+    sort: (el) => { if (S.sort === el.dataset.v) return; S.sort = el.dataset.v; vt(render, 'swap'); },
+    'menu-tab': (el) => { if (S.menuTab === el.dataset.v) return; S.menuTab = el.dataset.v; vt(render, 'swap'); },
+    'menu-group': (el) => { if (S.menuGroup === el.dataset.v) return; S.menuGroup = el.dataset.v; vt(render, 'swap'); },
+    'menu-open': (el, ev) => { ev.preventDefault(); openMenu(el.dataset.id); },
+    'menu-new': () => openMenuForm(''),
+    'menu-edit': (el) => openMenuForm(el.dataset.id),
+    'menu-del': async (el) => {
+      const w = S.data.menus.find((x) => x.id === el.dataset.id);
+      if (!w || !confirm('「' + w.title + '」（' + mdw(w.date) + '）を削除しますか？\nすでにつけた実施記録は消えません。')) return;
+      await busy(el, async () => {
+        try { await api('deleteMenu', { id: w.id }); closeSheet(); await loadState(); render(); toast('メニューを削除しました'); }
+        catch (e) { toast(e.message, 'err'); }
+      });
+    },
+    mmonth: (el) => {
+      const n = L.addMonths(S.memberMonth, +el.dataset.v);
+      if (n > S.data.today) return;
+      S.memberMonth = n; vt(render, +el.dataset.v < 0 ? 'prev' : 'next');
+    },
+    'member-new': () => openMemberForm(''),
+    'member-edit': (el) => openMemberForm(el.dataset.id),
+    'member-import': () => openImport(),
+    'bulk-open': () => openBulk(),
+    'member-del': async (el) => {
+      const m = memberById(el.dataset.id);
+      if (!m || !confirm(m.name + ' さんの在籍を外しますか？\n会計アプリの名簿でも在籍なしになります。これまでの記録は残り、あとで戻せます。')) return;
+      await busy(el, async () => {
+        try { await api('setMemberActive', { id: m.id, active: false }); closeSheet(); await loadState(); location.hash = '#members'; render(); toast('在籍を外しました'); }
+        catch (e) { sheetError(e.message); }
+      });
+    },
+    'member-restore': async (el) => {
+      await busy(el, async () => {
+        try { await api('setMemberActive', { id: el.dataset.id, active: true }); closeSheet(); await loadState(); render(); toast('在籍に戻しました'); }
+        catch (e) { sheetError(e.message); }
+      });
+    },
+    'pin-reset': async (el) => {
+      const m = memberById(el.dataset.id);
+      if (!m || !confirm(m.name + ' さんの暗証番号を' + (m.pinSet ? '出し直しますか？\n今の暗証番号は使えなくなります。' : '発行しますか？'))) return;
+      await busy(el, async () => {
+        try {
+          const r = await api('resetPin', { id: m.id });
+          await loadState(); render();
+          openSheet('暗証番号を発行しました',
+            '<div class="pinshow"><p>' + esc(r.name) + ' さんの最初の暗証番号</p><div class="pin num">' + esc(r.tempPin) + '</div>' +
+            '<p class="note">この番号を本人に伝えてください。最初のログインで、本人が新しい暗証番号を決めます。<br>この画面を閉じると、番号はもう表示できません。</p>' +
+            '<div class="actions"><button class="btn primary" data-act="sheet-close">伝えたので閉じる</button></div></div>');
+        } catch (e) { sheetError(e.message); }
+      });
+    },
+    login: () => openLogin(),
+    logout: async () => {
+      if (!recLeaveOk()) return;
+      // この端末の通知の登録も外す（ログアウトしたあと、前の人あての通知が届かないように：A-006）
+      try {
+        const sub = PWA.reg && pushSupported() ? await PWA.reg.pushManager.getSubscription() : null;
+        if (sub) { await api('pushUnregister', { sub: { endpoint: sub.endpoint } }).catch(() => {}); await sub.unsubscribe().catch(() => {}); }
+        PUSH.endpoint = ''; store.del('pushKinds');
+      } catch (e) { /* 通知を使っていない端末 */ }
+      try { await api('logout', {}); } catch (e) { /* 通信できなくても端末側は消す */ }
+      const all = loginAll();
+      S.token = ''; store.del('token'); pendingOldPin = '';
+      if (all) { store.del('state2'); store.del('clipQueue'); CLIPQ.clear(); S.clipCache = {}; S.clipErr = {}; S.clipThumb = {}; S.clipUrl = {}; }
+      closeSheet(); await loadState(); render(); toast('ログアウトしました');
+    },
+    'pin-change': () => openPinChange(false),
+    'goal-open': () => openGoal(),
+    'countfrom-open': () => openCountFrom(),
+    'offs-open': () => openOffs(),
+    'exempt-new': (el) => openExempt(el.dataset.id),
+    'exreq-new': () => openExReqForm(),
+    'exreqs-open': () => openExReqs(),
+    'exreq-ok': (el) => exReqDecide(el, true),
+    'exreq-no': (el) => exReqDecide(el, false),
+    'exreq-cancel': async (el) => {
+      if (el.dataset.armed !== '1') { el.dataset.armed = '1'; el.textContent = 'もう一度押すと取り消し'; setTimeout(() => { if (el.isConnected) { el.dataset.armed = ''; el.textContent = '取り消す'; } }, 4000); return; }
+      try { await api('exemptCancel', { id: el.dataset.id }); await loadState(); render(); toast('申し込みを取り消しました'); } catch (e) { toast(e.message, 'err'); }
+    },
+    'exempt-del': async (el) => {
+      // 確認のダイアログは使わず、2回押しで確定
+      if (el.dataset.armed !== '1') { el.dataset.armed = '1'; el.textContent = 'もう一度押すと取り消し'; setTimeout(() => { if (el.isConnected) { el.dataset.armed = ''; el.textContent = '取り消す'; } }, 4000); return; }
+      try {
+        await api('deleteExempt', { id: el.dataset.id });
+        closeSheet(); await loadState(); render(); toast('免除を取り消しました');
+      } catch (e) { toast(e.message, 'err'); }
+    },
+    'goal-copy': async (el) => { toast((await copyText(goalText(el.dataset.from))) ? 'コピーしました。LINEに貼り付けてください' : 'コピーできませんでした', 'ok'); },
+    'goal-line': (el) => { window.open('https://line.me/R/share?text=' + encodeURIComponent(goalText(el.dataset.from)), '_blank', 'noopener'); },
+    'award-copy': async (el) => { toast((await copyText(awardText(el.dataset.from))) ? 'コピーしました。LINEに貼り付けてください' : 'コピーできませんでした', 'ok'); },
+    'promote-open': () => openPromote(),
+    // 応援スタンプ（押すとすぐ数を変え、サーバーの返事で直す）
+    stamp: async (el) => {
+      const box = el.closest('.stamps'), t = box.dataset.t, e = box.dataset.e, k = el.dataset.k, key = t + '|' + e;
+      if (STAMP_BUSY[key]) return;
+      const rect = el.getBoundingClientRect();
+      const before = JSON.parse(JSON.stringify(stampOf(t, e)));
+      const x = JSON.parse(JSON.stringify(before));
+      const on = x.mine.indexOf(k) < 0;
+      if (on) { x.mine.push(k); x.c[k] = (x.c[k] || 0) + 1; } else { x.mine = x.mine.filter((y) => y !== k); x.c[k] = Math.max(0, (x.c[k] || 1) - 1); if (!x.c[k]) delete x.c[k]; }
+      putStamp(x); STAMP_BUSY[key] = 1;
+      if (on && !reduceMotion()) burst(rect, k);
+      try { const r = await api('stamp', { target: t, event: e, kind: k, from: (loginAll() ? (me() && me().perm !== 'guest' ? me().id : '') : PREF.self) || '' }); putStamp(r.stamp); }
+      catch (err) { putStamp(before); toast(err.message, 'err'); }
+      finally { delete STAMP_BUSY[key]; }
+    },
+    'pref-theme': (el) => { PREF.theme = el.dataset.v; store.set('theme', PREF.theme); applyPrefs(); rerenderKeepGuide(); },
+    'pref-size': (el) => { PREF.size = el.dataset.v; store.set('size', PREF.size); applyPrefs(); rerenderKeepGuide(); },
+    guide: () => openGuide(0),
+    'push-test': async (el) => {
+      await busy(el, async () => {
+        try { await api('pushTest', { endpoint: PUSH.endpoint }); toast('テスト通知を送りました。数秒で届きます'); }
+        catch (e) { toast(e.message, 'err'); }
+      });
+    },
+    'push-off': async (el) => {
+      await busy(el, async () => { try { await pushOff(); } catch (e) { toast('オフにできませんでした', 'err'); } });
+    },
+    'sw-update': (el) => { el.disabled = true; if (PWA.waiting) PWA.waiting.postMessage('skipWaiting'); else location.reload(); },
+    'pwa-install': async () => { const p = PWA.prompt; if (!p) return; PWA.prompt = null; p.prompt(); try { await p.userChoice; } catch (e) { /* noop */ } render(); },
+    // 紹介の通知：チェックした通知をオンにして、次の説明へ（チェックがなければ、オンにせずに次へ）
+    'guide-push-next': async (el) => {
+      const f = $('#guide-root .guide-push'), next = guideStep + 1;
+      const kinds = f ? $$('input[name="kinds"]:checked', f).map((x) => x.value) : [];
+      if (!f || !kinds.length) { openGuide(next); return; }
+      await enablePush(f, el, kinds, (ok) => { if (!$('#guide-root').innerHTML) return; if (ok) { toast('通知をオンにしました'); openGuide(next); } else openGuide(guideStep); });
+    },
+    'guide-next': () => {
+      const g = guideList()[guideStep], back = guideStep + 1;
+      if (!g.tour) { openGuide(back); return; }
+      // 実際の画面で案内 → 終わったら残りの紹介（応援・免除・通知・見やすく）
+      $('#guide-root').innerHTML = '';
+      startTour(g.tour, { then: () => { if (back < guideList().length) openGuide(back); else closeGuide(); }, home: true });
+    },
+    'guide-prev': () => openGuide(guideStep - 1),
+    'guide-push': () => { closeGuide(); location.hash = '#settings/push'; },
+    'guide-help': (el) => { closeGuide(); location.hash = '#help' + (el.dataset.v ? '/' + el.dataset.v : ''); },
+    'help-role': (el) => { S.helpRole = el.dataset.v; render(); },
+    'guide-close': () => closeGuide(),
+    'setup-next': () => setupGo(1),
+    'setup-prev': () => setupGo(-1),
+    'icon-ask-later': () => clearGuideRoot(),
+    'icon-ask-go': () => { clearGuideRoot(); openIconEditor(); },
+    'tour-next': () => { if (TOUR) tourGo(TOUR.i + 1, 1); },
+    'tour-prev': () => { if (TOUR) tourGo(TOUR.i - 1, -1); },
+    'tour-close': () => endTour(false),
+    'tour-noop': () => {},
+    'tour-start': (el) => { const k = el.dataset.v; closeGuide(); setTimeout(() => startTour(k), 60); },
+    'tour-later': () => closeGuide(),
+    'sessions-open': () => openSessions(),
+    'sess-out': async (el) => {
+      if (el.dataset.armed !== '1') { el.dataset.armed = '1'; const t0 = el.textContent; el.textContent = 'もう一度押すとログアウト'; setTimeout(() => { if (el.isConnected) { el.dataset.armed = ''; el.textContent = t0; } }, 4000); return; }
+      await busy(el, async () => {
+        try { const r = await api('logoutSession', { key: el.dataset.k, endpoint: await myEndpoint() }); toast(r.removed + '台の端末をログアウトしました'); openSessions(); }
+        catch (e) { toast(e.message, 'err'); }
+      });
+    },
+    'perms-open': () => openPerms(),
+    'trash-open': () => openTrash(),
+    'trash-restore': async (el) => {
+      await busy(el, async () => {
+        try {
+          const r = await api('restoreRecord', { id: el.dataset.id });
+          replaceDay(r.date, r.records);
+          setData(S.data); S.hist = {}; render(); openTrash(); toast(mdw(r.date) + ' の記録を戻しました');
+        } catch (e) { toast(e.message, 'err'); }
+      });
+    },
+    'pinreq-open': () => openPinRequest(),
+    'pinreq-close': async (el) => {
+      await busy(el, async () => {
+        try { await api('dismissPinRequest', { id: el.dataset.id }); await loadState(); render(); toast('依頼を閉じました'); }
+        catch (e) { toast(e.message, 'err'); }
+      });
+    },
+    'body-new': (el) => openBody(el.dataset.id),
+    'body-goal': (el) => openBodyGoal(el.dataset.id),
+    'stamp-more': (el) => {
+      const box = el.closest('.stamps'), key = box.dataset.t + '|' + box.dataset.e;
+      S.stampOpen = S.stampOpen || {};
+      S.stampOpen[key] = !S.stampOpen[key];
+      box.outerHTML = stampBar(box.dataset.t, box.dataset.e, { small: box.classList.contains('small') });
+    },
+    'selfrec-open': (el) => openSelfRec(el.dataset.id),
+    'member-tab': (el) => { if ((S.memberTab || 'rec') === el.dataset.v) return; S.memberTab = el.dataset.v; vt(render, 'swap'); },
+    'badge-open': (el) => openBadge(el.dataset.id, el.dataset.k),
+    'week-open': () => { if (recDirty() && !confirm('この日の保存していない記録は消えます。続けますか？')) return; S.rec.edits = {}; saveRecDraft(); openWeek(L.weekStart(S.rec.date || S.data.today)); },
+    'week-move': (el) => {
+      const n = Object.keys(S.wk.edits).length;
+      if (n && !confirm('この週の保存していない変更（' + n + '件）は消えます。続けますか？')) return;
+      const ws = L.addDays(S.wk.ws, +el.dataset.v * 7);
+      if (ws > S.data.today) return;
+      S.wk = { ws: ws, edits: {} };
+      ensureRange(ws, L.addDays(ws, 6)).then(refreshWeek);
+      refreshWeek();
+    },
+    'week-cell': (el) => {
+      const k = el.dataset.k, id = k.split('|')[0], dt = k.split('|')[1];
+      const r = S.data.records.find((x) => x[0] === id && x[1] === dt), saved = !!(r && +r[2] === 1);
+      const cur = S.wk.edits[k] !== undefined ? S.wk.edits[k] : saved;
+      if (!cur === saved) delete S.wk.edits[k]; else S.wk.edits[k] = !cur;
+      tick(!cur ? 10 : 5);
+      refreshWeek();
+      const b = $('#sheet-root .wk-c[data-k="' + k.replace(/"/g, '') + '"]');
+      if (b && !cur) b.classList.add('pop-on');
+    },
+    'week-save': async (el) => {
+      const by = {};
+      Object.keys(S.wk.edits).forEach((k) => { const a = k.split('|'); (by[a[1]] = by[a[1]] || []).push({ memberId: a[0], done: S.wk.edits[k] }); });
+      const days = Object.keys(by).sort().map((dt) => ({ date: dt, items: by[dt] }));
+      const before = S.idx;
+      await busy(el, async () => {
+        try {
+          const r = await api('saveRecordsWeek', { days: days });
+          r.days.forEach((dt) => replaceDay(dt, r.records.filter((x) => x[1] === dt)));
+          setData(S.data); S.hist = {};
+          const hit = goalHitters(before, S.idx, [S.wk.ws]);
+          closeSheet(); render();
+          if (r.rejected.length) toast('保存できなかった記録があります：' + r.rejected.map((x) => (x.name || '') + ' ' + md(x.date) + '（' + x.message + '）').join('、'), 'err');
+          else toast('保存しました（実施 ' + r.saved + '件' + (r.removed ? '・取り消し ' + r.removed + '件' : '') + '）' + (hit.length ? '　' + hit.slice(0, 3).join('・') + (hit.length > 3 ? 'ほか' : '') + 'が週' + goal() + '回を達成！' : ''));
+          if (hit.length) confetti();
+        } catch (e) {
+          if (e.code === 'auth') { closeSheet(); await loadState(); render(); toast('ログインが切れました。もう一度ログインしてください', 'err'); }
+          else sheetError(e.message);
+        }
+      });
+    },
+    'fb-open': () => openFeedback(),
+    'video-open': () => openVideo(),
+    'video-close': () => closeVideo(),
+    'fb-done': async (el) => {
+      try {
+        const r = await api('feedbackDone', { id: el.dataset.id, done: el.dataset.v === '1' });
+        const i = S.fb.list.findIndex((x) => x.id === r.item.id);
+        if (i >= 0) S.fb.list[i] = r.item;
+        S.data.feedbackOpen = r.open; render();
+        toast(r.item.done ? '対応済みにしました' : '未対応に戻しました');
+      } catch (e) { toast(e.message, 'err'); }
+    },
+    'lifts-open': () => openLifts(),
+    'body-bulk': () => openBodyBulk(),
+    'body-del': async (el) => {
+      if (el.dataset.armed !== '1') { el.dataset.armed = '1'; el.textContent = 'もう一度押すと消す'; setTimeout(() => { if (el.isConnected) { el.dataset.armed = ''; el.textContent = '消す'; } }, 4000); return; }
+      try { await api('deleteBody', { id: el.dataset.id }); S.data.body = (S.data.body || []).filter((b) => b[0] !== el.dataset.id); render(); toast('消しました'); }
+      catch (e) { toast(e.message, 'err'); }
+    },
+    'rec-sort': (el) => { S.recSort = el.dataset.v; store.set('recSort', S.recSort); render(); },
+    'menu-copy': (el) => openCopy(el.dataset.id),
+    'tpl-from-menu': (el) => { const w = S.data.menus.find((x) => x.id === el.dataset.id); if (w) openTemplateForm('', { group: w.group, positions: w.positions, title: w.title, content: w.content, detail: w.detail, note: w.note, video: w.video, repeat: [L.dow(w.date)] }); },
+    'tpl-new': () => openTemplateForm(''),
+    'tpl-open': (el) => openTemplate(el.dataset.id),
+    'tpl-edit': (el) => openTemplateForm(el.dataset.id),
+    'tpl-use': (el) => { const t = (S.data.templates || []).find((x) => x.id === el.dataset.id); if (t) openMenuForm('', { group: t.group, positions: t.positions, title: t.title, content: t.content, detail: t.detail, note: t.note, video: t.video }); },
+    'ex-new': (el) => openExerciseForm('', el.dataset.v || ''),
+    'ex-edit': (el) => openExerciseForm(el.dataset.id),
+    'ex-open': async (el) => {
+      if (!CAT) await Promise.race([loadCat(), new Promise((r) => setTimeout(r, 1500))]);
+      openExercise(el.dataset.id);
+    },
+    'ex-play': (el, ev) => { playForm(el.getAttribute('href'), el.dataset.name || '', ev); },
+    'sv-open': (el) => openSavas(el.dataset.v),
+    'sv-part': (el) => { SV.part = el.dataset.v; svRender(); const l = $('#sv-list'); if (l) l.scrollIntoView({ block: 'nearest' }); },
+    'sv-all': () => { const list = svShown().filter((o) => !o.done); const allOn = list.every((o) => SV.sel.has(o.i)); list.forEach((o) => { if (allOn) SV.sel.delete(o.i); else SV.sel.add(o.i); }); svRender(); },
+    'sv-save': async (el) => {
+      const items = SV.items.filter((o) => SV.sel.has(o.i) && !o.done).map((o) => ({ name: o.name, video: o.video, parts: o.parts, aliases: o.aliases, gear: o.gear, points: o.points }));
+      if (!items.length) return;
+      await busy(el, async () => {
+        try {
+          const r = await api('importExercises', { items: items });
+          S.data.exercises = r.exercises; SV = null; closeSheet(); render();
+          toast(r.added + '件を登録しました' + (r.skipped ? '（' + r.skipped + '件は登録済み）' : ''));
+        } catch (e) { sheetError(e.message); }
+      });
+    },
+    'ex-part': (el) => { if (S.exPart === el.dataset.v) return; S.exPart = el.dataset.v; render(); },
+    'ex-del': async (el) => {
+      const x = exList().find((e) => e.id === el.dataset.id);
+      if (!x || !confirm('「' + x.name + '」の動画を削除しますか？\nメニューの「フォーム」ボタンも出なくなります。')) return;
+      await busy(el, async () => {
+        try { const r = await api('deleteExercise', { id: x.id }); S.data.exercises = r.exercises; closeSheet(); render(); toast('「' + x.name + '」の動画を削除しました'); }
+        catch (e) { sheetError(e.message); }
+      });
+    },
+    'tpl-del': async (el) => {
+      const t = (S.data.templates || []).find((x) => x.id === el.dataset.id);
+      if (!t) return;
+      // 繰り返しのない型：ふつうの確認（キャンセル＝やめる）。繰り返しのある型：メニューをどうするかを3つから選ぶ（C-019）
+      if (!t.repeat.length) {
+        if (!confirm('「' + t.title + '」の型を削除しますか？')) return;
+        await deleteTemplate(el, t, true);
+        return;
+      }
+      openSheet('型を削除',
+        '<p class="lead-line small">「' + esc(t.title) + '」の型を削除します。明日以降の繰り返しのメニュー（手で直していないもの）はどうしますか？</p>' +
+        '<div class="actions tpl-del-choice"><button type="button" class="btn" data-act="sheet-close">やめる</button>' +
+        '<button type="button" class="btn" data-act="tpl-del-go" data-id="' + esc(t.id) + '" data-keep="1">メニューは残す</button>' +
+        '<button type="button" class="btn danger" data-act="tpl-del-go" data-id="' + esc(t.id) + '" data-keep="0">メニューも消す</button></div>');
+    },
+    'tpl-del-go': async (el) => {
+      const t = (S.data.templates || []).find((x) => x.id === el.dataset.id);
+      if (!t) return;
+      await deleteTemplate(el, t, el.dataset.keep === '1');
+    },
+    'lib-add': (el) => {
+      const f = el.closest('form'), x = LIB[+el.dataset.c][1][+el.dataset.i];
+      const add = (ta, line) => { ta.value = (ta.value.replace(/\s+$/, '') ? ta.value.replace(/\s+$/, '') + '\n' : '') + line; };
+      add(f.content, x[0]); add(f.detail, x[0] + '：' + x[1]);
+      el.classList.add('added'); updateExHint(); toast('「' + x[0] + '」を足しました');
+    },
+    'arch-csv': () => archiveCsv(),
+    'arch-tpl': (el) => { const w = S.archive.list.find((x) => x.id === el.dataset.id); if (w) openTemplateForm('', { group: w.group, positions: w.positions, title: w.title, content: w.content, detail: w.detail, note: w.note, video: w.video }); },
+    'arch-new': (el) => { const w = S.archive.list.find((x) => x.id === el.dataset.id); if (w) openMenuForm('', { group: w.group, positions: w.positions, title: w.title, content: w.content, detail: w.detail, note: w.note, video: w.video }); },
+
+    viewlock: () => openViewLock(),
+    reload: async (el) => { await busy(el, async () => { clipsForget(); await loadState(); render(); if (!S.loadError) toast('最新の情報に更新しました'); }); },
+    'logs-more': (el) => busy(el, () => loadLogs(S.logs.list.length)),
+    // 記録
+    'rec-toggle': (el) => {
+      const id = el.dataset.id;
+      const row = recRows().find((r) => r.m.id === id);
+      if (!row || row.locked) return;
+      const next = !recCur(row);
+      if (next === row.saved) delete S.rec.edits[id]; else S.rec.edits[id] = next;
+      saveRecDraft();
+      recRefreshRow(id);
+      tick(next ? 10 : 5);
+      const b = $('.rec-row[data-id="' + id + '"] .rec-btn');
+      if (b) b.classList.add(next ? 'pop-on' : 'pop-off');
+      const n = $('#rec-bar .s-on .num');
+      if (n) { n.classList.remove('bump'); void n.offsetWidth; n.classList.add('bump'); }
+    },
+    'rec-del': async (el) => {
+      const m = memberById(el.dataset.id), date = S.rec.date;
+      if (!m || !confirm(m.name + ' さんの ' + mdw(date) + ' の「実施した」を取り消しますか？')) return;
+      await busy(el, async () => {
+        try {
+          const r = await api('deleteRecord', { memberId: m.id, date: date });
+          replaceDay(date, r.records);
+          setData(S.data); S.hist = {}; render(); toast('取り消しました');
+        } catch (e) { toast(e.message, 'err'); }
+      });
+    },
+    'rec-more': () => openSheet('その他', '<ul class="links rec-more-list">' +
+      '<li><button data-act="week-open">' + icon('grid') + '1週間まとめて記録<small>1人ずつ、1週間ぶんの「実施した」を表でまとめて直す</small></button></li>' +
+      '<li><button data-act="trash-open">' + icon('trash') + '取り消した記録<small>まちがえて取り消した「実施した」を戻す</small></button></li></ul>'),
+    'r-group': (el) => { S.rec.group = el.dataset.v; S.rec.position = ''; render(); },
+    'rec-day': (el) => {
+      const n = L.addDays(S.rec.date, +el.dataset.v);
+      if (n > S.data.today || !recLeaveOk()) return;
+      S.rec.date = n; S.rec.edits = {}; render();
+    },
+    'rec-confirm': () => openRecConfirm(),
+    'login-tab': (el) => { S.loginTab = el.dataset.v; S.loginId = ''; S.loginErr = ''; render(); },
+    'cam-open': () => openCamera(),
+    'cam-close': () => {
+      const M = CAM.meter;
+      if (M) { // 送っている途中で閉じた
+        camMeterStop(); camClose(); render();
+        if (!M.end) toast(M.bg ? '動画はアプリを閉じても送ります' : '動画を送り終わるまで、アプリは閉じないでください');
+        return;
+      }
+      if (CAM.blob && !confirm('撮った動画を送らずに閉じますか？')) return; dropDraft(CAM.at); camClose();
+    },
+    'cam-bg': () => { camMeterStop(); camClose(); render(); toast('動画はアプリを閉じても送ります'); },
+    'icon-edit': () => openIconEditor(),
+    'ice-kind': (el) => { if (!S.iced) return; S.iced.kind = el.dataset.v === 'p' ? 'p' : 'e'; iconEditorRedraw(); },
+    'ice-emoji': (el) => { if (!S.iced) return; S.iced.emoji = el.dataset.v; iconEditorRedraw(); },
+    'ice-color': (el) => { if (!S.iced) return; S.iced.color = el.dataset.v; iconEditorRedraw(); },
+    'ice-save': (el) => iconSave(el, false),
+    'ice-clear': (el) => { if (confirm('アイコンを外しますか？（名前の頭文字が出ます）')) iconSave(el, true); },
+    'icon-reset': (el) => busy(el, async () => {
+      const m = memberById(el.dataset.id);
+      if (!m || !confirm(m.name + ' さんのアイコンを元に戻しますか？\n（ふさわしくない写真のときなど。本人はまた決め直せます）')) return;
+      try { await api('resetIcon', { memberId: m.id }); m.ic = ''; saveIcons(); render(); toast('アイコンを元に戻しました'); } catch (e) { toast(e.message, 'err'); }
+    }),
+    'cam-meter-close': () => { camMeterStop(); camClose(); render(); },
+    'cam-flip': () => { CAM.facing = CAM.facing === 'user' ? 'environment' : 'user'; camStart(); },
+    'cam-shoot': () => camShoot(),
+    'cam-retake': () => { dropDraft(CAM.at); CAM.blob = null; const pv = $('#cam-preview'); if (pv) { pv.pause(); pv.hidden = true; } $('#cam-canvas').hidden = false; $('#cam-bottom').innerHTML = camButtons('ready'); camStart(); },
+    'cam-send': (el) => busy(el, camSend),
+    'clip-retry': (el) => busy(el, () => retryClips(true)),
+    'clip-drop': () => { if (!confirm('送れていない動画を捨てますか？（その日の「実施した」は付きません）')) return; store.del('clipQueue'); CLIPQ.clear(); render(); },
+    'clips-tab': (el) => { location.hash = el.dataset.v === 'queue' ? '#clips/queue' : '#clips'; },
+    'clip-unit': (el) => { S.clipUnit = el.dataset.v; store.set('clipUnit', el.dataset.v); render(); },
+    'clip-week': (el) => { const d = L.addDays(L.weekStart(S.clipDay || S.data.today), 7 * +el.dataset.v); if (d > S.data.today) return; S.clipDay = d === L.weekStart(S.data.today) ? S.data.today : d; vt(render, +el.dataset.v < 0 ? 'prev' : 'next'); },
+    'clip-day': (el) => { const d = L.addDays(S.clipDay || S.data.today, +el.dataset.v); if (d > S.data.today) return; S.clipDay = d; vt(render, +el.dataset.v < 0 ? 'prev' : 'next'); },
+    'clip-open': (el) => openClip(el.dataset.id),
+    'clip-flag': async (el) => {
+      // 押したらすぐ画面に出す（サーバーには裏で送る。送れなかったら元に戻す）
+      const c = findClip(el.dataset.id); if (!c || S.flagBusy) return;
+      const want = !c.mine;
+      clipUpdated({ id: c.id, mine: want });
+      el.classList.toggle('on', want); el.setAttribute('aria-pressed', String(want)); el.textContent = want ? '審議を取り消す' : '審議';
+      toast(want ? '審議にしました。幹部が動画を確認します' : '審議を取り消しました');
+      S.flagBusy = true;
+      try { const r = await api('clipFlag', { id: c.id, on: want }); clipUpdated(r.clip); }
+      catch (e) {
+        clipUpdated({ id: c.id, mine: !want });
+        toast('審議を送れませんでした：' + e.message, 'err');
+        if ($('.sheet [data-act="clip-flag"]')) openClip(c.id);
+      } finally { S.flagBusy = false; }
+    },
+    'clip-approve': async (el) => {
+      await busy(el, async () => {
+        try {
+          const r = await api('clipApprove', { id: el.dataset.id });
+          clipUpdated(r.clip); if (r.records) { replaceDay(r.clip.d, r.records); setData(S.data); }
+          S.clipCache.queue = undefined; S.data.clipQueue = Math.max(0, (S.data.clipQueue || 1) - 1);
+          closeSheet(); render(); toast(r.recorded ? '「実施した」にしました' : '問題なしにしました');
+        } catch (e) { toast(e.message, 'err'); }
+      });
+    },
+    'clip-cancel-open': () => { const b = $('#clip-cancel'); if (b) { b.hidden = false; const i = $('input[name="reason"]', b); if (i) i.focus(); } },
+    'clip-cancel-close': () => { const b = $('#clip-cancel'); if (b) b.hidden = true; },
+    'regs-open': () => openRegs(),
+    'clips-retry': (el) => { delete S.clipErr[el.dataset.key]; render(); },
+    'promo-discard': async (el) => {
+      const p = S.data.promoPending;
+      if (!p || !confirm('進級の続きをやめますか？\n\n済んだ ' + p.done + '人はそのまま（上がったまま）で、残りの ' + (p.total - p.done) + '人は今の学年のままになります。')) return;
+      await busy(el, async () => {
+        try { await api('promote', { discard: true }); closeSheet(); await loadState(); render(); toast('進級の続きをやめました'); }
+        catch (e) { sheetError(e.message); }
+      });
+    },
+    'regs-ack': async (el) => {
+      el.disabled = true;
+      try { const r = await api('regsAck', { upto: el.dataset.upto }); S.data.newRegs = r.newRegs || []; render(); toast('確認しました'); }
+      catch (e) { el.disabled = false; toast(e.message || '確認できませんでした'); }
+    },
+    'guests-open': () => openGuests(),
+    unreg: async (el) => {
+      const name = memberName(el.dataset.id);
+      if (!confirm(name + ' さんの登録を消しますか？　ログインが切れて、もう一度登録できるようになります。')) return;
+      const back = el.dataset.back;
+      await busy(el, async () => { try { await api('unregister', { memberId: el.dataset.id }); await loadState(); render(); if (back === 'member') openMemberForm(el.dataset.id); else openRegs(); toast('登録を消しました'); } catch (e) { toast(e.message, 'err'); } });
+    },
+    'guest-reissue': async (el) => {
+      const g = (S.data.guests || []).find((x) => x.id === el.dataset.id); if (!g) return;
+      if (!confirm(g.name + ' さんの暗証番号を出し直しますか？　今のログインは切れます。')) return;
+      await busy(el, async () => { try { const r = await api('guestSave', { id: g.id, name: g.name, note: g.note || '', reissue: true }); openSheet('暗証番号を出し直しました', '<div class="pinshow"><p>' + esc(g.name) + ' さんの最初の暗証番号</p><div class="pin num">' + esc(r.tempPin) + '</div></div><p class="note">本人に直接伝えてください。最初のログインで自分の暗証番号に変えてもらいます。</p>'); } catch (e) { toast(e.message, 'err'); } });
+    },
+    'guest-del': async (el) => {
+      const g = (S.data.guests || []).find((x) => x.id === el.dataset.id); if (!g || !confirm(g.name + ' さんを削除しますか？　ログインできなくなります。')) return;
+      await busy(el, async () => { try { await api('guestDelete', { id: g.id }); await loadState(); render(); openGuests(); toast('削除しました'); } catch (e) { toast(e.message, 'err'); } });
+    },
+    'draft-resume': () => {
+      const d = recDraft();
+      if (!d) { render(); return; }
+      if (d.date > S.data.today || d.date < S.data.range.from) { store.del('recDraft'); toast('この下書きの日付は記録できません', 'err'); render(); return; }
+      S.rec.date = d.date; S.rec.edits = Object.assign({}, d.edits);
+      if (S.route.name !== 'record') location.hash = '#record'; else render();
+      toast('保存していない記録を戻しました。確かめて「保存」を押してください');
+    },
+    'draft-drop': () => { if (!confirm('保存していない記録を捨てますか？')) return; store.del('recDraft'); if (S.route.name === 'record') S.rec.edits = {}; render(); toast('捨てました'); },
+    'rec-save': async (el) => {
+      const ch = recChanges();
+      const items = ch.add.map((r) => ({ memberId: r.m.id, done: true })).concat(ch.del.map((r) => ({ memberId: r.m.id, done: false })));
+      const date = S.rec.date;
+      await busy(el, async () => {
+        try {
+          const before = S.idx;
+          const r = await api('saveRecords', { date: date, items: items });
+          replaceDay(date, r.records);
+          setData(S.data); S.hist = {};
+          S.rec.edits = {}; store.del('recDraft');
+          const hit = goalHitters(before, S.idx, [L.weekStart(date)]);
+          closeSheet(); render();
+          if (r.rejected.length) toast('保存できなかった記録があります：' + r.rejected.map((x) => (x.name || '') + '（' + x.message + '）').join('、'), 'err');
+          else toast('保存しました（実施 ' + r.saved + '人' + (r.removed ? '・取り消し ' + r.removed + '人' : '') + '）' + (hit.length ? '　' + hit.slice(0, 3).join('・') + (hit.length > 3 ? 'ほか' : '') + 'が週' + goal() + '回を達成！' : ''));
+          if (hit.length) confetti();
+        } catch (e) {
+          if (e.code === 'auth') { closeSheet(); await loadState(); render(); toast('ログインが切れました。もう一度ログインしてください', 'err'); }
+          else sheetError(e.message);
+        }
+      });
+    }
+  };
+
+  const forms = {
+    mlogin: async (f, btn) => {
+      await busy(btn, async () => {
+        try {
+          const pin = f.pin.value;
+          const r = await api('login', { memberId: f.memberId.value, pin: pin, deviceName: deviceName() });
+          S.token = r.token; store.set('token', r.token); S.loginErr = '';
+          pendingOldPin = r.me.mustChange ? pin : '';
+          await loadState(); render();
+          if (!r.me.mustChange) { toast(r.me.name + ' さんでログインしました'); afterLogin(); }
+        } catch (e) { sheetErrorIn(f, e.message); }
+      });
+    },
+    register: async (f, btn) => {
+      if (f.pin.value !== f.pin2.value) { sheetErrorIn(f, '1回目と2回目の暗証番号が違います。'); return; }
+      await busy(btn, async () => {
+        try {
+          const r = await api('register', { memberId: f.memberId.value, pin: f.pin.value, deviceName: deviceName() });
+          S.token = r.token; store.set('token', r.token); S.loginErr = '';
+          await loadState(); render(); toast('登録しました。ようこそ、' + r.me.name + ' さん'); openSetup(afterLogin);
+        } catch (e) { sheetErrorIn(f, e.message); }
+      });
+    },
+    clipcancel: async (f, btn) => {
+      await busy(btn, async () => {
+        try {
+          const r = await api('clipCancel', { id: f.id.value, reason: f.reason.value });
+          clipUpdated(r.clip); if (r.records) { replaceDay(r.date, r.records); setData(S.data); }
+          S.clipCache = {}; closeSheet(); await loadState(); render(); toast('取り消しました。本人に知らせました' + (r.kept ? '（記録画面で付けた「実施した」は残っています）' : ''));
+        } catch (e) { sheetErrorIn(f, e.message); }
+      });
+    },
+    guest: async (f, btn) => {
+      await busy(btn, async () => {
+        try {
+          const r = await api('guestSave', { name: f.name.value, note: f.note.value });
+          await loadState(); render();
+          openSheet('見るだけの人を追加しました', '<div class="pinshow"><p>' + esc(r.guest.name) + ' さんの最初の暗証番号</p><div class="pin num">' + esc(r.tempPin) + '</div></div><p class="note">本人に直接伝えてください。ログインの画面で「見るだけの人」→ 名前を選んで入れます。最初のログインで自分の暗証番号に変えてもらいます。</p>');
+        } catch (e) { sheetErrorIn(f, e.message); }
+      });
+    },
+    login: async (f, btn) => {
+      const pin = f.pin.value;
+      await busy(btn, async () => {
+        try {
+          const r = await api('login', { memberId: f.memberId.value, pin: pin, deviceName: deviceName() });
+          S.token = r.token; store.set('token', r.token);
+          pendingOldPin = r.me.mustChange ? pin : '';
+          closeSheet(); await loadState(); render();
+          if (!r.me.mustChange) { toast(r.me.name + ' さんでログインしました'); afterLogin(); }
+        } catch (e) { sheetError(e.message); }
+      });
+    },
+    pin: async (f, btn) => {
+      if (f.newPin.value !== f.newPin2.value) { sheetError('新しい暗証番号の1回目と2回目が違います。'); return; }
+      await busy(btn, async () => {
+        try {
+          await api('changePin', { oldPin: f.oldPin.value, newPin: f.newPin.value, endpoint: await myEndpoint() });
+          pendingOldPin = ''; closeSheet(); await loadState(); render(); toast('暗証番号を変更しました');
+          if (loginAll() && !store.get('setupDone', 0)) openSetup(afterLogin); else afterLogin();
+        } catch (e) { sheetError(e.message); }
+      });
+    },
+    gate: async (f, btn) => {
+      await busy(btn, async () => {
+        try {
+          const r = await api('viewLogin', { pass: f.pass.value });
+          S.viewToken = r.viewToken; store.set('viewToken', r.viewToken);
+          await loadState(); render();
+        } catch (e) { const el = $('.gate .form-err'); if (el) { el.textContent = e.message; el.hidden = false; } }
+      });
+    },
+    menu: async (f, btn) => {
+      const v = menuFormValues(f);
+      const menu = { id: f.id ? f.id.value : '', date: f.date.value, group: v.group, positions: v.poss, title: f.title.value, content: f.content.value, detail: f.detail.value, note: f.note.value, video: (f.video ? f.video.value : '').trim() };
+      await busy(btn, async () => {
+        try {
+          await api('saveMenu', { menu: menu });
+          closeSheet(); await loadState();
+          S.menuTab = menu.date >= S.data.today ? 'upcoming' : 'past';
+          render(); toast(menu.id ? 'メニューを変更しました' : 'メニューを登録しました');
+        } catch (e) { sheetError(e.message); }
+      });
+    },
+    member: async (f, btn) => {
+      const pos = ($('input[name="position"]:checked', f) || {}).value || '';
+      const subs = $$('input[name="subs"]:checked', f).map((x) => x.value).filter((x) => x !== pos);
+      const member = { id: f.id ? f.id.value : '', grade: f.grade.value, clubRole: f.clubRole.value, position: pos, subs: subs, mode: ($('input[name="mode"]:checked', f) || {}).value || 'self', start: f.start.value };
+      if (f.admin && !f.admin.disabled) member.perm = f.admin.checked ? 'admin' : 'member';
+      if (!member.id) member.name = f.name.value;
+      await busy(btn, async () => {
+        try {
+          const r = await api('saveMember', { member: member });
+          closeSheet(); await loadState(); render();
+          const m = memberById(r.member.id);
+          if (m && m.perm !== 'member' && !m.pinSet && (!loginAll() || m.perm === 'admin')) toast('保存しました。ログインできるように「編集」から暗証番号を発行してください');
+          else if (m && loginAll() && m.perm !== 'member' && m.perm !== 'admin' && !(S.data.regs || {})[m.id]) toast('保存しました。本人がログインの画面で自分の暗証番号を決めて登録します');
+          else toast(member.id ? '変更を保存しました' : '部員を追加しました（会計アプリの名簿にも入りました）');
+        } catch (e) { sheetError(e.message); }
+      });
+    },
+    bulk: async (f, btn) => {
+      const rows = [], errs = [];
+      $$('.bulk-r', f).forEach((el) => {
+        const id = el.dataset.id, m = memberById(id);
+        const position = f['p_' + id].value;
+        const subs = parsePosList(f['s_' + id].value);
+        if (!subs) { errs.push(m.name); return; }
+        const mode = f['m_' + id].checked ? 'leader' : 'self';
+        const subsClean = subs.filter((x, i) => x !== position && subs.indexOf(x) === i);
+        if (position !== (m.position || '') || subsClean.join(',') !== (m.subs || []).join(',') || mode !== m.mode) rows.push({ id: id, position: position, subs: subsClean, mode: mode });
+      });
+      if (errs.length) { sheetError('サブのポジションが読めません：' + errs.join('、')); return; }
+      if (!rows.length) { closeSheet(); toast('変更はありません'); return; }
+      await busy(btn, async () => {
+        try {
+          const r = await api('bulkMembers', { rows: rows });
+          closeSheet(); await loadState(); render(); toast(r.changed + '人を変更しました');
+        } catch (e) { sheetError(e.message); }
+      });
+    },
+    import: async (f, btn) => {
+      const p = parseImport(f.rows.value);
+      if (p.errs.length) { sheetError(p.errs.join('、') + ' を読み取れません。「名前, PR, 参加」の形にしてください。'); return; }
+      if (!p.rows.length) { sheetError('1人以上書いてください。'); return; }
+      await busy(btn, async () => {
+        try {
+          const r = await api('importMembers', { rows: p.rows });
+          closeSheet(); await loadState(); render();
+          toast('追加 ' + r.added + '人・更新 ' + r.updated + '人' + (r.skipped.length ? '（そのままの人：' + r.skipped.join('、') + '）' : ''));
+        } catch (e) { sheetError(e.message); }
+      });
+    },
+    promote: async (f, btn) => {
+      const choice = {};
+      Array.from(f.elements).forEach((el) => { if (el.name && el.name.indexOf('c_') === 0) choice[el.name.slice(2)] = el.value; });
+      await busy(btn, async () => {
+        try {
+          const r = await api('promote', { sig: f.sig.value, choice: choice });
+          closeSheet(); await loadState(); render();
+          toast(promoteDone(r));
+        } catch (e) { await promoteFailed(e); }
+      });
+    },
+    promoteResume: async (f, btn) => {
+      await busy(btn, async () => {
+        try {
+          const r = await api('promote', { resume: true });
+          closeSheet(); await loadState(); render();
+          toast(promoteDone(r));
+        } catch (e) { await promoteFailed(e); }
+      });
+    },
+    push: async (f, btn) => { await enablePush(f, btn, $$('input[name="kinds"]:checked', f).map((x) => x.value)); },
+    // 紹介の中の通知（Enter などで送られたとき）は「オンにして次へ」と同じ
+    gpush: async (f) => { const b = $('#guide-root [data-act="guide-push-next"]'); if (b) b.click(); },
+    template: async (f, btn) => {
+      const v = menuFormValues(f);
+      const t = { id: f.id ? f.id.value : '', group: v.group, positions: v.poss, title: f.title.value, content: f.content.value, detail: f.detail.value, note: f.note.value, video: (f.video ? f.video.value : '').trim(),
+        repeat: $$('input[name="repeat"]:checked', f).map((x) => +x.value), repeatFrom: f.repeatFrom.value, repeatTo: f.repeatTo.value, selfRec: !!(f.selfRec && f.selfRec.checked) };
+      await busy(btn, async () => {
+        try {
+          const r = await api('saveTemplate', { template: t });
+          closeSheet(); await loadState(); S.menuTab = 'templates'; if (S.route.name !== 'menus') location.hash = '#menus'; render();
+          toast((t.id ? '型を変更しました' : '型を保存しました') + (r.created ? '（メニューを ' + r.created + '件作成）' : '') + (r.updated ? '（' + r.updated + '件をそろえました）' : '') + (r.removed ? '（' + r.removed + '件を削除）' : ''));
+        } catch (e) { sheetError(e.message); }
+      });
+    },
+    copy: async (f, btn) => {
+      const dates = $$('input[name="dates"]:checked', f).map((x) => x.value);
+      if (!dates.length) { sheetError('コピーする日を選んでください。'); return; }
+      await busy(btn, async () => {
+        try { const r = await api('copyMenu', { id: f.id.value, dates: dates }); closeSheet(); await loadState(); render(); toast(r.created + '日にコピーしました'); }
+        catch (e) { sheetError(e.message); }
+      });
+    },
+    exercise: async (f, btn) => {
+      if (!f.name.value.trim()) return sheetError('種目名を入れてください。');
+      if (!f.video.value.trim()) return sheetError('動画のリンクを入れてください。');
+      await busy(btn, async () => {
+        try {
+          const parts = $$('input[name="parts"]:checked', f).map((c) => c.value);
+          const gear = $$('input[name="gear"]:checked', f).map((c) => c.value);
+          const r = await api('saveExercise', { exercise: { id: f.id ? f.id.value : '', name: f.name.value, aliases: f.aliases.value, video: f.video.value.trim(), parts: parts, points: f.points.value, gear: gear } });
+          S.data.exercises = r.exercises; closeSheet(); render(); toast('「' + f.name.value.trim() + '」の動画を保存しました');
+        } catch (e) { sheetError(e.message); }
+      });
+    },
+    bodygoal: async (f, btn) => {
+      await busy(btn, async () => {
+        try {
+          const r = await api('saveBodyGoal', { memberId: f.memberId.value, weight: f.weight.value, date: f.date.value });
+          const m = memberById(r.memberId);
+          if (m) { if (r.goalW) { m.goalW = r.goalW; m.goalD = r.goalD; } else { delete m.goalW; delete m.goalD; } }
+          closeSheet(); render(); toast(r.goalW ? '目標体重を ' + r.goalW + 'kg にしました' : '目標体重を外しました');
+        } catch (e) { sheetError(e.message); }
+      });
+    },
+    feedback: async (f, btn) => {
+      const kind = ($('input[name="kind"]:checked', f) || {}).value || 'other';
+      await busy(btn, async () => {
+        try {
+          await api('feedback', { kind: kind, text: f.text.value, from: (loginAll() && me() ? me().id : PREF.self) || '', page: (prevHash || '#home').split('/')[0], version: VERSION });
+          closeSheet(); toast('送りました。ありがとうございます');
+        } catch (e) { sheetError(e.message); }
+      });
+    },
+    lifts: async (f, btn) => {
+      const names = $$('input[name="ln"]', f).map((x) => x.value.trim()), rs = $$('input[name="lr"]', f).map((x) => x.value.trim());
+      const list = names.map((n, i) => ({ name: n, ratio: rs[i] })).filter((x) => x.name || x.ratio);
+      if (list.some((x) => !x.name || !x.ratio)) { sheetError('種目名と倍率の両方を入れてください。'); return; }
+      await busy(btn, async () => {
+        try { const r = await api('saveSettings', { liftRatios: list }); S.data.liftRatios = r.liftRatios; closeSheet(); render(); toast('重さの目安を保存しました'); }
+        catch (e) { sheetError(e.message); }
+      });
+    },
+    body1: async (f, btn) => {
+      const row = { memberId: f.memberId.value, date: f.date.value, weight: f.weight.value, fat: '', muscle: '', note: f.note.value };
+      await busy(btn, async () => {
+        try { const r = await api('saveBody', { rows: [row] }); S.data.body = r.body; closeSheet(); render(); toast('保存しました'); }
+        catch (e) { sheetError(e.message); }
+      });
+    },
+    bodybulk: async (f, btn) => {
+      const rows = [];
+      $$('.bulk-r', f).forEach((el) => {
+        const id = el.dataset.id, v = {};
+        v.weight = f['weight_' + id].value.trim(); v.fat = ''; v.muscle = '';
+        if (v.weight) rows.push(Object.assign({ memberId: id, date: f.date.value }, v));
+      });
+      if (!rows.length) { sheetError('1人以上入れてください。'); return; }
+      await busy(btn, async () => {
+        try { const r = await api('saveBody', { rows: rows }); S.data.body = r.body; closeSheet(); render(); toast(rows.length + '人分を保存しました'); }
+        catch (e) { sheetError(e.message); }
+      });
+    },
+    perms: async (f, btn) => {
+      const rows = $$('select[name^="p_"]', f).filter((x) => !x.disabled && x.value !== x.dataset.cur).map((x) => ({ id: x.name.slice(2), perm: x.value }));
+      if (!rows.length) { closeSheet(); toast('変更はありません'); return; }
+      await busy(btn, async () => {
+        try {
+          const r = await api('bulkPerms', { rows: rows });
+          closeSheet(); await loadState(); render();
+          if (r.pins.length) openSheet('暗証番号を発行しました',
+            '<div class="pinshow"><p>新しくログインする人の最初の暗証番号です。本人に直接伝えてください。</p><ul class="pins">' +
+            r.pins.map((x) => '<li><span><b>' + esc(x.name) + '</b><small>' + PERM[x.perm] + '</small></span><span class="pin num">' + esc(x.pin) + '</span></li>').join('') + '</ul>' +
+            '<p class="note">最初のログインで、本人が新しい暗証番号を決めます。この画面を閉じると、番号はもう表示できません（あとで「部員の編集」から出し直せます）。</p>' +
+            '<div class="actions"><button class="btn primary" data-act="sheet-close">伝えたので閉じる</button></div></div>', { locked: false });
+          else toast(r.changed + '人の役職を変えました');
+        } catch (e) { sheetError(e.message); }
+      });
+    },
+    pinreq: async (f, btn) => {
+      await busy(btn, async () => {
+        try {
+          await api('pinRequest', { memberId: f.memberId.value });
+          openSheet('依頼を送りました', '<p class="lead-line">管理者に依頼が届きました。管理者が新しい最初の暗証番号を出したら、その番号でログインしてください（ログインすると、自分の暗証番号を決め直す画面になります）。</p><div class="actions"><button class="btn primary" data-act="sheet-close">閉じる</button></div>');
+        } catch (e) { sheetError(e.message); }
+      });
+    },
+    exreq: async (f, btn) => {
+      if (f.to.value < f.from.value) { sheetError('終了日は開始日より後にしてください。'); return; }
+      await busy(btn, async () => {
+        try {
+          await api('exemptRequest', { from: f.from.value, to: f.to.value, reason: f.reason.value, note: f.note.value });
+          closeSheet(); await loadState(); render(); toast('申し込みました。主将・副主将が認めると免除になります');
+        } catch (e) { sheetError(e.message); }
+      });
+    },
+    exempt: async (f, btn) => {
+      if (f.to.value < f.from.value) { sheetError('終了日は開始日より後にしてください。'); return; }
+      await busy(btn, async () => {
+        try {
+          await api('saveExempt', { memberId: f.memberId.value, from: f.from.value, to: f.to.value, reason: f.reason.value, note: f.note.value });
+          closeSheet(); await loadState(); render(); toast(f.memberId.value === 'ALL' ? 'オフ期間を登録しました' : '免除を登録しました');
+        } catch (e) { sheetError(e.message); }
+      });
+    },
+    goal: async (f, btn) => {
+      await busy(btn, async () => {
+        try {
+          const fromNext = f.from && f.from.value === 'next';
+          await api('saveSettings', { weekGoal: Number(f.goal.value), weekGoalFrom: fromNext ? 'next' : 'this' });
+          closeSheet(); await loadState(); render(); toast((fromNext ? '来週から' : '今週から') + '週の目標を ' + f.goal.value + '回以上にしました');
+        } catch (e) { sheetError(e.message); }
+      });
+    },
+    countfrom: async (f, btn) => {
+      await busy(btn, async () => {
+        try {
+          const r = await api('saveSettings', { countFrom: f.from.value || '' });
+          closeSheet(); await loadState(); render(); toast(r.countFrom ? mdw(r.countFrom) + 'から数えます' : 'はじめの記録から数えます');
+        } catch (e) { sheetError(e.message); }
+      });
+    },
+    viewlock: async (f, btn) => {
+      await busy(btn, async () => {
+        try {
+          await api('saveSettings', { viewPass: f.pass.value });
+          closeSheet(); await loadState(); render(); toast(f.pass.value ? '合言葉を設定しました' : '合言葉を解除しました');
+        } catch (e) { sheetError(e.message); }
+      });
+    }
+  };
+
+  document.addEventListener('click', (ev) => {
+    const el = ev.target.closest('[data-act]');
+    if (!el || el.disabled) return;
+    const fn = acts[el.dataset.act];
+    if (fn) fn(el, ev);
+  });
+  document.addEventListener('submit', (ev) => {
+    const f = ev.target.closest('form[data-form]');
+    if (!f) return;
+    ev.preventDefault();
+    sheetError('');
+    const fn = forms[f.dataset.form];
+    if (fn) fn(f, f.querySelector('button[type="submit"]'));
+  });
+  document.addEventListener('change', (ev) => {
+    const t = ev.target;
+    if (t.dataset && t.dataset.actChange === 'login-pick') { S.loginId = t.value; S.loginErr = ''; render(); const p = $('#app input[type="password"]'); if (p) p.focus(); return; }
+    if (t.name === 'sv' && SV) { const i = +t.value; if (t.checked) SV.sel.add(i); else SV.sel.delete(i); svCount(); return; }
+    if (t.dataset && t.dataset.actChange === 'rec-date') {
+      const v = t.value;
+      if (!L.isDate(v) || v > S.data.today || !recLeaveOk()) { t.value = S.rec.date; return; }
+      S.rec.date = v; S.rec.edits = {}; render();
+      return;
+    }
+    // 設定の通知：全体のスイッチ（オンにするときは許可の確認を、押した操作の中で出す）
+    if (t.dataset && t.dataset.actChange === 'push-main') {
+      const sec = t.closest('#push'), all = $$('#push input[name="kinds"]');
+      all.forEach((x) => { x.disabled = true; });
+      if (t.checked) {
+        const kinds = pushKindsFor().filter((k) => !(k[3] === 'self' && !PREF.self)).map((k) => k[0]);
+        enablePush(sec, t, kinds.length ? kinds : pushKindsFor().map((k) => k[0]), () => render());
+      } else {
+        t.disabled = true;
+        pushOff().catch(() => { toast('オフにできませんでした', 'err'); render(); });
+      }
+      return;
+    }
+    // はじめの設定の通知：オンにするときは許可の確認を、押した操作の中で出す
+    if (t.dataset && t.dataset.actChange === 'setup-push') {
+      const sec = t.closest('.setup-push');
+      if (t.checked) {
+        const kinds = pushKindsFor().filter((k) => !(k[3] === 'self' && !PREF.self)).map((k) => k[0]);
+        enablePush(sec, t, kinds.length ? kinds : pushKindsFor().map((k) => k[0]), (ok) => {
+          if (ok) toast('通知をオンにしました');
+          if (!SETUP) return;
+          if (ok || Notification.permission === 'denied') renderSetup(); else t.checked = false;
+        }).then(() => { if (!PUSH.endpoint && t.isConnected) { t.checked = false; t.disabled = false; } }); // 登録に失敗したらスイッチを戻す
+      } else {
+        t.disabled = true;
+        pushOff().then(() => { if (SETUP) renderSetup(); }).catch(() => { toast('オフにできませんでした', 'err'); if (SETUP) renderSetup(); });
+      }
+      return;
+    }
+    // 設定の通知：種類ごとのスイッチ。押したらすぐ保存。全部オフにしたら通知そのものをオフに
+    if (t.dataset && t.dataset.actChange === 'push-kind') { pushKindSave(); return; }
+    if (t.dataset && t.dataset.actChange === 'pref-self') {
+      PREF.self = t.value; if (PREF.self) store.set('self', PREF.self); else store.del('self');
+      if (PUSH.endpoint) registerPush(store.get('pushKinds', []), true).catch(() => {});
+      if (!$('#guide-root').innerHTML) render();
+      return;
+    }
+    if (t.dataset && t.dataset.actChange === 'arch-by') { S.archive.by = t.value; render(); return; }
+    if (t.dataset && t.dataset.actChange === 'tpl-fill') {
+      const tp = (S.data.templates || []).find((x) => x.id === t.value), f = t.form;
+      if (!tp) return;
+      ['title', 'content', 'detail', 'note', 'video'].forEach((k) => { if (f[k]) f[k].value = tp[k] || ''; });
+      $$('input[name="positions"]', f).forEach((x) => { x.checked = tp.positions.indexOf(x.value) >= 0; });
+      $$('input[name="group"]', f).forEach((x) => { x.checked = !tp.positions.length && x.value === tp.group; });
+      updateTargetHint(); updateExHint(); return;
+    }
+    if (t.form && t.form.dataset.form === 'copy') {
+      const n = $$('input[name="dates"]:checked', t.form).length;
+      $('#copy-n').textContent = n ? n + '日を選んでいます' : '日付を選んでください（6週間先まで・複数可）';
+      return;
+    }
+    if (t.form && (t.form.dataset.form === 'menu' || t.form.dataset.form === 'template')) {
+      if (t.name === 'group') $$('input[name="positions"]', t.form).forEach((x) => { x.checked = false; });
+      if (t.name === 'positions' && t.checked) { const g = $('input[name="group"]:checked', t.form); if (g) g.checked = false; }
+      updateTargetHint(); updateExHint();
+    }
+  });
+  let archTimer = 0;
+  document.addEventListener('input', (ev) => {
+    const t = ev.target;
+    if (t.name === 'content' && t.form && (t.form.dataset.form === 'menu' || t.form.dataset.form === 'template')) updateExHint();
+    if (t.dataset && t.dataset.actInput === 'sv-q' && SV) { SV.q = t.value; svRender(); }
+    if (t.dataset && t.dataset.actInput === 'arch-q') {
+      clearTimeout(archTimer);
+      archTimer = setTimeout(() => { if (!S.archive || S.route.name !== 'archive') return; S.archive.q = t.value; render(); const el = $('.search'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 250);
+    }
+  });
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape' && $('.vplayer')) { closeVideo(); return; }
+    if (TOUR) {
+      const inTip = !!(document.activeElement && document.activeElement.closest && document.activeElement.closest('.tour-tip'));
+      if (ev.key === 'Tab') { // 吹き出しのボタンの中だけを回る
+        const bs = $$('.tour-tip button'); ev.preventDefault();
+        if (bs.length) { const k = bs.indexOf(document.activeElement); bs[(k < 0 ? 0 : k + (ev.shiftKey ? bs.length - 1 : 1)) % bs.length].focus({ preventScroll: true }); }
+        return;
+      }
+      if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].indexOf(ev.key) >= 0 || (ev.key === ' ' && !inTip) || (ev.key === 'Enter' && !inTip)) { ev.preventDefault(); return; }
+      if (ev.key === 'Escape') { endTour(false); return; }
+      if (ev.key === 'ArrowRight') { tourGo(TOUR.i + 1, 1); return; }
+      if (ev.key === 'ArrowLeft' && TOUR.i > 0) { tourGo(TOUR.i - 1, -1); return; }
+    }
+    if (ev.key === 'Escape' && $('#guide-root').innerHTML) { closeGuide(); return; }
+    if (ev.key === 'Escape' && !sheetLocked && $('#sheet-root').innerHTML) closeSheet();
+  });
+  window.addEventListener('hashchange', onHash);
+  window.addEventListener('beforeunload', (ev) => {
+    if (S.route.name === 'record' && S.idx && can('record') && recDirty()) { ev.preventDefault(); ev.returnValue = ''; }
+  });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.data && S.data.loginAll) syncQueueList().then(() => retryClips()); });
+  document.addEventListener('visibilitychange', async () => {
+    if (document.visibilityState === 'visible' && PWA.reg) PWA.reg.update().catch(() => {});
+    if (document.visibilityState !== 'visible' || !S.data || S.loading) return;
+    if (Date.now() - S.lastLoad < 60000) return;
+    if ($('#sheet-root').innerHTML || (S.route.name === 'record' && S.idx && can('record') && recDirty())) return;
+    await loadState(); render();
+  });
+

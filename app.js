@@ -1,4 +1,6 @@
 /* KURFC 筋トレ管理アプリ — 画面 v2（ジャージ・背番号） */
+/* この app.js は src/app/ の画面ごとのファイルを node dev/build.js でつないだもの。直すときは src/app/ を直して node dev/build.js を実行する（F-012） */
+  // ===== src/app/00-core.js：土台（設定・小道具・通知・状態・通信・トースト・シート・期間） =====
 (function () {
   'use strict';
   const L = window.KLogic;
@@ -17,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.27.4-t4';
+  const VERSION = '2.27.4-t5';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -783,6 +785,7 @@
     return '<span class="delta ' + cls + '">' + (d > 0 ? '▲' : d < 0 ? '▼' : '±') + Math.abs(d) + unit + '</span>';
   }
 
+  // ===== src/app/10-home.js：ホーム（表彰・応援・最近の達成・声をかけたい人・分析） =====
   // ---------- ホーム ----------
   function vHome() {
     const d = S.data, today = d.today, p = curPeriod(), pv = L.prevPeriod(S.kind, p.from);
@@ -1246,6 +1249,7 @@
       '<button type="button" class="btn small" data-act="regs-open">部員の登録を開く</button><button type="button" class="btn small primary" data-act="regs-ack" data-upto="' + (+list[list.length - 1].n || 0) + '">確認した</button></div>';
   }
 
+  // ===== src/app/11-rank-cal.js：ランキング・カレンダー =====
   // ---------- ランキング ----------
   function vRank() {
     const d = S.data, p = curPeriod();
@@ -1330,6 +1334,7 @@
       '<p class="note">日付の下に線がある日は、メニューがある日です。名前を押すと、その人のカレンダーと履歴を見られます。</p>';
   }
 
+  // ===== src/app/12-members.js：部員・部員のページ・免除・免除の申し込み =====
   // ---------- 部員 ----------
   function vMembers() {
     const d = S.data, mo = L.monthRange(d.today);
@@ -1744,6 +1749,7 @@
     });
   }
 
+  // ===== src/app/13-menus.js：メニュー・種目の動画・まとめて登録 =====
   // ---------- メニュー ----------
   const WD_MON = [1, 2, 3, 4, 5, 6, 0];
   const repeatLabel = (t) => (t.repeat && t.repeat.length ? '毎週' + WD_MON.filter((d) => t.repeat.indexOf(d) >= 0).map((d) => WD[d]).join('・') : '');
@@ -2209,6 +2215,7 @@
     $('#tgt-hint').textContent = '対象：' + (v.poss.length ? v.poss.join('・') : MGROUP[v.group]) + 'のメニュー参加者 ' + n + '人（自主トレの人は入りません）';
   }
 
+  // ===== src/app/14-record.js：実施記録（1日・1週間）・記録の下書き =====
   // ---------- 実施記録（管理者・マネージャー） ----------
   function recRows() {
     const d = S.data, date = S.rec.date;
@@ -2416,6 +2423,7 @@
       '<div class="actions"><button class="btn" data-act="sheet-close">戻って直す</button><button class="btn primary" data-act="rec-save">この内容で保存</button></div></div>');
   }
 
+  // ===== src/app/15-settings.js：設定 =====
   // ---------- 設定 ----------
   function vSettings() {
     const m = me();
@@ -2534,6 +2542,7 @@
       '<p class="form-err" hidden></p><div class="actions"><button type="button" class="btn" data-act="' + (loginAll() ? 'sheet-close' : 'login') + '">戻る</button><button class="btn primary" type="submit">依頼を送る</button></div></form>');
   }
 
+  // ===== src/app/20-guide.js：使い方ガイド・はじめのガイド・ツアー・はじめの設定 =====
   // ---------- 使い方（くわしいガイド） ----------
   const HELP_ROLES = [['all', 'みんな'], ['manager', 'マネージャー'], ['leader', '主将・副主将'], ['admin', '管理者']];
   const kbd = (t) => '<span class="kbd">' + t + '</span>';
@@ -3310,6 +3319,7 @@
     if (S.route.name === 'logs') render();
   }
 
+  // ===== src/app/21-account.js：要望・不具合・ログイン・部員の編集 =====
   // ---------- 要望・不具合 ----------
   const FB_KINDS = [['idea', '要望・アイデア'], ['bug', '不具合・おかしいところ'], ['other', 'その他']];
   function openFeedback() {
@@ -3579,6 +3589,7 @@
       '<div class="actions"><button type="button" class="btn" data-act="sheet-close">やめる</button><button class="btn primary" type="submit">保存</button></div></form>');
   }
 
+  // ===== src/app/30-render.js：全体の描画（render） =====
   // ---------- 全体の描画 ----------
   const NAV = [['home', 'ホーム', 'home'], ['rank', 'ランキング', 'rank'], ['record', '記録', 'check'], ['cal', 'カレンダー', 'cal'], ['menus', 'メニュー', 'menu'], ['members', '部員', 'users']];
   const TITLE = { clips: '動画', home: 'ホーム', rank: 'ランキング', record: '実施記録', cal: 'カレンダー', menus: 'メニュー', members: '部員', member: '部員', settings: '設定', logs: '操作履歴', archive: 'これまでのメニュー', help: '使い方', feedback: '要望・不具合' };
@@ -3678,6 +3689,7 @@
     if (th) wrap.scrollLeft = Math.max(0, th.offsetLeft - wrap.clientWidth + th.offsetWidth + 48);
   }
 
+  // ===== src/app/40-clips.js：全員ログイン版：アイコン・撮る・送る・動画の一覧と再生 =====
   // ======================= setlog（v3・テスト環境だけ）：全員ログイン・アプリの中で撮る2秒の動画 =======================
   const gated = () => installGateOn() || !!(S.data && (S.data.locked || S.data.needLogin));
   const loginAll = () => !!(S.data && (S.data.loginAll || S.data.needLogin));
@@ -4808,6 +4820,7 @@
     if (SETUP) renderSetup(); else if ($('#guide-root').innerHTML && !$('#guide-root .icon-ask')) openGuide(guideStep);
   }
 
+  // ===== src/app/50-actions.js：ルーティング・操作（ボタン・フォーム） =====
   // ---------- ルーティング ----------
   let prevHash = '';
   function parseHash() {
@@ -5765,6 +5778,7 @@
     await loadState(); render();
   });
 
+  // ===== src/app/90-boot.js：起動 =====
   // ---------- 起動 ----------
   (async function boot() {
     S.route = parseHash();
