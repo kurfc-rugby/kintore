@@ -29,8 +29,9 @@
     }
     render();
     await loadState({});
-    // つながらないときは、前に読み込んだ情報を出す（日付が古くても）
-    if (S.loadError && cached && cached.members && (!S.data || S.data === cached)) {
+    // つながらないときは、前に読み込んだ情報を出す（日付が古くても）。全員ログイン版では、ログインしているときだけ（E-011）
+    if (S.loadError && cached && cached.members && !(cached.loginAll && !S.token) && (!S.data || S.data === cached)) {
+      cached.me = null; // 権限は、つながったときにサーバーに確かめる
       S.data = cached; S.idx = L.buildIndex(cached);
       const t = cached.savedAt ? new Date(cached.savedAt + 9 * 3600 * 1000).toISOString().slice(5, 16).replace('-', '/').replace('T', ' ') : '';
       S.loadError = (S.loadCode === 'timeout' ? 'つながりにくいため、' : S.loadCode === 'busy' ? 'サーバーが混み合っているため、' : 'つながらないため、') + (t ? t + ' に' : '前に') + '読み込んだ情報を表示しています。';

@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.27.5-t1';
+  const VERSION = '2.27.5-t2';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -508,7 +508,9 @@
     S.lastLoad = Date.now();
     S.stampMap = {};
     (d.stamps || []).forEach((x) => { S.stampMap[x.t + '|' + x.e] = x; });
-    if (S.token && !d.me) { S.token = ''; store.del('token'); }
+    // ログインが切れた（期限切れ・登録を消された）：全員ログイン版では、端末に残した前の情報も消す。
+    // 残すと、電波のない所で開いたときに前の人の画面（幹部向けの内容も）が出てしまう（E-011）
+    if (S.token && !d.me) { S.token = ''; store.del('token'); if (d.loginAll || d.needLogin) store.del('state2'); }
     if (!gate) { d.savedAt = Date.now(); store.set('state2', d); }
   }
   /** その日の記録を入れ替え、通算（life）もそろえる（「通算○回」のおめでとうがずれないように） */
@@ -2450,7 +2452,7 @@
     // 3. ログイン（幹部。全員ログインのときは全員）
     h += '<section class="block"><div class="block-h"><h2>ログイン</h2><span class="count">' + (loginAll() ? 'ログイン中' : '管理者・マネージャー・主将・副主将') + '</span></div>';
     if (m) h += '<p class="acct"><b>' + esc(m.name) + '</b><span class="chip role">' + permLabel(memberById(m.id) || m) + '</span></p>' +
-      '<div class="toolbar"><button class="btn" data-act="pin-change">暗証番号を変更</button>' + (STAFF_P[m.perm] ? '<button class="btn" data-act="sessions-open">ログインしている端末</button>' : '') + '<button class="btn" data-act="logout">ログアウト</button></div>' +
+      '<div class="toolbar"><button class="btn" data-act="pin-change">暗証番号を変更</button>' + (STAFF_P[m.perm] || loginAll() ? '<button class="btn" data-act="sessions-open">ログインしている端末</button>' : '') + '<button class="btn" data-act="logout">ログアウト</button></div>' +
       (loginAll() ? '<p class="note">アプリを開くたびに、ログインの期限が半年のびます。iPhone はホーム画面に追加したアプリで使ってください（Safari とは別のログインです）。</p>' : '');
     else h += '<p class="lead-line small">見るだけならログインは不要です。記録やメニューを入力する人だけログインしてください。</p>' +
       '<div class="toolbar"><button class="btn primary" data-act="login">ログイン</button></div>';
@@ -5809,8 +5811,9 @@
     }
     render();
     await loadState({});
-    // つながらないときは、前に読み込んだ情報を出す（日付が古くても）
-    if (S.loadError && cached && cached.members && (!S.data || S.data === cached)) {
+    // つながらないときは、前に読み込んだ情報を出す（日付が古くても）。全員ログイン版では、ログインしているときだけ（E-011）
+    if (S.loadError && cached && cached.members && !(cached.loginAll && !S.token) && (!S.data || S.data === cached)) {
+      cached.me = null; // 権限は、つながったときにサーバーに確かめる
       S.data = cached; S.idx = L.buildIndex(cached);
       const t = cached.savedAt ? new Date(cached.savedAt + 9 * 3600 * 1000).toISOString().slice(5, 16).replace('-', '/').replace('T', ' ') : '';
       S.loadError = (S.loadCode === 'timeout' ? 'つながりにくいため、' : S.loadCode === 'busy' ? 'サーバーが混み合っているため、' : 'つながらないため、') + (t ? t + ' に' : '前に') + '読み込んだ情報を表示しています。';

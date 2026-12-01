@@ -10,7 +10,7 @@
  * 最初にやること：スプレッドシートのメニュー「筋トレ管理」→「管理者を登録」
  * 詳しくは 04_ドキュメント/筋トレ管理アプリ_使い方と引き継ぎ.md
  */
-const APP_VERSION = '2.27.5-t1';
+const APP_VERSION = '2.27.5-t2';
 const SCHEMA_VERSION = '12';
 const TZ = 'Asia/Tokyo';
 const SESSION_DAYS = 90;
@@ -236,6 +236,7 @@ function handle_(req) {
     }
     const ctx = { req: req, me: null, view: false };
     resolveSession_(ctx); plap('session'); REQ_.lt = Date.now();
+    REQ_.tOk = isTestEnv_() || !!(ctx.me && ctx.me.perm === 'admin'); // 処理時間の内訳（timing:1）を返すのは、テスト環境と管理者だけ（F-013）
     const op = String(req.op || '');
     if (setlogOn_() && !ctx.me && !LOGIN_FREE[String(req.op || '')]) throw err_('auth', 'ログインしてから使ってください。');
     const open = { ping: 1, state: 1, login: 1, register: 1, logout: 1, viewLogin: 1, changePin: 1, memberHistory: 1, stamp: 1, pinRequest: 1, pushRegister: 1, pushUnregister: 1, pushTest: 1, pushInbox: 1, pushMove: 1, clientError: 1, feedback: 1 };
@@ -263,7 +264,7 @@ function handle_(req) {
     }
     return { ok: false, error: 'server_error', message: 'サーバーでエラーが起きました。少し待ってもう一度試してください。' };
   } finally {
-    if (REQ_ && REQ_.wantT) LAST_T_ = { pre: REQ_.pre || {}, laps: REQ_.laps || {}, reads: REQ_.reads || [], lib: REQ_.lib || 0 };
+    if (REQ_ && REQ_.wantT && REQ_.tOk) LAST_T_ = { pre: REQ_.pre || {}, laps: REQ_.laps || {}, reads: REQ_.reads || [], lib: REQ_.lib || 0 };
     REQ_ = null;
   }
 }
@@ -3111,7 +3112,15 @@ function opDeleteBody_(ctx) {
 // 応援スタンプ（ログイン不要。端末ごとに同じ相手・できごと・スタンプは1回。もう一度押すと取り消し）
 // ---------------------------------------------------------------------------
 const STAMP_KINDS = { clap: 1, fire: 1, muscle: 1, party: 1, hundred: 1, rugby: 1, crown: 1, star: 1, cheer: 1 };
-const STAMP_DAY_MAX = 300;
+const STAMP_DAY_MAX = 300;        // 1人（ログインしていないときは1端末）1日あたり
+const STAMP_ALL_DAY_MAX = 3000;   // 部全体で1日あたり（E-013：端末の番号を変えても超えられないように）
+const FEEDBACK_DAY_MAX = 10;      // 要望・不具合：1人（ログインしていないときは1端末）1日あたり
+const FEEDBACK_ALL_DAY_MAX = 40;  // 部全体で1日あたり（1件ごとに管理者へ通知が行くので）
+/** 1日の件数を数える鍵：ログインした人ごと（いなければ端末ごと）と、部全体（E-013） */
+function dayKeys_(prefix, ctx, device) {
+  const day = today_();
+  return { one: prefix + ':' + (ctx.me ? 'u:' + ctx.me.id : 'd:' + device) + ':' + day, all: prefix + ':all:' + day };
+}
 /** 応援をまとめる（端末ごとの「自分が押した」は別に返す。作り置き用） */
 function stampsAll_(from) {
   const by = {}, mine = {};
@@ -3152,9 +3161,9 @@ function opStamp_(ctx) {
   if (!m.active || !m.player) throw err_('not_found', 'その部員には送れません。');
   if (fromId && !memberById_(fromId)) throw err_('not_found', '送る人が見つかりません。');
   const cache = CacheService.getScriptCache();
-  const ck = 'stamp:' + device + ':' + today_();
-  const n = parseInt(cache.get(ck) || '0', 10);
-  if (n >= STAMP_DAY_MAX) throw err_('too_many', '今日はもう送れません。また明日どうぞ。');
+  const dk = dayKeys_('stamp', ctx, device), ck = dk.one;
+  const n = parseInt(cache.get(ck) || '0', 10), na = parseInt(cache.get(dk.all) || '0', 10);
+  if (n >= STAMP_DAY_MAX || na >= STAMP_ALL_DAY_MAX) throw err_('too_many', '今日はもう送れません。また明日どうぞ。');
   return withLock_(function () {
     const t = table_('stamps');
     const ex = t.rows.filter(function (s) { return s.device === device && s.target === target && s.event === event && s.kind === kind; })[0];
@@ -3163,7 +3172,7 @@ function opStamp_(ctx) {
     else {
       insert_('stamps', [{ id: newId_('s'), target: target, event: event, kind: kind, fromId: fromId, device: device, at: now_() }]);
       on = true;
-      cache.put(ck, String(n + 1), 86400);
+      cache.put(ck, String(n + 1), 86400); cache.put(dk.all, String(na + 1), 86400);
     }
     const mine = stampsWire_('0000-01-01', device).filter(function (o) { return o.t === target && o.e === event; })[0] || { t: target, e: event, c: {}, f: [], mine: [], at: '' };
     return { ok: true, on: on, stamp: mine };
@@ -3216,8 +3225,10 @@ function opDismissPinRequest_(ctx) {
 // ---------------------------------------------------------------------------
 // ログインしている端末（自分の分だけ見る・ログアウトさせる）
 // ---------------------------------------------------------------------------
+// 自分のログイン中の端末の一覧とログアウト。全員ログイン版では、部員・見るだけの人も（なくしたスマホをログアウトできるように：A-020）。
+// 見えるのは自分の端末だけ
 function opSessions_(ctx) {
-  const me = requireRole_(ctx, ['admin', 'manager', 'leader']);
+  const me = requireRole_(ctx, ['admin', 'manager', 'leader', 'member', 'guest']);
   const now = now_(), cur = ctx.session.tokenHash;
   const list = table_('sessions').rows.filter(function (r) { return r.kind === 'staff' && r.memberId === me.id && r.expiresAt > now; })
     .sort(function (a, b) { return a.createdAt < b.createdAt ? 1 : -1; })
@@ -3225,7 +3236,7 @@ function opSessions_(ctx) {
   return { ok: true, sessions: list };
 }
 function opLogoutSession_(ctx) {
-  const me = requireRole_(ctx, ['admin', 'manager', 'leader']);
+  const me = requireRole_(ctx, ['admin', 'manager', 'leader', 'member', 'guest']);
   const key = String(ctx.req.key || '');
   const cur = ctx.session.tokenHash;
   return withLock_(function () {
@@ -3832,25 +3843,28 @@ function opClientError_(ctx) {
   const device = /^[0-9a-f]{16,40}$/.test(String(req.device || '')) ? String(req.device) : 'unknown';
   const cache = CacheService.getScriptCache();
   const day = today_();
-  const kd = 'cerr:d:' + device + ':' + day, ka = 'cerr:all:' + day, km = 'cerr:m:' + sha256Hex_(msg + '|' + String(req.src || '')).slice(0, 24) + ':' + day;
+  // ログインしていない画面（ログイン・登録の画面）のエラーは、部全体で1日30行まで。だれでも送れるので、操作履歴が埋もれないように（E-015）
+  const anon = !ctx.me;
+  const kd = 'cerr:d:' + device + ':' + day, ka = (anon ? 'cerr:anon:' : 'cerr:all:') + day, km = 'cerr:m:' + sha256Hex_(msg + '|' + String(req.src || '')).slice(0, 24) + ':' + day;
   const nd = parseInt(cache.get(kd) || '0', 10), na = parseInt(cache.get(ka) || '0', 10);
-  if (nd >= 20 || na >= 200 || cache.get(km)) return { ok: true, logged: false };
+  if (nd >= 20 || na >= (anon ? 30 : 200) || cache.get(km)) return { ok: true, logged: false };
   cache.put(kd, String(nd + 1), 86400); cache.put(ka, String(na + 1), 86400); cache.put(km, '1', 86400);
   const where = String(req.src || '').replace(/^.*\//, '').slice(0, 40) + (req.line ? ':' + parseInt(req.line, 10) : '');
   const detail = 'v' + String(req.version || '?').slice(0, 12) + ' ' + String(req.page || '').slice(0, 30) + '｜' + msg + (where ? '（' + where + '）' : '') +
     '｜' + deviceLabel_(req.ua);
   return withLock_(function () {
-    insert_('logs', [{ at: now_(), actorId: ctx.me ? ctx.me.id : '', actorName: ctx.me ? ctx.me.name : '（部員の画面）', role: ctx.me ? ENC.perm[ctx.me.perm] || '' : '', action: '画面のエラー', detail: detail.slice(0, 500) }]);
+    insert_('logs', [{ at: now_(), actorId: ctx.me ? ctx.me.id : '', actorName: ctx.me ? ctx.me.name : '（ログイン前の画面）', role: ctx.me ? ENC.perm[ctx.me.perm] || '' : '', action: '画面のエラー', detail: detail.slice(0, 500) }]);
     return { ok: true, logged: true };
   });
 }
 
 // ---------------------------------------------------------------------------
-// 要望・不具合を送る（v2.9。だれでも。1端末1日10件まで）。管理者は一覧で見て「対応済み」にする
+// 要望・不具合を送る（v2.9。だれでも。1人（ログインしていなければ1端末）1日10件・部全体で40件まで）。管理者は一覧で見て「対応済み」にする
 // ---------------------------------------------------------------------------
 function feedbackWire_(f) {
   const m = f.fromId ? memberById_(f.fromId) : null;
-  return { id: f.id, kind: f.kind, text: f.text, from: m ? m.name : '', page: f.page, version: f.version, at: f.at, done: !!f.doneAt, doneAt: f.doneAt };
+  const g = !m && f.fromId ? table_('guests').rows.filter(function (x) { return x.id === f.fromId; })[0] : null; // 見るだけの人（A-021）
+  return { id: f.id, kind: f.kind, text: f.text, from: m ? m.name : g ? g.name + '（見るだけ）' : '', page: f.page, version: f.version, at: f.at, done: !!f.doneAt, doneAt: f.doneAt };
 }
 function opFeedback_(ctx) {
   requireView_(ctx);
@@ -3860,21 +3874,23 @@ function opFeedback_(ctx) {
   const device = String(req.device || '');
   if (!/^[0-9a-f]{16,40}$/.test(device)) throw err_('bad_device', 'この端末からは送れません。画面を開き直してください。');
   const fromId = ctx.me ? ctx.me.id : String(req.from || '');
-  if (fromId && !memberById_(fromId)) throw err_('not_found', '送る人が見つかりません。');
+  // 見るだけの人（監督・コーチ・OB など）は名簿の部員ではないので、見るだけの人の名前で受け付ける（A-021）
+  const who = fromId ? (memberById_(fromId) || (ctx.me && ctx.me.perm === 'guest' ? guestById_(fromId) : null)) : null;
+  if (fromId && !who) throw err_('not_found', '送る人が見つかりません。');
   const cache = CacheService.getScriptCache();
-  const ck = 'fb:' + device + ':' + today_();
-  const n = parseInt(cache.get(ck) || '0', 10);
-  if (n >= 10) throw err_('too_many', '今日はもう送れません。また明日どうぞ。');
+  const dk = dayKeys_('fb', ctx, device), ck = dk.one;
+  const n = parseInt(cache.get(ck) || '0', 10), na = parseInt(cache.get(dk.all) || '0', 10);
+  if (n >= FEEDBACK_DAY_MAX || na >= FEEDBACK_ALL_DAY_MAX) throw err_('too_many', '今日はもう送れません。また明日どうぞ。');
   const row = { id: newId_('f'), kind: kind, text: text, fromId: fromId, page: String(req.page || '').slice(0, 30), version: String(req.version || '').slice(0, 12),
     device: device, at: now_(), doneBy: '', doneAt: '' };
   withLock_(function () { insert_('feedback', [row]); });
-  cache.put(ck, String(n + 1), 86400);
+  cache.put(ck, String(n + 1), 86400); cache.put(dk.all, String(na + 1), 86400);
   try {
     const admins = {};
     activeAdmins_().forEach(function (a) { admins[a.id] = 1; });
     const m = fromId ? memberById_(fromId) : null;
     sendPush_(pushTargets_('pinreq').filter(function (r) { return admins[r.staffId]; }), function () {
-      return { title: withEmoji_(pushEmoji_(m, '📮'), ENC.fbkind[kind] + 'が届きました'), body: (m ? m.name + ' さん：' : '') + text.slice(0, 80), url: './#feedback', tag: 'feedback' };
+      return { title: withEmoji_(pushEmoji_(m, '📮'), ENC.fbkind[kind] + 'が届きました'), body: (who ? who.name + ' さん：' : '') + text.slice(0, 80), url: './#feedback', tag: 'feedback' };
     });
   } catch (x) { console.error(x); }
   return { ok: true };

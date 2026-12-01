@@ -962,6 +962,45 @@ async function guideOverflow(pg) {
     await q.c.close();
   }
 
+  console.log('■ ログイン・安全（監査Low②）：自分の端末をログアウト・ログインが切れた端末に前の情報を出さない');
+  {
+    const ex = (b) => fetch(new URL('/exec', BASE), { method: 'POST', body: JSON.stringify(b) }).then((r) => r.json());
+    const ppl = (await ex({ op: 'state' })).people;
+    const SK = ppl.find((x) => x.name === '坂本 大和').id, AD = ppl.find((x) => x.name === '管理 太郎').id;
+    const x = await mk();
+    await x.c.addInitScript(() => { localStorage.setItem('kintoreTest.setupDone', '1'); localStorage.setItem('kintoreTest.swdev', '1'); });
+    await x.p.goto(BASE); await x.p.waitForSelector('.login-gate');
+    await pick(x.p, '坂本 大和');
+    await x.p.fill('form[data-form="register"] input[name="pin"]', 'sakamoto-71'); await x.p.fill('form[data-form="register"] input[name="pin2"]', 'sakamoto-71');
+    await x.p.click('form[data-form="register"] button[type="submit"]'); await x.p.waitForSelector('.board', { timeout: 8000 });
+    for (let i = 0; i < 5 && await x.p.locator('#guide-root [data-act="setup-next"]').count(); i++) { await x.p.click('#guide-root [data-act="setup-next"]'); await x.p.waitForTimeout(400); } // はじめの設定は飛ばす
+    await x.p.waitForFunction(() => navigator.serviceWorker.controller !== null, null, { timeout: 8000 }).catch(() => {});
+    const t2 = (await ex({ op: 'login', memberId: SK, pin: 'sakamoto-71', deviceName: 'なくしたスマホ' })).token;
+    // A-020：部員も「ログインしている端末」を見て、ほかの端末をログアウトできる
+    await x.p.evaluate(() => { location.hash = '#settings'; }); await x.p.waitForTimeout(700);
+    ok(await x.p.locator('[data-act="sessions-open"]').count() === 1, '部員の設定にも「ログインしている端末」が出る（A-020。以前は幹部だけ）');
+    await x.p.click('[data-act="sessions-open"]'); await x.p.waitForSelector('.sess li', { timeout: 5000 }).catch(() => {});
+    const items = await x.p.locator('.sess li').allInnerTexts();
+    ok(items.length === 2 && items.some((t) => /なくしたスマホ/.test(t)) && items.some((t) => /この端末/.test(t)), '自分の端末が出る（この端末・なくしたスマホ）：' + items.length + '台');
+    await x.p.click('[data-act="sess-out"][data-k="others"]'); await x.p.waitForTimeout(200);
+    await x.p.click('[data-act="sess-out"][data-k="others"]'); await x.p.waitForTimeout(1500);
+    ok(!(await ex({ op: 'state', token: t2 })).me, '「この端末以外をすべてログアウト」で、なくしたスマホのログインが切れる');
+    const myTok = await x.p.evaluate(() => JSON.parse(localStorage.getItem('kintoreTest.token') || '""'));
+    ok(!!(await ex({ op: 'state', token: myTok })).me, 'この端末はログインしたまま');
+    await x.p.evaluate(() => { location.hash = '#home'; }); await x.p.waitForTimeout(700);
+    // E-011：ログインが切れた端末（ここでは管理者が登録を消した）は、しまっておいた前の情報も消す。電波がなくても前の人の画面は出ない
+    ok(await x.p.evaluate(() => !!localStorage.getItem('kintoreTest.state2')), '（ログイン中は、前に読み込んだ情報を端末にしまっている）');
+    const adTok = (await ex({ op: 'login', memberId: AD, pin: 'test-admin-1' })).token;
+    ok((await ex({ op: 'unregister', token: adTok, memberId: SK })).ok, '（管理者が坂本さんの登録を消す）');
+    await x.p.reload(); await x.p.waitForSelector('.login-gate', { timeout: 8000 }).catch(() => {});
+    ok(await x.p.evaluate(() => !localStorage.getItem('kintoreTest.state2') && !localStorage.getItem('kintoreTest.token')), 'ログインが切れたら、端末にしまった前の情報も消す（E-011）');
+    await x.c.setOffline(true);
+    await x.p.reload().catch(() => {}); await x.p.waitForTimeout(2500);
+    ok(await x.p.locator('.board').count() === 0 && await x.p.locator('.nav').count() === 0, '電波がなくても、前の人の画面（ランキングなど）は出ない');
+    await x.c.setOffline(false);
+    await x.c.close();
+  }
+
   ok(errors.length === 0, '画面のエラーなし' + (errors.length ? '：' + errors.join(' / ') : ''));
   console.log('\n合格 ' + pass + ' / 不合格 ' + fail);
   if (fail) console.log('不合格：\n- ' + failed.join('\n- '));

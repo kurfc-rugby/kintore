@@ -97,8 +97,8 @@ section('操作ごとの権限（役割ごとに、できる・できない）')
     ['saveBody', { rows: [] }, STAFF],
     ['deleteBody', { id: 'nope' }, STAFF],
     ['saveBodyGoal', { memberId: 'nope' }, STAFF],
-    ['sessions', {}, STAFF],
-    ['logoutSession', { key: 'nope' }, STAFF],
+    ['sessions', {}, IN], // 自分のログイン中の端末：全員ログイン版では全員（A-020）
+    ['logoutSession', { key: 'nope' }, IN],
     ['clipCancel', { id: 'nope' }, STAFF],
     ['clipApprove', { id: 'nope' }, STAFF],
     ['saveExercise', { exercise: {} }, LEAD],
@@ -314,6 +314,45 @@ section('サムネイルは要る行だけ読む（F-015）・保存のロック
     ok(r.ok && r.records.length >= 2 && Math.max(0, ...wIn.map((x) => x.cells)) < full / 2, '1週間まとめての保存も、ロックの中では全部を読まない（' + wIn.map((x) => x.cells).join('・') + 'セル）');
   } finally { RP.getValues = orig; }
 }
+section('ログイン・安全（監査Low②）');
+{
+  const today = gas.run('today_');
+  const sesOf = (mid) => gas.sheet('ログイン').data.slice(1).filter((x) => x[1] === mid).length;
+  // A-020：部員・見るだけの人も、自分のログイン中の端末を見て、ほかの端末をログアウトできる（見えるのは自分の端末だけ）
+  const PLb = api({ op: 'login', memberId: id['小川 陽向'], pin: 'ogawa-pin-4', deviceName: 'iPad' }).token;
+  const ss = api({ op: 'sessions', token: PL });
+  ok(ss.ok && ss.sessions.length === sesOf(id['小川 陽向']) && ss.sessions.length >= 2 && ss.sessions.filter((x) => x.current).length === 1, '部員は、自分のログイン中の端末を見られる（自分の分だけ：' + ss.sessions.length + '台）');
+  const vcKey = api({ op: 'sessions', token: VC }).sessions[0].key;
+  ok(api({ op: 'logoutSession', token: PL, key: vcKey }).error === 'not_found' && api({ op: 'state', token: VC }).me, 'ほかの人の端末はログアウトできない');
+  ok(api({ op: 'logoutSession', token: PL, key: 'others' }).removed >= 1 && !api({ op: 'state', token: PLb }).me && api({ op: 'state', token: PL }).me, '部員が「この端末以外をすべてログアウト」できる（なくしたスマホ）。自分の端末はそのまま');
+  ok(api({ op: 'sessions', token: G }).ok && api({ op: 'sessions', token: G }).sessions.length >= 1, '見るだけの人も、自分のログイン中の端末を見られる');
+  // F-013：処理時間の内訳（timing:1）は、本番では管理者だけ
+  ok(!api({ op: 'state', token: PL, timing: 1 })._t && !api({ op: 'ping', timing: 1 })._t && !!api({ op: 'state', token: A, timing: 1 })._t, '処理時間の内訳は、本番では管理者にだけ返す（部員・ログインなしには返さない）');
+  // E-013：応援・要望の「1日○件まで」は、ログインした人ごとと部全体で数える（端末の番号を変えても超えられない）
+  const target = id['前田 剛'], dev = (n) => ('d' + n + '000000000000000000').slice(0, 16).replace(/[^0-9a-f]/g, 'a');
+  gas.cache.put('stamp:u:' + id['小川 陽向'] + ':' + today, '300');
+  ok(api({ op: 'stamp', token: PL, target: target, event: 'g:e013', kind: 'clap', device: dev(1) }).error === 'too_many' && api({ op: 'stamp', token: PL, target: target, event: 'g:e013', kind: 'clap', device: dev(2) }).error === 'too_many', '応援は1人1日300件まで（端末の番号を変えても同じ）');
+  ok(api({ op: 'stamp', token: VC, target: target, event: 'g:e013', kind: 'clap', device: dev(1) }).ok, 'ほかの人は送れる（同じ端末の番号でも）');
+  gas.cache.put('stamp:all:' + today, '3000');
+  ok(api({ op: 'stamp', token: CP, target: target, event: 'g:e013', kind: 'fire', device: dev(3) }).error === 'too_many', '部全体で1日3000件まで');
+  gas.cache.remove('stamp:all:' + today); gas.cache.remove('stamp:u:' + id['小川 陽向'] + ':' + today);
+  gas.cache.put('fb:u:' + id['小川 陽向'] + ':' + today, '10');
+  ok(api({ op: 'feedback', token: PL, kind: 'idea', text: 'テスト', device: dev(4) }).error === 'too_many', '要望は1人1日10件まで（端末の番号を変えても同じ）');
+  gas.cache.put('fb:all:' + today, '40');
+  ok(api({ op: 'feedback', token: VC, kind: 'idea', text: 'テスト', device: dev(5) }).error === 'too_many', '要望は部全体で1日40件まで（1件ごとに管理者へ通知が行くので）');
+  gas.cache.remove('fb:all:' + today); gas.cache.remove('fb:u:' + id['小川 陽向'] + ':' + today);
+  // A-021：見るだけの人（監督・コーチなど）も要望・不具合を送れる。一覧には「（見るだけ）」と名前が出る
+  ok(api({ op: 'feedback', token: G, kind: 'bug', text: '監督からの不具合の知らせ', device: dev(6) }).ok, '見るだけの人も要望・不具合を送れる（以前は「送る人が見つかりません」）');
+  ok(api({ op: 'feedbackList', token: A }).feedback.some((f) => f.text === '監督からの不具合の知らせ' && f.from === '山田 監督（見るだけ）'), '管理者の一覧には「山田 監督（見るだけ）」と出る');
+  // E-015：ログインしていない画面のエラーは、部全体で1日30行まで・「（ログイン前の画面）」として残す。ログイン中の人はその人の名前で
+  const errRows = (name) => gas.sheet('操作履歴').data.filter((x) => x[2] === name && x[4] === '画面のエラー').length;
+  const anon0 = errRows('（ログイン前の画面）');
+  for (let i = 0; i < 35; i++) api({ op: 'clientError', message: 'テストのエラー ' + i, device: dev(10 + Math.floor(i / 10)), src: 'app.js', line: i + 1 });
+  ok(errRows('（ログイン前の画面）') - anon0 === 30, 'ログイン前の画面のエラーは、部全体で1日30行まで（35回送って30行）');
+  api({ op: 'clientError', token: PL, message: 'ログイン中のエラー', device: dev(20), src: 'app.js', line: 1 });
+  ok(errRows('小川 陽向') === 1, 'ログイン中の人の画面のエラーは、その人の名前で残る（ログイン前の分の上限とは別）');
+}
+
 section('見るだけの人を消す（guestDelete）');
 {
   const EP = 'https://fcm.googleapis.com/fcm/send/guest-device:APA91b-prod';

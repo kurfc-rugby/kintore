@@ -6,7 +6,7 @@
  *  通知（push）… 中身は来ないので、サーバー（pushInbox）に取りに行って表示する
  *  動画（Background Sync・Android）… 画面を閉じても、端末にしまった動画をサーバーに送る
  * 版を上げるときは VERSION と、index.html の ?v= を一緒に変える。 */
-const VERSION = '2.27.5-t1';
+const VERSION = '2.27.5-t2';
 try { importScripts('config.js?v=' + VERSION); } catch (e) { /* 読めなくても画面はしまっておいたもので動く */ }
 // テスト環境（KINTORE_STORE = 'kintoreTest'）は、本番としまう場所の名前を分ける（同じ github.io の中なので）
 const CPREFIX = (self.KINTORE_STORE || 'kintore') + '-';
@@ -105,9 +105,15 @@ self.addEventListener('pushsubscriptionchange', (e) => {
     try { await fetch(self.KINTORE_API, { method: 'POST', body: JSON.stringify({ op: 'pushMove', old: old.endpoint, sub: sub.toJSON() }), redirect: 'follow' }); } catch (x) { /* 次に画面を開いたときに登録し直す */ }
   })());
 });
+/** 通知を押したときに開く URL。アプリの中のページだけ（外のページ・読めない URL なら、アプリのホーム：E-018） */
+function notifUrl(raw) {
+  const scope = self.registration.scope;
+  try { const u = new URL(raw || './', scope).href; if (u.indexOf(scope) === 0) return u; } catch (x) { /* 読めない URL */ }
+  return scope;
+}
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  const url = new URL((e.notification.data && e.notification.data.url) || './', self.registration.scope).href;
+  const url = notifUrl(e.notification.data && e.notification.data.url);
   e.waitUntil((async () => {
     const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const c of list) { if (c.url.indexOf(self.registration.scope) === 0 && 'focus' in c) { await c.focus(); if ('navigate' in c) { try { await c.navigate(url); } catch (x) { /* noop */ } } return; } }

@@ -1462,6 +1462,18 @@ section('シートのキャッシュ');
   const te = api0({ op: 'state', token: A, timing: 1 })._t.reads;
   ok(te.some((x) => /^settings:\d/.test(x)) && te.filter((x) => !/:c$/.test(x) && !/^(people|sessions):/.test(x)).length === 1, '手で直した表だけ、シートから読み直す（' + te.join(' ') + '）');
 }
+section('通知を押したときに開くページ（E-018）');
+{
+  // Service Worker（sw.js）を、まねした self の中で読み込んで、notifUrl を確かめる
+  const fs = require('fs'), path = require('path'), vm = require('vm');
+  const scope = 'https://kurfc-rugby.github.io/kintore/';
+  const sb = { self: { registration: { scope: scope, active: null }, addEventListener: () => {}, clients: {} }, importScripts: () => {}, console: console, URL: URL };
+  vm.createContext(sb);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8'), sb);
+  ok(sb.notifUrl('./#member/M001') === scope + '#member/M001' && sb.notifUrl('./#clips/queue') === scope + '#clips/queue', 'アプリの中のページは、そのまま開く');
+  ok(sb.notifUrl(undefined) === scope && sb.notifUrl('') === scope, 'URL が無ければアプリのホーム');
+  ok(['https://evil.example/x', '//evil.example/x', 'javascript:alert(1)', 'https://kurfc-rugby.github.io/kintore-evil/', 'https://kurfc-rugby.github.io/other/'].every((u) => sb.notifUrl(u) === scope), '外のページ・ほかのアプリ・javascript: は開かず、アプリのホームを開く');
+}
 section('版の数字がそろっている（F-024）');
 {
   // 版の数字は7か所（index.html の ?v= 4か所・sw.js・app.js（src/app/00-core.js）・Code.gs）。1か所でも違うと、Service Worker が古い画面を出し続けることがある
