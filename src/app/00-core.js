@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.27.6';
+  const VERSION = '2.27.7';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -469,9 +469,10 @@
   const RETRY_WAIT = [1200, 3000];
   // 時間切れのとき、すぐに1回だけ自動でやり直す操作（読むだけ。動画の再生は除く）。
   // スマホでアプリを裏から戻した直後などは、前のつながりが切れたままで返事が来ないことがある。新しく送り直すと、たいてい数秒で返る。
-  // 1回目は短めに待って（12秒）、やり直しは15秒まで待つ
+  // Google 側で、受け取った通信が動かないまま返事が来ないことがある（2026-12-01 の実測で4回に1回。実行数に「失敗・0秒」と出るもの）。
+  // ふだんは4秒以内に返るので、8秒待って返事がなければ止まったとみなして送り直す。やり直しは2回まで（8秒→10秒→12秒）
   const TIMEOUT_RETRY = { state: 1, memberHistory: 1, logs: 1, feedbackList: 1, sessions: 1, trash: 1, menuArchive: 1, clips: 1, ping: 1 };
-  const FIRST_TRY_MS = 12000;
+  const TRY_MS = [8000, 10000, 12000];
   async function api(op, payload, opt) {
     let ridKey = '';
     if (ONCE_OPS[op]) {
@@ -485,13 +486,13 @@
     try {
       for (let k = 0; ; k++) {
         try {
-          const r = await apiOnce(op, payload, TIMEOUT_RETRY[op] && !timedOut ? FIRST_TRY_MS : 0);
+          const r = await apiOnce(op, payload, TIMEOUT_RETRY[op] ? TRY_MS[timedOut] : 0);
           if (ridKey) RIDS.delete(ridKey);
           if (timedOut) reportNet(op, 'やり直しで読めた', Date.now() - t0);
           return r;
         } catch (e) {
           if (ridKey && !(e && (e.code === 'network' || e.code === 'timeout' || e.busy))) RIDS.delete(ridKey);
-          if (e && e.code === 'timeout' && TIMEOUT_RETRY[op] && !timedOut) { timedOut = 1; k--; continue; } // すぐに送り直す（待たない）
+          if (e && e.code === 'timeout' && TIMEOUT_RETRY[op] && timedOut < TRY_MS.length - 1) { timedOut++; k--; continue; } // すぐに送り直す（待たない）
           if (e && e.code === 'timeout' && timedOut) reportNet(op, 'やり直しても読めなかった', Date.now() - t0);
           if (!(e && e.busy) || !RETRY_OK[op] || k >= RETRY_WAIT.length) throw e;
           await new Promise((ok) => setTimeout(ok, RETRY_WAIT[k] + Math.random() * 1500)); // みんなが同じ時刻にやり直さないよう、少しずらす
