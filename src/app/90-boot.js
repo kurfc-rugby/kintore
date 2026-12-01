@@ -34,7 +34,7 @@
       cached.me = null; // 権限は、つながったときにサーバーに確かめる
       S.data = cached; S.idx = L.buildIndex(cached);
       const t = cached.savedAt ? new Date(cached.savedAt + 9 * 3600 * 1000).toISOString().slice(5, 16).replace('-', '/').replace('T', ' ') : '';
-      S.loadError = (S.loadCode === 'timeout' ? 'つながりにくいため、' : S.loadCode === 'busy' ? 'サーバーが混み合っているため、' : 'つながらないため、') + (t ? t + ' に' : '前に') + '読み込んだ情報を表示しています。';
+      S.loadError = (S.loadCode === 'timeout' ? '読み込みに時間がかかったため、' : S.loadCode === 'busy' ? 'サーバーが混み合っているため、' : 'つながらないため、') + (t ? t + ' に' : '前に') + '読み込んだ情報を表示しています。';
     }
     S.stale = false;
     render();

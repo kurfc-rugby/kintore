@@ -973,5 +973,12 @@
     if (Date.now() - S.lastLoad < 60000) return;
     if ($('#sheet-root').innerHTML || (S.route.name === 'record' && S.idx && can('record') && recDirty())) return;
     await loadState(); render();
+    // 戻った直後に読めなかったときは、15秒後に1回だけ自分で読み直す（「再読み込み」を押さなくても直るように）
+    if (S.loadError && /^(timeout|network|busy)$/.test(S.loadCode || '')) {
+      setTimeout(async () => {
+        if (document.visibilityState !== 'visible' || S.loading || !S.loadError || $('#sheet-root').innerHTML) return;
+        await loadState(); render();
+      }, 15000);
+    }
   });
 
