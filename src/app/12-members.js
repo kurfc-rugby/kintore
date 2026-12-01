@@ -141,9 +141,14 @@
       '<div class="best"><span class="best-k">いちばん多い週</span><span class="best-v"><b class="num">' + p.bestWeek.count + '</b>回</span><small>' + mdw(p.bestWeek.from) + 'の週</small></div>' +
       '</div></section>';
   }
+  /** 称号の名前と説明。取った称号は、取った週の目標回数で出す（D-007） */
+  function badgeOf(p, key) {
+    const g = p && p.earned[key] && p.earnedGoal && p.earnedGoal[key];
+    return L.badgeList(g || goal()).find((x) => x.key === key);
+  }
   function badgesBlock(m, p) {
     if (!p) return '';
-    const list = L.badgeList(goal());
+    const list = L.badgeList(goal()).map((b) => badgeOf(p, b.key));
     const got = list.filter((b) => p.earned[b.key]);
     const next = list.filter((b) => !p.earned[b.key]);
     let h = '<section class="block"><div class="block-h"><h2>称号</h2><span class="count">' + got.length + '/' + list.length + '</span></div>';
@@ -155,7 +160,7 @@
   }
   function openBadge(memberId, key) {
     const m = memberById(memberId), p = m && personalOf(m);
-    const b = L.badgeList(goal()).find((x) => x.key === key);
+    const b = badgeOf(p, key);
     if (!m || !b) return;
     const on = !!(p && p.earned[key]);
     openSheet('称号：' + b.name, '<div class="badge-detail">' + medal(key, !on) + '<p class="bd-d">' + esc(b.desc) + '</p>' +
@@ -320,7 +325,7 @@
     const staff = can('record');
     // 全員ログイン版：本人のページなら、自分で申し込める（主将・副主将が認める）。決まったもの（認められた分は下の免除に出る）は、認められなかったものだけ30日出す
     const own = loginAll() && me() && me().id === m.id && m.player;
-    const reqs = own ? (d.exReqs || []).filter((r) => r.m === m.id && (r.st === 'pending' || r.st === 'no')).sort((a, b) => (a.at < b.at ? 1 : -1)) : [];
+    const reqs = own ? (d.exReqs || []).filter((r) => r.m === m.id && (r.st === 'pending' || r.st === 'no' || r.st === 'revoked')).sort((a, b) => (a.at < b.at ? 1 : -1)) : []; // revoked：認めたあとに幹部が取り消した（A-008）
     if (!mine.length && !staff && !own) return '';
     let h = '<section class="block"><div class="block-h"><h2>免除</h2>' + (staff ? '<button class="btn small" data-act="exempt-new" data-id="' + m.id + '">' + icon('plus') + '免除を追加</button>'
       : own ? '<button class="btn small" data-act="exreq-new">' + icon('plus') + '免除を申し込む</button>' : '') + '</div>';
@@ -362,7 +367,7 @@
   }
 
   // ---------- 免除の申し込み（全員ログイン版）：選手が自分で申し込み、主将・副主将（権限か名簿の役割）か管理者が認める ----------
-  const EXREQ_ST = { pending: '申し込み中', ok: '認められました', no: '認められませんでした', canceled: '取り消しました' };
+  const EXREQ_ST = { pending: '申し込み中', ok: '認められました', no: '認められませんでした', canceled: '取り消しました', revoked: '取り消されました' };
   const exReqsOthers = () => (S.data.exReqs || []).filter((r) => r.st === 'pending' && !(me() && r.m === me().id));
   const exReqSpan = (r) => mdw(r.from) + (r.to !== r.from ? '〜' + mdw(r.to) : '') + '（' + L.dateList(r.from, r.to).length + '日）';
   function exReqBanner() {
@@ -374,7 +379,8 @@
   function exReqMineRow(r) {
     return '<li class="exq-' + r.st + '"><span class="ex-d">' + exReqSpan(r) + '<small class="ex-st s-' + (r.st === 'pending' ? 'next' : 'past') + '">' + EXREQ_ST[r.st] + '</small></span>' +
       '<span class="ex-r">' + esc(r.reason) + (r.note ? '<small>' + esc(r.note) + '</small>' : '') +
-      (r.st === 'no' ? '<small class="exq-ans">' + (r.by ? esc(nameOf(r.by)) + '：' : '') + esc(r.ans || '理由は書かれていません') + '</small>' : '') + '</span>' +
+      (r.st === 'no' ? '<small class="exq-ans">' + (r.by ? esc(nameOf(r.by)) + '：' : '') + esc(r.ans || '理由は書かれていません') + '</small>' : '') +
+      (r.st === 'revoked' ? '<small class="exq-ans">いったん認められたあと、' + (r.by ? esc(nameOf(r.by)) + 'が' : '') + '取り消しました。この期間も週' + goal() + '回に数えます</small>' : '') + '</span>' +
       (r.st === 'pending' ? '<button class="textbtn" data-act="exreq-cancel" data-id="' + r.id + '">取り消す</button>' : '') + '</li>';
   }
   function openExReqForm() {
@@ -406,7 +412,7 @@
     await busy(el, async () => {
       try {
         await api('exemptDecide', { id: id, ok: ok, answer: inp ? inp.value : '' });
-        await loadState(); render();
+        S.hist = {}; await loadState(); render();
         if (exReqsOthers().length) openExReqs(); else closeSheet();
         toast(ok ? '認めました（免除になりました）' : '認めませんでした（本人に知らせました）');
       } catch (e) { toast(e.message, 'err'); }

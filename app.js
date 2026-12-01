@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.27.5-t2';
+  const VERSION = '2.27.5-t3';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -404,6 +404,11 @@
   // 待つ時間の上限（電波が弱くて返事が来ないとき、ずっと待たない）。読むだけは15秒、保存などは30秒
   const READ_OPS = { state: 1, memberHistory: 1, logs: 1, feedbackList: 1, sessions: 1, trash: 1, menuArchive: 1, clips: 1, clipVideo: 1 };
   const RESEND_OK = { saveRecords: 1, saveRecordsWeek: 1 }; // 送り直しても二重にならない
+  // 押し直しても二重にできない操作（作るもの：A-012）。同じ中身で送り直すときは同じ印（rid）を付け、サーバーは2回目に1回目の結果を返す。
+  // 返事が来たら（うまくいった・中身のまちがい）印を捨てる。時間切れ・通信のエラー・混雑のときだけ残す（押し直しのため）。サーバーの ONCE_OPS と同じ
+  const ONCE_OPS = { saveMenu: 1, copyMenu: 1, saveTemplate: 1, saveExempt: 1, saveExercise: 1, importExercises: 1, guestSave: 1, feedback: 1, exemptRequest: 1, saveBody: 1 };
+  const RIDS = new Map();
+  const newRid = () => { const a = new Uint8Array(8); (window.crypto || window.msCrypto).getRandomValues(a); return Array.from(a).map((b) => ('0' + b.toString(16)).slice(-2)).join(''); };
   // 書いたあとに画面を読み直す操作。サーバーに「書いたあとの最新の情報」も一緒に返してもらい、読み直しの往復を省く
   const AFTER_OPS = { bulkMembers: 1, bulkPerms: 1, clipCancel: 1, copyMenu: 1, deleteExempt: 1, deleteMenu: 1, deleteTemplate: 1, dismissPinRequest: 1,
     exemptCancel: 1, exemptDecide: 1, exemptRequest: 1, guestDelete: 1, guestSave: 1, importMembers: 1, promote: 1, resetPin: 1, saveExempt: 1,
@@ -412,6 +417,7 @@
   function timeoutError(op) {
     return { code: 'timeout', message: READ_OPS[op] ? 'つながりにくいため、時間内に読み込めませんでした。電波のよい所でもう一度試してください。'
       : RESEND_OK[op] ? '時間内に返事がありませんでした。電波のよい所で、もう一度「保存」を押してください（同じ記録が二重になることはありません）。'
+        : ONCE_OPS[op] ? '時間内に返事がありませんでした。電波のよい所で、もう一度同じボタンを押してください（二重にできることはありません）。'
         : '時間内に返事がありませんでした。保存できたかどうか、画面を読み込み直して確かめてから、もう一度試してください。' };
   }
   // 同時に送る本数（F-007）：ウェブアプリは持ち主1人の実行として数えられ、Google の「同時に動ける数」に上限がある。
@@ -435,10 +441,17 @@
   const RETRY_OK = Object.assign({ clipThumbs: 1, icons: 1, clipStart: 1, clipDraft: 1, clipUpload: 1 }, READ_OPS, RESEND_OK);
   const RETRY_WAIT = [1200, 3000];
   async function api(op, payload, opt) {
+    let ridKey = '';
+    if (ONCE_OPS[op]) {
+      ridKey = op + '|' + JSON.stringify(payload || {});
+      if (!RIDS.has(ridKey)) RIDS.set(ridKey, newRid());
+      payload = Object.assign({}, payload, { rid: RIDS.get(ridKey) });
+    }
     const free = await netTake(!!(opt && opt.bg) || !!BG_OPS[op]);
     try {
       for (let k = 0; ; k++) {
-        try { return await apiOnce(op, payload); } catch (e) {
+        try { const r = await apiOnce(op, payload); if (ridKey) RIDS.delete(ridKey); return r; } catch (e) {
+          if (ridKey && !(e && (e.code === 'network' || e.code === 'timeout' || e.busy))) RIDS.delete(ridKey);
           if (!(e && e.busy) || !RETRY_OK[op] || k >= RETRY_WAIT.length) throw e;
           await new Promise((ok) => setTimeout(ok, RETRY_WAIT[k] + Math.random() * 1500)); // みんなが同じ時刻にやり直さないよう、少しずらす
         }
@@ -831,7 +844,7 @@
   // 週◯回（マスト）の達成。週間は人数、月間は「終わった週」の達成率
   function goalCell(t, pfrom) {
     // 週間・月間とも「週◯回の達成率」。％＋メーター＋内訳1行の同じ形（切り替えで高さが変わらない）
-    const g = t.goal;
+    const g = t.goalMax && t.goalMax !== t.goal ? t.goal + '〜' + t.goalMax : t.goal; // 期間の途中で目標回数が変わったら「週3〜4回」（D-007）
     let r, sub;
     if (S.kind === 'week') {
       const n = t.goalNow + t.goalClosed, ok = t.goalNowOk + t.goalHit;
@@ -1479,9 +1492,14 @@
       '<div class="best"><span class="best-k">いちばん多い週</span><span class="best-v"><b class="num">' + p.bestWeek.count + '</b>回</span><small>' + mdw(p.bestWeek.from) + 'の週</small></div>' +
       '</div></section>';
   }
+  /** 称号の名前と説明。取った称号は、取った週の目標回数で出す（D-007） */
+  function badgeOf(p, key) {
+    const g = p && p.earned[key] && p.earnedGoal && p.earnedGoal[key];
+    return L.badgeList(g || goal()).find((x) => x.key === key);
+  }
   function badgesBlock(m, p) {
     if (!p) return '';
-    const list = L.badgeList(goal());
+    const list = L.badgeList(goal()).map((b) => badgeOf(p, b.key));
     const got = list.filter((b) => p.earned[b.key]);
     const next = list.filter((b) => !p.earned[b.key]);
     let h = '<section class="block"><div class="block-h"><h2>称号</h2><span class="count">' + got.length + '/' + list.length + '</span></div>';
@@ -1493,7 +1511,7 @@
   }
   function openBadge(memberId, key) {
     const m = memberById(memberId), p = m && personalOf(m);
-    const b = L.badgeList(goal()).find((x) => x.key === key);
+    const b = badgeOf(p, key);
     if (!m || !b) return;
     const on = !!(p && p.earned[key]);
     openSheet('称号：' + b.name, '<div class="badge-detail">' + medal(key, !on) + '<p class="bd-d">' + esc(b.desc) + '</p>' +
@@ -1658,7 +1676,7 @@
     const staff = can('record');
     // 全員ログイン版：本人のページなら、自分で申し込める（主将・副主将が認める）。決まったもの（認められた分は下の免除に出る）は、認められなかったものだけ30日出す
     const own = loginAll() && me() && me().id === m.id && m.player;
-    const reqs = own ? (d.exReqs || []).filter((r) => r.m === m.id && (r.st === 'pending' || r.st === 'no')).sort((a, b) => (a.at < b.at ? 1 : -1)) : [];
+    const reqs = own ? (d.exReqs || []).filter((r) => r.m === m.id && (r.st === 'pending' || r.st === 'no' || r.st === 'revoked')).sort((a, b) => (a.at < b.at ? 1 : -1)) : []; // revoked：認めたあとに幹部が取り消した（A-008）
     if (!mine.length && !staff && !own) return '';
     let h = '<section class="block"><div class="block-h"><h2>免除</h2>' + (staff ? '<button class="btn small" data-act="exempt-new" data-id="' + m.id + '">' + icon('plus') + '免除を追加</button>'
       : own ? '<button class="btn small" data-act="exreq-new">' + icon('plus') + '免除を申し込む</button>' : '') + '</div>';
@@ -1700,7 +1718,7 @@
   }
 
   // ---------- 免除の申し込み（全員ログイン版）：選手が自分で申し込み、主将・副主将（権限か名簿の役割）か管理者が認める ----------
-  const EXREQ_ST = { pending: '申し込み中', ok: '認められました', no: '認められませんでした', canceled: '取り消しました' };
+  const EXREQ_ST = { pending: '申し込み中', ok: '認められました', no: '認められませんでした', canceled: '取り消しました', revoked: '取り消されました' };
   const exReqsOthers = () => (S.data.exReqs || []).filter((r) => r.st === 'pending' && !(me() && r.m === me().id));
   const exReqSpan = (r) => mdw(r.from) + (r.to !== r.from ? '〜' + mdw(r.to) : '') + '（' + L.dateList(r.from, r.to).length + '日）';
   function exReqBanner() {
@@ -1712,7 +1730,8 @@
   function exReqMineRow(r) {
     return '<li class="exq-' + r.st + '"><span class="ex-d">' + exReqSpan(r) + '<small class="ex-st s-' + (r.st === 'pending' ? 'next' : 'past') + '">' + EXREQ_ST[r.st] + '</small></span>' +
       '<span class="ex-r">' + esc(r.reason) + (r.note ? '<small>' + esc(r.note) + '</small>' : '') +
-      (r.st === 'no' ? '<small class="exq-ans">' + (r.by ? esc(nameOf(r.by)) + '：' : '') + esc(r.ans || '理由は書かれていません') + '</small>' : '') + '</span>' +
+      (r.st === 'no' ? '<small class="exq-ans">' + (r.by ? esc(nameOf(r.by)) + '：' : '') + esc(r.ans || '理由は書かれていません') + '</small>' : '') +
+      (r.st === 'revoked' ? '<small class="exq-ans">いったん認められたあと、' + (r.by ? esc(nameOf(r.by)) + 'が' : '') + '取り消しました。この期間も週' + goal() + '回に数えます</small>' : '') + '</span>' +
       (r.st === 'pending' ? '<button class="textbtn" data-act="exreq-cancel" data-id="' + r.id + '">取り消す</button>' : '') + '</li>';
   }
   function openExReqForm() {
@@ -1744,7 +1763,7 @@
     await busy(el, async () => {
       try {
         await api('exemptDecide', { id: id, ok: ok, answer: inp ? inp.value : '' });
-        await loadState(); render();
+        S.hist = {}; await loadState(); render();
         if (exReqsOthers().length) openExReqs(); else closeSheet();
         toast(ok ? '認めました（免除になりました）' : '認めませんでした（本人に知らせました）');
       } catch (e) { toast(e.message, 'err'); }
@@ -2469,7 +2488,7 @@
         '<li><a href="#logs">操作履歴<small>だれが・いつ・何を変えたか。画面のエラーも自動で残ります。1年より前の分はスプレッドシートの別のシートへ移します</small></a></li>' +
         backupItem() +
         '</ul><h3 class="sub3">部のルール</h3><ul class="links">' +
-        '<li><button data-act="goal-open">週の目標回数（マスト）<small>いまは週' + goal() + '回以上</small></button></li>' +
+        '<li><button data-act="goal-open">週の目標回数（マスト）<small>いまは週' + goal() + '回以上' + goalPlans().map((x) => '・' + mdw(x.from) + 'の週から週' + x.goal + '回（予定）').join('') + '</small></button></li>' +
         (can('admin') ? '<li><button data-act="countfrom-open">集計を始める日<small>' + (S.data.countFrom ? mdw(S.data.countFrom) + 'から数えています' : 'はじめの記録から数えています') + '</small></button></li>' : '') +
         '<li><button data-act="offs-open">部全体のオフ期間<small>試験期間・合宿など、全員の目標をなしにする期間</small></button></li>' +
         '<li><button data-act="lifts-open">重さの目安（体重×倍率）<small>' + esc((S.data.liftRatios || []).map((x) => x.name + '×' + x.ratio).join('・') || '未設定') + '</small></button></li>' +
@@ -3556,13 +3575,16 @@
   function goalHist() { return (S.data && S.data.goalHist && S.data.goalHist.length) ? S.data.goalHist : [{ from: '2000-01-01', goal: goal() }]; }
   /** その週（月曜）の目標回数。過ぎた週の見出しはその週の回数で出す */
   function goalFor(ws) { return L.goalAt(goalHist(), L.weekStart(ws), goal()); }
+  /** 予定している目標回数の変更（来週以降の分）：A-024 */
+  function goalPlans() { const ws = L.weekStart(S.data.today); return goalHist().filter((x) => x.from > ws); }
   function openGoal() {
     const g = goal(), ws = L.weekStart(S.data.today), next = L.addDays(ws, 7);
-    const hist = goalHist().slice().reverse();
+    const hist = goalHist().slice().reverse(), plans = goalPlans();
     const histHtml = hist.length > 1 || hist[0].from > '2000-01-01'
       ? '<ul class="goal-hist">' + hist.map((x, i) => '<li><b>週' + x.goal + '回</b><span>' + (x.from <= '2000-01-01' ? 'はじめから' : mdw(x.from) + 'の週から') + (i === 0 && x.from > ws ? '（予定）' : '') + '</span></li>').join('') + '</ul>' : '';
     openSheet('週の目標回数',
       '<form data-form="goal" class="form"><p class="lead-line small">月曜〜日曜の1週間に、何回以上の筋トレをマストにするか。変える前の週は、その時の回数のまま数えます（達成・連続・称号は変わりません）。</p>' +
+      (plans.length ? '<p class="note goal-plan"><b>予定：' + plans.map((x) => mdw(x.from) + 'の週から週' + x.goal + '回').join('・') + '</b><br>「今週から」で保存しても、この予定はそのままです。予定をやめるときは、「来週から」で今と同じ週' + g + '回を保存してください。</p>' : '') +
       '<label>週の回数<select name="goal">' + [1, 2, 3, 4, 5, 6, 7].map((n) => '<option value="' + n + '"' + (n === g ? ' selected' : '') + '>' + n + '回以上</option>').join('') + '</select></label>' +
       '<fieldset><legend>いつから</legend><div class="radios">' +
       '<label><input type="radio" name="from" value="this" checked><span>今週から（' + mdw(ws) + '〜）</span></label>' +
@@ -4960,7 +4982,7 @@
       if (el.dataset.armed !== '1') { el.dataset.armed = '1'; el.textContent = 'もう一度押すと取り消し'; setTimeout(() => { if (el.isConnected) { el.dataset.armed = ''; el.textContent = '取り消す'; } }, 4000); return; }
       try {
         await api('deleteExempt', { id: el.dataset.id });
-        closeSheet(); await loadState(); render(); toast('免除を取り消しました');
+        S.hist = {}; closeSheet(); await loadState(); render(); toast('免除を取り消しました'); // S.hist：部員ページの自己ベスト・連続も新しくする（D-008）
       } catch (e) { toast(e.message, 'err'); }
     },
     'goal-copy': async (el) => { toast((await copyText(goalText(el.dataset.from))) ? 'コピーしました。LINEに貼り付けてください' : 'コピーできませんでした', 'ok'); },
@@ -5283,7 +5305,7 @@
         try {
           const r = await api('clipApprove', { id: el.dataset.id });
           clipUpdated(r.clip); if (r.records) { replaceDay(r.clip.d, r.records); setData(S.data); }
-          S.clipCache.queue = undefined; S.data.clipQueue = Math.max(0, (S.data.clipQueue || 1) - 1);
+          S.hist = {}; S.clipCache.queue = undefined; S.data.clipQueue = Math.max(0, (S.data.clipQueue || 1) - 1);
           closeSheet(); render(); toast(r.recorded ? '「実施した」にしました' : '問題なしにしました');
         } catch (e) { toast(e.message, 'err'); }
       });
@@ -5382,7 +5404,7 @@
         try {
           const r = await api('clipCancel', { id: f.id.value, reason: f.reason.value });
           clipUpdated(r.clip); if (r.records) { replaceDay(r.date, r.records); setData(S.data); }
-          S.clipCache = {}; closeSheet(); await loadState(); render(); toast('取り消しました。本人に知らせました' + (r.kept ? '（記録画面で付けた「実施した」は残っています）' : ''));
+          S.hist = {}; S.clipCache = {}; closeSheet(); await loadState(); render(); toast('取り消しました。本人に知らせました' + (r.kept ? '（記録画面で付けた「実施した」は残っています）' : ''));
         } catch (e) { sheetErrorIn(f, e.message); }
       });
     },
@@ -5628,7 +5650,7 @@
       await busy(btn, async () => {
         try {
           await api('saveExempt', { memberId: f.memberId.value, from: f.from.value, to: f.to.value, reason: f.reason.value, note: f.note.value });
-          closeSheet(); await loadState(); render(); toast(f.memberId.value === 'ALL' ? 'オフ期間を登録しました' : '免除を登録しました');
+          S.hist = {}; closeSheet(); await loadState(); render(); toast(f.memberId.value === 'ALL' ? 'オフ期間を登録しました' : '免除を登録しました');
         } catch (e) { sheetError(e.message); }
       });
     },
@@ -5637,7 +5659,7 @@
         try {
           const fromNext = f.from && f.from.value === 'next';
           await api('saveSettings', { weekGoal: Number(f.goal.value), weekGoalFrom: fromNext ? 'next' : 'this' });
-          closeSheet(); await loadState(); render(); toast((fromNext ? '来週から' : '今週から') + '週の目標を ' + f.goal.value + '回以上にしました');
+          S.hist = {}; closeSheet(); await loadState(); render(); toast((fromNext ? '来週から' : '今週から') + '週の目標を ' + f.goal.value + '回以上にしました');
         } catch (e) { sheetError(e.message); }
       });
     },
@@ -5645,7 +5667,7 @@
       await busy(btn, async () => {
         try {
           const r = await api('saveSettings', { countFrom: f.from.value || '' });
-          closeSheet(); await loadState(); render(); toast(r.countFrom ? mdw(r.countFrom) + 'から数えます' : 'はじめの記録から数えます');
+          S.hist = {}; closeSheet(); await loadState(); render(); toast(r.countFrom ? mdw(r.countFrom) + 'から数えます' : 'はじめの記録から数えます');
         } catch (e) { sheetError(e.message); }
       });
     },
@@ -5772,6 +5794,18 @@
     if (S.route.name === 'record' && S.idx && can('record') && recDirty()) { ev.preventDefault(); ev.returnValue = ''; }
   });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.data && S.data.loginAll) syncQueueList().then(() => retryClips()); });
+  // 開いたまま0時（日本時間）をまたいだら読み直す（前の日が「今日」のままにならないように：B-007）。
+  // 入力の途中（シートを開いている・記録をつけている途中）なら読み直さずに知らせる。見ていないときは、戻ったときに下で読み直す
+  async function midnightTick() {
+    if (!S.data || S.loading || S.data.today === L.todayJST() || document.visibilityState !== 'visible') return false;
+    if ($('#sheet-root').innerHTML || (S.route.name === 'record' && S.idx && can('record') && recDirty())) { toast('日付が変わりました。入力が終わったら、画面を下に引っぱって読み直してください'); return false; }
+    await loadState(); render(); return true;
+  }
+  (function armMidnight() {
+    const jst = Date.now() + 9 * 3600000;
+    setTimeout(() => { armMidnight(); midnightTick(); }, 86400000 - (jst % 86400000) + 3000);
+  })();
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__midnight = (d) => { if (d) S.data.today = d; return midnightTick(); }; // 開発時のテスト用：「今日」を前の日にして0時のときと同じことをする
   document.addEventListener('visibilitychange', async () => {
     if (document.visibilityState === 'visible' && PWA.reg) PWA.reg.update().catch(() => {});
     if (document.visibilityState !== 'visible' || !S.data || S.loading) return;

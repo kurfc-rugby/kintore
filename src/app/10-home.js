@@ -42,7 +42,7 @@
   // 週◯回（マスト）の達成。週間は人数、月間は「終わった週」の達成率
   function goalCell(t, pfrom) {
     // 週間・月間とも「週◯回の達成率」。％＋メーター＋内訳1行の同じ形（切り替えで高さが変わらない）
-    const g = t.goal;
+    const g = t.goalMax && t.goalMax !== t.goal ? t.goal + '〜' + t.goalMax : t.goal; // 期間の途中で目標回数が変わったら「週3〜4回」（D-007）
     let r, sub;
     if (S.kind === 'week') {
       const n = t.goalNow + t.goalClosed, ok = t.goalNowOk + t.goalHit;

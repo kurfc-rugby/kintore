@@ -136,7 +136,7 @@
       if (el.dataset.armed !== '1') { el.dataset.armed = '1'; el.textContent = 'もう一度押すと取り消し'; setTimeout(() => { if (el.isConnected) { el.dataset.armed = ''; el.textContent = '取り消す'; } }, 4000); return; }
       try {
         await api('deleteExempt', { id: el.dataset.id });
-        closeSheet(); await loadState(); render(); toast('免除を取り消しました');
+        S.hist = {}; closeSheet(); await loadState(); render(); toast('免除を取り消しました'); // S.hist：部員ページの自己ベスト・連続も新しくする（D-008）
       } catch (e) { toast(e.message, 'err'); }
     },
     'goal-copy': async (el) => { toast((await copyText(goalText(el.dataset.from))) ? 'コピーしました。LINEに貼り付けてください' : 'コピーできませんでした', 'ok'); },
@@ -459,7 +459,7 @@
         try {
           const r = await api('clipApprove', { id: el.dataset.id });
           clipUpdated(r.clip); if (r.records) { replaceDay(r.clip.d, r.records); setData(S.data); }
-          S.clipCache.queue = undefined; S.data.clipQueue = Math.max(0, (S.data.clipQueue || 1) - 1);
+          S.hist = {}; S.clipCache.queue = undefined; S.data.clipQueue = Math.max(0, (S.data.clipQueue || 1) - 1);
           closeSheet(); render(); toast(r.recorded ? '「実施した」にしました' : '問題なしにしました');
         } catch (e) { toast(e.message, 'err'); }
       });
@@ -558,7 +558,7 @@
         try {
           const r = await api('clipCancel', { id: f.id.value, reason: f.reason.value });
           clipUpdated(r.clip); if (r.records) { replaceDay(r.date, r.records); setData(S.data); }
-          S.clipCache = {}; closeSheet(); await loadState(); render(); toast('取り消しました。本人に知らせました' + (r.kept ? '（記録画面で付けた「実施した」は残っています）' : ''));
+          S.hist = {}; S.clipCache = {}; closeSheet(); await loadState(); render(); toast('取り消しました。本人に知らせました' + (r.kept ? '（記録画面で付けた「実施した」は残っています）' : ''));
         } catch (e) { sheetErrorIn(f, e.message); }
       });
     },
@@ -804,7 +804,7 @@
       await busy(btn, async () => {
         try {
           await api('saveExempt', { memberId: f.memberId.value, from: f.from.value, to: f.to.value, reason: f.reason.value, note: f.note.value });
-          closeSheet(); await loadState(); render(); toast(f.memberId.value === 'ALL' ? 'オフ期間を登録しました' : '免除を登録しました');
+          S.hist = {}; closeSheet(); await loadState(); render(); toast(f.memberId.value === 'ALL' ? 'オフ期間を登録しました' : '免除を登録しました');
         } catch (e) { sheetError(e.message); }
       });
     },
@@ -813,7 +813,7 @@
         try {
           const fromNext = f.from && f.from.value === 'next';
           await api('saveSettings', { weekGoal: Number(f.goal.value), weekGoalFrom: fromNext ? 'next' : 'this' });
-          closeSheet(); await loadState(); render(); toast((fromNext ? '来週から' : '今週から') + '週の目標を ' + f.goal.value + '回以上にしました');
+          S.hist = {}; closeSheet(); await loadState(); render(); toast((fromNext ? '来週から' : '今週から') + '週の目標を ' + f.goal.value + '回以上にしました');
         } catch (e) { sheetError(e.message); }
       });
     },
@@ -821,7 +821,7 @@
       await busy(btn, async () => {
         try {
           const r = await api('saveSettings', { countFrom: f.from.value || '' });
-          closeSheet(); await loadState(); render(); toast(r.countFrom ? mdw(r.countFrom) + 'から数えます' : 'はじめの記録から数えます');
+          S.hist = {}; closeSheet(); await loadState(); render(); toast(r.countFrom ? mdw(r.countFrom) + 'から数えます' : 'はじめの記録から数えます');
         } catch (e) { sheetError(e.message); }
       });
     },
@@ -948,6 +948,18 @@
     if (S.route.name === 'record' && S.idx && can('record') && recDirty()) { ev.preventDefault(); ev.returnValue = ''; }
   });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.data && S.data.loginAll) syncQueueList().then(() => retryClips()); });
+  // 開いたまま0時（日本時間）をまたいだら読み直す（前の日が「今日」のままにならないように：B-007）。
+  // 入力の途中（シートを開いている・記録をつけている途中）なら読み直さずに知らせる。見ていないときは、戻ったときに下で読み直す
+  async function midnightTick() {
+    if (!S.data || S.loading || S.data.today === L.todayJST() || document.visibilityState !== 'visible') return false;
+    if ($('#sheet-root').innerHTML || (S.route.name === 'record' && S.idx && can('record') && recDirty())) { toast('日付が変わりました。入力が終わったら、画面を下に引っぱって読み直してください'); return false; }
+    await loadState(); render(); return true;
+  }
+  (function armMidnight() {
+    const jst = Date.now() + 9 * 3600000;
+    setTimeout(() => { armMidnight(); midnightTick(); }, 86400000 - (jst % 86400000) + 3000);
+  })();
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__midnight = (d) => { if (d) S.data.today = d; return midnightTick(); }; // 開発時のテスト用：「今日」を前の日にして0時のときと同じことをする
   document.addEventListener('visibilitychange', async () => {
     if (document.visibilityState === 'visible' && PWA.reg) PWA.reg.update().catch(() => {});
     if (document.visibilityState !== 'visible' || !S.data || S.loading) return;

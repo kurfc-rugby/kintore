@@ -261,6 +261,30 @@ const shot = async (p, name) => { if (SHOT) { require('fs').mkdirSync(SHOT, { re
     await p.context().close();
   }
 
+  {
+    console.log('■ 押し直しても二重にできない（A-012）：要望を送ったあとで HTML が返り、もう一度押した');
+    const { p } = await mk();
+    await register(p, '藤田 新', 'fujita-pin-7');
+    await p.click('form[data-form="register"] button[type="submit"]'); await p.waitForSelector('.board', { timeout: 25000 }); await skipSetup(p);
+    await p.evaluate(() => { location.hash = '#settings'; }); await p.waitForTimeout(1200);
+    await p.click('[data-act="fb-open"]'); await p.waitForSelector('form[data-form="feedback"]');
+    await p.fill('form[data-form="feedback"] textarea[name="text"]', 'A-012 の画面のテスト');
+    await hook(p, '/__html?n=1&op=feedback&status=500&done=1');
+    await opsOf();
+    await p.click('form[data-form="feedback"] button[type="submit"]');
+    await p.waitForFunction(() => /正しい返事がありませんでした/.test((document.querySelector('#sheet-root') || {}).innerText || ''), null, { timeout: 25000 }).catch(() => {});
+    ok(/正しい返事がありませんでした/.test(await p.locator('#sheet-root').innerText()), '送ったあとで HTML が返ると、エラーが出る（届いたかどうかは画面からはわからない）');
+    await p.click('form[data-form="feedback"] button[type="submit"]');
+    await p.waitForFunction(() => [...document.querySelectorAll('.toast')].some((t) => /送りました/.test(t.textContent)), null, { timeout: 25000 }).catch(() => {});
+    ok((await toasts(p)).some((t) => /送りました/.test(t)), 'もう一度押すと「送りました」');
+    const ex = (b) => fetch(new URL('/exec', BASE), { method: 'POST', body: JSON.stringify(b) }).then((r) => r.json());
+    const AD = (await ex({ op: 'state' })).people.find((x) => x.name === '管理 太郎').id;
+    const at = (await ex({ op: 'login', memberId: AD, pin: 'test-admin-1' })).token;
+    const n = (await ex({ op: 'feedbackList', token: at })).feedback.filter((f) => f.text === 'A-012 の画面のテスト').length;
+    const fo = (await opsOf()).filter((o) => /^feedback[#@]/.test(o)).map((o) => o.replace(/@\d+/, ''));
+    ok(n === 1 && fo.join() === 'feedback#,feedback', 'もう一度押しても、要望は1つだけ（2回目はサーバーが1回目の結果を返す）：' + n + '件（' + fo.join(' ') + '）');
+    await p.context().close();
+  }
   ok(errors.length === 0, '画面のエラーなし' + (errors.length ? '：' + errors.join(' / ') : ''));
   console.log('\n合格 ' + pass + ' / 不合格 ' + fail);
   if (fail) console.log('不合格：\n- ' + failed.join('\n- '));

@@ -825,6 +825,19 @@ const MG9 = staffLogin(id['マネ 花子'], 'manager-9-pin');
   ok(again.ok && again.saved === 1 && gas.push.sent.filter((x) => x.url === EPM).length === 0, 'すでに達成した週にもう1回足しても、もう一度は知らせない');
   const rm = api({ op: 'saveRecordsWeek', token: M1, days: [{ date: '2027-01-07', items: [{ memberId: P, done: false }] }] });
   ok(rm.ok && rm.removed === 1 && rm.records.every((x) => !(x[0] === P && x[1] === '2027-01-07')), 'まとめて記録でも取り消せる');
+  // A-010：節目をまたぐ記録を外して付け直しても、同じ節目は2回知らせない
+  api({ op: 'saveRecordsWeek', token: M1, days: [{ date: '2027-01-04', items: [{ memberId: P, done: false }] }] });
+  gas.push.sent.length = 0;
+  const re = api({ op: 'saveRecordsWeek', token: M1, days: [{ date: '2027-01-04', items: [{ memberId: P, done: true }] }] });
+  const would = gas.run('withReq', (f) => f.milestoneNotes_([{ memberId: P, date: '2027-01-04' }]));
+  ok(re.ok && re.saved === 1 && would.length >= 1 && gas.push.sent.filter((x) => x.url === EPM).length === 0,
+    '記録を外して付け直しても、同じ節目（' + would.map((x) => x.kind + x.n).join('・') + '）はもう一度は知らせない（A-010）');
+  const fr = (n, mid) => gas.run('withReq', (f) => f.milestonesFresh_([{ id: mid || 'MS-TEST', kind: 'total', n: n }])).length;
+  ok(fr(10) === 1 && fr(10) === 0 && fr(30) === 1 && fr(10) === 0 && fr(30) === 0, '通算の節目は、知らせたいちばん大きい節目までは、もう知らせない');
+  ok(fr(10, 'MS-OTHER') === 1, 'ほかの部員の節目は別に数える');
+  api({ op: 'saveSettings', token: A, countFrom: '2026-12-01' });
+  ok(fr(10) === 1, '集計を始める日を変えたら、節目は数え直す（もう一度知らせる）');
+  api({ op: 'saveSettings', token: A, countFrom: '' });
   // 新しいメニュー
   gas.setToday('2027-01-11');
   api({ op: 'pushInbox', endpoint: EPM }); gas.push.sent.length = 0;
@@ -1040,7 +1053,9 @@ section('v2.21：見る人向けの作り置き・全期間の連続・目標回
   const next = L.addDays(ws0, 7);
   ok(g.ok && g.weekGoal === 3 && g.goalHist.length === 2 && g.goalHist[1].from === next && g.goalHist[1].goal === 2, '「来週から週2回」：今週は3回のまま、来週の月曜から2回');
   g = api({ op: 'saveSettings', token: A, weekGoal: 4, weekGoalFrom: 'this' });
-  ok(g.weekGoal === 4 && g.goalHist.length === 2 && g.goalHist[1].from === ws0 && g.goalHist[1].goal === 4, '「今週から週4回」：来週の予定は消え、今週から4回');
+  ok(g.weekGoal === 4 && g.goalHist.length === 3 && g.goalHist[1].from === ws0 && g.goalHist[1].goal === 4 && g.goalHist[2].from === next && g.goalHist[2].goal === 2,
+    '「今週から週4回」：今週から4回。来週からの予定（週2回）は知らせなしに消さず、そのまま残す（A-024）');
+  ok(gas.sheet('操作履歴').data.slice(-3).some((x) => x.join('|').includes('週4回') && x.join('|').includes('はそのまま')), '操作履歴にも「予定はそのまま」と残る');
   const s5 = api({ op: 'state' });
   const ix5 = L.buildIndex(s5);
   const nw = (w) => { const n = L.weekNeed(ix5, pm, w, 4); return { n: n.need, want: (g0) => (n.ex >= 7 ? 0 : Math.ceil(g0 * (7 - n.ex) / 7)) }; };
@@ -1048,7 +1063,9 @@ section('v2.21：見る人向けの作り置き・全期間の連続・目標回
   ok(L.goalAt(ix5.goals, L.addDays(ws0, -7), 4) === 3 && L.goalAt(ix5.goals, ws0, 4) === 4 && nl.n === nl.want(3) && nt.n === nt.want(4), '先週は前の回数（3回）、今週は新しい回数（4回）で数える（免除の日があれば、その分減らす）');
   ok(L.streakWeeks(ix5, pm, lastWs, s5.range.from, 4) === full, '回数を上げても、過去の連続は変わらない');
   g = api({ op: 'saveSettings', token: A, weekGoal: 3, weekGoalFrom: 'this' });
-  ok(g.weekGoal === 3 && g.goalHist.length === 1, '元の回数に戻すと、移り変わりも元どおり');
+  ok(g.weekGoal === 3 && g.goalHist.length === 2 && g.goalHist[1].from === next && g.goalHist[1].goal === 2, '今週を元の回数（3回）に戻しても、来週からの予定は残る');
+  g = api({ op: 'saveSettings', token: A, weekGoal: 3, weekGoalFrom: 'next' });
+  ok(g.weekGoal === 3 && g.goalHist.length === 1, '予定をやめる（来週から今と同じ回数を保存）と、移り変わりも元どおり');
   ok(api({ op: 'saveSettings', token: MG21, weekGoal: 2 }).error === 'forbidden', '目標回数を変えられるのは管理者だけ');
   // ---- 操作の記録：シート全体を読まずに書き足す ----
   const logSh = gas.sheet('操作履歴');
@@ -1462,6 +1479,57 @@ section('シートのキャッシュ');
   const te = api0({ op: 'state', token: A, timing: 1 })._t.reads;
   ok(te.some((x) => /^settings:\d/.test(x)) && te.filter((x) => !/:c$/.test(x) && !/^(people|sessions):/.test(x)).length === 1, '手で直した表だけ、シートから読み直す（' + te.join(' ') + '）');
 }
+section('監査Low③：記録・免除・通知（A-012・F-009・A-009・D-007）');
+{
+  // A-012：同じ印（rid）の送り直しは、1回目の結果を返す（押し直しても二重にできない）
+  const fbRows = (t) => gas.sheet('要望・不具合').data.filter((x) => x.includes(t)).length;
+  const fb = { op: 'feedback', token: A, kind: 'idea', text: 'A-012 のテスト', device: 'abcdefabcdefabcd', rid: 'a012a012a012a012' };
+  const f1 = api(fb), f2 = api(fb);
+  ok(f1.ok && f2.ok && f2.again === true && fbRows('A-012 のテスト') === 1, '同じ印で2回送っても1つだけ（2回目は1回目の結果を返す）');
+  ok(api(Object.assign({}, fb, { rid: 'b012b012b012b012' })).ok && fbRows('A-012 のテスト') === 2, '印が違えば、もう1つ作る（わざと2回作るとき）');
+  gas.cache.put('rid:c012c012c012c012', 'busy');
+  ok(api(Object.assign({}, fb, { rid: 'c012c012c012c012' })).error === 'busy' && fbRows('A-012 のテスト') === 2, '1回目がまだ処理中なら「まだ処理しています」と返し、作らない');
+  ok(api(Object.assign({}, fb, { text: '', rid: 'd012d012d012d012' })).ok === false && gas.cache.get('rid:d012d012d012d012') === null, '中身のまちがいで失敗したときは覚えない（直して送り直せる）');
+  ok(api(Object.assign({}, fb, { rid: 'e012e012e012e012' })).ok && api(Object.assign({}, fb, { rid: 'e012e012e012e012' })).again && fbRows('A-012 のテスト') === 3, 'まちがいを直して送り直すと作る（1回だけ）');
+  // F-009：通知の係が混んでいる（429）・障害（5xx）だけなら数えない。宛先が無い（404・410）・断られ続ける（400 など6回）と消す
+  const st9 = api({ op: 'state', token: A });
+  const p9 = st9.members.filter((m) => m.player && m.active)[2];
+  const EP9 = 'https://fcm.googleapis.com/fcm/send/f009-device-0001';
+  api({ op: 'pushRegister', sub: { endpoint: EP9 }, memberId: p9.id, kinds: ['milestone'] });
+  const send9 = () => gas.run('withReq', (f) => f.sendPush_(f.pushTargets_('milestone').filter((r) => r.endpoint === EP9), () => ({ title: 't', body: 'b' })));
+  const fail9 = () => { const sh = gas.sheet('通知の宛先'), h = sh.data[0], row = sh.data.find((x) => x.includes(EP9)); return row ? String(row[h.indexOf('失敗回数')] || '0') : null; };
+  gas.push.respond = (q) => (q.url === EP9 ? 503 : 201); for (let i = 0; i < 8; i++) send9();
+  const a503 = fail9();
+  gas.push.respond = (q) => (q.url === EP9 ? 429 : 201); for (let i = 0; i < 8; i++) send9();
+  ok(a503 === '0' && fail9() === '0', '混雑（429）・障害（503）で8回続けて送れなくても、数えずに宛先を残す（F-009）');
+  gas.push.respond = (q) => (q.url === EP9 ? 400 : 201); for (let i = 0; i < 5; i++) send9();
+  const a400 = fail9(); send9();
+  ok(a400 === '5' && fail9() === null, '断られ続ける（400）と6回目で消す（今までどおり）');
+  gas.push.respond = () => 201;
+  // A-009：在籍していない日（退部後など）には、取り消した記録を戻せない
+  const p8 = st9.members.filter((m) => m.player && m.active)[3], d8 = gas.run('today_');
+  const MX9 = staffLogin(id['マネ 花子'], 'manager-a009-pin');
+  api({ op: 'saveRecords', token: MX9, date: d8, items: [{ memberId: p8.id, done: true }] });
+  api({ op: 'saveRecords', token: MX9, date: d8, items: [{ memberId: p8.id, done: false }] });
+  const x8 = api({ op: 'trash', token: A }).trash.find((y) => y.memberId === p8.id && y.date === d8);
+  api({ op: 'setMemberActive', token: A, id: p8.id, active: false });
+  ok(x8 && api({ op: 'restoreRecord', token: A, id: x8.id }).error === 'not_roster', '在籍を外した人の、在籍していない日の記録は戻せない（A-009）');
+  api({ op: 'setMemberActive', token: A, id: p8.id, active: true });
+  ok(api({ op: 'restoreRecord', token: A, id: x8.id }).ok, '在籍に戻せば、戻せる');
+  // D-007：月の途中で目標回数を変えたとき、月の見出しは「その月の週」の回数。称号は取った週の回数
+  const zm = { id: 'Z1', name: 'Z', player: true, active: true, group: 'FW', position: 'PR', mode: 'self' };
+  const zrec = [];
+  for (let w = '2026-11-02'; w <= '2027-01-25'; w = L.addDays(w, 7)) [0, 1, 2, 3, 4].forEach((k) => zrec.push(['Z1', L.addDays(w, k), 1, 0, 'x']));
+  const zst = { members: [zm], records: zrec, exempts: [], menus: [], goalHist: [{ from: '2000-01-01', goal: 3 }, { from: '2026-12-07', goal: 4 }, { from: '2027-01-18', goal: 5 }] };
+  const zix = L.buildIndex(zst);
+  const dec = L.periodStats(zst, zix, '2026-12-01', '2026-12-31', '2027-01-31', {}).team, jan = L.periodStats(zst, zix, '2027-01-01', '2027-01-31', '2027-01-31', {}).team;
+  ok(dec.goal === 4 && dec.goalMax === 4, '12月（12/7の週から週4回）の見出しは週4回（以前は1日の週＝11月の回数の週3回）（D-007）：' + dec.goal + '〜' + dec.goalMax);
+  ok(jan.goal === 4 && jan.goalMax === 5, '1月の途中（1/18の週）から週5回なら、見出しは「週4〜5回」：' + jan.goal + '〜' + jan.goalMax);
+  const zp = L.personal(zix, zm, '2027-01-31', 5);
+  ok(zp.earned.goal1 && zp.earnedGoal.goal1 === 3 && zp.earnedGoal.s4 === 3 && zp.earnedGoal.s8 === 4, '称号は、取った週の目標回数を覚える（初めての達成は週3回のとき・8週連続は週4回のとき）');
+  ok(L.badgeList(zp.earnedGoal.goal1).find((b) => b.key === 'goal1').name === '週3回クリア', '称号の名前は、取った週の回数で出す（今が週5回でも「週3回クリア」）');
+}
+
 section('通知を押したときに開くページ（E-018）');
 {
   // Service Worker（sw.js）を、まねした self の中で読み込んで、notifUrl を確かめる

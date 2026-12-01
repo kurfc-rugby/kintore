@@ -531,7 +531,12 @@ section('免除の申し込み（選手が申し込み、主将・副主将が�
   ok(api({ op: 'exemptDecide', token: MORI2, id: q1, ok: false }).error === 'decided', '決まったものは、もう変えられない');
   const exm = api({ op: 'state', token: MG }).exempts.find((e) => e.id === ex1.id);
   ok(exm && exm.req === 1 && exm.reason === 'けが', '幹部には、本人の申し込みから（副主将が認めた）とわかる');
+  gas.push.sent.length = 0;
   ok(api({ op: 'deleteExempt', token: MG, id: ex1.id }).ok, 'マネージャーも、申し込みから決まった免除を取り消せる（認めたのが自分でなくても）');
+  // A-008：認めた免除を取り消したら、本人の申し込みも「取り消された」になり、本人に知らせる（知らないうちに未達にならないように）
+  ok(api({ op: 'state', token: ISHI }).exReqs.some((x) => x.id === q1 && x.st === 'revoked' && x.by === id['マネ 花子']), '本人の申し込みも「取り消された」になる（だれが取り消したかも）（A-008）');
+  ok(gas.push.sent.some((x) => /ishi-ex/.test(x.url)) && api({ op: 'pushInbox', endpoint: 'https://fcm.googleapis.com/fcm/send/ishi-ex:APA91b-test' }).messages.some((m) => /免除が取り消されました/.test(m.title)), '本人に「免除が取り消されました」の通知が届く（A-008）');
+  ok(gas.sheet('免除の申し込み').data.some((row) => row.indexOf(q1) >= 0 && row.indexOf('幹部が取り消し') >= 0), 'シートには「幹部が取り消し」と残る');
   r = api({ op: 'exemptRequest', token: ISHI, from: day(10), to: day(12), reason: '試験', note: '前期の試験' });
   ok(api({ op: 'exemptCancel', token: MORI2, id: r.req.id }).error === 'not_found', 'ほかの人の申し込みは取り消せない');
   ok(api({ op: 'exemptCancel', token: ISHI, id: r.req.id }).ok, '本人は、申し込み中なら取り消せる');

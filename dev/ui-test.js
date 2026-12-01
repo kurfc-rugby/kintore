@@ -860,9 +860,10 @@ async function guideOverflow(pg) {
     const gh = await p4.locator('.goal-hist').innerText().catch(() => '');
     ok(/週2回/.test(gh) && /予定/.test(gh) && /週3回/.test(gh), '「来週から週2回」にすると、これまでの回数に「（予定）」で出る');
     await p4.selectOption('form[data-form="goal"] select[name="goal"]', '3');
+    await p4.locator('form[data-form="goal"] label:has(input[value="next"])').click();
     await p4.click('form[data-form="goal"] button[type="submit"]'); await p4.waitForTimeout(1500);
     await p4.click('[data-act="goal-open"]'); await p4.waitForTimeout(500);
-    ok(await p4.locator('.goal-hist').count() === 0, '今週から元の回数に戻すと、移り変わりも元どおり');
+    ok(await p4.locator('.goal-hist').count() === 0, '予定をやめる（来週から今と同じ回数を保存）と、移り変わりも元どおり（「今週から」では予定は消えない：A-024）');
     await p4.keyboard.press('Escape'); await p4.waitForTimeout(300);
     // 文字「特大」×幅360pxでも設定画面がはみ出さない
     await p4.setViewportSize({ width: 360, height: 760 });
@@ -982,6 +983,44 @@ async function guideOverflow(pg) {
     const n1 = +(await page.locator('.board-v .num').first().getAttribute('data-count'));
     ok(n1 === n0 + 1 && await page.evaluate(() => window.__feedN) >= 1, '記録を保存すると、集計をやり直して新しい数字が出る（' + n0 + '回 → ' + n1 + '回）');
     await page.evaluate(() => { window.KLogic.feedEvents = window.__feedOrig; });
+  }
+  { // 監査Low③（管理者でログインしたまま）
+    console.log('■ 監査Low③：目標回数の予定・部員ページの自己ベスト・0時をまたいだとき');
+    const ops = () => page.evaluate(() => fetch('/__ops').then((r) => r.json()));
+    // A-024：予定している目標回数の変更を、設定とシートに出す。「今週から」で保存しても予定は消えない
+    await go('#settings'); await page.click('[data-act="goal-open"]'); await page.waitForSelector('form[data-form="goal"]');
+    const g0 = await page.inputValue('form[data-form="goal"] select[name="goal"]');
+    await page.selectOption('form[data-form="goal"] select[name="goal"]', '4'); await page.locator('form[data-form="goal"] label:has(input[value="next"])').click();
+    await page.click('form[data-form="goal"] button[type="submit"]'); await page.waitForTimeout(1500);
+    ok(/週4回（予定）/.test(await text('[data-act="goal-open"]')), '設定に、予定している目標回数の変更が出る（「来週から週4回」）（A-024）');
+    await page.click('[data-act="goal-open"]'); await page.waitForSelector('form[data-form="goal"]');
+    ok(/予定：.*週4回/.test(await text('.goal-plan')) && /そのまま/.test(await text('.goal-plan')), '週の目標回数のシートにも予定が出て、「今週から」で保存してもそのままと書いてある');
+    await page.click('form[data-form="goal"] button[type="submit"]'); await page.waitForTimeout(1500); // 今週から（今と同じ回数）で保存
+    ok(/週4回（予定）/.test(await text('[data-act="goal-open"]')), '「今週から」で保存しても、来週からの予定は消えない');
+    await page.click('[data-act="goal-open"]'); await page.waitForSelector('form[data-form="goal"]');
+    await page.selectOption('form[data-form="goal"] select[name="goal"]', g0); await page.locator('form[data-form="goal"] label:has(input[value="next"])').click();
+    await page.click('form[data-form="goal"] button[type="submit"]'); await page.waitForTimeout(1500);
+    ok(!/予定/.test(await text('[data-act="goal-open"]')), '「来週から」で今と同じ回数を保存すると、予定はなくなる');
+    // D-008：部員ページを開いたあとで免除を足しても、部員ページの自己ベスト・連続は新しく読み直す（以前は最大2分古いまま）
+    const mid = await page.evaluate(() => window.__api('state', {}).then((r) => r.members.filter((m) => m.player && m.active).slice(-1)[0].id));
+    await go('#member/' + mid); await page.waitForTimeout(1200);
+    await ops();
+    await page.click('[data-act="exempt-new"]'); await page.waitForSelector('form[data-form="exempt"]');
+    const td = await page.evaluate(() => window.KLogic.todayJST());
+    await page.fill('form[data-form="exempt"] input[name="from"]', td); await page.fill('form[data-form="exempt"] input[name="to"]', td);
+    await page.click('form[data-form="exempt"] button[type="submit"]'); await page.waitForTimeout(2500);
+    ok((await ops()).some((o) => /^memberHistory/.test(o)), '免除を足すと、開いている部員ページの自己ベスト・連続も読み直す（D-008）');
+    // B-007：開いたまま0時をまたいだら読み直す。入力の途中なら読み直さずに知らせる
+    await go('#home'); await page.waitForTimeout(500);
+    const y = require('../logic.js').addDays(CLK.today, -1);
+    await go('#settings'); await page.click('[data-act="goal-open"]'); await page.waitForSelector('form[data-form="goal"]');
+    await ops();
+    const r1 = await page.evaluate((d) => window.__midnight(d), y); await page.waitForTimeout(400);
+    ok(r1 === false && (await page.locator('.toast').allInnerTexts()).some((t) => /日付が変わりました/.test(t)) && !(await ops()).some((o) => /^state/.test(o)), 'シートを開いて入力している途中なら、読み直さずに「日付が変わりました」と知らせる（B-007）');
+    await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+    const r2 = await page.evaluate(() => window.__midnight()); await page.waitForTimeout(800);
+    const r3 = await page.evaluate(() => window.__midnight());
+    ok(r2 === true && r3 === false && (await ops()).some((o) => /^state/.test(o)), '入力していなければ、0時をまたいだら自分で読み直して今日の日付になる（B-007）');
   }
   ok(errors.length === 0, '画面のエラーなし' + (errors.length ? ': ' + errors.join(' / ') : ''));
   console.log('\n合格 ' + pass + ' / 不合格 ' + fail);

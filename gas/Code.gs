@@ -10,7 +10,7 @@
  * 最初にやること：スプレッドシートのメニュー「筋トレ管理」→「管理者を登録」
  * 詳しくは 04_ドキュメント/筋トレ管理アプリ_使い方と引き継ぎ.md
  */
-const APP_VERSION = '2.27.5-t2';
+const APP_VERSION = '2.27.5-t3';
 const SCHEMA_VERSION = '12';
 const TZ = 'Asia/Tokyo';
 const SESSION_DAYS = 90;
@@ -117,7 +117,7 @@ const ENC = {
   mgroup: { FW: 'FW', BK: 'BK', ALL: '全体' },
   fbkind: { idea: '要望', bug: '不具合', other: 'その他' },
   clipst: { ok: '実施した', pending: '確認待ち', canceled: '取り消し', draft: '下書き' },
-  exreqst: { pending: '申し込み中', ok: '認めた', no: '認めない', canceled: '本人が取り消し' },
+  exreqst: { pending: '申し込み中', ok: '認めた', no: '認めない', canceled: '本人が取り消し', revoked: '幹部が取り消し' },
   bool: { '1': 'はい', '0': 'いいえ' }
 };
 const FIELD_ENC = {
@@ -216,6 +216,8 @@ function out_(obj) {
 
 let REQ_ = null; // 1回のリクエストの間だけ使う読み取りキャッシュ
 
+/** 押し直しても二重にしない操作（作るもの。A-012）。画面（app.js の ONCE_OPS）と同じ */
+const ONCE_OPS = { saveMenu: 1, copyMenu: 1, saveTemplate: 1, saveExempt: 1, saveExercise: 1, importExercises: 1, guestSave: 1, feedback: 1, exemptRequest: 1, saveBody: 1 };
 /** 「送る」のメモをシートに書かずに済ませる操作（速さが大事なもの）。ほかの操作は、読む前に必ず書く */
 const NO_FLUSH = { clipStart: 1, clipDraft: 1, clipDraftDrop: 1, ping: 1 };
 function handle_(req) {
@@ -243,7 +245,19 @@ function handle_(req) {
     if (!open[op] && ctx.me && ctx.me.mustChange) {
       throw err_('must_change_pin', '先に暗証番号を変更してください。');
     }
-    const res = dispatch_(op, ctx);
+    // 押し直しても二重にできない（A-012）：画面が同じ中身の送り直しに同じ印（rid）を付ける。1回目の結果を10分覚えて、2回目にはそれを返す。
+    // 1回目がまだ動いている間に2回目が来たら「まだ処理中」と返す（ロックを待って二重に作らないように）
+    const rid = ONCE_OPS[op] && /^[0-9a-f]{16,32}$/.test(String(req.rid || '')) ? 'rid:' + req.rid : '';
+    let res = null;
+    if (rid) {
+      const c = CacheService.getScriptCache(), got = c.get(rid);
+      if (got === 'busy') throw err_('busy', '前に押した分を、まだ処理しています。少し待ってから、画面を読み直して確かめてください。');
+      if (got) { res = JSON.parse(got); res.again = true; } else c.put(rid, 'busy', 600);
+    }
+    if (!res) {
+      try { res = dispatch_(op, ctx); } catch (x) { if (rid) CacheService.getScriptCache().remove(rid); throw x; }
+      if (rid) { try { const s = JSON.stringify(res); CacheService.getScriptCache().put(rid, s.length < 90000 ? s : JSON.stringify({ ok: res.ok !== false }), 600); } catch (x) { console.error(x); } }
+    }
     // 書いたあとの最新の情報も一緒に返す（画面が「書く→読み直す」の2往復をしなくて済む）。頼まれたときだけ
     if (req.after && typeof req.after === 'object' && res && res.ok !== false && !NO_AFTER[op]) {
       try {
@@ -2295,7 +2309,7 @@ function opSaveExempt_(ctx) {
 function opDeleteExempt_(ctx) {
   const me = requireRole_(ctx, ['admin', 'manager']);
   const id = String(ctx.req.id || '');
-  return withLock_(function () {
+  const res = withLock_(function () {
     const e = table_('exempts').rows.filter(function (x) { return x.id === id && !x.deletedAt; })[0];
     if (!e) throw err_('not_found', 'その免除は見つかりません。');
     if (me.perm !== 'admin' && (e.memberId === 'ALL' || (e.createdBy !== me.id && !fromExReq_(e)))) throw err_('forbidden', '自分が登録した免除だけ取り消せます。ほかは管理者に頼んでください。');
@@ -2303,8 +2317,21 @@ function opDeleteExempt_(ctx) {
     update_('exempts', e);
     const m = e.memberId === 'ALL' ? null : memberById_(e.memberId);
     log_(me, e.memberId === 'ALL' ? 'オフ期間を取り消し' : '免除を取り消し', (m ? m.name : '部全体') + '：' + e.from + '〜' + e.to + '（' + e.reason + '）');
-    return { ok: true, id: id };
+    // 本人の申し込みを認めてできた免除なら、申し込みも「幹部が取り消し」にして、本人に知らせる（本人は免除のつもりのまま未達にならないように：A-008）
+    const q = setlogOn_() ? table_('exemptReqs').rows.filter(function (r) { return r.exemptId === e.id && r.status === 'ok'; })[0] : null;
+    if (q) { q.status = 'revoked'; q.decidedBy = me.id; q.decidedAt = e.deletedAt; update_('exemptReqs', q); }
+    return { ok: true, id: id, revoked: q ? { m: q.memberId, from: q.from, to: q.to, reason: q.reason } : null };
   });
+  if (res.revoked) {
+    try {
+      const v = res.revoked, span = v.from.slice(5).replace('-', '/') + '〜' + v.to.slice(5).replace('-', '/');
+      sendPush_(pushRowsOf_(v.m), function () {
+        return { title: withEmoji_('📝', '免除が取り消されました'), body: span + '（' + v.reason + '）の免除は取り消されました。この期間も週の目標に数えます。わからないときはマネージャーに聞いてください。', url: './#member/' + v.m, tag: 'exreq' };
+      });
+    } catch (x) { console.error(x); }
+  }
+  delete res.revoked;
+  return res;
 }
 
 function opResetPin_(ctx) {
@@ -2358,13 +2385,20 @@ function opSaveSettings_(ctx) {
       const hist = goalHist_();
       const keep = hist.filter(function (x) { return x.from < from; });
       const prev = keep.length ? keep[keep.length - 1].goal : DEFAULT_WEEK_GOAL;
-      const next = keep.concat(prev === g && keep.length ? [] : [{ from: from, goal: g }]);
+      // その週より後の予定（例：「来週から週4回」）は消さずに残す（以前は「今週から」で保存すると知らせもなく消えていた：A-024）。
+      // 予定をやめるときは、予定の週から今と同じ回数を保存する（同じ回数が続くところは1つにまとめる）
+      const later = hist.filter(function (x) { return x.from > from; });
+      const next = [];
+      keep.concat(prev === g && keep.length ? [] : [{ from: from, goal: g }]).concat(later).forEach(function (x) {
+        if (!next.length || next[next.length - 1].goal !== x.goal) next.push(x);
+      });
       if (JSON.stringify(next) !== JSON.stringify(hist)) {
         const before = weekGoalAt_(from);
         setSetting_('weekGoalHist', JSON.stringify(next));
         setSetting_('weekGoal', String(next[next.length - 1].goal)); // 古い版のアプリ向け
         REQ_.goalHist = null;
-        log_(me, '週の目標回数を変更', '週' + before + '回 → 週' + g + '回（' + Number(from.slice(5, 7)) + '/' + Number(from.slice(8, 10)) + 'の週から）');
+        log_(me, '週の目標回数を変更', '週' + before + '回 → 週' + g + '回（' + Number(from.slice(5, 7)) + '/' + Number(from.slice(8, 10)) + 'の週から）' +
+          (later.length ? '。そのあとの予定（' + later.map(function (x) { return Number(x.from.slice(5, 7)) + '/' + Number(x.from.slice(8, 10)) + 'の週から週' + x.goal + '回'; }).join('・') + '）はそのまま' : ''));
       }
     }
     if (ctx.req.countFrom !== undefined) {
@@ -2969,6 +3003,7 @@ function opRestoreRecord_(ctx) {
     if (!x) throw err_('not_found', 'その記録は見つかりません。すでに戻した可能性があります。');
     if (me.perm !== 'admin' && x.removedBy !== me.id) throw err_('forbidden', '自分が取り消した記録だけ戻せます。ほかは管理者に頼んでください。');
     const m = memberById_(x.memberId);
+    if (!m || !inRoster_(m, x.date)) throw err_('not_roster', 'この日はその部員が在籍していない日（入部前・退部後など）なので、戻せません。'); // A-009
     if (table_('records').rows.some(function (r) { return r.memberId === x.memberId && r.date === x.date; })) {
       throw err_('exists', 'この日はもう記録があるので戻せません。');
     }
@@ -3507,6 +3542,7 @@ function sendPush_(rows, msgOf, opt) {
     const code = rr.getResponseCode(), row = used[i];
     if (code >= 200 && code < 300) { sent++; row.okAt = now; row.failCount = '0'; touched.push(row); }
     else if (code === 404 || code === 410) gone.push(row.endpoint);
+    else if (code === 429 || code >= 500) { /* 通知の係が混んでいる・障害（一時的）：数えない。消すと本人が知らないうちに通知が来なくなる（F-009） */ }
     else { row.failCount = String((parseInt(row.failCount, 10) || 0) + 1); touched.push(row); if (+row.failCount >= 6) gone.push(row.endpoint); }
   });
   if (light && !gone.length && !touched.some(function (x) { return x.failCount !== '0'; })) return { sent: sent, gone: 0 };
@@ -3767,7 +3803,30 @@ function weekStartOf_(d) { return KLogic.weekStart(d); } // 月曜
 /** 保存したあと（ロックの外）で節目を数えて知らせる。失敗しても、保存は成功のまま（F-016） */
 function milestonesAfter_(inserted) {
   if (!inserted || !inserted.length) return;
-  try { notifyMilestones_(milestoneNotes_(inserted)); } catch (x) { console.error(x); }
+  try { notifyMilestones_(milestonesFresh_(milestoneNotes_(inserted))); } catch (x) { console.error(x); }
+}
+/** 同じ節目を2回知らせない（記録を外して付け直したときなど：A-010）。知らせた節目を部員ごとにスクリプトのプロパティ（MS_部員ID）に覚える。
+ *  t … 知らせた通算のいちばん大きい節目、w … 知らせた連続（「週の月曜:週数」の最近8つ）、cf … そのときの集計を始める日（変わったら数え直し） */
+function milestonesFresh_(notes) {
+  if (!notes || !notes.length) return [];
+  const p = PropertiesService.getScriptProperties(), cf = countFrom_(), memo = {}, out = [];
+  const rec = function (id) {
+    if (!memo[id]) {
+      let v = null;
+      try { v = JSON.parse(p.getProperty('MS_' + id) || 'null'); } catch (x) { v = null; }
+      if (!v || v.cf !== cf) v = { t: 0, w: [], cf: cf };
+      memo[id] = { v: v, dirty: false };
+    }
+    return memo[id];
+  };
+  notes.forEach(function (x) {
+    const r = rec(x.id), v = r.v;
+    if (x.kind === 'total') { if (x.n <= v.t) return; v.t = x.n; }
+    else { const k = x.ws + ':' + x.n; if (v.w.indexOf(k) >= 0) return; v.w = v.w.concat([k]).slice(-8); }
+    r.dirty = true; out.push(x);
+  });
+  Object.keys(memo).forEach(function (id) { if (memo[id].dirty) p.setProperty('MS_' + id, JSON.stringify(memo[id].v)); });
+  return out;
 }
 /** 新しく「実施した」になった行から、知らせる節目を拾う（ロックを出てから呼ぶ。今週と先週の分だけ） */
 function milestoneNotes_(inserted) {
@@ -3795,7 +3854,7 @@ function milestoneNotes_(inserted) {
       const st = weekStatus_(m, ws, idx);
       if (st.need === 0 || cnt < st.need || cnt - weeks[ws] >= st.need) return; // 今回で届いたときだけ
       const sk = KLogic.streakAt(idx, m, ws, DEFAULT_WEEK_GOAL);
-      if (sk.now >= 2 && sk.now >= sk.bestBefore) out.push({ id: id, kind: sk.now > sk.bestBefore ? 'best' : 'tie', n: sk.now, goal: st.goal });
+      if (sk.now >= 2 && sk.now >= sk.bestBefore) out.push({ id: id, kind: sk.now > sk.bestBefore ? 'best' : 'tie', n: sk.now, goal: st.goal, ws: ws });
     });
   });
   return out;

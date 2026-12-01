@@ -173,7 +173,14 @@
   }
   function periodStats(state, idx, from, to, today, opt) {
     opt = opt || {};
-    var rows = [], team = { done: 0, notDone: 0, targetDays: 0, doneT: 0, rate: null, active: 0, members: 0, leaderMembers: 0, todayOpen: 0, goal: goalAt(idx.goals, weekStart(from), opt.goal), goalClosed: 0, goalHit: 0, goalNow: 0, goalNowOk: 0, goalNowEx: 0 };
+    var rows = [], team = { done: 0, notDone: 0, targetDays: 0, doneT: 0, rate: null, active: 0, members: 0, leaderMembers: 0, todayOpen: 0, goal: 0, goalMax: 0, goalClosed: 0, goalHit: 0, goalNow: 0, goalNowOk: 0, goalNowEx: 0 };
+    // この期間に数える週（月曜がこの期間にある週）の目標回数。途中で変わっていれば goal〜goalMax（D-007：月の見出しを前の月の回数で出さない）
+    for (var gw = weekStart(from) < from ? addDays(weekStart(from), 7) : weekStart(from); gw <= to; gw = addDays(gw, 7)) {
+      var gg = goalAt(idx.goals, gw, opt.goal);
+      if (!team.goal || gg < team.goal) team.goal = gg;
+      if (gg > team.goalMax) team.goalMax = gg;
+    }
+    if (!team.goal) team.goal = team.goalMax = goalAt(idx.goals, weekStart(from), opt.goal);
     (state.members || []).forEach(function (m) {
       if (!inRosterRange(m, from, to)) return;
       if (!matches(m, opt)) return;
@@ -385,9 +392,10 @@
     goal = goalOf(goal);
     var ds = doneDates(idx, m.id);
     var o = { total: ds.length, first: ds[0] || '', last: ds[ds.length - 1] || '', streakMax: 0, streakNow: 0,
-      bestWeek: { count: 0, from: '' }, bestMonth: { count: 0, month: '' }, goalHits: 0, perfectMonths: [], earned: {} };
+      bestWeek: { count: 0, from: '' }, bestMonth: { count: 0, month: '' }, goalHits: 0, perfectMonths: [], earned: {}, earnedGoal: {} };
     if (!ds.length) return o;
-    var earn = function (k, d) { if (!o.earned[k]) o.earned[k] = d; };
+    // earnedGoal … 週の目標にかかわる称号を取ったときの目標回数（称号の名前は、取った週の回数で出す：D-007）
+    var earn = function (k, d, g) { if (!o.earned[k]) { o.earned[k] = d; if (g) o.earnedGoal[k] = g; } };
     earn('first', ds[0]);
     TOTAL_MARKS.forEach(function (n) { if (ds.length >= n) earn('t' + n, ds[n - 1]); });
     // 月
@@ -404,7 +412,7 @@
     // 週（最初の記録の週から今週まで）
     var streak = 0, monthWeeks = {}, missRun = 0;
     for (var ws = weekStart(ds[0]); ws <= today; ws = addDays(ws, 7)) {
-      var we = addDays(ws, 6), cnt = 0, hitDay = '';
+      var we = addDays(ws, 6), cnt = 0, hitDay = '', gw = goalAt(idx.goals, ws, goal);
       var nd = weekNeed(idx, m, ws, goal);
       for (var i = 0; i < 7; i++) {
         var d = addDays(ws, i), r = getRec(idx, m.id, d);
@@ -412,25 +420,25 @@
       }
       if (cnt > o.bestWeek.count) o.bestWeek = { count: cnt, from: ws };
       var open = we >= today;
-      var mk = ws.slice(0, 7), mw = monthWeeks[mk] || (monthWeeks[mk] = { closed: 0, hit: 0, open: false, end: '' });
+      var mk = ws.slice(0, 7), mw = monthWeeks[mk] || (monthWeeks[mk] = { closed: 0, hit: 0, open: false, end: '', goal: 0 });
       if (nd.need === 0) { if (open) mw.open = true; continue; } // 免除の週はとばす
       var ok = cnt >= nd.need;
-      if (open) mw.open = true; else { mw.closed++; if (ok) mw.hit++; mw.end = we; }
+      if (open) mw.open = true; else { mw.closed++; if (ok) mw.hit++; mw.end = we; mw.goal = gw; }
       if (ok) {
-        if (missRun >= 2 && o.goalHits > 0) earn('back', hitDay); // 2週以上とぎれてから、また達成
+        if (missRun >= 2 && o.goalHits > 0) earn('back', hitDay, gw); // 2週以上とぎれてから、また達成
         missRun = 0;
         o.goalHits++;
-        earn('goal1', hitDay);
+        earn('goal1', hitDay, gw);
         streak++;
         if (streak > o.streakMax) o.streakMax = streak;
-        STREAK_MARKS.forEach(function (n) { if (streak >= n) earn('s' + n, hitDay); });
+        STREAK_MARKS.forEach(function (n) { if (streak >= n) earn('s' + n, hitDay, gw); });
       } else if (!open) { streak = 0; missRun++; }
     }
     o.streakNow = streakWeeks(idx, m, today, ds[0], goal);
     Object.keys(monthWeeks).sort().forEach(function (k) {
       var mw = monthWeeks[k];
       // 月曜がその月にある週が全部終わり、3週以上あって全部達成
-      if (!mw.open && mw.closed >= 3 && mw.hit === mw.closed) { o.perfectMonths.push(k); earn('pm', mw.end); }
+      if (!mw.open && mw.closed >= 3 && mw.hit === mw.closed) { o.perfectMonths.push(k); earn('pm', mw.end, mw.goal); }
     });
     return o;
   }

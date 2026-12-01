@@ -1001,6 +1001,31 @@ async function guideOverflow(pg) {
     await x.c.close();
   }
 
+  console.log('■ 監査Low③：認めた免除を幹部が取り消したら、本人のページに「取り消されました」（A-008）');
+  {
+    const ex = (b) => fetch(new URL('/exec', BASE), { method: 'POST', body: JSON.stringify(b) }).then((r) => r.json());
+    const ppl = (await ex({ op: 'state' })).people;
+    const AO = ppl.find((x) => x.name === '青木 律').id, AD = ppl.find((x) => x.name === '管理 太郎').id;
+    const x = await mk();
+    await x.c.addInitScript(() => { localStorage.setItem('kintoreTest.setupDone', '1'); });
+    await x.p.goto(BASE); await x.p.waitForSelector('.login-gate');
+    await pick(x.p, '青木 律');
+    await x.p.fill('form[data-form="register"] input[name="pin"]', 'aoki-pin-55'); await x.p.fill('form[data-form="register"] input[name="pin2"]', 'aoki-pin-55');
+    await x.p.click('form[data-form="register"] button[type="submit"]'); await x.p.waitForSelector('.board', { timeout: 8000 });
+    for (let i = 0; i < 5 && await x.p.locator('#guide-root [data-act="setup-next"]').count(); i++) { await x.p.click('#guide-root [data-act="setup-next"]'); await x.p.waitForTimeout(400); }
+    const tok = await x.p.evaluate(() => JSON.parse(localStorage.getItem('kintoreTest.token') || '""'));
+    const today = (await ex({ op: 'ping' })).today;
+    const rq = await ex({ op: 'exemptRequest', token: tok, from: today, to: today, reason: 'けが', note: 'A-008 の画面' });
+    const adTok = (await ex({ op: 'login', memberId: AD, pin: 'test-admin-1' })).token;
+    await ex({ op: 'exemptDecide', token: adTok, id: rq.req.id, ok: true });
+    const exId = ((await ex({ op: 'state', token: adTok })).exempts.find((e) => e.memberId === AO && e.note === 'A-008 の画面') || {}).id;
+    ok(!!exId && (await ex({ op: 'deleteExempt', token: adTok, id: exId })).ok, '（申し込みを認めたあと、管理者が免除を取り消す）');
+    await x.p.evaluate((id) => { location.hash = '#member/' + id; }, AO); await x.p.reload(); await x.p.waitForTimeout(2000);
+    const t = await x.p.locator('.exreq-mine').innerText().catch(() => '');
+    ok(/取り消されました/.test(t) && /管理 太郎が取り消しました/.test(t), '本人のページの免除に「取り消されました（管理 太郎が取り消しました）」と出る：' + t.replace(/\s+/g, ' ').slice(0, 80));
+    await x.c.close();
+  }
+
   ok(errors.length === 0, '画面のエラーなし' + (errors.length ? '：' + errors.join(' / ') : ''));
   console.log('\n合格 ' + pass + ' / 不合格 ' + fail);
   if (fail) console.log('不合格：\n- ' + failed.join('\n- '));
