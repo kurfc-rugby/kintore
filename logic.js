@@ -338,10 +338,22 @@
   var STREAK_MARKS = [4, 8, 12, 26, 52];
   var MONTH_MARKS = [10, 15, 20];
   var TOTAL_MARKS = [10, 30, 50, 100, 200, 300, 500];
+  /** その人が「実施した」日（古い順）。
+   *  部員ごとの一覧は、はじめて呼ばれたときに記録を1回なめて作っておく（F-018：部員ごとに全部の記録をなめていて、
+   *  150人・1年分でホームの描き直しに0.7秒かかっていた）。idx.rec は buildIndex のあと書きかえないので、作り直しは要らない */
   function doneDates(idx, id) {
-    var out = [], k;
-    for (k in idx.rec) { if (k.indexOf(id + '|') === 0 && idx.rec[k].s === 1) out.push(k.slice(id.length + 1)); }
-    return out.sort();
+    var by = idx._done;
+    if (!by) {
+      by = Object.create(null);
+      for (var k in idx.rec) {
+        if (idx.rec[k].s !== 1) continue;
+        var i = k.indexOf('|'), mid = k.slice(0, i);
+        (by[mid] || (by[mid] = [])).push(k.slice(i + 1));
+      }
+      for (var x in by) by[x].sort();
+      Object.defineProperty(idx, '_done', { value: by, enumerable: false, configurable: true });
+    }
+    return (by[id] || []).slice();
   }
   /**
    * 週ごと・月ごとの集計と、称号を取った日。

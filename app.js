@@ -2,8 +2,22 @@
 (function () {
   'use strict';
   const L = window.KLogic;
+  // 集計の作り置き（F-018）：同じデータ（S.idx）のあいだは、同じ集計をやり直さない（描き直すたびに全員の集計をしていた）。
+  // データを読み直す（setData）と S.idx が新しくなるので、作り置きも捨てる。部員の履歴など、ほかの索引のときは覚えない
+  const MEMO = { idx: null, m: new Map() };
+  function memo(name, idx, key, fn) {
+    if (!idx || idx !== S.idx) return fn();
+    if (MEMO.idx !== idx) { MEMO.idx = idx; MEMO.m.clear(); }
+    const k = name + '|' + key;
+    if (!MEMO.m.has(k)) MEMO.m.set(k, fn());
+    return MEMO.m.get(k);
+  }
+  const periodStats = (d, idx, from, to, today, opt) => memo('ps', idx, [from, to, today, JSON.stringify(opt || {})].join('|'), () => L.periodStats(d, idx, from, to, today, opt));
+  const slipList = (d, idx, today, g, ts) => memo('slip', idx, [today, g, ts].join('|'), () => L.slipList(d, idx, today, g, ts));
+  const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
+  const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.27.4-t3';
+  const VERSION = '2.27.4-t4';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -772,12 +786,12 @@
   // ---------- ホーム ----------
   function vHome() {
     const d = S.data, today = d.today, p = curPeriod(), pv = L.prevPeriod(S.kind, p.from);
-    const cur = L.periodStats(d, S.idx, p.from, p.to, today, { goal: goal() });
+    const cur = periodStats(d, S.idx, p.from, p.to, today, { goal: goal() });
     const isNow = today >= p.from && today <= p.to;
     // 途中の週・月は、前の期間も「同じ時点まで」で比べる（月の半ばに前の月まるごとと比べない）
     const span = Math.round((Date.parse(today) - Date.parse(p.from)) / 864e5);
     const pvTo = isNow && L.addDays(pv.from, span) < pv.to ? L.addDays(pv.from, span) : pv.to;
-    const pre = L.periodStats(d, S.idx, pv.from, pvTo, today, { goal: goal() });
+    const pre = periodStats(d, S.idx, pv.from, pvTo, today, { goal: goal() });
     const rk = L.rank(cur.rows, 'count');
     const ranked = rk.filter((r) => r.rank !== null);
     const prevWord = (S.kind === 'week' ? '前の週' : '前の月') + (pvTo !== pv.to ? 'の同じ時点' : '');
@@ -853,7 +867,7 @@
   /** LINE に貼る文章（その週の「まだの人」） */
   function goalText(from) {
     const d = S.data, today = d.today, to = L.addDays(from, 6), g = goalFor(from);
-    const st = L.periodStats(d, S.idx, from, to, today, { goal: g });
+    const st = periodStats(d, S.idx, from, to, today, { goal: g });
     const list = st.rows.filter((r) => r.goal.weeks.length).map((r) => Object.assign({ w: r.goal.weeks[0] }, r));
     const open = to >= today;
     const miss = list.filter((r) => !r.w.exempt && !r.w.ok);
@@ -978,8 +992,8 @@
   }
   function monthAwards(from) {
     const d = S.data, today = d.today, p = L.monthRange(from), pv = L.prevPeriod('month', p.from);
-    const cur = L.periodStats(d, S.idx, p.from, p.to, today, { goal: goal() });
-    const pre = L.periodStats(d, S.idx, pv.from, pv.to, today, { goal: goal() });
+    const cur = periodStats(d, S.idx, p.from, p.to, today, { goal: goal() });
+    const pre = periodStats(d, S.idx, pv.from, pv.to, today, { goal: goal() });
     return { p: p, a: awardsOf(cur.rows, pre.rows), open: today <= p.to };
   }
   function awardText(from) {
@@ -1083,7 +1097,7 @@
     return hit;
   }
   function pinchBlock() {
-    const list = L.pinchList(S.data, S.idx, S.data.today, goal(), S.data.range.from);
+    const list = pinchList(S.data, S.idx, S.data.today, goal(), S.data.range.from);
     if (!list.length) return '';
     const g = goal();
     return '<div class="pinch"><h3 class="sub3">連続記録がピンチ<small>' + list.length + '人</small></h3>' +
@@ -1092,7 +1106,7 @@
         '<span class="pinch-v">あと<b class="num">' + r.left + '</b>回<small>' + (r.slack < 0 ? '今週は届かない' : '残り' + r.daysLeft + '日') + '</small></span></a></li>').join('') + '</ul></div>';
   }
   function feedBlock() {
-    const ev = L.feedEvents(S.data, S.idx, S.data.today, goal(), S.data.life || {}, 10);
+    const ev = feedEvents(S.data, S.idx, S.data.today, goal(), S.data.life || {}, 10);
     if (!ev.length) return '';
     const FIRST = 4;
     const li = (e) => {
@@ -1115,7 +1129,7 @@
   function versusBlock(p) {
     const d = S.data;
     const side = (g) => {
-      const st = L.periodStats(d, S.idx, p.from, p.to, d.today, { goal: goal(), group: g });
+      const st = periodStats(d, S.idx, p.from, p.to, d.today, { goal: goal(), group: g });
       const t = st.team, n = st.rows.length;
       const ach = S.kind === 'week' ? (t.goalNow + t.goalClosed ? (t.goalNowOk + t.goalHit) / (t.goalNow + t.goalClosed) : null) : (t.goalClosed ? t.goalHit / t.goalClosed : null);
       return { g: g, n: n, done: t.done, per: n ? t.done / n : 0, ach: ach };
@@ -1142,7 +1156,7 @@
   }
   function slipBlock() {
     if (!can('record') && !can('menu')) return '';
-    const list = L.slipList(S.data, S.idx, S.data.today, goal(), teamStart());
+    const list = slipList(S.data, S.idx, S.data.today, goal(), teamStart());
     if (!list.length) return '';
     const FIRST = 6;
     const li = (r) => '<li><a href="#member/' + r.id + '"><span class="slip-n">' + esc(r.name) + '<small>先週' + r.weeks[1].count + '回・先々週' + r.weeks[0].count + '回・' +
@@ -1239,7 +1253,7 @@
     let h = periodBar() + '<div class="fbar"><div class="seg wide2" role="group" aria-label="表示">' +
       [['list', '順位'], ['stats', '分析']].map((x) => '<button data-act="rank-tab" data-v="' + x[0] + '" aria-pressed="' + (tab === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div>';
     if (tab === 'stats') return h + rankStats(p);
-    const cur = L.periodStats(d, S.idx, p.from, p.to, d.today, filterOpt());
+    const cur = periodStats(d, S.idx, p.from, p.to, d.today, filterOpt());
     const rk = L.rank(cur.rows, S.sort);
     h += filterBar(S.group, 'f');
     if (!rk.length) return h + emptyState('people', '表示できる部員がいません', S.group !== 'ALL' || S.position ? '絞り込みを「全体」に戻してみてください。' : '');
@@ -1256,7 +1270,7 @@
   /** ランキングの「分析」：FW対BK・ポジション別・達成率の分布・週ごとの達成（月間）・集計のルール */
   function rankStats(p) {
     const d = S.data;
-    const all = L.periodStats(d, S.idx, p.from, p.to, d.today, { goal: goal() });
+    const all = periodStats(d, S.idx, p.from, p.to, d.today, { goal: goal() });
     let h = versusBlock(p) + formationBlock(p) + spreadBlock(all.rows);
     if (S.kind === 'month') h += continuityBlock(all.rows);
     h += '<details class="rules"><summary><h3>集計のルール</h3></summary><ul>' +
@@ -1319,7 +1333,7 @@
   // ---------- 部員 ----------
   function vMembers() {
     const d = S.data, mo = L.monthRange(d.today);
-    const st = L.periodStats(d, S.idx, mo.from, mo.to, d.today);
+    const st = periodStats(d, S.idx, mo.from, mo.to, d.today);
     const cnt = {};
     st.rows.forEach((r) => { cnt[r.id] = r; });
     const act = d.members.filter((m) => m.active);
@@ -3146,7 +3160,7 @@
     }
     tip.style.left = tx / k + 'px'; tip.style.top = ty / k + 'px';
   }
-  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__tourEl = () => TOUR && TOUR.el; window.__clipCacheClear = () => { S.clipCache = {}; S.clipErr = {}; }; window.__guideOpen = (i, fakePush) => { if (fakePush && !PUSH.endpoint) PUSH.endpoint = 'https://example.invalid/dev'; openGuide(i); return guideList().length; }; window.__setupOpen = (i) => { openSetup(() => {}); if (SETUP && i) setupGo(i); return SETUP ? SETUP.list.length : 0; }; window.__clipThumbReset = () => { S.clipThumb = {}; THUMB.asked = {}; }; window.__api = (op, payload, opt) => api(op, payload, opt); window.__net = () => ({ n: NET.n, bg: NET.bg, q: NET.q.length }); } // 開発時のテスト用
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__tourEl = () => TOUR && TOUR.el; window.__clipCacheClear = () => { S.clipCache = {}; S.clipErr = {}; }; window.__guideOpen = (i, fakePush) => { if (fakePush && !PUSH.endpoint) PUSH.endpoint = 'https://example.invalid/dev'; openGuide(i); return guideList().length; }; window.__setupOpen = (i) => { openSetup(() => {}); if (SETUP && i) setupGo(i); return SETUP ? SETUP.list.length : 0; }; window.__clipThumbReset = () => { S.clipThumb = {}; THUMB.asked = {}; }; window.__api = (op, payload, opt) => api(op, payload, opt); window.__net = () => ({ n: NET.n, bg: NET.bg, q: NET.q.length }); window.__render = () => { const t = performance.now(); render(); return performance.now() - t; }; } // 開発時のテスト用
   function endTour(done) {
     if (!TOUR) return;
     const t = TOUR; TOUR = null;

@@ -964,6 +964,24 @@ async function guideOverflow(pg) {
     await page.click('[data-act="promo-discard"]'); await page.waitForTimeout(1500);
     ok(await count('form[data-form="promoteResume"]') === 0 && /続きをやめました/.test(await text('.toast').catch(() => '')), '「続きをやめる」で続きの画面とお知らせが消える');
   }
+  { // F-018：ホームの集計は、同じデータのあいだはやり直さない。保存したら新しい数字になる
+    console.log('■ ホームの集計の作り置き（F-018）');
+    await go('#home'); await page.waitForTimeout(300);
+    await page.evaluate(() => { const L = window.KLogic; window.__feedN = 0; const f = L.feedEvents; L.feedEvents = function () { window.__feedN++; return f.apply(this, arguments); }; window.__feedOrig = f; });
+    const ms = await page.evaluate(() => [window.__render(), window.__render(), window.__render()]);
+    ok(await page.evaluate(() => window.__feedN) === 0, 'データが同じあいだは、描き直しても「最近の達成」などの集計をやり直さない（描き直し ' + ms.map((x) => Math.round(x)).join('・') + 'ms）');
+    const n0 = +(await page.locator('.board-v .num').first().getAttribute('data-count'));
+    await go('#record'); await page.waitForSelector('.rec-row');
+    const row = page.locator('.rec-row:not(.on):not(.locked)').first();
+    await row.locator('.rec-btn').click();
+    await page.click('[data-act="rec-confirm"]'); await page.waitForSelector('[data-act="rec-save"]');
+    await page.click('[data-act="rec-save"]');
+    await page.waitForFunction(() => [...document.querySelectorAll('.toast')].some((t) => /保存しました/.test(t.textContent)), null, { timeout: 6000 }).catch(() => {});
+    await go('#home'); await page.waitForTimeout(400);
+    const n1 = +(await page.locator('.board-v .num').first().getAttribute('data-count'));
+    ok(n1 === n0 + 1 && await page.evaluate(() => window.__feedN) >= 1, '記録を保存すると、集計をやり直して新しい数字が出る（' + n0 + '回 → ' + n1 + '回）');
+    await page.evaluate(() => { window.KLogic.feedEvents = window.__feedOrig; });
+  }
   ok(errors.length === 0, '画面のエラーなし' + (errors.length ? ': ' + errors.join(' / ') : ''));
   console.log('\n合格 ' + pass + ' / 不合格 ' + fail);
   await browser.close();

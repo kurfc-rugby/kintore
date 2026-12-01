@@ -429,6 +429,18 @@ section('自己ベスト・称号・ピンチ・最近の達成（集計）');
   ok(ev.some((e) => e.id === 'q' && e.key === 'g:2026-11-02' && e.streak === 2), '先週の週の目標の達成が出る（連続の週数つき）');
   ok(ev.some((e) => e.id === 'q' && e.key === 'c:50' && e.date === '2026-11-11'), '通算50回になった日が出る');
   ok(!ev.some((e) => e.id === 'p' && e.kind === 'goal'), '達成していない週は出ない');
+  // F-018：部員ごとの「実施した」日は、記録を1回なめて作った一覧から出す（前は部員ごとに全部の記録をなめていた）
+  {
+    const recs = [];
+    const ids = ['a1', 'a10', 'b2', 'c3'];
+    for (let i = 0; i < 60; i++) ids.forEach((m, k) => { if ((i + k) % 3) recs.push([m, L.addDays('2026-09-01', i), (i + k) % 5 ? 1 : 0, 0, 'x']); });
+    const ix = L.buildIndex({ records: recs });
+    const brute = (m) => Object.keys(ix.rec).filter((key) => key.indexOf(m + '|') === 0 && ix.rec[key].s === 1).map((key) => key.slice(m.length + 1)).sort();
+    ok(ids.every((m) => JSON.stringify(L.doneDates(ix, m)) === JSON.stringify(brute(m))) && L.doneDates(ix, 'zz').length === 0, '部員ごとの「実施した」日の一覧が、全部の記録をなめたときと同じ（IDの頭が同じ人（a1・a10）も混ざらない）');
+    const once = ix._done, got = L.doneDates(ix, 'a1');
+    got.push('9999-01-01');
+    ok(ix._done === once && L.doneDates(ix, 'a1').indexOf('9999-01-01') < 0, '一覧は1回だけ作り、返す配列を書きかえても一覧は変わらない');
+  }
 })();
 ROLE('村上 樹', 'マネージャー');
 const MX = staffLogin(id['村上 樹'], 'manager-x-pin');
