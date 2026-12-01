@@ -20,7 +20,8 @@ seedMaster(gas, [
 const api0 = gas.api;
 let tcChecks = 0;
 const tcBad = [];
-const tcStrip = (s) => JSON.stringify(s, (k, v) => (k === '_t' ? undefined : v));
+// now（サーバーの今の時刻：D-013）は読むたびに変わるので、いちばん外側の now だけ比べない
+const tcStrip = (s) => JSON.stringify(s, function (k, v) { return k === '_t' || (k === 'now' && this === s) ? undefined : v; });
 const NO_AFTER_T = { ping: 1, state: 1, login: 1, logout: 1, register: 1, viewLogin: 1, changePin: 1, clipStart: 1, clipDraft: 1, clipDraftDrop: 1, clipUpload: 1, clipVideo: 1, clips: 1, clipThumbs: 1, icons: 1, logs: 1, sessions: 1, trash: 1, feedbackList: 1, memberHistory: 1, menuArchive: 1, pushInbox: 1, pushMove: 1, clientError: 1 };
 let afChecks = 0;
 const afBad = [];
@@ -855,6 +856,128 @@ section('幹部も自分の動画は自分で判断できない（E-005）');
   ok(r.error === 'own_clip', '自分の動画を自分で取り消すこともできない');
   const mq = api({ op: 'clips', token: MG, queue: true, from: jst(60 * 24 * 3).slice(0, 10), to: jst(0).slice(0, 10) });
   ok(mq.clips.some((c) => c.id === u2.clip.id) && api({ op: 'clipApprove', token: MG, id: u2.clip.id }).ok, 'ほかの幹部の一覧には出て、今までどおり判断できる');
+}
+section('動画の確認：審議がつき直したとき・古い動画・取り消された動画・自分の動画・在籍していない日・時計（Low④）');
+{
+  const td = gas.run('today_');
+  const ps = api({ op: 'state' }).people;
+  const NB = ps.find((x) => x.name === '新規 部員').id;
+  const TB = api({ op: 'login', memberId: NB, pin: 'e001-pin-3' }).token;
+  const MO = id['森 健太'], IS = id['石川 大地'], AD = id['橋本 侑青'];
+  let seq = 0;
+  // 動画の行を直接入れる（日付・状態・審議・消えた日を決めて試すため）
+  const mk = (o) => {
+    seq++;
+    const c = Object.assign({ id: 'CLOW4' + String(seq).padStart(7, '0'), memberId: MO, date: L.addDays(td, -3), recordedAt: '', uploadedAt: '', fileId: 'low4-file-' + seq, mime: 'video/mp4', size: 100, code: 0,
+      status: 'ok', flags: '[]', canceledBy: '', canceledAt: '', reason: '', checkedBy: '', deletedAt: '' }, o);
+    if (!c.recordedAt) c.recordedAt = c.date + ' 18:0' + (seq % 10) + ':00';
+    if (!c.uploadedAt) c.uploadedAt = c.recordedAt;
+    gas.run('withReq', (f) => f.insert_('clips', [c]));
+    return c.id;
+  };
+  const queue = (tok) => api({ op: 'clips', token: tok, queue: true, from: L.addDays(td, -35), to: td }).clips; // 古い画面は35日分を頼む
+  const inQ = (tok, cid) => queue(tok).some((c) => c.id === cid);
+  const MEP4 = 'https://fcm.googleapis.com/fcm/send/low4-manager:APA91b-test';
+  ok(api({ op: 'pushRegister', token: MG, sub: { endpoint: MEP4 }, memberId: '', kinds: ['clipq'] }).ok, '（準備）マネージャーが「動画の確認」の通知を受け取る');
+  const toMG = () => gas.push.sent.filter((x) => x.url === MEP4).length;
+
+  // A-002：「問題なし」にした動画に、新しく審議がつくと、確認の一覧に戻る
+  const c1 = mk({ date: L.addDays(td, -3), flags: JSON.stringify([IS]) });
+  ok(inQ(MG, c1), '（準備）審議のついた動画は、確認の一覧に出る');
+  let r = api({ op: 'clipApprove', token: MG, id: c1 });
+  ok(r.ok && !r.recorded && !inQ(MG, c1), '（準備）「問題なし」を押すと、一覧から外れる');
+  gas.push.sent.length = 0;
+  r = api({ op: 'clipFlag', token: TB, id: c1, on: true });
+  ok(r.ok && r.clip.mine && inQ(MG, c1), '「問題なし」のあとに、別の人が新しく「審議」を押すと、確認の一覧に戻る（A-002）');
+  ok(toMG() === 1, '一覧に戻ったことは、幹部に通知で届く（審議が2人目でも）');
+  ok(api({ op: 'clipApprove', token: MG, id: c1 }).ok && !inQ(MG, c1), '（準備）もう一度「問題なし」');
+  gas.push.sent.length = 0;
+  r = api({ op: 'clipFlag', token: TB, id: c1, on: true });
+  ok(r.ok && !inQ(MG, c1) && toMG() === 0, 'もう押してある人の「審議」がもう一度届いても（二重に送られても）、一覧に戻らない・通知もしない');
+  ok(api({ op: 'clipFlag', token: TB, id: c1, on: false }).ok && !inQ(MG, c1), '審議を取り消しても、一覧には戻らない');
+  ok(api({ op: 'clipFlag', token: TB, id: c1, on: true }).ok && inQ(MG, c1), '同じ人が審議を外してまた押すと、また一覧に戻る（そう決めた）');
+  ok(api({ op: 'clipApprove', token: MG, id: c1 }).ok, '（片づけ）「問題なし」');
+  { // 確認待ちを幹部が「実施した」にしたあと（確認ずみ）に審議がついたときも、一覧に戻る
+    const cp = mk({ date: L.addDays(td, -2), status: 'pending' });
+    ok(api({ op: 'clipApprove', token: MG, id: cp }).recorded && !inQ(MG, cp), '（準備）確認待ちを確認して「実施した」に');
+    ok(api({ op: 'clipFlag', token: TB, id: cp, on: true }).ok && inQ(MG, cp), '確認して「実施した」にした動画も、新しく審議がつくと一覧に戻る');
+    ok(api({ op: 'clipApprove', token: MG, id: cp }).ok && !inQ(MG, cp), '（片づけ）「問題なし」');
+  }
+
+  // A-003：35日より前の確認待ち・審議も、動画が残っている3か月の間は一覧に出る。消えた動画には何もできない
+  const c2 = mk({ date: L.addDays(td, -50), status: 'pending' });
+  const c3 = mk({ date: L.addDays(td, -60), flags: JSON.stringify([IS]) });
+  const c4 = mk({ date: L.addDays(td, -100), status: 'pending', deletedAt: L.addDays(td, -10) + ' 04:00:00' });
+  const c4b = mk({ date: L.addDays(td, -80), flags: JSON.stringify([IS]), deletedAt: L.addDays(td, -5) + ' 04:00:00' }); // 3か月より前でなくても、動画が消えていれば
+  let q = queue(MG);
+  ok(q.some((c) => c.id === c2) && q.some((c) => c.id === c3), '35日より前の確認待ち・審議も、確認の一覧に出る（画面が35日分だけ頼んでも）（A-003）');
+  ok(!q.some((c) => c.id === c4) && !q.some((c) => c.id === c4b), '動画が消えたものは、一覧に出ない（3か月より前のもの・ほかの理由で消えたもの）');
+  const cnt = api({ op: 'state', token: MG }).clipQueue;
+  ok(cnt === q.length && cnt >= 2, '確認が要る数も、一覧の本数と同じ（' + cnt + '・一覧 ' + q.length + '）');
+  r = api({ op: 'clipApprove', token: MG, id: c4 });
+  ok(r.error === 'gone' && /記録の画面/.test(r.message), '消えた動画は、確認できない（外すときは記録の画面から、と出る）');
+  ok(api({ op: 'clipCancel', token: MG, id: c4, reason: '古い' }).error === 'gone', '消えた動画は、取り消せない');
+  ok(api({ op: 'clipFlag', token: TB, id: c4b, on: true }).error === 'gone', '消えた動画には、審議を押せない');
+  r = api({ op: 'clipApprove', token: MG, id: c2 });
+  ok(r.ok && r.recorded && r.records.some((x) => x[0] === MO && x[1] === L.addDays(td, -50) && x[2] === 1), '50日前の確認待ちも、確認すると「実施した」になる');
+  { // 書いたあとに一緒に返す最新の情報にも、サーバーの今の時刻（D-013）
+    const t0 = Date.now() + gas.clock.offset;
+    const w = api0({ op: 'clipApprove', token: MG, id: c3, after: {} });
+    ok(w.ok && !w.recorded && w._state && typeof w._state.now === 'number' && Math.abs(w._state.now - t0) < 5000, '60日前の審議の動画も「問題なし」にできる・書いたあとの最新の情報に今の時刻がつく');
+  }
+  ok(!queue(MG).some((c) => c.id === c2 || c.id === c3), '確認したものは、一覧から外れる');
+
+  // A-022：ほかの幹部が先に取り消していた動画は、「すでに取り消されています」と出る（「見つかりません」ではなく）
+  const c5 = mk({ date: L.addDays(td, -4), status: 'canceled', canceledBy: AD, canceledAt: L.addDays(td, -1) + ' 10:00:00', reason: 'ジムではない', checkedBy: AD, flags: JSON.stringify([IS]) });
+  r = api({ op: 'clipApprove', token: MG, id: c5 });
+  ok(r.error === 'canceled' && /すでに取り消されています/.test(r.message), '先に取り消された動画を「問題なし」にしようとすると、すでに取り消されていると出る（A-022）');
+  r = api({ op: 'clipFlag', token: TB, id: c5, on: true });
+  ok(r.error === 'canceled' && /すでに取り消されています/.test(r.message), '審議も同じ');
+  ok(api({ op: 'clipCancel', token: MG, id: c5, reason: '二重' }).already, '取り消しは今までどおり（もう取り消してある、と返す）');
+  ok(api({ op: 'clipApprove', token: MG, id: 'CNOTHERE0000' }).error === 'not_found', '無い動画は、今までどおり「見つかりません」');
+
+  // A-004：自分の動画でついた「実施した」は、自分（管理者で選手）でも記録の画面から外せない
+  {
+    const atA = jst(1), dayA = atA.slice(0, 10);
+    const ua = api({ op: 'clipUpload', token: A, mime: 'video/mp4', data: Buffer.from('low4-admin-' + 'z'.repeat(2000)).toString('base64'), thumb, recordedAt: atA, code: gas.run('withReq', (f) => f.clipCode_(dayA)) });
+    ok(ua.ok && ua.clip.st === 'ok' && ua.recorded, '（準備）管理者（選手）が自分の動画を出して「実施した」がつく' + (ua.ok ? '' : '：' + JSON.stringify(ua).slice(0, 100)));
+    r = api({ op: 'saveRecords', token: A, date: dayA, items: [{ memberId: AD, done: false }] });
+    const still = api({ op: 'state', token: A }).records.some((x) => x[0] === AD && x[1] === dayA && x[2] === 1);
+    ok(r.ok && r.rejected && r.rejected[0] && r.rejected[0].reason === 'from_video' && /ほかの幹部/.test(r.rejected[0].message) && still, '自分の動画でついた「実施した」は、自分でも記録の画面から外せない（ほかの幹部に動画を取り消してもらう、と出る）（A-004）');
+    ok(api({ op: 'clipCancel', token: MG, id: ua.clip.id, reason: '確認のため' }).removed, '（片づけ）ほかの幹部が動画を取り消すと外れる');
+  }
+
+  // A-005：入部前・退部後の日の確認待ちは、確認しても「実施した」にしない（動画もそのまま）
+  {
+    const start0 = (api({ op: 'state', token: A }).members.find((m) => m.id === NB) || {}).start || '';
+    const c6 = mk({ memberId: NB, date: L.addDays(td, -20), status: 'pending' });
+    ok(api({ op: 'saveMember', token: A, member: { id: NB, start: L.addDays(td, -10) } }).ok, '（準備）新規 部員の開始日を10日前にする（20日前は入部前）');
+    r = api({ op: 'clipApprove', token: MG, id: c6 });
+    const c6q = queue(MG).find((c) => c.id === c6);
+    const rec6 = api({ op: 'state', token: A, from: L.addDays(td, -25), to: td }).records.some((x) => x[0] === NB && x[1] === L.addDays(td, -20));
+    ok(r.error === 'not_in_roster' && /記録の対象ではない日/.test(r.message) && c6q && c6q.st === 'pending' && !rec6, '入部前の日の確認待ちは「実施した」にできない・動画は確認待ちのまま・記録もつかない（A-005）');
+    ok(api({ op: 'clipCancel', token: MG, id: c6, reason: '入部前' }).ok, '取り消すことはできる');
+    api({ op: 'saveMember', token: A, member: { id: NB, start: start0 } });
+  }
+
+  // D-013：サーバーの今の時刻を返す（画面がスマホの時計のずれを知る）
+  {
+    const t0 = Date.now() + gas.clock.offset;
+    const p = api({ op: 'ping' });
+    ok(typeof p.now === 'number' && Math.abs(p.now - t0) < 5000, 'ping は、サーバーの今の時刻を返す（D-013）');
+    const sm = api({ op: 'state', token: MORI2 }), sv = api({ op: 'state' }), sa = api({ op: 'state', token: A });
+    ok([sm, sv, sa].every((x) => typeof x.now === 'number' && Math.abs(x.now - t0) < 5000), 'state も今の時刻を返す（部員・ログインしていない人・幹部）');
+    // 部員に見せる state の作り置き（キャッシュ）には、時刻を入れない（入れると、作ったときの古い時刻を返してしまう）
+    const sm1 = api0({ op: 'state', token: MORI2 }); // 作り置きを作る（上の読み方は、確かめのために作り置きを消している）
+    const all = gas.cache._all;
+    const bases = Object.keys(all).filter((k) => /^st:/.test(k) && /^\d+$/.test(all[k]));
+    const cached = bases.map((k) => { let z = ''; for (let i = 0; i < +all[k]; i++) z += all[k + ':' + i] || ''; try { return JSON.parse(require('zlib').gunzipSync(Buffer.from(z, 'base64')).toString('utf8')); } catch (x) { return null; } });
+    ok(cached.length > 0 && cached.every((x) => x && x.base && x.base.members && x.base.now === undefined && x.now === undefined), '部員に見せる state の作り置きには、時刻が入っていない（' + cached.length + '）');
+    const wait = Date.now() + 30; while (Date.now() < wait) { /* 30ミリ秒待つ */ }
+    const sm2 = api0({ op: 'state', token: MORI2 });
+    ok(sm1.now && sm2.now > sm1.now, '作り置きを使っても、時刻はその都度の今の時刻');
+  }
+  api({ op: 'pushUnregister', sub: { endpoint: MEP4 } });
 }
 section('暗証番号の決まり・まちがいの数え方（E-008）');
 {

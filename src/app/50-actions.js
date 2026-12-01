@@ -451,7 +451,8 @@
       catch (e) {
         clipUpdated({ id: c.id, mine: !want });
         toast('審議を送れませんでした：' + e.message, 'err');
-        if ($('.sheet [data-act="clip-flag"]')) openClip(c.id);
+        if (e.code === 'canceled' || e.code === 'gone') { closeSheet(); S.clipCache = {}; await loadState(); render(); } // ほかの幹部が先に取り消した・消えた：一覧を読み直す（A-022）
+        else if ($('.sheet [data-act="clip-flag"]')) openClip(c.id);
       } finally { S.flagBusy = false; }
     },
     'clip-approve': async (el) => {
@@ -461,7 +462,10 @@
           clipUpdated(r.clip); if (r.records) { replaceDay(r.clip.d, r.records); setData(S.data); }
           S.hist = {}; S.clipCache.queue = undefined; S.data.clipQueue = Math.max(0, (S.data.clipQueue || 1) - 1);
           closeSheet(); render(); toast(r.recorded ? '「実施した」にしました' : '問題なしにしました');
-        } catch (e) { toast(e.message, 'err'); }
+        } catch (e) {
+          toast(e.message, 'err');
+          if (e.code === 'canceled' || e.code === 'gone') { closeSheet(); S.clipCache = {}; await loadState(); render(); } // ほかの幹部が先に取り消した：一覧を読み直す（A-022）
+        }
       });
     },
     'clip-cancel-open': () => { const b = $('#clip-cancel'); if (b) { b.hidden = false; const i = $('input[name="reason"]', b); if (i) i.focus(); } },
@@ -951,15 +955,18 @@
   // 開いたまま0時（日本時間）をまたいだら読み直す（前の日が「今日」のままにならないように：B-007）。
   // 入力の途中（シートを開いている・記録をつけている途中）なら読み直さずに知らせる。見ていないときは、戻ったときに下で読み直す
   async function midnightTick() {
-    if (!S.data || S.loading || S.data.today === L.todayJST() || document.visibilityState !== 'visible') return false;
+    if (!S.data || S.loading || S.data.today === todaySrv() || document.visibilityState !== 'visible') return false;
     if ($('#sheet-root').innerHTML || (S.route.name === 'record' && S.idx && can('record') && recDirty())) { toast('日付が変わりました。入力が終わったら、画面を下に引っぱって読み直してください'); return false; }
     await loadState(); render(); return true;
   }
   (function armMidnight() {
-    const jst = Date.now() + 9 * 3600000;
+    const jst = nowSrv() + 9 * 3600000;
     setTimeout(() => { armMidnight(); midnightTick(); }, 86400000 - (jst % 86400000) + 3000);
   })();
-  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__midnight = (d) => { if (d) S.data.today = d; return midnightTick(); }; // 開発時のテスト用：「今日」を前の日にして0時のときと同じことをする
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
+    window.__midnight = (d) => { if (d) S.data.today = d; return midnightTick(); }; // 開発時のテスト用：「今日」を前の日にして0時のときと同じことをする
+    window.__clock = () => ({ off: CLOCK.off, now: nowSrv(), stamp: jstStamp(), today: todaySrv() }); // サーバーの時計とのずれ（D-013）
+  }
   document.addEventListener('visibilitychange', async () => {
     if (document.visibilityState === 'visible' && PWA.reg) PWA.reg.update().catch(() => {});
     if (document.visibilityState !== 'visible' || !S.data || S.loading) return;

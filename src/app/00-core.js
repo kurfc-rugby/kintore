@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.27.5-t3';
+  const VERSION = '2.27.5-t4';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -408,6 +408,21 @@
   // 返事が来たら（うまくいった・中身のまちがい）印を捨てる。時間切れ・通信のエラー・混雑のときだけ残す（押し直しのため）。サーバーの ONCE_OPS と同じ
   const ONCE_OPS = { saveMenu: 1, copyMenu: 1, saveTemplate: 1, saveExempt: 1, saveExercise: 1, importExercises: 1, guestSave: 1, feedback: 1, exemptRequest: 1, saveBody: 1 };
   const RIDS = new Map();
+  // サーバーの時計とのずれ（D-013）。返事に now（サーバーの今の時刻）があれば、往復の真ん中の時刻と比べて覚える。
+  // 「今日」と撮った時刻はサーバーの時計で決める（スマホの時計がずれていても、0時の前後に撮れない・日曜の夜の分が次の週に入る、にならないように）
+  // 起動したときは、前回わかったずれを使う（返事が来るまでの間も、日付をサーバーにそろえる）
+  const CLOCK = { off: +store.get('clockOff', 0) || 0, warned: false };
+  const nowSrv = () => Date.now() + CLOCK.off;
+  const todaySrv = () => L.todayJST(nowSrv());
+  function clockSet(srvNow, t0, t1) {
+    CLOCK.off = Math.round(srvNow - (t0 + t1) / 2);
+    if (Math.abs(CLOCK.off - (+store.get('clockOff', 0) || 0)) > 5000) store.set('clockOff', Math.abs(CLOCK.off) < 5000 ? 0 : CLOCK.off); // 5秒より小さい違い（通信の時間など）は覚え直さない
+    if (Math.abs(CLOCK.off) >= 60000 && !CLOCK.warned) { // 1分以上ずれているときは、1回だけ知らせる
+      CLOCK.warned = true;
+      const n = Math.round(Math.abs(CLOCK.off) / 60000), howMuch = n >= 60 ? Math.floor(n / 60) + '時間' + (n % 60 ? (n % 60) + '分' : '') : n + '分';
+      setTimeout(() => toast('スマホの時計が' + howMuch + (CLOCK.off < 0 ? '進んで' : '遅れて') + 'います。撮った時刻と日付は、正しい時刻で記録します'), 600);
+    }
+  }
   const newRid = () => { const a = new Uint8Array(8); (window.crypto || window.msCrypto).getRandomValues(a); return Array.from(a).map((b) => ('0' + b.toString(16)).slice(-2)).join(''); };
   // 書いたあとに画面を読み直す操作。サーバーに「書いたあとの最新の情報」も一緒に返してもらい、読み直しの往復を省く
   const AFTER_OPS = { bulkMembers: 1, bulkPerms: 1, clipCancel: 1, copyMenu: 1, deleteExempt: 1, deleteMenu: 1, deleteTemplate: 1, dismissPinRequest: 1,
@@ -463,10 +478,11 @@
     if (S.token) body.token = S.token;
     if (S.viewToken) body.viewToken = S.viewToken;
     S.after = null;
-    if (AFTER_OPS[op] && S.data && S.data.range && S.data.today === L.todayJST()) body.after = { from: S.data.range.from, to: S.data.range.to };
+    if (AFTER_OPS[op] && S.data && S.data.range && S.data.today === todaySrv()) body.after = { from: S.data.range.from, to: S.data.range.to };
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
     const timer = ctl ? setTimeout(() => ctl.abort(), op === 'clipUpload' || op === 'clipVideo' ? 60000 : READ_OPS[op] ? 15000 : 30000) : 0;
     let res, j;
+    const t0 = Date.now();
     try {
       try {
         res = await fetch(API, { method: 'POST', body: JSON.stringify(body), redirect: 'follow', signal: ctl ? ctl.signal : undefined });
@@ -480,6 +496,8 @@
         throw { code: 'network', busy: true, message: 'サーバーから正しい返事がありませんでした。少し待ってもう一度試してください。' };
       }
     } finally { clearTimeout(timer); }
+    if (j && typeof j.now === 'number') clockSet(j.now, t0, Date.now());
+    else if (j && j._state && typeof j._state.now === 'number') clockSet(j._state.now, t0, Date.now());
     if (!j.ok) throw { code: j.error, busy: j.error === 'busy', message: j.message || 'エラーが起きました。' };
     if (j._state) { if (j._state.ok) S.after = { d: j._state, at: Date.now() }; delete j._state; }
     return j;
@@ -535,7 +553,7 @@
   }
   async function loadState(range) {
     // 直前に書いた操作の返事に、最新の情報が付いていた：読み直さずにそれを使う
-    if (!range && S.after && Date.now() - S.after.at < AFTER_FRESH_MS && S.after.d.today === L.todayJST()) {
+    if (!range && S.after && Date.now() - S.after.at < AFTER_FRESH_MS && S.after.d.today === todaySrv()) {
       const d = S.after.d;
       S.after = null; S.loadError = ''; S.loadCode = '';
       setData(d); S.stale = false; S.loading = false;
@@ -545,7 +563,7 @@
     S.loading = true; S.loadError = ''; S.loadCode = '';
     try {
       // 日付が変わっていたら、今日を中心にした範囲で読み直す（1回で済むよう、先に今日の日付で比べる）
-      const dayChanged = S.data && S.data.today && S.data.today !== L.todayJST();
+      const dayChanged = S.data && S.data.today && S.data.today !== todaySrv();
       const d = await api('state', range || (!dayChanged && S.data && S.data.range ? { from: S.data.range.from, to: S.data.range.to } : {}));
       if (S.data && S.data.today && d.today !== S.data.today && !range && !dayChanged) setData(await api('state', {}));
       else setData(d);

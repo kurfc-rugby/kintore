@@ -253,7 +253,7 @@
     for (const t of list) { try { if (MediaRecorder.isTypeSupported(t)) return t; } catch (e) { /* 次へ */ } }
     return '';
   }
-  const jstStamp = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().replace('T', ' ').slice(0, 19);
+  const jstStamp = () => new Date(nowSrv() + 9 * 3600 * 1000).toISOString().replace('T', ' ').slice(0, 19); // サーバーの時計で（D-013）
   async function openCamera() {
     if (!mePlayer()) { toast('動画を出せるのは選手だけです', 'err'); return; }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !pickMime()) {
@@ -357,7 +357,7 @@
   function camShoot() {
     const c = $('#cam-canvas');
     if (!c || !CAM.stream || CAM.busy) return;
-    if (S.data.today !== L.todayJST()) { toast('日付が変わりました。読み込み直してから撮ってください', 'err'); return; }
+    if (S.data.today !== todaySrv()) { toast('日付が変わりました。画面を下に引っぱって読み込み直してから撮ってください', 'err'); return; }
     const mime = pickMime();
     let stream;
     try { stream = c.captureStream(30); } catch (e) { stream = CAM.stream; } // 描いた画面を撮れない端末は、カメラをそのまま撮る
@@ -950,7 +950,7 @@
       (mePlayer() ? '<button class="btn primary" data-act="cam-open">' + icon('cam') + '撮る</button>' : '') + '</div>';
     if (tab === 'queue') {
       const list = S.clipCache.queue;
-      if (list === undefined && !S.clipErr.queue) loadClips('queue', { from: L.addDays(today, -35), to: today, queue: true });
+      if (list === undefined && !S.clipErr.queue) loadClips('queue', { from: L.addDays(today, -CLIP_KEEP), to: today, queue: true }); // 動画が残っている間の確認待ち・審議すべて（A-003）
       h += '<section class="block"><div class="block-h"><h2>確認が要る動画</h2><span class="count">' + (Array.isArray(list) ? list.length + '本' : '') + '</span></div>' +
         '<p class="lead-line small">取り消された日に撮り直した「確認待ち」と、部員が「審議」を押した動画です。見て「問題なし」か「取り消す」を押してください。</p>' +
         (!Array.isArray(list) ? clipsPending('queue') : list.length ? '<div class="clip-grid">' + list.map((c) => clipCard(c, { date: true })).join('') + '</div>' : '<p class="empty">確認が要る動画はありません。</p>') + '</section>';
@@ -1040,10 +1040,10 @@
     if (!c) return;
     const m = me(), staff = can('anyStaff'), own = m && m.id === c.m;
     const name = memberName(c.m);
-    const acts = [];
-    if (m && m.perm !== 'guest' && !own && c.st !== 'canceled' && !c.local) acts.push('<button class="btn' + (c.mine ? ' on' : '') + '" data-act="clip-flag" data-id="' + esc(c.id) + '" aria-pressed="' + !!c.mine + '">' + (c.mine ? '審議を取り消す' : '審議') + '</button>');
-    if (staff && c.st !== 'canceled' && own) acts.push('<p class="clip-own-note">自分の動画は、ほかの幹部が確認します。</p>'); // E-005
-    if (staff && c.st !== 'canceled' && !own) {
+    const acts = [], live = c.st !== 'canceled' && !c.gone; // 3か月たって消えた動画には、審議・確認・取り消しをしない（A-003）
+    if (m && m.perm !== 'guest' && !own && live && !c.local) acts.push('<button class="btn' + (c.mine ? ' on' : '') + '" data-act="clip-flag" data-id="' + esc(c.id) + '" aria-pressed="' + !!c.mine + '">' + (c.mine ? '審議を取り消す' : '審議') + '</button>');
+    if (staff && live && own) acts.push('<p class="clip-own-note">自分の動画は、ほかの幹部が確認します。</p>'); // E-005
+    if (staff && live && !own) {
       if (c.st === 'pending' || c.nf) acts.push('<button class="btn primary" data-act="clip-approve" data-id="' + esc(c.id) + '">' + (c.st === 'pending' ? '確認して「実施した」に' : '問題なし') + '</button>');
       acts.push('<button class="btn danger" data-act="clip-cancel-open" data-id="' + esc(c.id) + '">取り消す</button>');
     }
@@ -1051,6 +1051,7 @@
       '<div class="clip-player"><video id="clip-v" playsinline muted loop autoplay' + (b64ok(S.clipThumb[c.id]) ? ' poster="data:image/jpeg;base64,' + S.clipThumb[c.id] + '"' : '') + '></video><p class="clip-load" id="clip-load"><span class="spin"></span>読み込んでいます…</p></div>' +
       (c.st === 'pending' ? '<p class="note">取り消された日に撮り直した動画です。幹部が確認すると「実施した」になります。</p>' : '') +
       (c.st === 'canceled' ? '<p class="note err">取り消されました' + (c.why ? '（' + esc(c.why) + '）' : '') + '。</p>' : '') +
+      (c.gone && c.st !== 'canceled' ? '<p class="note">3か月たったので、動画は消えました。</p>' : '') +
       (c.st !== 'canceled' && !c.local ? stampBar(c.m, 'c:' + c.id) : '') +
       (acts.length ? '<div class="toolbar clip-acts">' + acts.join('') + '</div>' : '') +
       (acts.length && acts[0].indexOf('clip-flag') >= 0 ? '<p class="clip-flag-note">「審議」は、筋トレしているように見えないときに押します。幹部が動画を見て判断します。押したことは本人には伝わりません。</p>' : '') +

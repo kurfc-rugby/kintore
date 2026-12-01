@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.27.5-t3';
+  const VERSION = '2.27.5-t4';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -408,6 +408,21 @@
   // 返事が来たら（うまくいった・中身のまちがい）印を捨てる。時間切れ・通信のエラー・混雑のときだけ残す（押し直しのため）。サーバーの ONCE_OPS と同じ
   const ONCE_OPS = { saveMenu: 1, copyMenu: 1, saveTemplate: 1, saveExempt: 1, saveExercise: 1, importExercises: 1, guestSave: 1, feedback: 1, exemptRequest: 1, saveBody: 1 };
   const RIDS = new Map();
+  // サーバーの時計とのずれ（D-013）。返事に now（サーバーの今の時刻）があれば、往復の真ん中の時刻と比べて覚える。
+  // 「今日」と撮った時刻はサーバーの時計で決める（スマホの時計がずれていても、0時の前後に撮れない・日曜の夜の分が次の週に入る、にならないように）
+  // 起動したときは、前回わかったずれを使う（返事が来るまでの間も、日付をサーバーにそろえる）
+  const CLOCK = { off: +store.get('clockOff', 0) || 0, warned: false };
+  const nowSrv = () => Date.now() + CLOCK.off;
+  const todaySrv = () => L.todayJST(nowSrv());
+  function clockSet(srvNow, t0, t1) {
+    CLOCK.off = Math.round(srvNow - (t0 + t1) / 2);
+    if (Math.abs(CLOCK.off - (+store.get('clockOff', 0) || 0)) > 5000) store.set('clockOff', Math.abs(CLOCK.off) < 5000 ? 0 : CLOCK.off); // 5秒より小さい違い（通信の時間など）は覚え直さない
+    if (Math.abs(CLOCK.off) >= 60000 && !CLOCK.warned) { // 1分以上ずれているときは、1回だけ知らせる
+      CLOCK.warned = true;
+      const n = Math.round(Math.abs(CLOCK.off) / 60000), howMuch = n >= 60 ? Math.floor(n / 60) + '時間' + (n % 60 ? (n % 60) + '分' : '') : n + '分';
+      setTimeout(() => toast('スマホの時計が' + howMuch + (CLOCK.off < 0 ? '進んで' : '遅れて') + 'います。撮った時刻と日付は、正しい時刻で記録します'), 600);
+    }
+  }
   const newRid = () => { const a = new Uint8Array(8); (window.crypto || window.msCrypto).getRandomValues(a); return Array.from(a).map((b) => ('0' + b.toString(16)).slice(-2)).join(''); };
   // 書いたあとに画面を読み直す操作。サーバーに「書いたあとの最新の情報」も一緒に返してもらい、読み直しの往復を省く
   const AFTER_OPS = { bulkMembers: 1, bulkPerms: 1, clipCancel: 1, copyMenu: 1, deleteExempt: 1, deleteMenu: 1, deleteTemplate: 1, dismissPinRequest: 1,
@@ -463,10 +478,11 @@
     if (S.token) body.token = S.token;
     if (S.viewToken) body.viewToken = S.viewToken;
     S.after = null;
-    if (AFTER_OPS[op] && S.data && S.data.range && S.data.today === L.todayJST()) body.after = { from: S.data.range.from, to: S.data.range.to };
+    if (AFTER_OPS[op] && S.data && S.data.range && S.data.today === todaySrv()) body.after = { from: S.data.range.from, to: S.data.range.to };
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
     const timer = ctl ? setTimeout(() => ctl.abort(), op === 'clipUpload' || op === 'clipVideo' ? 60000 : READ_OPS[op] ? 15000 : 30000) : 0;
     let res, j;
+    const t0 = Date.now();
     try {
       try {
         res = await fetch(API, { method: 'POST', body: JSON.stringify(body), redirect: 'follow', signal: ctl ? ctl.signal : undefined });
@@ -480,6 +496,8 @@
         throw { code: 'network', busy: true, message: 'サーバーから正しい返事がありませんでした。少し待ってもう一度試してください。' };
       }
     } finally { clearTimeout(timer); }
+    if (j && typeof j.now === 'number') clockSet(j.now, t0, Date.now());
+    else if (j && j._state && typeof j._state.now === 'number') clockSet(j._state.now, t0, Date.now());
     if (!j.ok) throw { code: j.error, busy: j.error === 'busy', message: j.message || 'エラーが起きました。' };
     if (j._state) { if (j._state.ok) S.after = { d: j._state, at: Date.now() }; delete j._state; }
     return j;
@@ -535,7 +553,7 @@
   }
   async function loadState(range) {
     // 直前に書いた操作の返事に、最新の情報が付いていた：読み直さずにそれを使う
-    if (!range && S.after && Date.now() - S.after.at < AFTER_FRESH_MS && S.after.d.today === L.todayJST()) {
+    if (!range && S.after && Date.now() - S.after.at < AFTER_FRESH_MS && S.after.d.today === todaySrv()) {
       const d = S.after.d;
       S.after = null; S.loadError = ''; S.loadCode = '';
       setData(d); S.stale = false; S.loading = false;
@@ -545,7 +563,7 @@
     S.loading = true; S.loadError = ''; S.loadCode = '';
     try {
       // 日付が変わっていたら、今日を中心にした範囲で読み直す（1回で済むよう、先に今日の日付で比べる）
-      const dayChanged = S.data && S.data.today && S.data.today !== L.todayJST();
+      const dayChanged = S.data && S.data.today && S.data.today !== todaySrv();
       const d = await api('state', range || (!dayChanged && S.data && S.data.range ? { from: S.data.range.from, to: S.data.range.to } : {}));
       if (S.data && S.data.today && d.today !== S.data.today && !range && !dayChanged) setData(await api('state', {}));
       else setData(d);
@@ -2299,7 +2317,7 @@
       (changed ? '・<em>未保存</em>' : row.vid ? '・動画で記録' : (row.saved && row.by ? '・記録：' + esc(nameOf(row.by)) : '')) +
       (can('admin') && row.saved && !changed && !row.vid ? '・<button class="textbtn" data-act="rec-del" data-id="' + m.id + '">取り消す</button>' : '') + '</small></div>' +
       (row.locked
-        ? '<div class="rec-lock" title="' + (row.vid ? '動画でついた記録です。外すときは、その日の動画を開いて「取り消す」を押します' : 'ほかのマネージャーがつけた記録です') + '">' + icon(row.vid ? 'cam' : 'lock') + '<span>実施した</span></div>'
+        ? '<div class="rec-lock" title="' + (row.vid ? (row.m.id === me().id ? '自分の動画でついた記録です。外すときは、ほかの幹部にその日の動画を取り消してもらいます' : '動画でついた記録です。外すときは、その日の動画を開いて「取り消す」を押します') : 'ほかのマネージャーがつけた記録です') + '">' + icon(row.vid ? 'cam' : 'lock') + '<span>実施した</span></div>'
         : '<button class="rec-btn" data-act="rec-toggle" data-id="' + m.id + '" aria-pressed="' + cur + '">' + icon('check') + '<span>実施した</span></button>') +
       '</li>';
   }
@@ -3620,7 +3638,7 @@
   /** 保存した時刻を「今日 10:36」「11/16 21:05」の形に */
   function savedLabel(ms) {
     const j = new Date(ms + 9 * 3600 * 1000).toISOString();
-    return (j.slice(0, 10) === L.todayJST() ? '今日 ' : (+j.slice(5, 7)) + '/' + (+j.slice(8, 10)) + ' ') + j.slice(11, 16);
+    return (j.slice(0, 10) === todaySrv() ? '今日 ' : (+j.slice(5, 7)) + '/' + (+j.slice(8, 10)) + ' ') + j.slice(11, 16);
   }
   function shell(inner) {
     const r = S.route.name, m = me();
@@ -3968,7 +3986,7 @@
     for (const t of list) { try { if (MediaRecorder.isTypeSupported(t)) return t; } catch (e) { /* 次へ */ } }
     return '';
   }
-  const jstStamp = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().replace('T', ' ').slice(0, 19);
+  const jstStamp = () => new Date(nowSrv() + 9 * 3600 * 1000).toISOString().replace('T', ' ').slice(0, 19); // サーバーの時計で（D-013）
   async function openCamera() {
     if (!mePlayer()) { toast('動画を出せるのは選手だけです', 'err'); return; }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !pickMime()) {
@@ -4072,7 +4090,7 @@
   function camShoot() {
     const c = $('#cam-canvas');
     if (!c || !CAM.stream || CAM.busy) return;
-    if (S.data.today !== L.todayJST()) { toast('日付が変わりました。読み込み直してから撮ってください', 'err'); return; }
+    if (S.data.today !== todaySrv()) { toast('日付が変わりました。画面を下に引っぱって読み込み直してから撮ってください', 'err'); return; }
     const mime = pickMime();
     let stream;
     try { stream = c.captureStream(30); } catch (e) { stream = CAM.stream; } // 描いた画面を撮れない端末は、カメラをそのまま撮る
@@ -4665,7 +4683,7 @@
       (mePlayer() ? '<button class="btn primary" data-act="cam-open">' + icon('cam') + '撮る</button>' : '') + '</div>';
     if (tab === 'queue') {
       const list = S.clipCache.queue;
-      if (list === undefined && !S.clipErr.queue) loadClips('queue', { from: L.addDays(today, -35), to: today, queue: true });
+      if (list === undefined && !S.clipErr.queue) loadClips('queue', { from: L.addDays(today, -CLIP_KEEP), to: today, queue: true }); // 動画が残っている間の確認待ち・審議すべて（A-003）
       h += '<section class="block"><div class="block-h"><h2>確認が要る動画</h2><span class="count">' + (Array.isArray(list) ? list.length + '本' : '') + '</span></div>' +
         '<p class="lead-line small">取り消された日に撮り直した「確認待ち」と、部員が「審議」を押した動画です。見て「問題なし」か「取り消す」を押してください。</p>' +
         (!Array.isArray(list) ? clipsPending('queue') : list.length ? '<div class="clip-grid">' + list.map((c) => clipCard(c, { date: true })).join('') + '</div>' : '<p class="empty">確認が要る動画はありません。</p>') + '</section>';
@@ -4755,10 +4773,10 @@
     if (!c) return;
     const m = me(), staff = can('anyStaff'), own = m && m.id === c.m;
     const name = memberName(c.m);
-    const acts = [];
-    if (m && m.perm !== 'guest' && !own && c.st !== 'canceled' && !c.local) acts.push('<button class="btn' + (c.mine ? ' on' : '') + '" data-act="clip-flag" data-id="' + esc(c.id) + '" aria-pressed="' + !!c.mine + '">' + (c.mine ? '審議を取り消す' : '審議') + '</button>');
-    if (staff && c.st !== 'canceled' && own) acts.push('<p class="clip-own-note">自分の動画は、ほかの幹部が確認します。</p>'); // E-005
-    if (staff && c.st !== 'canceled' && !own) {
+    const acts = [], live = c.st !== 'canceled' && !c.gone; // 3か月たって消えた動画には、審議・確認・取り消しをしない（A-003）
+    if (m && m.perm !== 'guest' && !own && live && !c.local) acts.push('<button class="btn' + (c.mine ? ' on' : '') + '" data-act="clip-flag" data-id="' + esc(c.id) + '" aria-pressed="' + !!c.mine + '">' + (c.mine ? '審議を取り消す' : '審議') + '</button>');
+    if (staff && live && own) acts.push('<p class="clip-own-note">自分の動画は、ほかの幹部が確認します。</p>'); // E-005
+    if (staff && live && !own) {
       if (c.st === 'pending' || c.nf) acts.push('<button class="btn primary" data-act="clip-approve" data-id="' + esc(c.id) + '">' + (c.st === 'pending' ? '確認して「実施した」に' : '問題なし') + '</button>');
       acts.push('<button class="btn danger" data-act="clip-cancel-open" data-id="' + esc(c.id) + '">取り消す</button>');
     }
@@ -4766,6 +4784,7 @@
       '<div class="clip-player"><video id="clip-v" playsinline muted loop autoplay' + (b64ok(S.clipThumb[c.id]) ? ' poster="data:image/jpeg;base64,' + S.clipThumb[c.id] + '"' : '') + '></video><p class="clip-load" id="clip-load"><span class="spin"></span>読み込んでいます…</p></div>' +
       (c.st === 'pending' ? '<p class="note">取り消された日に撮り直した動画です。幹部が確認すると「実施した」になります。</p>' : '') +
       (c.st === 'canceled' ? '<p class="note err">取り消されました' + (c.why ? '（' + esc(c.why) + '）' : '') + '。</p>' : '') +
+      (c.gone && c.st !== 'canceled' ? '<p class="note">3か月たったので、動画は消えました。</p>' : '') +
       (c.st !== 'canceled' && !c.local ? stampBar(c.m, 'c:' + c.id) : '') +
       (acts.length ? '<div class="toolbar clip-acts">' + acts.join('') + '</div>' : '') +
       (acts.length && acts[0].indexOf('clip-flag') >= 0 ? '<p class="clip-flag-note">「審議」は、筋トレしているように見えないときに押します。幹部が動画を見て判断します。押したことは本人には伝わりません。</p>' : '') +
@@ -5297,7 +5316,8 @@
       catch (e) {
         clipUpdated({ id: c.id, mine: !want });
         toast('審議を送れませんでした：' + e.message, 'err');
-        if ($('.sheet [data-act="clip-flag"]')) openClip(c.id);
+        if (e.code === 'canceled' || e.code === 'gone') { closeSheet(); S.clipCache = {}; await loadState(); render(); } // ほかの幹部が先に取り消した・消えた：一覧を読み直す（A-022）
+        else if ($('.sheet [data-act="clip-flag"]')) openClip(c.id);
       } finally { S.flagBusy = false; }
     },
     'clip-approve': async (el) => {
@@ -5307,7 +5327,10 @@
           clipUpdated(r.clip); if (r.records) { replaceDay(r.clip.d, r.records); setData(S.data); }
           S.hist = {}; S.clipCache.queue = undefined; S.data.clipQueue = Math.max(0, (S.data.clipQueue || 1) - 1);
           closeSheet(); render(); toast(r.recorded ? '「実施した」にしました' : '問題なしにしました');
-        } catch (e) { toast(e.message, 'err'); }
+        } catch (e) {
+          toast(e.message, 'err');
+          if (e.code === 'canceled' || e.code === 'gone') { closeSheet(); S.clipCache = {}; await loadState(); render(); } // ほかの幹部が先に取り消した：一覧を読み直す（A-022）
+        }
       });
     },
     'clip-cancel-open': () => { const b = $('#clip-cancel'); if (b) { b.hidden = false; const i = $('input[name="reason"]', b); if (i) i.focus(); } },
@@ -5797,15 +5820,18 @@
   // 開いたまま0時（日本時間）をまたいだら読み直す（前の日が「今日」のままにならないように：B-007）。
   // 入力の途中（シートを開いている・記録をつけている途中）なら読み直さずに知らせる。見ていないときは、戻ったときに下で読み直す
   async function midnightTick() {
-    if (!S.data || S.loading || S.data.today === L.todayJST() || document.visibilityState !== 'visible') return false;
+    if (!S.data || S.loading || S.data.today === todaySrv() || document.visibilityState !== 'visible') return false;
     if ($('#sheet-root').innerHTML || (S.route.name === 'record' && S.idx && can('record') && recDirty())) { toast('日付が変わりました。入力が終わったら、画面を下に引っぱって読み直してください'); return false; }
     await loadState(); render(); return true;
   }
   (function armMidnight() {
-    const jst = Date.now() + 9 * 3600000;
+    const jst = nowSrv() + 9 * 3600000;
     setTimeout(() => { armMidnight(); midnightTick(); }, 86400000 - (jst % 86400000) + 3000);
   })();
-  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__midnight = (d) => { if (d) S.data.today = d; return midnightTick(); }; // 開発時のテスト用：「今日」を前の日にして0時のときと同じことをする
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
+    window.__midnight = (d) => { if (d) S.data.today = d; return midnightTick(); }; // 開発時のテスト用：「今日」を前の日にして0時のときと同じことをする
+    window.__clock = () => ({ off: CLOCK.off, now: nowSrv(), stamp: jstStamp(), today: todaySrv() }); // サーバーの時計とのずれ（D-013）
+  }
   document.addEventListener('visibilitychange', async () => {
     if (document.visibilityState === 'visible' && PWA.reg) PWA.reg.update().catch(() => {});
     if (document.visibilityState !== 'visible' || !S.data || S.loading) return;
@@ -5834,7 +5860,7 @@
     } catch (e) { /* sessionStorage が使えない端末は演出なし */ }
     // 前に読み込んだ情報があれば、すぐ出す（日付が変わっていても、今日の日付に合わせて出す）。新しい情報が来たら入れかえる
     const cached = store.get('state2', null);
-    const today0 = L.todayJST();
+    const today0 = todaySrv(); // 起動したときはまだずれを知らないのでスマホの時計（読み込むとサーバーの時計にそろう）
     if (cached && cached.members && !(cached.loginAll && !S.token)) {
       cached.me = null; // 権限は必ずサーバーに確かめる
       if (cached.range && cached.range.from <= today0 && today0 <= cached.range.to) {

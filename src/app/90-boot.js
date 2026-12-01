@@ -18,7 +18,7 @@
     } catch (e) { /* sessionStorage が使えない端末は演出なし */ }
     // 前に読み込んだ情報があれば、すぐ出す（日付が変わっていても、今日の日付に合わせて出す）。新しい情報が来たら入れかえる
     const cached = store.get('state2', null);
-    const today0 = L.todayJST();
+    const today0 = todaySrv(); // 起動したときはまだずれを知らないのでスマホの時計（読み込むとサーバーの時計にそろう）
     if (cached && cached.members && !(cached.loginAll && !S.token)) {
       cached.me = null; // 権限は必ずサーバーに確かめる
       if (cached.range && cached.range.from <= today0 && today0 <= cached.range.to) {

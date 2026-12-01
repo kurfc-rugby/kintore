@@ -5,7 +5,7 @@
   /** 保存した時刻を「今日 10:36」「11/16 21:05」の形に */
   function savedLabel(ms) {
     const j = new Date(ms + 9 * 3600 * 1000).toISOString();
-    return (j.slice(0, 10) === L.todayJST() ? '今日 ' : (+j.slice(5, 7)) + '/' + (+j.slice(8, 10)) + ' ') + j.slice(11, 16);
+    return (j.slice(0, 10) === todaySrv() ? '今日 ' : (+j.slice(5, 7)) + '/' + (+j.slice(8, 10)) + ' ') + j.slice(11, 16);
   }
   function shell(inner) {
     const r = S.route.name, m = me();

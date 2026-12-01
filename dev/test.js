@@ -18,7 +18,8 @@ gas.setToday('2026-11-13'); // 金曜日
 const api0 = gas.api;
 let tcChecks = 0;
 const tcBad = [];
-const tcStrip = (s) => JSON.stringify(s, (k, v) => (k === '_t' ? undefined : v));
+// now（サーバーの今の時刻：D-013）は読むたびに変わるので、いちばん外側の now だけ比べない
+const tcStrip = (s) => JSON.stringify(s, function (k, v) { return k === '_t' || (k === 'now' && this === s) ? undefined : v; });
 const NO_AFTER_T = { ping: 1, state: 1, login: 1, logout: 1, register: 1, viewLogin: 1, changePin: 1, clipStart: 1, clipDraft: 1, clipDraftDrop: 1, clipUpload: 1, clipVideo: 1, clips: 1, icons: 1, logs: 1, sessions: 1, trash: 1, feedbackList: 1, memberHistory: 1, menuArchive: 1, pushInbox: 1, pushMove: 1, clientError: 1 };
 let afChecks = 0;
 const afBad = [];

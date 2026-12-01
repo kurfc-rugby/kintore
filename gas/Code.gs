@@ -10,7 +10,7 @@
  * 最初にやること：スプレッドシートのメニュー「筋トレ管理」→「管理者を登録」
  * 詳しくは 04_ドキュメント/筋トレ管理アプリ_使い方と引き継ぎ.md
  */
-const APP_VERSION = '2.27.5-t3';
+const APP_VERSION = '2.27.5-t4';
 const SCHEMA_VERSION = '12';
 const TZ = 'Asia/Tokyo';
 const SESSION_DAYS = 90;
@@ -263,7 +263,7 @@ function handle_(req) {
       try {
         const c2 = { req: { token: req.token, viewToken: req.viewToken, device: req.device, from: req.after.from, to: req.after.to }, me: null, view: false };
         resolveSession_(c2);
-        res._state = opState_(c2);
+        res._state = stateNow_(c2);
       } catch (x) { console.error(x); } // 作れなくても、書いた結果は返す（画面が読み直す）
     }
     lap_('after');
@@ -286,7 +286,7 @@ function handle_(req) {
 /** 操作ごとの処理へ振り分ける */
 function dispatch_(op, ctx) {
   switch (op) {
-    case 'ping': return { ok: true, version: APP_VERSION, today: today_() };
+    case 'ping': return { ok: true, version: APP_VERSION, today: today_(), now: Date.now() }; // now：サーバーの今の時刻（画面がスマホの時計のずれを知る：D-013）
     case 'register': return opRegister_(ctx);
     case 'clipStart': return healAgain_(opClipStart_(ctx), ctx);
     case 'clipDraft': return opClipDraft_(ctx);
@@ -308,7 +308,7 @@ function dispatch_(op, ctx) {
     case 'exemptCancel': return opExemptCancel_(ctx);
     case 'guestSave': return opGuestSave_(ctx);
     case 'guestDelete': return opGuestDelete_(ctx);
-    case 'state': return opState_(ctx);
+    case 'state': return stateNow_(ctx);
     case 'viewLogin': return opViewLogin_(ctx);
     case 'login': return opLogin_(ctx);
     case 'logout': return opLogout_(ctx);
@@ -1551,6 +1551,12 @@ function recordsWire_(from, to) {
  * （データが変わるたびに変える印・日付・名簿の印で見分ける。10分で忘れる）。応援の「自分が押した」だけは端末ごとに足す
  */
 const STATE_TTL = 600;
+/** state に、サーバーの今の時刻（now）を足す（作り置きの中には入れない。画面がスマホの時計のずれを知る：D-013） */
+function stateNow_(ctx) {
+  const r = opState_(ctx);
+  if (r && typeof r === 'object') r.now = Date.now();
+  return r;
+}
 function opState_(ctx) {
   const today = today_();
   if (setlogOn_() && !ctx.me) return loginList_(today);
@@ -1762,8 +1768,9 @@ function saveDay_(me, date, items) {
         logs.push(logRow_(me, '記録を追加', m.name + ' ' + date + '：実施した'));
       } else {
         if (!ex) { unchanged++; return; }
-        if (fromVideo_(ex) && me.id !== ex.memberId) {
-          rejected.push({ memberId: id, name: m.name, reason: 'from_video', message: '動画でついた「実施した」です。外すときは、その日の動画を開いて「取り消す」を押してください（ホームの「今日の動画」→「すべて見る」）。' });
+        if (fromVideo_(ex)) { // 自分の分も、記録の画面からは外さない（動画は「実施した」のまま記録だけ外れる、にならないように：A-004）
+          rejected.push({ memberId: id, name: m.name, reason: 'from_video', message: me.id === ex.memberId ? '自分の動画でついた「実施した」です。外すときは、ほかの幹部にその日の動画を取り消してもらってください。'
+            : '動画でついた「実施した」です。外すときは、その日の動画を開いて「取り消す」を押してください（ホームの「今日の動画」→「すべて見る」）。' });
           return;
         }
         if (me.perm === 'manager' && ex.createdBy !== me.id) {
@@ -4420,6 +4427,8 @@ function clipWire_(c, me) {
 /** 幹部の「確認」の一覧に入るか。審議だけの動画は、出した本人（主将など）の一覧には入れない（だれかが押したことが本人に伝わらないように） */
 // 幹部も、自分の動画は「問題なし」「確認して実施した」「取り消す」ができない。確認の一覧にも出さない（E-005：免除の申し込みと同じく、ほかの幹部が判断）
 const OWN_CLIP_MSG = '自分の動画は、ほかの幹部が確認します。';
+const CLIP_CANCELED_MSG = 'この動画は、すでに取り消されています。';
+const CLIP_GONE_MSG = 'この動画は3か月たって消えたので、確認や取り消しはできません（「実施した」を外すときは、記録の画面から外せます）。';
 function clipInQueue_(c, me) {
   if (me && me.id === c.memberId) return false;
   if (c.status === 'pending') return true;
@@ -4438,8 +4447,13 @@ function clipState_(ctx, today) {
     members_().forEach(function (m) { if (m.set && m.set.pinHash && m.perm !== 'admin') out.regs[m.id] = 1; }); // 自分で登録する人（管理者以外）
     out.guests = table_('guests').rows.filter(function (g) { return !g.deletedAt; }).map(function (g) { return { id: g.id, name: g.name, note: g.note }; });
   }
-  if (staff) out.clipQueue = list.filter(function (c) { return clipInQueue_(c, me); }).length;
+  // 確認の一覧は、35日より前の確認待ち・審議も数える（動画が残っている3か月まで。以前は35日で一覧から消え、記録がずっとつかなかった：A-003）
+  if (staff) out.clipQueue = clipQueueOf_(me, today).length;
   return out;
+}
+function clipQueueOf_(me, today) {
+  const from = addDays_(today, -CLIP_KEEP_DAYS);
+  return table_('clips').rows.filter(function (c) { return shown_(c) && !c.deletedAt && c.date >= from && clipInQueue_(c, me); });
 }
 /** 動画を受け取る：撮った日を自動で「実施した」にする（取り消された日に撮り直したものは確認待ち） */
 /** 動画の出し方（2段階）
@@ -5017,7 +5031,7 @@ function opClips_(ctx) {
   let list = table_('clips').rows.filter(function (c) {
     return shown_(c) && c.date >= from && c.date <= to && (!mid || c.memberId === mid) && (c.status !== 'canceled' || staff || c.memberId === me.id);
   });
-  if (ctx.req.queue && staff) list = list.filter(function (c) { return clipInQueue_(c, me); });
+  if (ctx.req.queue && staff) list = clipQueueOf_(me, today); // 確認の一覧：期間にかかわらず、動画が残っている確認待ち・審議すべて（A-003）
   list = list.sort(function (a, b) { return a.recordedAt < b.recordedAt ? 1 : -1; }).slice(0, 200);
   const ids = {};
   list.forEach(function (c) { ids[c.id] = 1; });
@@ -5056,13 +5070,20 @@ function opClipFlag_(ctx) {
   const on = ctx.req.on !== false;
   return withLock_(function () {
     const c = table_('clips').rows.filter(function (x) { return x.id === String(ctx.req.id || '') && shown_(x); })[0];
-    if (!c || c.status === 'canceled') throw err_('not_found', 'その動画は見つかりません。');
+    if (!c) throw err_('not_found', 'その動画は見つかりません。');
+    if (c.status === 'canceled') throw err_('canceled', CLIP_CANCELED_MSG); // A-022：消えたのではなく、取り消されたと伝える
+    if (c.deletedAt) throw err_('gone', CLIP_GONE_MSG); // A-003
     if (c.memberId === me.id) throw err_('own', '自分の動画には押せません。');
-    const f = clipFlags_(c).filter(function (x) { return x !== me.id; });
+    const f0 = clipFlags_(c), added = on && f0.indexOf(me.id) < 0; // 新しく押した（もう押してある人がもう一度送ったときは数えない）
+    const f = f0.filter(function (x) { return x !== me.id; });
     if (on) f.push(me.id);
     c.flags = JSON.stringify(f);
+    // 「問題なし」（確認ずみ）の動画に、新しく審議がついた：確認ずみを外して確認の一覧に戻し、幹部がもう一度見る（A-002。
+    // 同じ人が外してまた押しても戻る。それでよいと決めた）
+    const reopen = added && c.status === 'ok' && !!c.checkedBy;
+    if (reopen) c.checkedBy = '';
     update_('clips', c);
-    if (on && f.length === 1) {
+    if (added && (f.length === 1 || reopen)) {
       const m = memberById_(c.memberId);
       notifyStaffClip_(withEmoji_(pushEmoji_(m, '⚖️'), '審議の動画があります'), (m ? m.name : '') + ' さんの ' + c.date.slice(5).replace('-', '/') + ' の動画に「審議」がつきました。動画を見て確認してください。', c.memberId);
     }
@@ -5101,6 +5122,7 @@ function opClipCancel_(ctx) {
     if (!c) throw err_('not_found', 'その動画は見つかりません。');
     if (c.memberId === me.id) throw err_('own_clip', OWN_CLIP_MSG); // 自分の動画は自分で判断しない（E-005）
     if (c.status === 'canceled') return { ok: true, clip: clipWire_(c, me), already: true };
+    if (c.deletedAt) throw err_('gone', CLIP_GONE_MSG); // A-003（「実施した」を外すときは、記録の画面から外せる：動画が消えると動画の記録ではなくなる）
     const now = now_();
     c.status = 'canceled'; c.canceledBy = me.id; c.canceledAt = now; c.reason = reason; c.checkedBy = me.id;
     update_('clips', c);
@@ -5129,8 +5151,14 @@ function opClipApprove_(ctx) {
   const me = requireRole_(ctx, ['admin', 'manager', 'leader']);
   return withLock_(function () {
     const c = table_('clips').rows.filter(function (x) { return x.id === String(ctx.req.id || '') && shown_(x); })[0];
-    if (!c || c.status === 'canceled') throw err_('not_found', 'その動画は見つかりません。');
+    if (!c) throw err_('not_found', 'その動画は見つかりません。');
+    if (c.status === 'canceled') throw err_('canceled', CLIP_CANCELED_MSG); // A-022
+    if (c.deletedAt) throw err_('gone', CLIP_GONE_MSG); // A-003：3か月たって消えた動画は、見て確かめられないので確認しない
     if (c.memberId === me.id) throw err_('own_clip', OWN_CLIP_MSG); // 自分の動画は自分で判断しない（E-005）
+    if (c.status === 'pending') { // 退部したあとの日など、記録がつかない日の動画は「実施した」にしない（動画だけ「実施した」で記録が無い、にならないように：A-005）
+      const mm = memberById_(c.memberId);
+      if (!mm || !inRoster_(mm, c.date)) throw err_('not_in_roster', 'この日は記録の対象ではない日（入部前・退部後など）なので、「実施した」にできません。動画はそのままにしました。');
+    }
     c.checkedBy = me.id;
     let recorded = false;
     if (c.status === 'pending') {

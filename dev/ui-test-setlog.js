@@ -1026,6 +1026,66 @@ async function guideOverflow(pg) {
     await x.c.close();
   }
 
+  console.log('■ 監査Low④：スマホの時計がずれていても今日の動画を撮れる（D-013）・先に取り消された動画を確認しようとしたとき（A-022）');
+  {
+    const ex = (b) => fetch(new URL('/exec', BASE), { method: 'POST', body: JSON.stringify(b) }).then((r) => r.json());
+    const ppl = (await ex({ op: 'state' })).people;
+    const FU = ppl.find((x) => x.name === '福田 暖').id, AD = ppl.find((x) => x.name === '管理 太郎').id;
+    const x = await mk();
+    // スマホの時計を13時間進める（模擬サーバーの今日は昼なので、スマホでは次の日の夜中）
+    await x.c.addInitScript(() => {
+      const D = Date, SK = 13 * 3600000;
+      class F extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + SK); } static now() { return D.now() + SK; } }
+      window.Date = F; localStorage.setItem('kintoreTest.setupDone', '1');
+    });
+    await x.p.goto(BASE); await x.p.waitForSelector('.login-gate'); await x.p.waitForTimeout(900);
+    const tt = await x.p.locator('#toast-root').innerText().catch(() => '');
+    ok(/スマホの時計が13時間進んでいます/.test(tt), '時計が大きくずれていると「スマホの時計が13時間進んでいます」と1回出る（D-013）：' + tt.replace(/\s+/g, ' ').slice(0, 60));
+    await pick(x.p, '福田 暖');
+    await x.p.fill('form[data-form="register"] input[name="pin"]', 'fuku-pin-77'); await x.p.fill('form[data-form="register"] input[name="pin2"]', 'fuku-pin-77');
+    await x.p.click('form[data-form="register"] button[type="submit"]'); await x.p.waitForSelector('.board', { timeout: 8000 });
+    for (let i = 0; i < 5 && await x.p.locator('#guide-root [data-act="setup-next"]').count(); i++) { await x.p.click('#guide-root [data-act="setup-next"]'); await x.p.waitForTimeout(400); }
+    const srv = await ex({ op: 'ping' });
+    const ck = await x.p.evaluate(() => window.__clock());
+    const stampMs = Date.parse(ck.stamp.replace(' ', 'T') + '+09:00');
+    ok(ck.today === srv.today && Math.abs(ck.off + 13 * 3600000) < 60000 && Math.abs(stampMs - srv.now) < 60000, '「今日」と撮った時刻は、サーバーの時計で決める（スマホは次の日でも、今日は ' + ck.today + '・ずれ ' + Math.round(ck.off / 60000) + '分）');
+    await x.p.click('.home-clips .cam-cta'); await x.p.waitForTimeout(600);
+    const tt2 = await x.p.locator('#toast-root').innerText().catch(() => '');
+    ok(await x.p.locator('.cam').count() === 1 && !/日付が変わりました/.test(tt2), 'スマホの日付がサーバーと違っても、「日付が変わりました」で止まらずに撮れる');
+    await x.p.waitForTimeout(1200);
+    await x.p.click('[data-act="cam-shoot"]'); await x.p.waitForSelector('[data-act="cam-send"]', { timeout: 8000 });
+    await x.p.click('[data-act="cam-send"]');
+    await x.p.waitForSelector('.cam', { state: 'detached', timeout: 15000 }).catch(() => {});
+    await x.p.waitForFunction(() => !localStorage.getItem('kintoreTest.clipQueue'), null, { timeout: 15000 }).catch(() => {});
+    const adTok = (await ex({ op: 'login', memberId: AD, pin: 'test-admin-1' })).token;
+    const mine = (await ex({ op: 'clips', token: adTok, from: srv.today, to: srv.today })).clips.filter((c) => c.m === FU);
+    const c0 = mine[0] || {};
+    const atMs = c0.at ? Date.parse(c0.at.replace(' ', 'T') + '+09:00') : NaN;
+    ok(mine.length === 1 && c0.d === srv.today && c0.st === 'ok' && Math.abs(atMs - srv.now) < 5 * 60000, '動画は今日の分として届き、撮った時刻もサーバーの時計（' + (c0.at || 'なし') + '）');
+    await x.c.close();
+
+    // A-022：マネージャーが動画を開いている間に、ほかの幹部が取り消した
+    ok((await ex({ op: 'clipFlag', token: adTok, id: c0.id, on: true })).ok, '（準備）管理者が「審議」を押して、マネージャーの確認の一覧に入る');
+    const y = await mk();
+    await y.c.addInitScript(() => { localStorage.setItem('kintoreTest.setupDone', '1'); });
+    await y.p.goto(BASE); await y.p.waitForSelector('.login-gate');
+    await pick(y.p, 'マネ 花子');
+    await y.p.fill('form[data-form="mlogin"] input[name="pin"]', 'test-mgr-01');
+    await y.p.click('form[data-form="mlogin"] button[type="submit"]'); await y.p.waitForSelector('.board'); await y.p.waitForTimeout(800);
+    for (let i = 0; i < 5 && await y.p.locator('#guide-root [data-act="setup-next"]').count(); i++) { await y.p.click('#guide-root [data-act="setup-next"]'); await y.p.waitForTimeout(400); }
+    await y.p.evaluate(() => { location.hash = '#clips/queue'; }); await y.p.waitForTimeout(1500);
+    const card = y.p.locator('.clip-card[data-id="' + c0.id + '"]');
+    ok(await card.count() === 1, '（準備）確認の一覧に出ている');
+    await card.click(); await y.p.waitForSelector('[data-act="clip-approve"]', { timeout: 5000 });
+    ok((await ex({ op: 'clipCancel', token: adTok, id: c0.id, reason: '先に取り消し' })).ok, '（準備）開いている間に、管理者が取り消す');
+    await y.p.click('[data-act="clip-approve"]'); await y.p.waitForTimeout(600);
+    const tt3 = await y.p.locator('#toast-root').innerText().catch(() => '');
+    await y.p.waitForTimeout(1500);
+    ok(/すでに取り消されています/.test(tt3) && await y.p.locator('[data-act="clip-approve"]').count() === 0, '「問題なし」を押すと「この動画は、すでに取り消されています」と出て、動画の画面が閉じる（A-022）：' + tt3.replace(/\s+/g, ' ').slice(0, 50));
+    ok(await y.p.locator('.clip-card[data-id="' + c0.id + '"]').count() === 0 && /確認が要る動画/.test(await y.p.locator('#main').innerText()), '確認の一覧を読み直して、取り消された動画は消える');
+    await y.c.close();
+  }
+
   ok(errors.length === 0, '画面のエラーなし' + (errors.length ? '：' + errors.join(' / ') : ''));
   console.log('\n合格 ' + pass + ' / 不合格 ' + fail);
   if (fail) console.log('不合格：\n- ' + failed.join('\n- '));

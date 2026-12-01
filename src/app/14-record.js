@@ -61,7 +61,7 @@
       (changed ? '・<em>未保存</em>' : row.vid ? '・動画で記録' : (row.saved && row.by ? '・記録：' + esc(nameOf(row.by)) : '')) +
       (can('admin') && row.saved && !changed && !row.vid ? '・<button class="textbtn" data-act="rec-del" data-id="' + m.id + '">取り消す</button>' : '') + '</small></div>' +
       (row.locked
-        ? '<div class="rec-lock" title="' + (row.vid ? '動画でついた記録です。外すときは、その日の動画を開いて「取り消す」を押します' : 'ほかのマネージャーがつけた記録です') + '">' + icon(row.vid ? 'cam' : 'lock') + '<span>実施した</span></div>'
+        ? '<div class="rec-lock" title="' + (row.vid ? (row.m.id === me().id ? '自分の動画でついた記録です。外すときは、ほかの幹部にその日の動画を取り消してもらいます' : '動画でついた記録です。外すときは、その日の動画を開いて「取り消す」を押します') : 'ほかのマネージャーがつけた記録です') + '">' + icon(row.vid ? 'cam' : 'lock') + '<span>実施した</span></div>'
         : '<button class="rec-btn" data-act="rec-toggle" data-id="' + m.id + '" aria-pressed="' + cur + '">' + icon('check') + '<span>実施した</span></button>') +
       '</li>';
   }

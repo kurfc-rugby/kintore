@@ -246,9 +246,10 @@ section('1時間ごとの処理：変わっていない表は読み直さない�
   const w3 = gas.run('warmTables_');
   ok(r.ok && w3.read >= 1 && w3.read <= 3 && w3.kept >= w1.read - 3, '書きかわった表（免除など）だけ読み直す（読み直し' + w3.read + '表）');
   // 作り置きの中身は、シートから読み直したものと同じ
-  const s1 = JSON.stringify(api({ op: 'state', token: A }), (k, v) => (k === '_t' ? undefined : v));
+  const noT = (o) => JSON.stringify(o, function (k, v) { return k === '_t' || (k === 'now' && this === o) ? undefined : v; }); // now：読むたびに変わる（D-013）
+  const s1 = noT(api({ op: 'state', token: A }));
   gas.forget();
-  const s2 = JSON.stringify(api({ op: 'state', token: A }), (k, v) => (k === '_t' ? undefined : v));
+  const s2 = noT(api({ op: 'state', token: A }));
   ok(s1 === s2, '読み直さなかった表の作り置きも、シートの中身と同じ');
   // バックアップ：読むのはロックの中、書くのはロックの外（その間もほかの人が保存できる）
   gas.props.setProperty('BACKUP_LAST', '2026-01-01');
