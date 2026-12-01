@@ -3,7 +3,7 @@
   'use strict';
   const L = window.KLogic;
   const API = window.KINTORE_API;
-  const VERSION = '2.27.4-t2';
+  const VERSION = '2.27.4-t3';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -520,7 +520,7 @@
       else setData(d);
       S.stale = false;
     } catch (e) {
-      S.loadError = e.message; S.loadCode = e.code || '';
+      S.loadError = e.message; S.loadCode = e.busy ? 'busy' : (e.code || ''); // busy：サーバーの混み合い（やり直してもだめだった）
     }
     S.loading = false;
   }
@@ -4215,9 +4215,9 @@
     const set = (id, v) => { const el = $('#' + id); if (el) el.textContent = v; };
     if (t.dropped || t.queued) {
       M.end = true; clearInterval(CAM.meterTimer);
-      set('cam-meter-lab', t.dropped ? 'この動画は送れませんでした' : '電波が弱くて、まだ送れていません');
+      set('cam-meter-lab', t.dropped ? 'この動画は送れませんでした' : t.busy ? 'サーバーが混み合っています' : '電波が弱くて、まだ送れていません');
       set('cam-meter-left', '');
-      set('cam-meter-note', t.dropped ? 'この日の「実施した」は元に戻しました。' : 'つながったら自動で送ります。');
+      set('cam-meter-note', t.dropped ? 'この日の「実施した」は元に戻しました。' : t.busy ? '少しあとで自動で送ります。' : 'つながったら自動で送ります。');
       const btn = box.querySelector('.cam-meter-btn');
       if (btn) btn.remove();
       box.insertAdjacentHTML('beforeend', '<button class="btn cam-meter-btn" data-act="cam-meter-close">閉じる</button>');
@@ -4360,7 +4360,7 @@
       if (d.clip === 'started') { tlMark(d.at, 'started'); clipSentUI({ at: d.at, thumb: d.thumb }, d.r || {}, 'start'); render(); return; }
       if (d.clip === 'sent') { tlMark(d.at, 'done'); if (d.tm) saveTimes(d.tm); clipSentUI({ at: d.at, thumb: d.thumb }, d.r || {}, 'video'); }
       else if (d.clip === 'dropped') { tlMark(d.at, 'dropped'); toast(d.message || 'この動画は送れませんでした', 'err'); unmarkLocal(d.at); }
-      else if (d.clip === 'wait') { tlMark(d.at, 'queued'); qSet(qList().concat(qList().some((x) => x.at === d.at) ? [] : [{ at: d.at }])); }
+      else if (d.clip === 'wait') { tlMark(d.at, 'queued'); S.tl[d.at].busy = !!d.busy; qSet(qList().concat(qList().some((x) => x.at === d.at) ? [] : [{ at: d.at }])); }
       S.clipSending = false;
       render();
     });
@@ -4415,6 +4415,7 @@
       return 'sent';
     } catch (e) {
       if (/^(bad_|too_|not_|forbidden)/.test(String(e.code || ''))) { tlMark(item.at, 'dropped'); toast(e.message, 'err'); unmarkLocal(item.at); return 'dropped'; }
+      (S.tl[item.at] || (S.tl[item.at] = {})).busy = !!(e && e.busy); // 電波ではなく、サーバーの混み合い（やり直してもだめだった）
       return 'queued';
     }
   }
@@ -4425,20 +4426,20 @@
     if (!qList().length) return;
     if (!navigator.onLine) { if (byHand) toast('電波がありません。つながったら自動で送ります', 'err'); return; }
     clipRetrying = true; S.clipSending = true; render();
-    let left = false;
+    let left = false, leftBusy = false;
     try {
       await clipLock(async () => {
         for (const q of qList()) {
           const item = await CLIPQ.get(q.at); // Service Worker が先に送っていたら、もう無い
           const r = item ? await sendClip(item) : 'gone';
           if (r === 'gone') tlMark(q.at, 'done'); // 裏の係（Service Worker）がもう送っていた（知らせを受け取り損ねても、メーターを終える）
-          if (r === 'queued') { left = true; tlMark(q.at, 'queued'); break; }
+          if (r === 'queued') { left = true; leftBusy = !!(S.tl[q.at] && S.tl[q.at].busy); tlMark(q.at, 'queued'); break; }
           await CLIPQ.del(q.at);
           qSet(qList().filter((x) => x.at !== q.at));
         }
       });
     } finally { clipRetrying = false; S.clipSending = false; render(); }
-    if (left && !CAM.meter) toast('電波が弱くて送れませんでした。つながったら自動で送ります', 'err');
+    if (left && !CAM.meter) toast(leftBusy ? 'サーバーが混み合っています。少しあとで自動で送ります' : '電波が弱くて送れませんでした。つながったら自動で送ります', 'err');
     // 送れなかった動画は、電波があれば少しあとで自動で送り直す（サーバーが混んでいたときも）（F-007）。30秒・1分・…と間をあけて6回まで
     if (left && navigator.onLine && clipAgainN < 6) { clearTimeout(clipAgainT); clipAgainT = setTimeout(() => { clipAgainN++; retryClips(); }, 30000 * (clipAgainN + 1)); }
     if (!left) clipAgainN = 0;
@@ -5784,7 +5785,7 @@
     if (S.loadError && cached && cached.members && (!S.data || S.data === cached)) {
       S.data = cached; S.idx = L.buildIndex(cached);
       const t = cached.savedAt ? new Date(cached.savedAt + 9 * 3600 * 1000).toISOString().slice(5, 16).replace('-', '/').replace('T', ' ') : '';
-      S.loadError = (S.loadCode === 'timeout' ? 'つながりにくいため、' : 'つながらないため、') + (t ? t + ' に' : '前に') + '読み込んだ情報を表示しています。';
+      S.loadError = (S.loadCode === 'timeout' ? 'つながりにくいため、' : S.loadCode === 'busy' ? 'サーバーが混み合っているため、' : 'つながらないため、') + (t ? t + ' に' : '前に') + '読み込んだ情報を表示しています。';
     }
     S.stale = false;
     render();

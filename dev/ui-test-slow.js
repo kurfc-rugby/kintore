@@ -99,7 +99,7 @@ const shot = async (p, name) => { if (SHOT) { require('fs').mkdirSync(SHOT, { re
     await p.reload();
     await p.waitForSelector('.banner.err', { timeout: 20000 }).catch(() => {});
     const ban = await p.locator('.banner.err').innerText().catch(() => '');
-    ok(/読み込んだ情報を表示しています/.test(ban) && await p.locator('.home-clips').count() === 1, 'やり直しても HTML が返るときは、前に読み込んだ情報を出して、そう伝える（' + ban.replace(/\s+/g, ' ').slice(0, 60) + '）');
+    ok(/サーバーが混み合っているため、.*読み込んだ情報を表示しています/.test(ban) && await p.locator('.home-clips').count() === 1, 'やり直しても HTML が返るときは、前に読み込んだ情報を出して「サーバーが混み合っているため、…」と伝える（' + ban.replace(/\s+/g, ' ').slice(0, 60) + '）');
     await shot(p, '03-state-html');
     await p.click('.banner.err [data-act="reload"]');
     await p.waitForSelector('.banner.err', { state: 'detached', timeout: 20000 }).catch(() => {});
@@ -178,7 +178,7 @@ const shot = async (p, name) => { if (SHOT) { require('fs').mkdirSync(SHOT, { re
     await shootAndSend(p);
     await p.waitForSelector('[data-act="cam-meter-close"]', { timeout: 30000 }).catch(() => {});
     const mt = await p.locator('#cam-meter').innerText().catch(() => '');
-    ok(/まだ送れていません/.test(mt) && /自動で送ります/.test(mt), '「送る」で HTML が返ると、捨てずに「まだ送れていません」（つながったら送る）（' + mt.replace(/\s+/g, ' ').slice(0, 50) + '）');
+    ok(/サーバーが混み合っています/.test(mt) && /少しあとで自動で送ります/.test(mt) && !/電波/.test(mt), 'やり直しても HTML が返るときは、捨てずに「サーバーが混み合っています。少しあとで自動で送ります」（電波のせいにしない）（' + mt.replace(/\s+/g, ' ').slice(0, 50) + '）');
     await shot(p, '06-send-html');
     await p.click('[data-act="cam-meter-close"]').catch(() => {});
     await p.waitForSelector('.cam', { state: 'detached', timeout: 10000 }).catch(() => {});

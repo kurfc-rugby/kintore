@@ -10,7 +10,7 @@
  * 最初にやること：スプレッドシートのメニュー「筋トレ管理」→「管理者を登録」
  * 詳しくは 04_ドキュメント/筋トレ管理アプリ_使い方と引き継ぎ.md
  */
-const APP_VERSION = '2.27.4-t2';
+const APP_VERSION = '2.27.4-t3';
 const SCHEMA_VERSION = '12';
 const TZ = 'Asia/Tokyo';
 const SESSION_DAYS = 90;
@@ -433,21 +433,23 @@ function meta_(tkey) {
   return t;
 }
 /** ある列が value の行だけ読む（大きいシート用）。まずその列だけ読んで行を探し、見つかった範囲だけ読む */
-function rowsWhere_(tkey, colKey, value) {
-  if (REQ_ && REQ_.tables[tkey]) return REQ_.tables[tkey].rows.filter(function (r) { return r[colKey] === value; });
+function rowsWhere_(tkey, colKey, value) { return rowsMatch_(tkey, colKey, function (v) { return v === value; }); }
+/** ある列が条件に合う行だけ読む（まずその列だけ読み、合った最初の行から最後の行までを読む） */
+function rowsMatch_(tkey, colKey, ok) {
+  if (REQ_ && REQ_.tables[tkey]) return REQ_.tables[tkey].rows.filter(function (r) { return ok(r[colKey]); });
   const t = meta_(tkey);
   const last = t.sheet.getLastRow();
   if (last < 2) return [];
   const colVals = t.sheet.getRange(2, t.col[colKey] + 1, last - 1, 1).getValues();
   let lo = -1, hi = -1;
-  colVals.forEach(function (r, i) { if (decodeCell_(r[0], colKey) === value) { if (lo < 0) lo = i; hi = i; } });
+  colVals.forEach(function (r, i) { if (ok(decodeCell_(r[0], colKey))) { if (lo < 0) lo = i; hi = i; } });
   if (lo < 0) return [];
   const vals = t.sheet.getRange(2 + lo, 1, hi - lo + 1, t.width).getValues();
   const def = DEF[tkey], first = def.cols[0][0], out = [];
   vals.forEach(function (raw, i) {
     const o = { _r: 2 + lo + i };
     def.cols.forEach(function (c) { o[c[0]] = decodeField_(tkey, c[0], decodeCell_(raw[t.col[c[0]]], c[0])); });
-    if (o[first] && o[colKey] === value) out.push(o);
+    if (o[first] && ok(o[colKey])) out.push(o);
   });
   return out;
 }
@@ -1535,7 +1537,11 @@ function menuWire_(w) {
 }
 function recordsWire_(from, to) {
   const out = [];
-  (from === to ? rowsWhere_('records', 'date', from) : table_('records').rows).forEach(function (r) {
+  // ロックの中では、その期間の行だけシートから読む（F-016：1週間分を返すのに、全部の記録を読んでいた）。
+  // ロックの外では、みんなで使う表の作り置き（キャッシュ）を使う
+  const inRange = function (d) { return d >= from && d <= to; };
+  const src = (REQ_ && REQ_.tables.records) || tcacheOk_('records') ? table_('records').rows.filter(function (r) { return inRange(r.date); }) : rowsMatch_('records', 'date', inRange);
+  src.forEach(function (r) {
     if (r.date < from || r.date > to) return;
     out.push([r.memberId, r.date, r.status === 'done' ? 1 : 0, r.target === '1' ? 1 : 0, r.updatedBy || r.createdBy, r.createdBy]);
   });
@@ -1670,14 +1676,16 @@ function opSaveRecords_(ctx) {
   const items = Array.isArray(ctx.req.items) ? ctx.req.items : [];
   if (!items.length) throw err_('empty', '記録する内容がありません。');
   if (items.length > 500) throw err_('too_many', '一度に送る件数が多すぎます。');
-  const notes = [];
+  let ins = [];
   const res = withLock_(function () {
     const r = saveDay_(me, date, items);
-    notes.push.apply(notes, milestoneNotes_(r.inserted));
+    ins = r.inserted;
     delete r.inserted;
     return r;
   });
-  notifyMilestones_(notes);
+  // 節目（通算・週の目標の連続）は、ロックを出てから数える（F-016：ロックの中で全部の記録を読んでいた）。
+  // ここで読んだ記録は作り置きになり、このあとの画面の読み込みにも使われる（1回の保存で全部を読むのは1回だけ）
+  milestonesAfter_(ins);
   return res;
 }
 /** 1週間ぶんをまとめて記録・修正する（マネージャー・管理者）。days … [{ date, items }]（7日まで） */
@@ -1697,10 +1705,9 @@ function opSaveRecordsWeek_(ctx) {
   if (!list.length) throw err_('empty', '記録する内容がありません。');
   const dates = list.map(function (d) { return d.date; }).sort();
   if (addDays_(dates[0], 6) < dates[dates.length - 1]) throw err_('bad_range', 'まとめて記録できるのは1週間の中だけです。');
-  const notes = [];
+  const ins = [];
   const res = withLock_(function () {
     const out = { ok: true, saved: 0, removed: 0, updated: 0, unchanged: 0, rejected: [], days: [] };
-    const ins = [];
     list.forEach(function (d) {
       const r = saveDay_(me, d.date, d.items);
       ['saved', 'removed', 'updated', 'unchanged'].forEach(function (k) { out[k] += r[k]; });
@@ -1708,11 +1715,10 @@ function opSaveRecordsWeek_(ctx) {
       out.days.push(d.date);
       ins.push.apply(ins, r.inserted);
     });
-    notes.push.apply(notes, milestoneNotes_(ins));
     out.records = recordsWire_(dates[0], dates[dates.length - 1]);
     return out;
   });
-  notifyMilestones_(notes);
+  milestonesAfter_(ins); // 節目はロックを出てから（F-016）
   return res;
 }
 /** 1日ぶんの記録（ロックの中で呼ぶ）。inserted … 新しく「実施した」になった行 */
@@ -3788,7 +3794,12 @@ function goalStreakAt_(memberId, ws0) {
   }
   return { now: now, bestBefore: best };
 }
-/** 新しく「実施した」になった行から、知らせる節目を拾う（ロックの中で呼ぶ。今週と先週の分だけ） */
+/** 保存したあと（ロックの外）で節目を数えて知らせる。失敗しても、保存は成功のまま（F-016） */
+function milestonesAfter_(inserted) {
+  if (!inserted || !inserted.length) return;
+  try { notifyMilestones_(milestoneNotes_(inserted)); } catch (x) { console.error(x); }
+}
+/** 新しく「実施した」になった行から、知らせる節目を拾う（ロックを出てから呼ぶ。今週と先週の分だけ） */
 function milestoneNotes_(inserted) {
   const out = [];
   if (!inserted || !inserted.length) return out;
@@ -4937,13 +4948,20 @@ function clipThumbsSheet_(ids) {
   const ci = head.indexOf(DEF.clipThumbs.cols[0][1]), ct = head.indexOf(DEF.clipThumbs.cols[1][1]);
   if (ci < 0 || ct < 0) return out;
   const idCol = sheet.getRange(2, ci + 1, last - 1, 1).getValues();
-  let lo = 0, hi = -1;
-  idCol.forEach(function (r, i) { if (ids[String(r[0])]) { if (hi < 0) lo = i; hi = i; } });
-  if (hi < 0) return out;
-  const vals = sheet.getRange(2 + lo, 1, hi - lo + 1, width).getValues();
-  vals.forEach(function (r) { const id = String(r[ci]); if (ids[id]) out[id] = String(r[ct]); });
+  const hit = [];
+  idCol.forEach(function (r, i) { if (ids[String(r[0])]) hit.push(i); });
+  if (!hit.length) return out;
+  // 要る行だけ読む（F-015：見つかった最初の行から最後の行まで、あいだのサムネイルも全部読んでいた）。
+  // 読むのはサムネイルの列だけ。近い行（あいだが THUMB_GAP 行まで）はまとめて1回で読む（1回ずつ読むと、そのたびに待つ）
+  const runs = [];
+  hit.forEach(function (i) { const l = runs[runs.length - 1]; if (l && i - l[1] <= THUMB_GAP) l[1] = i; else runs.push([i, i]); });
+  runs.forEach(function (rg) {
+    const n = rg[1] - rg[0] + 1, v = sheet.getRange(2 + rg[0], ct + 1, n, 1).getValues();
+    for (let k = 0; k < n; k++) { const id = String(idCol[rg[0] + k][0]); if (ids[id]) out[id] = String(v[k][0]); }
+  });
   return out;
 }
+const THUMB_GAP = 3;
 function clipFolder_() {
   const props = PropertiesService.getScriptProperties();
   const id = props.getProperty('CLIP_FOLDER');

@@ -338,13 +338,16 @@ async function guideOverflow(pg) {
   await page.click('[data-act="menu-tab"][data-v="templates"]'); await page.waitForTimeout(300);
   await page.click('[data-act="tpl-new"]');
   await page.fill('input[name="title"]', '火曜の体幹'); await page.fill('textarea[name="content"]', 'SQ 5×5\nタイヤ押し');
+  await page.waitForFunction(() => /動画なし/.test((document.querySelector('#ex-hint') || {}).textContent || ''), null, { timeout: 4000 }).catch(() => {}); // 重いときは、下の表示が少し遅れる
   ok(await count('input[name="video"]') === 0 && /動画あり：スクワット/.test(await text('#ex-hint')) && /動画なし：タイヤ押し/.test(await text('#ex-hint')), '内容を書くと、動画のある種目・ない種目が下に出る（メニューごとの動画の欄は無い）');
   await page.evaluate(() => document.querySelector('.radios.wd label:has(input[value="2"]) span').scrollIntoView({ block: 'center' }));
   await page.evaluate(() => document.querySelector('.radios.wd input[value="2"]').click()); // 画面の外と判定されて押せないことがあるので、直接押す
   if (!await page.isChecked('.radios.wd input[value="2"]')) await page.check('.radios.wd input[value="2"]', { force: true });
   ok(await page.isChecked('.radios.wd input[value="2"]'), '繰り返す曜日を選べる');
-  await page.click('form[data-form="template"] button[type="submit"]'); await page.waitForTimeout(1100);
+  await page.click('form[data-form="template"] button[type="submit"]');
+  await page.waitForFunction(() => [...document.querySelectorAll('.toast')].some((t) => /メニューを [1-9]件作成/.test(t.textContent)), null, { timeout: 6000 }).catch(() => {});
   ok((await page.locator('.toast').allInnerTexts()).some((t) => /メニューを [1-9]件作成/.test(t)), '曜日を選んで型を作ると、繰り返しのメニューができる');
+  await page.waitForSelector('form[data-form="template"]', { state: 'detached', timeout: 4000 }).catch(() => {});
   await page.click('[data-act="menu-tab"][data-v="upcoming"]');
   await page.waitForTimeout(400); await page.locator('.menu-card', { hasText: '火曜の体幹' }).first().click(); await page.waitForSelector('.sheet .detail');
   ok(await count('.sheet .exlines .exbtn') === 1 && /squat-example/.test(await page.getAttribute('.sheet .exbtn', 'href')), 'メニューを開くと、動画のある種目の行に「フォーム」ボタン（別の書き方「SQ」でも合う）');

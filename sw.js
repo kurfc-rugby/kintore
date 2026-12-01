@@ -6,7 +6,7 @@
  *  通知（push）… 中身は来ないので、サーバー（pushInbox）に取りに行って表示する
  *  動画（Background Sync・Android）… 画面を閉じても、端末にしまった動画をサーバーに送る
  * 版を上げるときは VERSION と、index.html の ?v= を一緒に変える。 */
-const VERSION = '2.27.4-t2';
+const VERSION = '2.27.4-t3';
 try { importScripts('config.js?v=' + VERSION); } catch (e) { /* 読めなくても画面はしまっておいたもので動く */ }
 // テスト環境（KINTORE_STORE = 'kintoreTest'）は、本番としまう場所の名前を分ける（同じ github.io の中なので）
 const CPREFIX = (self.KINTORE_STORE || 'kintore') + '-';
@@ -168,7 +168,8 @@ async function sendClips() {
           try { j = await r.json(); } catch (e) { busy = true; }
         } catch (e) { return null; } // 電波が無い
         if (j && j.error === 'busy') busy = true;
-        if (!busy || k >= 2) return j;
+        if (!busy) return j;
+        if (k >= 2) return j || { ok: false, error: 'busy', message: 'サーバーが混み合っています。' }; // やり直してもだめ（電波ではなくサーバーの混み合い）
         await new Promise((ok) => setTimeout(ok, (k ? 3000 : 1200) + Math.random() * 1500));
       }
     };
@@ -231,7 +232,7 @@ async function sendClips() {
       await clipTell({ clip: 'dropped', at: it.at, message: j.message }, { title: '⚠️ 動画を送れませんでした', body: j.message || '' });
     } else {
       // 電波が無い・サーバーが混んでいる → あとでもう一度（ログインが切れたときは、開いたときに画面が送る）
-      await clipTell({ clip: 'wait', at: it.at }, null);
+      await clipTell({ clip: 'wait', at: it.at, busy: !!(j && j.error === 'busy') }, null); // busy：サーバーの混み合い（画面の言い方を変える）
       retry = !(j && j.error === 'auth');
       break;
     }

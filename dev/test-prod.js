@@ -264,6 +264,56 @@ section('1時間ごとの処理：変わっていない表は読み直さない�
   let hl = null; try { hl = JSON.parse(gas.props.getProperty('HOURLY_LAST') || 'null'); } catch (e) { hl = null; }
   ok(hl && hl.ms >= 0 && hl.steps && 'daily' in hl.steps && 'backup' in hl.steps && hl.warm && 'read' in hl.warm, '1時間ごとの処理にかかった時間を、スクリプトのプロパティ（HOURLY_LAST）に残す');
 }
+section('サムネイルは要る行だけ読む（F-015）・保存のロックの中で全部の記録を読まない（F-016）');
+{
+  // 読む量をはかる（シートの getValues を数える）
+  const probe = gas.ss.sheets[0].getRange(1, 1), RP = Object.getPrototypeOf(probe), orig = RP.getValues;
+  let log = [];
+  RP.getValues = function () { const v = orig.call(this); log.push({ sh: this.sh.name, lock: gas.lockHeld(), cells: v.length * (v[0] ? v[0].length : 0), chars: v.reduce((a, r) => a + r.reduce((b, x) => b + String(x).length, 0), 0) }); return v; };
+  try {
+    // サムネイル：大きなサムネイルの行を300行ならべ、離れた2つだけ取る
+    const ts = gas.sheet('動画のサムネイル'), big = 'T'.repeat(12000);
+    const n0 = ts.data.length;
+    for (let i = 0; i < 300; i++) ts.data.push(['zz' + i, big + i]);
+    ts.maxRows = ts.data.length + 100;
+    log = [];
+    const th = gas.run('withReq', (f) => f.clipThumbsSheet_({ zz5: 1, zz290: 1 }));
+    const thumbChars = log.filter((x) => x.sh === '動画のサムネイル').reduce((a, x) => a + x.chars, 0);
+    ok(th.zz5 === big + '5' && th.zz290 === big + '290', '離れた2つのサムネイルを取れる');
+    ok(thumbChars < 12000 * 4 + 20000, 'あいだの行は読まない（読んだ ' + Math.round(thumbChars / 1000) + '千字。前は約' + Math.round(286 * 12000 / 1000) + '千字）');
+    log = [];
+    const th2 = gas.run('withReq', (f) => f.clipThumbsSheet_({ zz10: 1, zz11: 1, zz13: 1 }));
+    ok(th2.zz10 && th2.zz11 && th2.zz13 && log.filter((x) => x.sh === '動画のサムネイル' && x.chars > 10000).length === 1, '近い行（あいだが3行まで）は、まとめて1回で読む');
+    ts.data.splice(n0);
+    // 記録：1年分くらいの記録をならべてから、マネージャーが1人を記録する
+    const rs = gas.sheet('実施記録'), head = rs.data[0];
+    const pl = api({ op: 'state', token: A }).members.filter((m) => m.player && m.active);
+    let d0 = '2025-11-01';
+    for (let i = 0; i < 300; i++) { const d = new Date(Date.parse(d0) + i * 86400000).toISOString().slice(0, 10); pl.forEach((m, k) => { if ((i + k) % 3) rs.data.push(head.map((h) => ({ '部員ID': m.id, '日付': d, '実施状況': '実施', 'メニュー対象': '0', '記録者ID': id['マネ 花子'], '記録日時': d + ' 20:00:00' })[h] || '')); }); }
+    rs.maxRows = rs.data.length + 500;
+    gas.forget(); gas.props.setProperty('DV', 'f016-' + Date.now());
+    api({ op: 'state', token: MG }); // 作り置きを作る
+    const rows = rs.data.length - 1, full = rows * head.length;
+    log = [];
+    const today = gas.run('today_');
+    const who = pl.find((m) => !rs.data.some((x) => x[0] === m.id && x[1] === today));
+    r = api({ op: 'saveRecords', token: MG, date: today, items: [{ memberId: who.id, done: true }] });
+    const recIn = log.filter((x) => x.sh === '実施記録' && x.lock), recOut = log.filter((x) => x.sh === '実施記録' && !x.lock);
+    const inL = recIn.reduce((a, x) => a + x.cells, 0), inMax = Math.max(0, ...recIn.map((x) => x.cells));
+    ok(r.ok && inMax < full / 2 && inL < full / 2, '保存のロックの中では、全部の記録を読まない（日付の列とその日の行だけ：' + inL + 'セル／全部で' + full + 'セル）');
+    ok(recOut.filter((x) => x.cells > full / 2).length === 1, '節目を数えるための全部の読み込みは、ロックの外で1回だけ（' + recOut.map((x) => x.cells).join('・') + 'セル）');
+    log = [];
+    const s1 = api({ op: 'state', token: A });
+    ok(s1.records.some((x) => x[0] === who.id && x[1] === today) && log.filter((x) => x.sh === '実施記録').length === 0, '保存のあとの画面の読み込みは、その読み込み（作り置き）を使う（シートを読み直さない）');
+    // 1週間まとめての保存も、ロックの中では全部を読まない
+    log = [];
+    const ws = (() => { const d = new Date(Date.parse(today)); const w = d.getUTCDay(); return new Date(Date.parse(today) - ((w + 6) % 7) * 86400000).toISOString().slice(0, 10); })();
+    const who2 = pl.filter((m) => m.id !== who.id).slice(0, 2);
+    r = api({ op: 'saveRecordsWeek', token: MG, days: [{ date: ws, items: who2.map((m) => ({ memberId: m.id, done: true })) }] });
+    const wIn = log.filter((x) => x.sh === '実施記録' && x.lock);
+    ok(r.ok && r.records.length >= 2 && Math.max(0, ...wIn.map((x) => x.cells)) < full / 2, '1週間まとめての保存も、ロックの中では全部を読まない（' + wIn.map((x) => x.cells).join('・') + 'セル）');
+  } finally { RP.getValues = orig; }
+}
 section('見るだけの人を消す（guestDelete）');
 {
   const EP = 'https://fcm.googleapis.com/fcm/send/guest-device:APA91b-prod';
