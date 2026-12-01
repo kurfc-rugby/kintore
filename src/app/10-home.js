@@ -179,7 +179,7 @@
     h += '</div>';
     const none = ps[''];
     h += '<p class="note">ジャージが濃いほど、1人あたりの実施回数が多いポジションです。' +
-      (none.members ? '<br>ポジション未設定の部員が ' + none.members + '人います。' + (can('admin') ? '<a href="#members">部員</a>の「まとめて編集」で設定できます。' : '') : '') + '</p></section>';
+      (none.members ? '<br>ポジション未設定の部員が ' + none.members + '人います。' + (can('admin') ? '<a class="tap" href="#members">部員</a>の「まとめて編集」で設定できます。' : '') : '') + '</p></section>';
     return h;
   }
 
@@ -407,7 +407,7 @@
   }
   function vsLastWeek(cur, prev) {
     const d = cur - prev;
-    return '前の週の同じ時点 ' + prev + '回' + (d > 0 ? '（<b class="up">▲' + d + '回</b>）' : d < 0 ? '（<b class="down">▼' + -d + '回</b>）' : '（±0回）');
+    return '前の週の同じ時点 ' + prev + '回' + '<span class="nw">' + (d > 0 ? '（<b class="up">▲' + d + '回</b>）' : d < 0 ? '（<b class="down">▼' + -d + '回</b>）' : '（±0回）') + '</span>'; // 狭い画面でも「▲2／回）」と割れない（B-006）
   }
 
   function pinReqBanner() {

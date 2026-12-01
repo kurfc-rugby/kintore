@@ -1086,6 +1086,88 @@ async function guideOverflow(pg) {
     await y.c.close();
   }
 
+  console.log('■ 監査Low⑤：狭い画面・大きい文字・ダーク・開き直した直後・テスト環境の保存場所（B-005・B-006・B-008・B-009・B-010・B-011・F-011）');
+  {
+    const ex = (b) => fetch(new URL('/exec', BASE), { method: 'POST', body: JSON.stringify(b) }).then((r) => r.json());
+    const ppl = (await ex({ op: 'state' })).people;
+    const adTok = (await ex({ op: 'login', memberId: ppl.find((x) => x.name === '管理 太郎').id, pin: 'test-admin-1' })).token;
+    const mgTok = (await ex({ op: 'login', memberId: ppl.find((x) => x.name === 'マネ 花子').id, pin: 'test-mgr-01' })).token;
+    const open = async (tok, w, size, theme, extra) => {
+      const c = await browser.newContext({ viewport: { width: w, height: 740 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+      await c.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+      await c.addInitScript(([t, z, th]) => {
+        localStorage.setItem('kintoreTest.token', JSON.stringify(t)); localStorage.setItem('kintoreTest.size', JSON.stringify(z)); localStorage.setItem('kintoreTest.theme', JSON.stringify(th));
+        localStorage.setItem('kintoreTest.setupDone', '1'); localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2');
+        ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1'));
+      }, [tok, size, theme || 'light']);
+      if (extra) await extra(c);
+      const p = await c.newPage(); p.on('pageerror', (e) => errors.push(e.message));
+      return { c, p };
+    };
+    const cut = (p) => p.evaluate(() => {
+      const res = [], t = document.querySelector('.top-title > span'), top = document.querySelector('.top').getBoundingClientRect();
+      if (t && (t.scrollWidth > t.clientWidth + 1 || t.getBoundingClientRect().bottom > top.bottom + 0.5)) res.push('見出し「' + t.textContent + '」');
+      document.querySelectorAll('.nav a, .nav .shoot').forEach((a) => { const sp = a.querySelector('span'); if (sp && sp.getBoundingClientRect().width > a.getBoundingClientRect().width + 0.5) res.push('メニュー「' + sp.textContent + '」'); });
+      document.querySelectorAll('.plabel b, .plabel span').forEach((e) => { if (e.scrollWidth > e.clientWidth + 1) res.push('週の見出し「' + e.textContent + '」'); });
+      return res;
+    });
+    // B-005・B-006：幅320px・特大でも、見出しの画面名・下のメニュー（7つ）・動画の週の見出しが切れない
+    const bad = [];
+    for (const [w, z] of [[320, 'm'], [320, 'xl'], [360, 'xl']]) {
+      const x = await open(adTok, w, z);
+      await x.p.goto(BASE); await x.p.waitForSelector('.board', { timeout: 10000 });
+      if (await x.p.locator('.nav.n7').count() !== 1) bad.push(w + z + '：下のメニューが7つでない');
+      for (const r of ['home', 'archive', 'feedback', 'cal', 'rank']) {
+        await x.p.evaluate((r) => { location.hash = '#' + r; }, r); await x.p.waitForTimeout(300);
+        (await cut(x.p)).forEach((m) => bad.push(w + 'px ' + z + ' #' + r + '：' + m));
+      }
+      await x.p.evaluate(() => { location.hash = '#clips'; }); await x.p.waitForTimeout(600);
+      if (await x.p.locator('[data-act="clip-unit"][data-v="week"]').count()) { await x.p.click('[data-act="clip-unit"][data-v="week"]'); await x.p.waitForTimeout(900); }
+      (await cut(x.p)).forEach((m) => bad.push(w + 'px ' + z + ' 動画の週：' + m));
+      if (w === 320 && z === 'm') { // B-008：指で使う端末では、幹部の入力欄も16px
+        const fs = await x.p.evaluate(() => { const f = document.createElement('form'); f.className = 'form'; f.innerHTML = '<div class="bulk-r"><input type="text"><select></select></div><ul class="pm-list"><li class="pm-top"><select></select></li></ul><div class="arch-f"><select></select></div>'; document.body.appendChild(f); const v = [...f.querySelectorAll('input,select')].map((e) => getComputedStyle(e).fontSize); f.remove(); return v; });
+        ok(fs.every((v) => v === '16px'), '指で使う端末では、まとめて編集・役職の付け替え・これまでのメニューの入力欄も16px（iPhone で拡大されない）（B-008）：' + fs.join(','));
+      }
+      await x.c.close();
+    }
+    ok(!bad.length, '幅320px・特大でも、見出しの画面名・下のメニュー（7つ）・動画の週の見出しが切れない（B-005・B-006）' + (bad.length ? '：' + bad.slice(0, 4).join(' / ') : ''));
+    // B-009：ダークで白い文字をのせるマスは濃い塗り。「－」は読める濃さ。B-010：名前のリンクは押せる高さ24px
+    {
+      const x = await open(mgTok, 390, 'm', 'dark');
+      await x.p.goto(BASE + '#cal'); await x.p.waitForSelector('.main', { timeout: 10000 }); await x.p.waitForTimeout(800);
+      const cs = await x.p.evaluate(() => { const g = (sel) => { const e = document.querySelector(sel); return e ? getComputedStyle(e).backgroundColor : ''; }; const d = document.createElement('span'); d.className = 'dash'; document.body.appendChild(d); const dc = getComputedStyle(d).color; d.remove(); return { done: g('.cell.s-done'), not: g('.cell.s-not'), dash: dc, sub: getComputedStyle(document.documentElement).getPropertyValue('--sub').trim() }; });
+      ok(cs.done === 'rgb(31, 122, 77)' && (cs.not === '' || cs.not === 'rgb(179, 38, 30)'), 'ダークのカレンダーの「実施した」「実施していない」のマスは、白い文字が読める濃い塗り（B-009）：' + cs.done + ' / ' + cs.not);
+      const lk = await x.p.evaluate(() => { const p = document.createElement('p'); p.className = 'goal-ex'; p.innerHTML = '<b>今週は免除</b><a href="#">中野 悠</a>'; const u = document.createElement('span'); u.className = 'award-v'; u.innerHTML = '<a href="#">中野 悠</a>'; const n = document.createElement('p'); n.className = 'note'; n.innerHTML = '<a class="tap" href="#">くわしい手順（絵つき）</a>'; [p, u, n].forEach((e) => document.querySelector('#main').appendChild(e)); const h = [p, u, n].map((e) => Math.round(e.querySelector('a').getBoundingClientRect().height / (parseFloat(getComputedStyle(document.body).zoom) || 1))); [p, u, n].forEach((e) => e.remove()); return h; });
+      ok(lk.every((h) => h >= 24), '免除の名前・表彰の名前・「くわしい手順」のリンクは、押せる高さが24px以上（B-010）：' + lk.join('・'));
+      await x.c.close();
+    }
+    // B-011：開き直した直後（サーバーの返事を待っている間）も、下のメニューは前と同じ7つ・役割も出ている
+    {
+      const x = await open(adTok, 390, 'm');
+      await x.p.goto(BASE); await x.p.waitForSelector('.board', { timeout: 10000 }); await x.p.waitForTimeout(500);
+      const n0 = await x.p.locator('.nav > a:not(.nav-set), .nav > .shoot').count();
+      await x.p.evaluate(() => fetch('/__delay?state=3000&' + Date.now()));
+      const tR = Date.now();
+      await x.p.reload(); await x.p.waitForSelector('.nav', { timeout: 5000 }); await x.p.waitForTimeout(700);
+      const n1 = await x.p.locator('.nav > a:not(.nav-set), .nav > .shoot').count(), chip1 = await x.p.locator('.top-acct .who').innerText().catch(() => '');
+      const still = Date.now() - tR < 2800; // state の返事（3秒遅らせた）はまだ来ていない
+      await x.p.evaluate(() => fetch('/__delay?' + Date.now()));
+      ok(n0 === 7 && n1 === 7 && chip1 === '管理者' && still, '開き直してサーバーの返事を待っている間も、下のメニューは7つのまま・役割も出ている（B-011）：' + n0 + '→' + n1 + '・' + chip1);
+      await x.c.close();
+    }
+    // F-011：テスト環境は、描く前の明るさ・文字の大きさもテスト環境の保存場所から読む（本番の設定で一瞬描かない）
+    {
+      const x = await open(adTok, 390, 'xl', 'dark', async (c) => {
+        await c.addInitScript(() => { localStorage.setItem('kintore.theme', '"light"'); localStorage.setItem('kintore.size', '"s"'); });
+        await c.route(/\/app\.js/, (r) => new Promise((go) => setTimeout(go, 1500)).then(() => r.continue()));
+      });
+      await x.p.goto(BASE, { waitUntil: 'domcontentloaded' });
+      const early = await x.p.evaluate(() => [document.documentElement.dataset.theme, document.documentElement.dataset.size, !!window.KINTORE_STORE]);
+      ok(early[0] === 'dark' && early[1] === 'xl' && early[2], '画面の部品（app.js）が届く前から、テスト環境の明るさ・文字の大きさで描く（本番の保存場所を読まない）（F-011）：' + early.join(','));
+      await x.c.close();
+    }
+  }
+
   ok(errors.length === 0, '画面のエラーなし' + (errors.length ? '：' + errors.join(' / ') : ''));
   console.log('\n合格 ' + pass + ' / 不合格 ' + fail);
   if (fail) console.log('不合格：\n- ' + failed.join('\n- '));

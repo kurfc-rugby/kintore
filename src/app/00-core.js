@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.27.5-t4';
+  const VERSION = '2.27.5-t5';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -314,7 +314,7 @@
     else if (isIOS()) h += '<ol class="howto"><li><b>Safari</b> でこのページを開く（LINEの中で開いているときは、右下のメニューから「Safariで開く」）</li><li>下の<b>共有ボタン</b>（□に↑）を押す</li><li><b>「ホーム画面に追加」</b>→ 右上の「追加」</li></ol>' +
       '<p class="note">ホーム画面から開くと、ログイン' + (loginAll() ? '' : 'や自分の名前') + '・文字の大きさの設定はもう一度必要です（Safari とは別に保存されます）。</p>';
     else h += '<ol class="howto"><li><b>Chrome</b> でこのページを開く</li><li>右上の<b>︙</b>を押す</li><li><b>「ホーム画面に追加」</b>または<b>「アプリをインストール」</b></li></ol>';
-    return h + '<p class="note"><a href="#help/install">くわしい手順（絵つき）</a></p></section>';
+    return h + '<p class="note"><a class="tap" href="#help/install">くわしい手順（絵つき）</a></p></section>'; // 押せる高さを24px以上に（B-010）
   }
 
   const ICON = {
@@ -392,6 +392,18 @@
     if (what === 'archive') return m.perm === 'admin' || m.perm === 'manager' || lead;
     return false;
   };
+  // 下のメニューの並び（「撮る」「記録」があるか）と見出しの役割の表示だけに使う覚え書き（B-011）。
+  // 開き直した直後（前の情報を出して、サーバーに確かめている間）も並びが変わらないように。権限はいつもサーバーで確かめる
+  const tokTail = () => String(S.token || '').slice(-8);
+  function navHint() { const h = S.token ? store.get('navHint', null) : null; return h && h.tk === tokTail() ? h : null; }
+  function saveNavHint(d) {
+    const m = d && d.me;
+    if (!m || !S.token) return;
+    const x = (d.members || []).find((y) => y.id === m.id);
+    const h = { tk: tokTail(), perm: m.perm, player: !!(x && x.player && x.active), who: permLabel(x || m) };
+    const old = store.get('navHint', null);
+    if (!old || old.tk !== h.tk || old.perm !== h.perm || old.player !== h.player || old.who !== h.who) store.set('navHint', h);
+  }
   const goal = () => L.goalOf(S.data && S.data.weekGoal);
   const positions = () => (S.data && S.data.positions && S.data.positions.length ? S.data.positions : FALLBACK_POS);
   const posOf = (code) => positions().find((p) => p.code === code) || null;
@@ -541,7 +553,8 @@
     (d.stamps || []).forEach((x) => { S.stampMap[x.t + '|' + x.e] = x; });
     // ログインが切れた（期限切れ・登録を消された）：全員ログイン版では、端末に残した前の情報も消す。
     // 残すと、電波のない所で開いたときに前の人の画面（幹部向けの内容も）が出てしまう（E-011）
-    if (S.token && !d.me) { S.token = ''; store.del('token'); if (d.loginAll || d.needLogin) store.del('state2'); }
+    if (S.token && !d.me) { S.token = ''; store.del('token'); store.del('navHint'); if (d.loginAll || d.needLogin) store.del('state2'); }
+    saveNavHint(d);
     if (!gate) { d.savedAt = Date.now(); store.set('state2', d); }
   }
   /** その日の記録を入れ替え、通算（life）もそろえる（「通算○回」のおめでとうがずれないように） */

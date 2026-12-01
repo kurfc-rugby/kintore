@@ -114,7 +114,7 @@
       } catch (e) { /* 通知を使っていない端末 */ }
       try { await api('logout', {}); } catch (e) { /* 通信できなくても端末側は消す */ }
       const all = loginAll();
-      S.token = ''; store.del('token'); pendingOldPin = '';
+      S.token = ''; store.del('token'); store.del('navHint'); pendingOldPin = '';
       if (all) { store.del('state2'); store.del('clipQueue'); CLIPQ.clear(); S.clipCache = {}; S.clipErr = {}; S.clipThumb = {}; S.clipUrl = {}; }
       closeSheet(); await loadState(); render(); toast('ログアウトしました');
     },

@@ -38,6 +38,7 @@
   --spring: cubic-bezier(.34, 1.56, .64, 1);
   --sheet-ease: cubic-bezier(.32, .72, 0, 1);
   --nav-glass: rgba(255, 255, 255, .84);
+  --done-fill: #157a47; --not-fill: #c7302a; /* 白い文字をのせる塗り（文字との差 4.5:1 以上：B-009） */
   color-scheme: light;
 }
 html[data-theme="dark"] {
@@ -49,6 +50,7 @@ html[data-theme="dark"] {
   --pchip-line: #4a4d55; --bk-line: #d7a3aa; --menu-bk: #9b6a71; --now-bg: #4a1e27; --now-fg: #ffb3c0; --next-bg: #1d2c4a; --next-fg: #a9c6ff;
   --pn: #a9bba9; --sw-off: #4a4d55; --gold: #f0c35a; --gold-bg: #3a3018; --warn-bg: #3a3018; --warn-fg: #f6d68c;
   --nav-glass: rgba(28, 29, 33, .84);
+  --done-fill: #1f7a4d; --not-fill: #b3261e; /* ダークの --done・--not は明るいので、白い文字をのせる所は濃い塗りに（B-009） */
   color-scheme: dark;
 }
 html[data-size="s"] { --zoom: .9; }
@@ -182,7 +184,7 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 8px; margin-bottom: 12px; font-size: 13px; }
 .banner.err { background: var(--not-tint); color: var(--err-fg); }
 .delta { font-family: var(--num); font-weight: 700; font-size: 15px; margin-left: 2px; }
-.dash { color: var(--muted); font-weight: 700; }
+.dash { color: var(--sub); font-weight: 700; } /* 「－」（数字なし）も読める濃さに（B-009） */
 
 .block { background: var(--paper); border-top: 4px solid var(--ink); padding: 12px 12px 14px; margin-bottom: 14px; }
 .block-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
@@ -288,8 +290,8 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 
 /* ---------- マス目 ---------- */
 .cell { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 4px; font-size: 13px; font-weight: 800; line-height: 1; vertical-align: middle; }
-.cell.s-done { background: var(--done); color: #fff; }
-.cell.s-not { background: var(--not); color: #fff; }
+.cell.s-done { background: var(--done-fill); color: #fff; }
+.cell.s-not { background: var(--not-fill); color: #fff; }
 .cell.s-today { box-shadow: inset 0 0 0 2px var(--ink); color: var(--ink); background: var(--paper); }
 .cell.s-planned { box-shadow: inset 0 0 0 1.5px var(--enji); color: var(--enji); border-radius: 50%; }
 .cell.s-none { background: var(--soft); }
@@ -358,8 +360,8 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .mday.blank { background: none; }
 .mday-n { font-family: var(--num); font-weight: 600; font-size: 14px; }
 .mday-m { font-size: 16px; font-weight: 800; height: 16px; }
-.mday.s-done { background: var(--done); color: #fff; }
-.mday.s-not { background: var(--not); color: #fff; }
+.mday.s-done { background: var(--done-fill); color: #fff; }
+.mday.s-not { background: var(--not-fill); color: #fff; }
 .mday.s-today { background: var(--paper); box-shadow: inset 0 0 0 2px var(--ink); }
 .mday.s-planned { background: var(--paper); box-shadow: inset 0 0 0 1.5px var(--enji); color: var(--enji); }
 .mday.s-ex { background: var(--ex-bg); color: var(--ex-fg); }
@@ -411,7 +413,7 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .rec-n em { font-style: normal; font-weight: 700; color: var(--enji); }
 .rec-btn { flex: none; display: flex; align-items: center; gap: 6px; min-width: 116px; height: 46px; padding: 0 12px; border-radius: 23px; border: 2px solid var(--muted); background: var(--paper); color: var(--sub); font-weight: 800; font-size: 14px; justify-content: center; }
 .rec-btn .ic { width: 18px; height: 18px; opacity: .35; }
-.rec-btn[aria-pressed="true"] { background: var(--done); border-color: var(--done); color: #fff; }
+.rec-btn[aria-pressed="true"] { background: var(--done-fill); border-color: var(--done-fill); color: #fff; }
 .rec-btn[aria-pressed="true"] .ic { opacity: 1; }
 .rec-row.changed .rec-btn { box-shadow: 0 0 0 3px var(--paper), 0 0 0 5px var(--enji); }
 .rec-lock { display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; color: var(--done); min-width: 116px; justify-content: center; }
@@ -576,10 +578,10 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 /* ---------- 免除・共有・表彰 ---------- */
 .goal-ex { margin: 10px 0 0; font-size: 13px; color: var(--sub); }
 .goal-ex b { display: inline-block; font-size: 11px; color: var(--ex-fg); background: var(--ex-bg); border-radius: 3px; padding: 1px 6px; margin-right: 6px; }
-.goal-ex a { color: var(--text); }
+.goal-ex a { color: var(--text); display: inline-block; min-height: 24px; padding: 3px 1px; white-space: nowrap; } /* 押せる高さ24px・名前は途中で割らない（B-010） */
 .share-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .share-row .btn svg { width: 16px; height: 16px; margin-right: 4px; vertical-align: -3px; }
-.btn.line { background: #06c755; border-color: #06c755; color: #fff; }
+.btn.line { background: #00813a; border-color: #00813a; color: #fff; } /* LINE の緑より少し濃く（白い文字との差 5:1：B-009） */
 .ex-tag { display: inline-block; font-size: 10.5px; font-weight: 700; color: var(--ex-fg); background: var(--ex-bg); border-radius: 3px; padding: 0 5px; margin-left: 6px; vertical-align: 2px; }
 .exlist { border-top: 1px solid var(--line); }
 .exlist li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 12px; align-items: baseline; padding: 9px 2px; border-bottom: 1px solid var(--line); font-size: 14px; }
@@ -595,7 +597,7 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .award-list li { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); gap: 10px; align-items: baseline; padding: 10px 2px; border-bottom: 1px solid var(--line); }
 .award-k { font-size: 12px; font-weight: 800; color: #fff; background: #77021f; border-radius: 4px; padding: 3px 8px; text-align: center; }
 .award-v { font-weight: 700; font-size: 15px; line-height: 1.6; }
-.award-v a { color: var(--text); }
+.award-v a { color: var(--text); display: inline-block; white-space: nowrap; } /* 行の高さ24pxをそのまま押せる高さに・名前は途中で割らない（B-010） */
 .award-v small { display: block; font-size: 12px; font-weight: 500; color: var(--sub); }
 
 /* ---------- ダーク：ジャージの薄い版 ---------- */
@@ -1120,10 +1122,10 @@ html[data-theme="dark"] .bchart.vs rect { fill: #3a2025; }
 .wk tbody th small { font-size: 10px; color: var(--sub); }
 .wk-c { width: 36px; height: 36px; border-radius: 9px; border: 1.5px solid var(--pchip-line); background: var(--paper); color: #fff; display: inline-flex; align-items: center; justify-content: center; padding: 0; font: 700 11px var(--jp); color: var(--ex-fg); cursor: pointer; transition: transform .26s var(--spring), background-color .2s, border-color .2s; }
 .wk-c .ic { width: 18px; height: 18px; color: #fff; }
-.wk-c.on { background: var(--done); border-color: var(--done); }
+.wk-c.on { background: var(--done-fill); border-color: var(--done-fill); }
 .wk-c.ex:not(.on) { background: var(--ex-bg); border-style: dashed; }
 .wk-c.changed { box-shadow: 0 0 0 2.5px var(--paper), 0 0 0 4.5px var(--sat); }
-.wk-c.locked { background: var(--done); border-color: var(--done); opacity: .6; cursor: default; }
+.wk-c.locked { background: var(--done-fill); border-color: var(--done-fill); opacity: .6; cursor: default; }
 .wk-c.locked .ic { width: 14px; height: 14px; }
 .wk-c:active:not(.locked) { transform: scale(.88); transition-duration: .06s; }
 .wk-c.pop-on { animation: rec-pop .42s var(--spring); }
@@ -1142,7 +1144,7 @@ html[data-theme="dark"] .bchart.vs rect { fill: #3a2025; }
 .chip.fb-bug { background: var(--not-tint); color: var(--not); }
 .chip.fb-idea { background: var(--next-bg); color: var(--next-fg); }
 .fb-i.done p { color: var(--sub); }
-.badge-n { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; margin-left: 8px; border-radius: 10px; background: var(--not); color: #fff; font: 700 13px var(--num); vertical-align: 1px; }
+.badge-n { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; margin-left: 8px; border-radius: 10px; background: var(--not-fill); color: #fff; font: 700 13px var(--num); vertical-align: 1px; }
 
 /* スタンプ：はじめは5つ、＋で残り */
 .stamps:not(.open) .stamp.extra { display: none; }
@@ -1718,5 +1720,32 @@ html[data-size="l"] .rec-btn, html[data-size="l"] .rec-lock, html[data-size="xl"
 .guide .seg button { flex: 0 0 auto; white-space: nowrap; line-height: 1.2; padding: 4px 10px; } /* 「ライト」「ダーク」は途中で割らない */
 .guide .seg button:last-child { flex: 1 1 auto; min-width: 0; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; } /* 「スマホに合わせる」だけ「スマホに／合わせる」で折り返す */
 /* 集計を始める前の記録（数えない）：薄く出す */
-.cell.s-pre, .mday.s-pre { background: var(--done); color: #fff; opacity: .35; }
+.cell.s-pre, .mday.s-pre { background: var(--done-fill); color: #fff; opacity: .35; }
 .clip-own-note { margin: 0; font-size: 13px; color: var(--sub); }
+
+/* ---------- 監査Low⑤（2.27.5） ---------- */
+/* B-005：幅が狭い（〜359px）とき、下のメニューが7つ（撮る＋記録）でも「カレンダー」「メニュー」がくっつかないように */
+@media (max-width: 359px) { .nav.n7 a, .nav.n7 .shoot { font-size: 9px; letter-spacing: -.04em; } }
+/* B-006：数字と単位のかたまり（「（▲2回）」など）は途中で折り返さない */
+.nw { white-space: nowrap; }
+/* B-006：動画の週の見出し（「11/23(月)〜11/29(日)・12本」）は切れない幅に（右に切り替えが無いので広く使える） */
+.clip-pbar .plabel { width: 190px; }
+/* B-010：文の外に置いた小さなリンクも、押せる高さを24px以上に */
+a.tap { display: inline-block; min-height: 24px; padding: 3px 1px; }
+/* B-008：指で使う端末では、幹部の入力欄も16px（iPhone で押したときに画面が拡大されないように）。幅は今までと同じ */
+@media (pointer: coarse) {
+  .form .bulk-r select, .form .bulk-r input[type="text"], .form .bulk.bodyb input[type="text"] { font-size: 16px; }
+  .form .pm-list li.pm-top select { font-size: 16px; width: 140px; }
+  .arch-f select { font-size: 16px; max-width: 196px; }
+}
+/* B-005：文字を大きくしたときも、下のメニューの文字が隣とくっつかないように（6つ・7つのとき） */
+@media (max-width: 400px) { html[data-size="xl"] .nav.n6 a, html[data-size="xl"] .nav.n7 a { font-size: 8px; } }
+@media (max-width: 359px) { html[data-size="xl"] .nav.n7 a { font-size: 7px; } html[data-size="l"] .nav.n7 a { font-size: 8px; } }
+/* B-006：狭いときや文字が大きいときは、見出しの役割（設定の画面に出ている）とアプリ名の文字を隠して、画面名を見せる */
+@media (max-width: 359px) { .top-acct .who { display: none; } }
+@media (max-width: 599px) {
+  html[data-size="l"] .top-acct .who, html[data-size="xl"] .top-acct .who { display: none; }
+  html[data-size="xl"] .brand-t { display: none; }
+}
+@media (max-width: 400px) { html[data-size="l"] .brand-t { display: none; } }
+.top-title > span.two { white-space: normal; word-break: keep-all; overflow-wrap: normal; line-height: 1.15; text-align: right; }

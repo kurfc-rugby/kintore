@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.27.5-t4';
+  const VERSION = '2.27.5-t5';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -314,7 +314,7 @@
     else if (isIOS()) h += '<ol class="howto"><li><b>Safari</b> でこのページを開く（LINEの中で開いているときは、右下のメニューから「Safariで開く」）</li><li>下の<b>共有ボタン</b>（□に↑）を押す</li><li><b>「ホーム画面に追加」</b>→ 右上の「追加」</li></ol>' +
       '<p class="note">ホーム画面から開くと、ログイン' + (loginAll() ? '' : 'や自分の名前') + '・文字の大きさの設定はもう一度必要です（Safari とは別に保存されます）。</p>';
     else h += '<ol class="howto"><li><b>Chrome</b> でこのページを開く</li><li>右上の<b>︙</b>を押す</li><li><b>「ホーム画面に追加」</b>または<b>「アプリをインストール」</b></li></ol>';
-    return h + '<p class="note"><a href="#help/install">くわしい手順（絵つき）</a></p></section>';
+    return h + '<p class="note"><a class="tap" href="#help/install">くわしい手順（絵つき）</a></p></section>'; // 押せる高さを24px以上に（B-010）
   }
 
   const ICON = {
@@ -392,6 +392,18 @@
     if (what === 'archive') return m.perm === 'admin' || m.perm === 'manager' || lead;
     return false;
   };
+  // 下のメニューの並び（「撮る」「記録」があるか）と見出しの役割の表示だけに使う覚え書き（B-011）。
+  // 開き直した直後（前の情報を出して、サーバーに確かめている間）も並びが変わらないように。権限はいつもサーバーで確かめる
+  const tokTail = () => String(S.token || '').slice(-8);
+  function navHint() { const h = S.token ? store.get('navHint', null) : null; return h && h.tk === tokTail() ? h : null; }
+  function saveNavHint(d) {
+    const m = d && d.me;
+    if (!m || !S.token) return;
+    const x = (d.members || []).find((y) => y.id === m.id);
+    const h = { tk: tokTail(), perm: m.perm, player: !!(x && x.player && x.active), who: permLabel(x || m) };
+    const old = store.get('navHint', null);
+    if (!old || old.tk !== h.tk || old.perm !== h.perm || old.player !== h.player || old.who !== h.who) store.set('navHint', h);
+  }
   const goal = () => L.goalOf(S.data && S.data.weekGoal);
   const positions = () => (S.data && S.data.positions && S.data.positions.length ? S.data.positions : FALLBACK_POS);
   const posOf = (code) => positions().find((p) => p.code === code) || null;
@@ -541,7 +553,8 @@
     (d.stamps || []).forEach((x) => { S.stampMap[x.t + '|' + x.e] = x; });
     // ログインが切れた（期限切れ・登録を消された）：全員ログイン版では、端末に残した前の情報も消す。
     // 残すと、電波のない所で開いたときに前の人の画面（幹部向けの内容も）が出てしまう（E-011）
-    if (S.token && !d.me) { S.token = ''; store.del('token'); if (d.loginAll || d.needLogin) store.del('state2'); }
+    if (S.token && !d.me) { S.token = ''; store.del('token'); store.del('navHint'); if (d.loginAll || d.needLogin) store.del('state2'); }
+    saveNavHint(d);
     if (!gate) { d.savedAt = Date.now(); store.set('state2', d); }
   }
   /** その日の記録を入れ替え、通算（life）もそろえる（「通算○回」のおめでとうがずれないように） */
@@ -999,7 +1012,7 @@
     h += '</div>';
     const none = ps[''];
     h += '<p class="note">ジャージが濃いほど、1人あたりの実施回数が多いポジションです。' +
-      (none.members ? '<br>ポジション未設定の部員が ' + none.members + '人います。' + (can('admin') ? '<a href="#members">部員</a>の「まとめて編集」で設定できます。' : '') : '') + '</p></section>';
+      (none.members ? '<br>ポジション未設定の部員が ' + none.members + '人います。' + (can('admin') ? '<a class="tap" href="#members">部員</a>の「まとめて編集」で設定できます。' : '') : '') + '</p></section>';
     return h;
   }
 
@@ -1227,7 +1240,7 @@
   }
   function vsLastWeek(cur, prev) {
     const d = cur - prev;
-    return '前の週の同じ時点 ' + prev + '回' + (d > 0 ? '（<b class="up">▲' + d + '回</b>）' : d < 0 ? '（<b class="down">▼' + -d + '回</b>）' : '（±0回）');
+    return '前の週の同じ時点 ' + prev + '回' + '<span class="nw">' + (d > 0 ? '（<b class="up">▲' + d + '回</b>）' : d < 0 ? '（<b class="down">▼' + -d + '回</b>）' : '（±0回）') + '</span>'; // 狭い画面でも「▲2／回）」と割れない（B-006）
   }
 
   function pinReqBanner() {
@@ -2332,6 +2345,7 @@
       '<button class="btn primary" data-act="rec-confirm"' + (n ? '' : ' disabled') + '>' + (n ? '保存する（' + n + '件）' : '変更なし') + '</button>';
   }
   function vRecord() {
+    if (!can('record') && !me() && navHint() && S.loading) return '<p class="empty">読み込んでいます…</p>'; // 開き直した直後（B-011）
     if (!can('record')) return loginAll() ? '<p class="empty">実施記録をつけられるのは、管理者とマネージャーです。<br>選手は「撮る」で動画を送ると、自動で「実施した」になります。</p>' : '<p class="empty">実施記録をつけられるのは、管理者とマネージャーです。<br><button class="btn primary" data-act="login">ログイン</button></p>';
     const d = S.data, today = d.today;
     if (!S.rec.date) S.rec.date = today;
@@ -3010,7 +3024,8 @@
       { r: 'home', sel: '.home-clips', login: 1, t: '今日の1本を撮る', p: () => (mePlayer() ? '筋トレをしたら' : '選手は筋トレをしたら') + '<b>「今日の1本を撮る」</b>（または下の<b>「撮る」</b>）で<b>2秒の動画</b>を送ります。日時と今日の数字は自動で入り、送るとその日は<b>「実施した」</b>になります。みんなの動画もここで見られます。' },
       { r: 'clips', login: 1, sel: () => $('.view-clips .clip-grid') || $('.view-clips .clip-unit') || $('.view-clips .toolbar'), t: 'みんなの動画・審議',
         p: () => 'ここが<b>みんなの動画</b>です（ホームの「今日の動画」→「すべて見る」で来られます）。部員みんなのその日の動画が見られます（日・週で切り替え）。押すと大きく見られて、応援スタンプも送れます。' +
-          (me() && me().perm !== 'guest' ? '<br>筋トレしているように見えない動画は、<b>「審議」</b>を押すと、幹部が動画を見て判断します。<b>押したことは本人には伝わりません</b>。' : '') },
+          (me() && me().perm !== 'guest' ? '<br>筋トレしているように見えない動画は、<b>動画を押して開いた画面の下</b>にある<b>「審議」</b>を押すと、幹部が動画を見て判断します。<b>押したことは本人には伝わりません</b>。' +
+            ($('.view-clips .clip-grid .clip-card') ? '' : '（この日はまだ動画がありません。動画が出たら、押して開くと下に「審議」があります）') : '') },
       { r: 'home', sel: '.todaycard', t: '今日のメニュー', p: '主将・副主将が出した今日のメニューです。押すと内容と、種目ごとの<b>フォームの動画</b>が見られます。' },
       { r: 'home', sel: '.board', t: '部全体の数字', p: '部全体の実施回数と、<b>週{g}回（マスト）</b>を達成した人の割合です。すぐ上で<b>週間・月間</b>を切り替えられ、矢印で前の週・月も見られます。' },
       { r: 'home', sel: '.block.goal', t: 'まだの人', p: '今週まだ週{g}回に届いていない人です。名前を押すとその人のページ。その下の<b>「声をかけたい人」</b>は、連続達成がピンチの人や、ペースが落ちている人です。' },
@@ -3635,22 +3650,25 @@
   // ---------- 全体の描画 ----------
   const NAV = [['home', 'ホーム', 'home'], ['rank', 'ランキング', 'rank'], ['record', '記録', 'check'], ['cal', 'カレンダー', 'cal'], ['menus', 'メニュー', 'menu'], ['members', '部員', 'users']];
   const TITLE = { clips: '動画', home: 'ホーム', rank: 'ランキング', record: '実施記録', cal: 'カレンダー', menus: 'メニュー', members: '部員', member: '部員', settings: '設定', logs: '操作履歴', archive: 'これまでのメニュー', help: '使い方', feedback: '要望・不具合' };
+  // 長い画面名は、狭いときに区切りの所で2行にする（切れて「これまでの…」にならないように：B-006）
+  const TITLE_WRAP = { archive: 'これまでの<wbr>メニュー', feedback: '要望・<wbr>不具合' };
   /** 保存した時刻を「今日 10:36」「11/16 21:05」の形に */
   function savedLabel(ms) {
     const j = new Date(ms + 9 * 3600 * 1000).toISOString();
     return (j.slice(0, 10) === todaySrv() ? '今日 ' : (+j.slice(5, 7)) + '/' + (+j.slice(8, 10)) + ' ') + j.slice(11, 16);
   }
   function shell(inner) {
-    const r = S.route.name, m = me();
+    const r = S.route.name, m = me(), hint = m ? null : navHint(); // 確かめている間は、前回の並びのまま（B-011）
     const navOn = r === 'member' ? 'members' : (r === 'logs' || r === 'help' || r === 'feedback') ? 'settings' : r === 'archive' ? 'menus' : r;
-    const shoot = loginAll() && mePlayer();
+    const shoot = loginAll() && (m ? !!mePlayer() : !!(hint && hint.player));
+    const canRec = m ? can('record') : !!(hint && (hint.perm === 'admin' || hint.perm === 'manager'));
     // 選手は真ん中が「撮る」。記録もつける人（選手でもある管理者・マネージャー）は「記録」も残す（「撮る」を真ん中に）
-    const items = shoot ? (can('record') ? NAV.slice(0, 2).concat([['record', '記録', 'check'], ['shoot', '撮る', 'cam']], NAV.slice(3)) : NAV.map((n) => (n[0] === 'record' ? ['shoot', '撮る', 'cam'] : n)))
-      : NAV.filter((n) => n[0] !== 'record' || can('record'));
+    const items = shoot ? (canRec ? NAV.slice(0, 2).concat([['record', '記録', 'check'], ['shoot', '撮る', 'cam']], NAV.slice(3)) : NAV.map((n) => (n[0] === 'record' ? ['shoot', '撮る', 'cam'] : n)))
+      : NAV.filter((n) => n[0] !== 'record' || canRec);
     return '<header class="top"><a class="brand" href="#home" aria-label="ホーム"><img class="mark" src="crest.webp?v=1" alt="" width="30" height="32"><span class="brand-t"><b>KURFC</b>筋トレ</span></a>' +
-      '<span class="top-title"><span>' + (TITLE[r] || '') + '</span></span>' +
+      '<span class="top-title">' + (TITLE_WRAP[r] ? '<span class="two">' + TITLE_WRAP[r] + '</span>' : '<span>' + (TITLE[r] || '') + '</span>') + '</span>' +
       '<a class="top-help' + (r === 'help' ? ' on' : '') + '" href="#help" aria-label="使い方ガイド">' + icon('help') + '</a>' +
-      '<a class="top-acct' + (navOn === 'settings' ? ' on' : '') + '" href="#settings" aria-label="設定">' + (m && (STAFF_P[m.perm] || !loginAll()) ? '<span class="who">' + permLabel(memberById(m.id) || m) + '</span>' : '') + icon('gear') + '</a></header>' +
+      '<a class="top-acct' + (navOn === 'settings' ? ' on' : '') + '" href="#settings" aria-label="設定">' + (m && (STAFF_P[m.perm] || !loginAll()) ? '<span class="who">' + permLabel(memberById(m.id) || m) + '</span>' : hint && hint.who && (STAFF_P[hint.perm] || !loginAll()) ? '<span class="who">' + esc(hint.who) + '</span>' : '') + icon('gear') + '</a></header>' +
       '<div class="hoops" aria-hidden="true"></div>' +
       '<nav class="nav n' + items.length + '" aria-label="メニュー">' + items.map((n) =>
         (n[0] === 'shoot' ? '<button class="rec shoot" data-act="cam-open" aria-label="動画を撮る">' + icon(n[2]) + '<span>' + n[1] + '</span></button>' :
@@ -4979,7 +4997,7 @@
       } catch (e) { /* 通知を使っていない端末 */ }
       try { await api('logout', {}); } catch (e) { /* 通信できなくても端末側は消す */ }
       const all = loginAll();
-      S.token = ''; store.del('token'); pendingOldPin = '';
+      S.token = ''; store.del('token'); store.del('navHint'); pendingOldPin = '';
       if (all) { store.del('state2'); store.del('clipQueue'); CLIPQ.clear(); S.clipCache = {}; S.clipErr = {}; S.clipThumb = {}; S.clipUrl = {}; }
       closeSheet(); await loadState(); render(); toast('ログアウトしました');
     },
