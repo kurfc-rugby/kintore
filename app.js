@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.27.5';
+  const VERSION = '2.27.7';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -442,7 +442,7 @@
     saveMember: 1, saveMenu: 1, saveSettings: 1, saveTemplate: 1, setMemberActive: 1, unregister: 1 };
   const AFTER_FRESH_MS = 20000;
   function timeoutError(op) {
-    return { code: 'timeout', message: READ_OPS[op] ? 'つながりにくいため、時間内に読み込めませんでした。電波のよい所でもう一度試してください。'
+    return { code: 'timeout', message: READ_OPS[op] ? '読み込みに時間がかかったため、途中でやめました。少し待ってから、もう一度試してください。'
       : RESEND_OK[op] ? '時間内に返事がありませんでした。電波のよい所で、もう一度「保存」を押してください（同じ記録が二重になることはありません）。'
         : ONCE_OPS[op] ? '時間内に返事がありませんでした。電波のよい所で、もう一度同じボタンを押してください（二重にできることはありません）。'
         : '時間内に返事がありませんでした。保存できたかどうか、画面を読み込み直して確かめてから、もう一度試してください。' };
@@ -467,6 +467,12 @@
   // ＝読むだけ・同じ内容を送り直しても二重にならない操作。ほかの操作は、保存できたかどうかわからないので自動ではやり直さない
   const RETRY_OK = Object.assign({ clipThumbs: 1, icons: 1, clipStart: 1, clipDraft: 1, clipUpload: 1 }, READ_OPS, RESEND_OK);
   const RETRY_WAIT = [1200, 3000];
+  // 時間切れのとき、すぐに1回だけ自動でやり直す操作（読むだけ。動画の再生は除く）。
+  // スマホでアプリを裏から戻した直後などは、前のつながりが切れたままで返事が来ないことがある。新しく送り直すと、たいてい数秒で返る。
+  // Google 側で、受け取った通信が動かないまま返事が来ないことがある（2026-12-01 の実測で4回に1回。実行数に「失敗・0秒」と出るもの）。
+  // ふだんは4秒以内に返るので、8秒待って返事がなければ止まったとみなして送り直す。やり直しは2回まで（8秒→10秒→12秒）
+  const TIMEOUT_RETRY = { state: 1, memberHistory: 1, logs: 1, feedbackList: 1, sessions: 1, trash: 1, menuArchive: 1, clips: 1, ping: 1 };
+  const TRY_MS = [8000, 10000, 12000];
   async function api(op, payload, opt) {
     let ridKey = '';
     if (ONCE_OPS[op]) {
@@ -475,24 +481,33 @@
       payload = Object.assign({}, payload, { rid: RIDS.get(ridKey) });
     }
     const free = await netTake(!!(opt && opt.bg) || !!BG_OPS[op]);
+    let timedOut = 0;
+    const t0 = Date.now();
     try {
       for (let k = 0; ; k++) {
-        try { const r = await apiOnce(op, payload); if (ridKey) RIDS.delete(ridKey); return r; } catch (e) {
+        try {
+          const r = await apiOnce(op, payload, TIMEOUT_RETRY[op] ? TRY_MS[timedOut] : 0);
+          if (ridKey) RIDS.delete(ridKey);
+          if (timedOut) reportNet(op, 'やり直しで読めた', Date.now() - t0);
+          return r;
+        } catch (e) {
           if (ridKey && !(e && (e.code === 'network' || e.code === 'timeout' || e.busy))) RIDS.delete(ridKey);
+          if (e && e.code === 'timeout' && TIMEOUT_RETRY[op] && timedOut < TRY_MS.length - 1) { timedOut++; k--; continue; } // すぐに送り直す（待たない）
+          if (e && e.code === 'timeout' && timedOut) reportNet(op, 'やり直しても読めなかった', Date.now() - t0);
           if (!(e && e.busy) || !RETRY_OK[op] || k >= RETRY_WAIT.length) throw e;
           await new Promise((ok) => setTimeout(ok, RETRY_WAIT[k] + Math.random() * 1500)); // みんなが同じ時刻にやり直さないよう、少しずらす
         }
       }
     } finally { free(); }
   }
-  async function apiOnce(op, payload) {
+  async function apiOnce(op, payload, waitMs) {
     const body = Object.assign({ op: op, device: DEVICE }, payload || {});
     if (S.token) body.token = S.token;
     if (S.viewToken) body.viewToken = S.viewToken;
     S.after = null;
     if (AFTER_OPS[op] && S.data && S.data.range && S.data.today === todaySrv()) body.after = { from: S.data.range.from, to: S.data.range.to };
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
-    const timer = ctl ? setTimeout(() => ctl.abort(), op === 'clipUpload' || op === 'clipVideo' ? 60000 : READ_OPS[op] ? 15000 : 30000) : 0;
+    const timer = ctl ? setTimeout(() => ctl.abort(), waitMs || (op === 'clipUpload' || op === 'clipVideo' ? 60000 : READ_OPS[op] || op === 'ping' ? 15000 : 30000)) : 0;
     let res, j;
     const t0 = Date.now();
     try {
@@ -526,6 +541,12 @@
       if (S.token) body.token = S.token;
       fetch(API, { method: 'POST', body: JSON.stringify(body), keepalive: true }).catch(() => {});
     } catch (e) { /* 記録できなくても画面は止めない */ }
+  }
+  // 通信の時間切れを、操作履歴に「画面のエラー」として残す（どのくらい起きているかを知るため。1回の起動で reportError と合わせて5件まで、
+  // サーバー側でも同じ文は1日1回）。電波がまったく無いときは届かないが、それでよい
+  function reportNet(op, what, ms) {
+    reportError('通信の時間切れ：' + op + '・' + what + '（' + Math.round(ms / 1000) + '秒・' + (document.visibilityState === 'visible' ? '表示中' : '裏') +
+      (navigator.connection && navigator.connection.effectiveType ? '・' + navigator.connection.effectiveType : '') + '）', 'net', 0);
   }
   window.addEventListener('error', (e) => {
     if (!e || !e.message || /ResizeObserver loop|^Script error\.?$/.test(e.message)) return;
@@ -583,6 +604,9 @@
       S.stale = false;
     } catch (e) {
       S.loadError = e.message; S.loadCode = e.busy ? 'busy' : (e.code || ''); // busy：サーバーの混み合い（やり直してもだめだった）
+      // もう画面に出ている情報があるときは、「前の情報のまま」と分かる文にする（電波のせいと決めつけない）
+      const why = { timeout: '時間がかかったため', busy: 'サーバーが混み合っていたため', network: 'つながらなかったため' }[S.loadCode];
+      if (S.data && why) S.loadError = '最新の情報を読み込めませんでした（' + why + '）。表示は前に読み込んだものです。';
     }
     S.loading = false;
   }
@@ -5864,6 +5888,13 @@
     if (Date.now() - S.lastLoad < 60000) return;
     if ($('#sheet-root').innerHTML || (S.route.name === 'record' && S.idx && can('record') && recDirty())) return;
     await loadState(); render();
+    // 戻った直後に読めなかったときは、15秒後に1回だけ自分で読み直す（「再読み込み」を押さなくても直るように）
+    if (S.loadError && /^(timeout|network|busy)$/.test(S.loadCode || '')) {
+      setTimeout(async () => {
+        if (document.visibilityState !== 'visible' || S.loading || !S.loadError || $('#sheet-root').innerHTML) return;
+        await loadState(); render();
+      }, 15000);
+    }
   });
 
   // ===== src/app/90-boot.js：起動 =====
@@ -5902,7 +5933,7 @@
       cached.me = null; // 権限は、つながったときにサーバーに確かめる
       S.data = cached; S.idx = L.buildIndex(cached);
       const t = cached.savedAt ? new Date(cached.savedAt + 9 * 3600 * 1000).toISOString().slice(5, 16).replace('-', '/').replace('T', ' ') : '';
-      S.loadError = (S.loadCode === 'timeout' ? 'つながりにくいため、' : S.loadCode === 'busy' ? 'サーバーが混み合っているため、' : 'つながらないため、') + (t ? t + ' に' : '前に') + '読み込んだ情報を表示しています。';
+      S.loadError = (S.loadCode === 'timeout' ? '読み込みに時間がかかったため、' : S.loadCode === 'busy' ? 'サーバーが混み合っているため、' : 'つながらないため、') + (t ? t + ' に' : '前に') + '読み込んだ情報を表示しています。';
     }
     S.stale = false;
     render();
