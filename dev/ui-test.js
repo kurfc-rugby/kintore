@@ -818,9 +818,26 @@ async function guideOverflow(pg) {
     await p4.route('**/exec', () => { /* 返事をしない（電波が弱い） */ });
     await p4.reload(); await p4.waitForTimeout(500);
     ok(await p4.locator('.board').count() === 1, '返事が来なくても、前の情報はすぐ出る');
-    await p4.waitForSelector('.banner.err', { timeout: 20000 }).catch(() => {});
-    ok(/つながりにくいため/.test(await p4.locator('.banner.err').first().innerText().catch(() => '')), '15秒で打ち切って「つながりにくいため、… に読み込んだ情報を表示しています」');
+    await p4.waitForSelector('.banner.err', { timeout: 35000 }).catch(() => {});
+    ok(/読み込みに時間がかかったため/.test(await p4.locator('.banner.err').first().innerText().catch(() => '')), '12秒＋やり直し15秒で打ち切って「読み込みに時間がかかったため、… に読み込んだ情報を表示しています」');
     await p4.unroute('**/exec');
+    // 1回目の state だけ返事が来ない（アプリを裏から戻した直後など）→ すぐ送り直して、エラーを出さずに読める
+    {
+      let hung = 0;
+      const sent = [];
+      await p4.route('**/exec', async (r) => {
+        let op = ''; try { op = JSON.parse(r.request().postData() || '{}').op || ''; } catch (e) { /* noop */ }
+        sent.push(op);
+        if (op === 'state' && !hung) { hung = 1; return; } // 返事をしない
+        await r.continue().catch(() => {});
+      });
+      await p4.reload(); await p4.waitForSelector('.board');
+      await p4.waitForFunction(() => !document.querySelector('.refreshing'), null, { timeout: 25000 }).catch(() => {});
+      const st = sent.filter((o) => o === 'state').length;
+      ok(await p4.locator('.banner.err').count() === 0 && st === 2, '1回目の読み込みに返事が来なくても、12秒で送り直してエラーを出さずに読める（state ' + st + '回）');
+      ok(sent.includes('clientError'), '時間切れのことを「画面のエラー」として記録に送る');
+      await p4.unroute('**/exec');
+    }
     await p4.reload(); await p4.waitForSelector('.board'); await p4.waitForTimeout(400);
     // 記録の下書き
     await p4.evaluate(() => { location.hash = '#settings'; }); await p4.waitForTimeout(400);
