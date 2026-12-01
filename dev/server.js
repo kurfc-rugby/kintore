@@ -1,6 +1,8 @@
 // 開発用サーバー：node dev/server.js [ポート]
 // リポジトリ直下の画面ファイルを配信し、/exec で gas/Code.gs と共通名簿ライブラリを模擬環境で動かす（本番のデータには触らない）
 // テスト用ログイン  管理者「管理 太郎」test-admin-1 ／ マネージャー「マネ 花子」test-mgr-01 ／ FWリーダー「前田 剛」test-lead-1
+// 日付を決めて動かす：TODAY=2026-11-19 node dev/server.js … で、その日の12時（日本時間）から時計が進む。
+// 画面のテスト（dev/ui-test*.js）はこれで動かす（動かす日・曜日で結果が変わらないように。F-020）。TODAY が無ければ本当の今日
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -10,6 +12,10 @@ const L = require('../logic.js');
 const PORT = +(process.argv[2] || 8765);
 const gas = create();
 const api = gas.api;
+if (process.env.TODAY) {
+  if (!L.isDate(process.env.TODAY)) throw new Error('TODAY は YYYY-MM-DD で（例 TODAY=2026-11-19）');
+  gas.setToday(process.env.TODAY);
+}
 
 function seed() {
   // 会計アプリの名簿（架空の名前）
@@ -138,6 +144,11 @@ http.createServer((req, res) => {
   if (url === '/__fail') { // テスト用：操作を次の N 回だけ失敗させる（例 /__fail?clips=1。動画の一覧が読めないとき）
     OPFAIL = {}; new URL(req.url, 'http://x').searchParams.forEach((v, k) => { OPFAIL[k] = +v; });
     res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: true, fail: OPFAIL })); return;
+  }
+  if (url === '/__now') { // テスト用：模擬サーバーの今の時刻と今日（画面のテストがブラウザの時計をこれにそろえる。F-020）
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ now: Date.now() + gas.clock.offset, today: gas.run('today_'), fixed: !!process.env.TODAY }));
+    return;
   }
   if (url === '/__ver') { // テスト用：サーバーの版をちがう版に見せる（例 /__ver?v=9.0.0。空で元に戻す）
     FAKEVER = new URL(req.url, 'http://x').searchParams.get('v') || '';

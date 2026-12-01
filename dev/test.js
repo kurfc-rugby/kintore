@@ -1462,6 +1462,21 @@ section('シートのキャッシュ');
   const te = api0({ op: 'state', token: A, timing: 1 })._t.reads;
   ok(te.some((x) => /^settings:\d/.test(x)) && te.filter((x) => !/:c$/.test(x) && !/^(people|sessions):/.test(x)).length === 1, '手で直した表だけ、シートから読み直す（' + te.join(' ') + '）');
 }
+section('版の数字がそろっている（F-024）');
+{
+  // 版の数字は7か所（index.html の ?v= 4か所・sw.js・app.js（src/app/00-core.js）・Code.gs）。1か所でも違うと、Service Worker が古い画面を出し続けることがある
+  const fs = require('fs'), path = require('path'), rd = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const html = rd('index.html'), vs = [];
+  (html.match(/\?v=[^"']+/g) || []).forEach((m) => vs.push(['index.html', m.slice(3)]));
+  vs.push(['sw.js', (rd('sw.js').match(/const VERSION = '([^']+)'/) || [])[1]]);
+  vs.push(['app.js', (rd('app.js').match(/const VERSION = '([^']+)'/) || [])[1]]);
+  vs.push(['src/app/00-core.js', (rd('src/app/00-core.js').match(/const VERSION = '([^']+)'/) || [])[1]]);
+  vs.push(['gas/Code.gs', (rd('gas/Code.gs').match(/const APP_VERSION = '([^']+)'/) || [])[1]]);
+  const v0 = vs[vs.length - 1][1], bad = vs.filter((x) => x[1] !== v0);
+  ok(vs.filter((x) => x[0] === 'index.html').length === 4, 'index.html の版の数字は4か所（style.css・config.js・logic.js・app.js）');
+  ok(v0 && !bad.length, '版の数字がすべて ' + v0 + ' でそろっている' + (bad.length ? '：違う所 ' + bad.map((x) => x[0] + '=' + x[1]).join('・') : ''));
+  ok(api({ op: 'ping' }).version === v0, 'サーバーが返す版も同じ');
+}
 section('画面とサーバーで同じ集計・app.js の作り方（F-012）');
 {
   // app.js は src/app/ の画面ごとのファイルをつないだもの。直接直すと、次に作り直したときに消える

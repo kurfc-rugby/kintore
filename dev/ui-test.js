@@ -43,6 +43,7 @@ async function guideOverflow(pg) {
 }
 (async () => {
   const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME, args: ['--no-sandbox'] } : {});
+  const CLK = await require('./ui-clock').fixClock(browser, BASE); // ブラウザの時計を模擬サーバー（TODAY で日付を決めて起動）にそろえる（F-020）
   // 機能のテストは動きを止めて行う（動きは最後の「動き」でまとめて確かめる）
   const ctx = await browser.newContext({ viewport: { width: 375, height: 760 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
@@ -220,7 +221,7 @@ async function guideOverflow(pg) {
   ok(await count('.rec-row:not(.on)') < offBefore, '再読み込みしても保存した内容が残る');
   ok(await page.locator('[data-act="rec-day"][data-v="1"]').isDisabled(), '未来の日付には進めない');
   await page.click('[data-act="rec-day"][data-v="-1"]'); await page.waitForTimeout(300);
-  { const y = new Date(Date.now() + 9 * 3600 * 1000 - 86400000); ok((await text('.rec-pick span')).includes((y.getUTCMonth() + 1) + '/' + y.getUTCDate()), '過去の日付に移動できる'); }
+  { const y = require('../logic.js').addDays(CLK.today, -1); ok((await text('.rec-pick span')).includes(+y.slice(5, 7) + '/' + +y.slice(8)), '過去の日付に移動できる'); } // 模擬サーバーの「今日」の前の日
   ok(await count('.textbtn[data-act="rec-del"]') === 0, 'マネージャーには管理者用の「取り消す」が出ない');
   await page.click('[data-act="rec-sort"][data-v="name"]'); await page.waitForTimeout(200);
   { const names = await page.locator('.rec-list').first().locator('.rec-n b').allInnerTexts(); const sorted = names.slice().sort((a, b) => a.localeCompare(b, 'ja')); ok(names.join() === sorted.join(), '記録画面を名前順に並べ替えられる'); }
@@ -448,15 +449,16 @@ async function guideOverflow(pg) {
   ok(await count('[data-act="rec-del"]') >= 1, '管理者は保存済みの「実施した」を取り消せる');
   await go('#logs'); await page.waitForTimeout(800);
   ok((await text('.logs')).includes('部員をまとめて編集') && (await text('.logs')).includes('部員の在籍を外す'), '操作履歴に残る');
+  const over = [];
   for (const w of [320, 768, 1280]) {
     await page.setViewportSize({ width: w, height: 800 });
     for (const h of ['#home', '#rank', '#record', '#members', '#cal']) {
       await go(h);
       const x = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
-      if (x[0] > x[1] + 1) { ok(false, '横にはみ出し：幅' + w + ' ' + h); }
+      if (x[0] > x[1] + 1) over.push('幅' + w + ' ' + h);
     }
   }
-  ok(true, '幅320・768・1280px で主な画面が横にはみ出さない（はみ出しがあれば上に出る）');
+  ok(over.length === 0, '幅320・768・1280px で主な画面が横にはみ出さない' + (over.length ? '：' + over.join('・') : ''));
   console.log('■ ホーム画面のアプリ（PWA）');
   {
     const c2 = await browser.newContext({ viewport: { width: 375, height: 760 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
@@ -469,8 +471,7 @@ async function guideOverflow(pg) {
     ok(man.display === 'standalone' && man.icons.some((i) => i.sizes === '512x512' && i.purpose === 'maskable'), 'マニフェスト（名前・アイコン・全画面表示）がある');
     const iconOk = await p2.evaluate(async () => (await fetch('icons/icon-192.png')).ok && (await fetch('icons/apple-touch-icon.png')).ok);
     ok(iconOk, 'アイコン画像（192・512・iPhone用）がある');
-    await p2.waitForFunction(() => navigator.serviceWorker.controller !== null, null, { timeout: 8000 });
-    ok(true, 'Service Worker が動く');
+    ok(await p2.waitForFunction(() => navigator.serviceWorker.controller !== null, null, { timeout: 8000 }).then(() => true, () => false), 'Service Worker が動く');
     await p2.waitForTimeout(800);
     await c2.setOffline(true);
     await p2.reload(); await p2.waitForSelector('.board', { timeout: 8000 });
@@ -786,7 +787,7 @@ async function guideOverflow(pg) {
         found = true; break;
       }
     }
-    if (!found) ok(true, '週の目標を達成した部員がいないので紙吹雪の確認はとばす');
+    ok(found, '週の目標を達成した部員（日付を決めたテストデータには必ずいる）で、紙吹雪とお祝いを確かめた');
     await p3.evaluate(() => { location.hash = '#rank'; }); await p3.waitForTimeout(600);
     await p3.evaluate(() => { location.hash = '#home'; }); await p3.waitForTimeout(150);
     const mid = await p3.evaluate(() => { const el = document.querySelector('.board-v .num[data-count]'); return el ? [el.textContent, el.dataset.count] : null; });

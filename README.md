@@ -39,10 +39,15 @@ node dev/build.js           # src/app/ から app.js を作る（--check で、�
 node dev/test.js            # サーバー・集計・名簿連動のテスト（模擬環境。本番のデータには触りません）
 node dev/test-setlog.js     # 全員ログイン版（テスト環境の設定）のテスト
 node dev/test-prod.js       # 全員ログイン版を本番と同じ設定（ENV なし）で：名簿の書き換え・バックアップ・役割ごとの権限
-node dev/server.js          # http://localhost:8765 で、テスト用データ入りの画面を開ける
-node dev/ui-test.js         # 画面の自動テスト（先に server.js を起動。playwright が必要）
-SETLOG=1 node dev/server.js 8766 && node dev/ui-test-setlog.js   # 全員ログイン版の画面の自動テスト
+node dev/server.js          # http://localhost:8765 で、テスト用データ入りの画面を開ける（日付は本当の今日）
+
+# 画面の自動テスト（playwright が必要）。模擬サーバーは日付を決めて起動する（TODAY。曜日や0時で結果が変わらないように）
+TODAY=2026-11-19 node dev/server.js 8765                          # → node dev/ui-test.js
+TODAY=2026-11-19 SETLOG=1 node dev/server.js 8766                 # → node dev/ui-test-setlog.js（全員ログイン版）
+TODAY=2026-11-19 SETLOG=1 DELAY=2000 node dev/server.js 8767      # → node dev/ui-test-slow.js（往復2秒の遅い通信）
 ```
+画面のテストは、ブラウザの時計も模擬サーバーの時計（その日の12時から進む）にそろえて動きます（dev/ui-clock.js）。
+日付を決めずに起動したサーバーでは、テストは始まらずに止まります。テストのたびに、模擬サーバーは起動し直してください（前のテストのデータが残るため）。
 
 ## 集計のルール
 

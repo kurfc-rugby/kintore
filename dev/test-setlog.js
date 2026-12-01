@@ -426,8 +426,13 @@ api({ op: 'logout', token: L1 });
 ok(!api({ op: 'state', token: L1 }).me, 'ログアウトしたら、覚えていても使えない（すぐ効く）');
 const L2 = api({ op: 'login', memberId: MO, pin: 'mori-pin-1' }).token;
 api({ op: 'state', token: L2 });
-api({ op: 'unregister', token: A, id: id['小川 陽向'] });
+const OGT = api({ op: 'login', memberId: id['小川 陽向'], pin: 'real-pin-1' }).token;
+ok(OGT && api({ op: 'state', token: OGT }).me.id === id['小川 陽向'], '（小川さんもログインして、覚えておく）');
+// A-007：以前は id: で送っていて、サーバー（memberId を読む）は何も消さず、このテストは中身を確かめないまま合格していた
+ok(api({ op: 'unregister', token: A, memberId: id['小川 陽向'] }).ok, '管理者がほかの人（小川さん）の登録を消す');
+ok(!api({ op: 'state', token: OGT }).me, '登録を消した人のログインは、覚えていても使えない（すぐ効く）');
 ok(api({ op: 'state', token: L2 }).me.id === MO, 'ほかの人のログインが消えても、自分は使える');
+ok(api({ op: 'register', memberId: id['小川 陽向'], pin: 'real-pin-1' }).ok, '（小川さんは登録し直す。このあとのテストのため）');
 
 section('動画が24時間届かないと取り消す');
 gas.shiftDays(1);
