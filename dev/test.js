@@ -325,7 +325,12 @@ st = api({ op: 'state' });
 ok(st.members[0].pinSet === undefined, 'ログインなしでは暗証番号の情報を返さない');
 
 section('ログインの保護');
-for (let i = 0; i < 5; i++) api({ op: 'login', memberId: id['マネ さくら'], pin: 'x' + i });
+{
+  const fails = [];
+  for (let i = 0; i < 5; i++) fails.push(api({ op: 'login', memberId: id['マネ さくら'], pin: 'x' + i }));
+  ok(fails[0].error === 'login_failed' && fails[0].message === '暗証番号が違います。（続けて5回まちがえると、15分ログインできなくなります）', '1回目は「暗証番号が違います。（続けて5回まちがえると、15分ログインできなくなります）」（名前は一覧から選ぶので「名前か」は言わない：C-002）');
+  ok(fails[4].error === 'locked' && /^暗証番号を続けてまちがえたため、\d\d:\d\d までログインできません。$/.test(fails[4].message), '5回目にまちがえたその回に、ロックがかかったことと時刻を伝える（C-002）：' + fails[4].message);
+}
 ok(api({ op: 'login', memberId: id['マネ さくら'], pin: 'manager-2-pin' }).error === 'locked', '5回続けてまちがえると15分ロック');
 gas.clock.offset += 16 * 60000;
 ok(api({ op: 'login', memberId: id['マネ さくら'], pin: 'manager-2-pin' }).ok, '15分たつとログインできる');
@@ -844,7 +849,7 @@ const MG9 = staffLogin(id['マネ 花子'], 'manager-9-pin');
   api({ op: 'pushInbox', endpoint: EPM }); gas.push.sent.length = 0;
   let mr = api({ op: 'saveMenu', token: LD, menu: { date: '2027-01-12', group: 'ALL', title: '下半身の日', content: 'スクワット' } });
   let box = api({ op: 'pushInbox', endpoint: EPM }).messages;
-  ok(mr.ok && box.length === 1 && box[0].title === '📋 新しいメニュー：1/12（火）' && /下半身の日/.test(box[0].body) && box[0].url === './#menus', '新しいメニューを対象の人に知らせる（日付・名前つき）');
+  ok(mr.ok && box.length === 1 && box[0].title === '📋 新しいメニュー：1/12(火)' && /下半身の日/.test(box[0].body) && box[0].url === './#menus', '新しいメニューを対象の人に知らせる（日付・名前つき）');
   gas.push.sent.length = 0;
   api({ op: 'saveMenu', token: LD, menu: { id: mr.menu.id, date: '2027-01-12', group: 'ALL', title: '下半身の日（改）', content: 'スクワット' } });
   ok(gas.push.sent.length === 0, 'メニューを直したときは知らせない');

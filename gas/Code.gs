@@ -10,7 +10,7 @@
  * 最初にやること：スプレッドシートのメニュー「筋トレ管理」→「管理者を登録」
  * 詳しくは 04_ドキュメント/筋トレ管理アプリ_使い方と引き継ぎ.md
  */
-const APP_VERSION = '2.27.5-t5';
+const APP_VERSION = '2.27.5-t6';
 const SCHEMA_VERSION = '12';
 const TZ = 'Asia/Tokyo';
 const SESSION_DAYS = 90;
@@ -19,6 +19,11 @@ const PIN_MIN = 6;
 const PIN_MAX = 32;
 const LOCK_EVERY = 5;
 const LOCK_MINUTES = 15;
+/** ログインで暗証番号を違えたとき：あと何回で止まるかを伝え、止まったその回に「HH:MM まで」と言う（C-002。名前は一覧から選ぶので「名前か」は言わない） */
+function loginBadPin_(n, lockUntil) {
+  return n % LOCK_EVERY === 0 ? err_('locked', '暗証番号を続けてまちがえたため、' + String(lockUntil).slice(11, 16) + ' までログインできません。')
+    : err_('login_failed', '暗証番号が違います。（続けて' + LOCK_EVERY + '回まちがえると、' + LOCK_MINUTES + '分ログインできなくなります）');
+}
 const HASH_ROUNDS = 300;
 const DEFAULT_BACK_DAYS = 100;
 const DEFAULT_AHEAD_DAYS = 60;
@@ -802,6 +807,8 @@ function goalNum_(v) { v = parseInt(v, 10); return v >= 1 && v <= 7 ? v : DEFAUL
  */
 /** 集計を始める日（設定 countFrom）。それより前の記録は数えない（消さない）。週の目標は、そのあとの最初の月曜の週から */
 function countFrom_() { const v = setting_('countFrom') || ''; return isDate_(v) ? v : ''; }
+/** 通知の日付は画面と同じ「11/7」（月日に0を付けない：C-015） */
+function md_(date) { const a = String(date).split('-'); return (+a[1]) + '/' + (+a[2]); }
 function goalFrom_() { const f = countFrom_(); return f ? KLogic.firstMonday(f) : ''; } // 集計を始める日のあとの最初の月曜（画面と同じ）
 function goalHist_() {
   if (REQ_ && REQ_.goalHist) return REQ_.goalHist;
@@ -1350,7 +1357,7 @@ function opLogin_(ctx) {
   if (isGuestId_(id)) return guestLogin_(ctx, id, pin);
   return withLock_(function () {
     const m = memberById_(id);
-    const bad = err_('login_failed', '名前か暗証番号が違います。');
+    const bad = err_('login_failed', '暗証番号が違います。');
     if (!canLogin_(m)) throw bad;
     const s = m.set;
     const now = now_();
@@ -1364,7 +1371,7 @@ function opLogin_(ctx) {
       update_('people', s);
       log_(meOf_(m), 'ログイン失敗', n + '回目');
       loginFail_();
-      throw bad;
+      throw loginBadPin_(n, s.lockUntil);
     }
     s.failCount = '0'; s.lockUntil = '';
     update_('people', s);
@@ -2294,7 +2301,7 @@ function opSaveExempt_(ctx) {
   const team = memberId === 'ALL';
   if (team && me.perm !== 'admin') throw err_('forbidden', '部全体のオフ期間は管理者だけが登録できます。');
   const from = reqDate_(ctx.req.from, '開始日'), to = reqDate_(ctx.req.to, '終了日');
-  if (to < from) throw err_('bad_range', '終了日は開始日より後にしてください。');
+  if (to < from) throw err_('bad_range', '終了日は、開始日と同じ日かそれより後にしてください。');
   if (addDays_(from, EXEMPT_MAX_DAYS) < to) throw err_('bad_range', '一度に登録できるのは1年までです。');
   const reason = text_(ctx.req.reason, 20, '理由', true);
   const note = text_(ctx.req.note, 100, 'メモ', false);
@@ -2331,7 +2338,7 @@ function opDeleteExempt_(ctx) {
   });
   if (res.revoked) {
     try {
-      const v = res.revoked, span = v.from.slice(5).replace('-', '/') + '〜' + v.to.slice(5).replace('-', '/');
+      const v = res.revoked, span = md_(v.from) + '〜' + md_(v.to);
       sendPush_(pushRowsOf_(v.m), function () {
         return { title: withEmoji_('📝', '免除が取り消されました'), body: span + '（' + v.reason + '）の免除は取り消されました。この期間も週の目標に数えます。わからないときはマネージャーに聞いてください。', url: './#member/' + v.m, tag: 'exreq' };
       });
@@ -2881,7 +2888,7 @@ function opSaveTemplate_(ctx) {
     selfRec: src.selfRec ? '1' : '0'
   };
   if (!data.group) throw err_('bad_group', '対象グループを選んでください。');
-  if (data.repeatFrom && data.repeatTo && data.repeatTo < data.repeatFrom) throw err_('bad_range', '繰り返しの終了日は開始日より後にしてください。');
+  if (data.repeatFrom && data.repeatTo && data.repeatTo < data.repeatFrom) throw err_('bad_range', '繰り返しの終了日は、開始日と同じ日かそれより後にしてください。');
   return withLock_(function () {
     const now = now_(), today = today_(), hist = historyIndex_();
     let t, updated = 0, removed = 0;
@@ -3575,7 +3582,7 @@ function opPushRegister_(ctx) {
   const memberId = SL ? pushSelfId_(ctx.me) : String(ctx.req.memberId || '');
   const want = (Array.isArray(ctx.req.kinds) ? ctx.req.kinds : []).map(String).filter(function (k, i, a) { return PUSH_KINDS[k] && a.indexOf(k) === i; });
   return withLock_(function () {
-    if (memberId) { const m = memberById_(memberId); if (!m || m.gone || !m.active) throw err_('not_found', '自分の名前をもう一度選んでください。'); }
+    if (memberId) { const m = memberById_(memberId); if (!m || m.gone || !m.active) throw err_('not_found', SL ? '部員の名簿に見つかりませんでした。画面を読み込み直してから、もう一度オンにしてください。' : '自分の名前をもう一度選んでください。'); } // 全員ログイン版では名前を選ばない（C-012）
     const kinds = want.filter(function (k) {
       if (k === 'pinreq') return !!(ctx.me && ctx.me.perm === 'admin');
       if (k === 'clipq') return !!(ctx.me && STAFF[ctx.me.perm] && setlogOn_());
@@ -3763,6 +3770,10 @@ function warmTables_() {
   } finally { REQ_ = null; }
   return { read: read, kept: kept, ms: Date.now() - t0 };
 }
+/** 応援の通知の「だれから」：「前田 剛 さん・石川 大地 さん（ほか1人）から」（C-016） */
+function cheerFrom_(names) {
+  return names.length ? names.slice(0, 2).map(function (n) { return n + ' さん'; }).join('・') + (names.length > 2 ? '（ほか' + (names.length - 2) + '人）' : '') + 'から' : 'だれかから';
+}
 function pushCheers_() {
   const since = setting_('pushCheerAt') || now_();
   const upto = now_();
@@ -3779,7 +3790,7 @@ function pushCheers_() {
     const o = by[r.memberId];
     const names = o.f.map(function (id) { const x = memberById_(id); return x ? x.name : ''; }).filter(Boolean);
     const em = Object.keys(o.c).map(function (k) { return (STAMP_EMOJI[k] || '') + (o.c[k] > 1 ? '×' + o.c[k] : ''); }).join(' ');
-    return { title: withEmoji_(o.f.length === 1 ? pushEmoji_(o.f[0], '📣') : '📣', '応援が届きました ' + em), body: (names.length ? names.slice(0, 2).join('、') + (names.length > 2 ? 'ほか' + (names.length - 2) + '人' : '') + ' さんから' : 'だれかから') + 'スタンプが届いています。', url: './#member/' + r.memberId, tag: 'cheer' };
+    return { title: withEmoji_(o.f.length === 1 ? pushEmoji_(o.f[0], '📣') : '📣', '応援が届きました ' + em), body: cheerFrom_(names) + 'スタンプが届いています。', url: './#member/' + r.memberId, tag: 'cheer' };
   });
 }
 function pushGoal_(today, slot) {
@@ -3892,7 +3903,7 @@ function notifyMenu_(w) {
     if (w.date < today_() || !w.targets) return;
     const set = {};
     w.targets.split(',').forEach(function (id) { if (id) set[id] = 1; });
-    const md = (function () { const a = w.date.split('-'); return (+a[1]) + '/' + (+a[2]) + '（' + '日月火水木金土'.charAt(dow_(w.date)) + '）'; })();
+    const md = md_(w.date) + '(' + '日月火水木金土'.charAt(dow_(w.date)) + ')'; // 画面と同じ「11/7(土)」（C-015）
     sendPush_(pushTargets_('menu').filter(function (r) { return set[r.memberId] && pushSelfOk_(r); }), function () {
       return { title: withEmoji_('📋', '新しいメニュー：' + md), body: w.title + (w.positions ? '（' + w.positions.split(',').join('・') + '）' : w.group === 'ALL' ? '（全体）' : '（' + w.group + '）'), url: './#menus', tag: 'menu' };
     });
@@ -4052,7 +4063,7 @@ function menuRegisterAdmin() {
   const name = String(res.getResponseText() || '').trim();
   if (!name) { ui.alert('名前が空です。'); return; }
   const pin = registerAdmin_(name);
-  ui.alert('管理者：' + name + '\n最初の暗証番号：' + pin + '\n\nアプリの「設定」→「ログイン」で入力すると、新しい暗証番号を決める画面になります。\nこの番号はここにしか表示されません。');
+  ui.alert('管理者：' + name + '\n最初の暗証番号：' + pin + '\n\n' + (setlogOn_() ? 'アプリを開き、ログインの画面で自分の名前を選んでこの番号を入れると、新しい暗証番号を決める画面になります。' : 'アプリの「設定」→「ログイン」で入力すると、新しい暗証番号を決める画面になります。') + '\nこの番号はここにしか表示されません。');
 }
 function registerAdmin_(name) {
   REQ_ = { tables: {}, ss: null, roster: null };
@@ -4244,7 +4255,7 @@ function opRegister_(ctx) {
     log_(me, '部員の登録', m.name + '（' + deviceLabel_(ctx.req.deviceName) + '）');
     newRegAdd_(m, deviceLabel_(ctx.req.deviceName));
     cache.put('regCount', String(n + 1), 3600);
-    notifyAdmins_(withEmoji_(pushEmoji_(m, '👋'), STAFF[m.perm] ? '幹部の登録' : '部員の登録'), m.name + ' さん' + (STAFF[m.perm] ? '（' + ENC.perm[m.perm] + '）' : '') + 'が登録しました。本人でなければ、設定の「部員の登録」から消してください。', './#settings');
+    notifyAdmins_(withEmoji_(pushEmoji_(m, '👋'), STAFF[m.perm] ? '幹部の登録' : '部員の登録'), m.name + ' さん' + (STAFF[m.perm] ? '（' + ENC.perm[m.perm] + '）' : '') + 'が登録しました。本人が登録したのでなければ（なりすまし）、設定の「部員の登録」から消してください。', './#settings');
     return { ok: true, token: token, me: me };
   });
 }
@@ -4317,7 +4328,7 @@ function guestMe_(g) { return { id: g.id, name: g.name, perm: 'guest', mustChang
 function guestLogin_(ctx, id, pin) {
   return withLock_(function () {
     const g = table_('guests').rows.filter(function (x) { return x.id === id && !x.deletedAt; })[0];
-    const bad = err_('login_failed', '名前か暗証番号が違います。');
+    const bad = err_('login_failed', '暗証番号が違います。');
     if (!g || !g.pinHash) throw bad;
     const now = now_();
     if (g.lockUntil && g.lockUntil > now) throw err_('locked', '暗証番号を続けてまちがえたため、' + g.lockUntil.slice(11, 16) + ' までログインできません。');
@@ -4328,7 +4339,7 @@ function guestLogin_(ctx, id, pin) {
       update_('guests', g);
       log_(guestMe_(g), 'ログイン失敗', n + '回目（見るだけ）'); // 見るだけの人のまちがいも残す（E-008）
       loginFail_();
-      throw bad;
+      throw loginBadPin_(n, g.lockUntil);
     }
     g.failCount = '0'; g.lockUntil = '';
     update_('guests', g);
@@ -4737,7 +4748,7 @@ function clipAddRow_(me, k, thumb, file, bytes, T, draft, presetId) {
   lap('day');
   if (canceledDay) {
     log_(me, '動画を出した', k.m.name + ' ' + k.date + '（確認待ち）'); // 「実施した」にしたときは、記録の追加の履歴が残るので書かない
-    notifyStaffClip_(withEmoji_(pushEmoji_(k.m && k.m.id, '⏳'), '確認待ちの動画が届きました'), k.m.name + ' さんの ' + k.date.slice(5).replace('-', '/') + ' の動画（取り消された日に撮り直したもの）。確認すると「実施した」になります。');
+    notifyStaffClip_(withEmoji_(pushEmoji_(k.m && k.m.id, '⏳'), '確認待ちの動画が届きました'), k.m.name + ' さんの ' + md_(k.date) + ' の動画（取り消された日に撮り直したもの）。確認すると「実施した」になります。');
   }
   const out = { ok: true, clip: clipWire_(c, me), recorded: recorded, pending: canceledDay, records: recordsWire_(k.date, k.date) };
   lap('log');
@@ -4958,7 +4969,7 @@ function expireClips_() {
   done.forEach(function (c) {
     try {
       const rows = pushRowsOf_(c.memberId);
-      sendPush_(rows, function () { return { title: withEmoji_('⚠️', '動画が届かなかったので取り消しました'), body: c.date.slice(5).replace('-', '/') + ' の「実施した」を外しました（動画が届かなかったため）。その日に筋トレしていたら、マネージャーに伝えてください。', url: './#clips', tag: 'clipexp' }; });
+      sendPush_(rows, function () { return { title: withEmoji_('⚠️', '動画が届かなかったので取り消しました'), body: md_(c.date) + ' の「実施した」を外しました（動画が届かなかったため）。その日に筋トレしていたら、マネージャーに伝えてください。', url: './#clips', tag: 'clipexp' }; });
     } catch (x) { console.error(x); }
   });
   return done.length;
@@ -5085,7 +5096,7 @@ function opClipFlag_(ctx) {
     update_('clips', c);
     if (added && (f.length === 1 || reopen)) {
       const m = memberById_(c.memberId);
-      notifyStaffClip_(withEmoji_(pushEmoji_(m, '⚖️'), '審議の動画があります'), (m ? m.name : '') + ' さんの ' + c.date.slice(5).replace('-', '/') + ' の動画に「審議」がつきました。動画を見て確認してください。', c.memberId);
+      notifyStaffClip_(withEmoji_(pushEmoji_(m, '⚖️'), '審議の動画があります'), (m ? m.name : '') + ' さんの ' + md_(c.date) + ' の動画に「審議」がつきました。動画を見て確認してください。', c.memberId);
     }
     return { ok: true, clip: clipWire_(c, me) };
   });
@@ -5141,7 +5152,7 @@ function opClipCancel_(ctx) {
   if (!res.already) {
     try {
       const rows = pushRowsOf_(res.memberId);
-      sendPush_(rows, function () { return { title: withEmoji_('⚠️', '動画が取り消されました'), body: res.date.slice(5).replace('-', '/') + ' の動画' + (reason ? '（' + reason + '）' : '') + '。' + (res.date === today_() ? '今日のうちに撮り直すと、確認待ちになります。' : 'その日の分はもう撮り直せないので、筋トレしていたらマネージャーに伝えてください。'), url: './#clips', tag: 'clipcancel' }; });
+      sendPush_(rows, function () { return { title: withEmoji_('⚠️', '動画が取り消されました'), body: md_(res.date) + ' の動画' + (reason ? '（' + reason + '）' : '') + '。' + (res.date === today_() ? '今日のうちに撮り直すと、確認待ちになります。' : 'その日の分はもう撮り直せないので、筋トレしていたらマネージャーに伝えてください。'), url: './#clips', tag: 'clipcancel' }; });
     } catch (x) { console.error(x); }
   }
   return res;
@@ -5353,7 +5364,7 @@ function opExemptRequest_(ctx) {
   const me = requireRole_(ctx, ['member', 'leader', 'manager', 'admin']);
   const today = today_();
   const from = reqDate_(ctx.req.from, '開始日'), to = reqDate_(ctx.req.to, '終了日');
-  if (to < from) throw err_('bad_range', '終了日は開始日より後にしてください。');
+  if (to < from) throw err_('bad_range', '終了日は、開始日と同じ日かそれより後にしてください。');
   if (from < addDays_(today, -EXREQ_BACK_DAYS)) throw err_('bad_range', '申し込めるのは、' + EXREQ_BACK_DAYS + '日前の分からです。それより前は、マネージャーに伝えてください。');
   if (to > addDays_(today, EXREQ_AHEAD_DAYS)) throw err_('bad_range', '申し込めるのは、半年先の分までです。');
   if (addDays_(from, EXREQ_MAX_DAYS - 1) < to) throw err_('bad_range', '一度に申し込めるのは' + EXREQ_MAX_DAYS + '日までです。');
@@ -5376,7 +5387,7 @@ function opExemptRequest_(ctx) {
     const judges = exReqJudges_();
     delete judges[me.id]; // 自分の申し込みは、自分には知らせない
     const rows = pushTargets_('exreq').filter(function (r) { return judges[r.staffId]; });
-    const body = res.name + ' さん：' + res.req.from.slice(5).replace('-', '/') + '〜' + res.req.to.slice(5).replace('-', '/') + '（' + res.req.reason + '）';
+    const body = res.name + ' さん：' + md_(res.req.from) + '〜' + md_(res.req.to) + '（' + res.req.reason + '）';
     sendPush_(rows, function () { return { title: withEmoji_(pushEmoji_(me.id, '📝'), '免除の申し込みが届きました'), body: body, url: './#home', tag: 'exreq' }; });
   } catch (x) { console.error(x); }
   delete res.name;
@@ -5393,7 +5404,7 @@ function opExemptDecide_(ctx) {
     const r = table_('exemptReqs').rows.filter(function (x) { return x.id === id; })[0];
     if (!r) throw err_('not_found', 'その申し込みは見つかりません。');
     if (r.status !== 'pending') throw err_('decided', r.status === 'canceled' ? '本人が取り消しました。' : 'もう決まっています（' + ENC.exreqst[r.status] + '）。');
-    if (r.memberId === me.id) throw err_('own', '自分の申し込みは、ほかの主将・副主将か管理者が認めます。');
+    if (r.memberId === me.id) throw err_('own', '自分の申し込みは、ほかの主将・副主将（または管理者）が認めます。');
     const m = memberById_(r.memberId);
     const now = now_();
     if (ok) {
@@ -5410,7 +5421,7 @@ function opExemptDecide_(ctx) {
   try {
     const q = res.req;
     const rows = pushRowsOf_(q.m);
-    const span = q.from.slice(5).replace('-', '/') + '〜' + q.to.slice(5).replace('-', '/');
+    const span = md_(q.from) + '〜' + md_(q.to);
     sendPush_(rows, function () {
       return ok ? { title: withEmoji_('✅', '免除が認められました'), body: span + '（' + q.reason + '）は、週の目標の判定から外れます。', url: './#home', tag: 'exreq' }
         : { title: withEmoji_('📝', '免除は認められませんでした'), body: span + (q.ans ? '：' + q.ans : '') + '。わからないときは主将・副主将に聞いてください。', url: './#home', tag: 'exreq' };

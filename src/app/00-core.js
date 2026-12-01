@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.27.5-t5';
+  const VERSION = '2.27.5-t6';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -180,7 +180,7 @@
     ['cheer', '応援が届いたとき', '1時間ごとにまとめて。夜10時〜朝7時は送りません', 'self'],
     ['milestone', '記録の節目', '連続達成が自己ベストに並んだ・更新した、通算○回になったとき', 'self'],
     ['menu', '新しいメニューが出たとき', '自分が対象のメニューだけ', 'self'],
-    ['pinreq', '管理者へのお知らせ', '管理者だけ。暗証番号の再発行の依頼と、要望・不具合が届いたらすぐ', 'admin'],
+    ['pinreq', '管理者へのお知らせ', '管理者だけ。部員の登録・暗証番号の再発行の依頼・要望や不具合が届いたらすぐ', 'admin'],
     ['clipq', '動画の確認', '幹部だけ。確認待ちの動画が届いたとき・部員が「審議」を押したとき', 'staff'],
     ['exreq', '免除の申し込み', '主将・副主将・管理者だけ。選手から免除の申し込みが届いたとき', 'judge'],
     ['clipnew', 'みんなの動画', 'だれかが今日の1本を出すたびに（自分の動画は来ません）', 'all']
@@ -274,14 +274,14 @@
   }
   /** 通知をオンにする（設定と紹介の両方から）。許可の確認は押した直後に出す（iPhone は押した操作の中でないと出せない） */
   async function enablePush(f, btn, kinds, after) {
-    if (!kinds.length) { sheetErrorIn(f, '受け取る通知を1つ以上選んでください。（すべてやめるときは「通知をオフにする」）'); return; }
+    if (!kinds.length) { sheetErrorIn(f, '受け取る通知を1つ以上選んでください。（すべてやめるときは、上の「通知を受け取る」をオフに）'); return; }
     if (Notification.permission === 'default') {
       let perm = 'default';
       try { perm = await Notification.requestPermission(); } catch (e) { perm = 'denied'; }
       if (perm !== 'granted') { sheetErrorIn(f, '通知が許可されませんでした。「許可」を押すと受け取れます。'); if (after) after(false); else render(); return; }
     }
     await busy(btn, async () => {
-      try { const r = (await registerPush(kinds)) || { kinds: [] }; if (after) after(true, r); else toast(r.kinds.length ? '通知をオンにしました。「テスト通知を送る」で確かめられます' : '受け取れる通知がありません（自分の名前を選んでください）'); }
+      try { const r = (await registerPush(kinds)) || { kinds: [] }; if (after) after(true, r); else toast(r.kinds.length ? '通知をオンにしました。「テスト通知を送る」で確かめられます' : '受け取れる通知がありません' + (loginAll() ? '' : '（自分の名前を選んでください）')); }
       catch (e) { sheetErrorIn(f, e.message); }
     });
   }
@@ -633,6 +633,8 @@
     });
   }
   function toast(msg, kind) {
+    // 最初の暗証番号でログインした直後：「新しい暗証番号を決める」画面を出しているので、裏の読み込みで返る「先に変更して」は出さない（C-023）
+    if (msg === '先に暗証番号を変更してください。' && me() && me().mustChange) return;
     // 同じ文のお知らせがまだ出ていれば、重ねずにそれを出し直す（通信できないとき、同時に何本も失敗して同じ文が並ばないように）
     const same = Array.from($('#toast-root').children).find((x) => x.textContent === String(msg) && !x.classList.contains('out'));
     if (same) { clearTimeout(same._t); same._t = setTimeout(() => { same.classList.add('out'); setTimeout(() => same.remove(), 300); }, kind === 'err' ? 5000 : 2600); return; }

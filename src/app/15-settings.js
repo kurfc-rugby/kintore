@@ -7,7 +7,7 @@
       h += '<section class="block warnbox"><div class="block-h"><h2>暗証番号の再発行の依頼</h2><span class="count">' + S.data.pinRequests.length + '件</span></div><ul class="exlist">' +
         S.data.pinRequests.map((x) => '<li><span class="ex-d">' + esc(x.at.slice(5, 16).replace('-', '/')) + '</span><span class="ex-r"><b>' + esc(x.name) + '</b><small>' + PERM[x.perm] + '</small></span>' +
           '<span class="pr-a"><button class="btn small primary" data-act="pin-reset" data-id="' + x.id + '">発行</button><button class="textbtn" data-act="pinreq-close" data-id="' + x.id + '">閉じる</button></span></li>').join('') + '</ul>' +
-        '<p class="note">「発行」で新しい最初の暗証番号が出ます。本人に直接伝えてください。心当たりのない依頼は「閉じる」。</p></section>';
+        '<p class="note">「発行」で新しい暗証番号が出ます。本人に直接伝えてください。心当たりのない依頼は「閉じる」。</p></section>';
     }
     const players = sortMembers(S.data.members.filter((x) => x.active && x.player));
     // 1. 自分の名前・見やすさ（この端末だけ）
@@ -106,13 +106,13 @@
         return;
       }
       openSheet('暗証番号を忘れたとき',
-        '<form data-form="pinreq" class="form"><input type="hidden" name="memberId" value="' + esc(sel.id) + '"><p class="lead-line small"><b>' + esc(sel.name) + '</b> さんの暗証番号の出し直しを、ほかの管理者に頼みます。新しい最初の暗証番号を出してもらったら、その番号でログインしてください。</p>' +
+        '<form data-form="pinreq" class="form"><input type="hidden" name="memberId" value="' + esc(sel.id) + '"><p class="lead-line small"><b>' + esc(sel.name) + '</b> さんの暗証番号の出し直しを、ほかの管理者に頼みます。新しい暗証番号を出してもらったら、直接教えてもらってください。</p>' +
         '<p class="form-err" hidden></p><div class="actions"><button type="button" class="btn" data-act="sheet-close">戻る</button><button class="btn primary" type="submit">依頼を送る</button></div></form>');
       return;
     }
     const staff = (S.data && S.data.staff) || [];
     openSheet('暗証番号を忘れたとき',
-      '<form data-form="pinreq" class="form"><p class="lead-line small">管理者に「暗証番号を出し直してほしい」と依頼を送ります。管理者が新しい最初の暗証番号を出したら、本人に直接伝えてもらってください。</p>' +
+      '<form data-form="pinreq" class="form"><p class="lead-line small">管理者に、暗証番号の出し直しを頼みます。新しい暗証番号を出してもらったら、直接教えてもらってください。</p>' +
       '<label>名前<select name="memberId" required><option value="">選んでください</option>' + staff.map((x) => '<option value="' + x.id + '">' + esc(x.name) + '（' + permLabel(memberById(x.id) || x) + '）</option>').join('') + '</select></label>' +
       '<p class="form-err" hidden></p><div class="actions"><button type="button" class="btn" data-act="' + (loginAll() ? 'sheet-close' : 'login') + '">戻る</button><button class="btn primary" type="submit">依頼を送る</button></div></form>');
   }

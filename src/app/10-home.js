@@ -292,14 +292,16 @@
     const streak = L.streakWeeks(S.idx, m, today, S.data.range.from, g);
     const recent = cheersFor(m.id).filter((x) => x.at.slice(0, 10) >= L.addDays(today, -14));
     const sum = stampSum(recent);
-    const state = nd.pre ? '週の目標は' + mdw(S.idx.goalFrom) + 'の週から' : nd.need === 0 ? '今週は免除' : c >= nd.need ? '今週の週' + nd.need + '回 達成' : 'あと' + (nd.need - c) + '回で今週の達成';
     const hit = nd.need && c >= nd.need;
+    // 連続は「いまいくつか」と分かる書き方に（未達のときの数は先週までの連続：C-004）
+    const state = (nd.pre ? '週の目標は' + mdw(S.idx.goalFrom) + 'の週から' : nd.need === 0 ? '今週は免除' : hit ? '今週の週' + nd.need + '回を達成' : '今週はあと' + (nd.need - c) + '回で達成') +
+      (streak ? (hit ? '・' : '・いま') + streak + '週連続中' : '');
     if (hit && !store.get('cele:' + m.id + ':' + ws, 0)) S.celebrate = { key: 'cele:' + m.id + ':' + ws, text: '今週の週' + nd.need + '回を達成しました' };
     const ms = milestoneOf(m);
     if (ms && !store.get('cele:' + m.id + ':' + ms.key, 0)) S.celebrate = { key: 'cele:' + m.id + ':' + ms.key, text: '通算' + ms.n + '回になりました' };
     return '<a class="selfcard' + (ms ? ' mile' : '') + '" href="#member/' + m.id + '"><span class="self-j">' + jersey({ num: c, name: m.name.split(/\s+/)[0] }) + '</span>' +
       '<span class="self-t"><small>わたし</small>' + avatar(m, 'av-xs') + '<b>' + esc(m.name) + '</b>' + (ms ? '<span class="self-m">通算<b class="num">' + ms.n + '</b>回 達成！</span>' : '') +
-      '<span class="self-s' + (hit ? ' ok' : '') + '">' + state + (streak ? '・' + streak + '週連続' : '') + '</span>' +
+      '<span class="self-s' + (hit ? ' ok' : '') + '">' + state + '</span>' +
       '<span class="self-p">' + vsLastWeek(c, lastWeekSoFar(m, today)) + '</span>' +
       (sum.total ? '<span class="self-c">' + fromNames(recent) + '応援が届いています ' + sum.html + '</span>' : '') + '</span>' + icon('next') + '</a>';
   }

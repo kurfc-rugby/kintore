@@ -979,6 +979,15 @@ section('動画の確認：審議がつき直したとき・古い動画・取�
   }
   api({ op: 'pushUnregister', sub: { endpoint: MEP4 } });
 }
+section('文言（Low⑥：C-015・C-016・C-018）');
+{
+  const td = gas.run('today_');
+  ok(gas.run('withReq', (f) => f.md_('2026-01-07')) === '1/7' && gas.run('withReq', (f) => f.md_('2026-11-29')) === '11/29', '通知の日付は画面と同じ「1/7」（0を付けない）（C-015）');
+  const cf = (n) => gas.run('withReq', (f) => f.cheerFrom_(n));
+  ok(cf(['前田 剛']) === '前田 剛 さんから' && cf(['前田 剛', '石川 大地']) === '前田 剛 さん・石川 大地 さんから' && cf(['前田 剛', '石川 大地', '森 健太']) === '前田 剛 さん・石川 大地 さん（ほか1人）から' && cf([]) === 'だれかから', '応援の通知は「前田 剛 さん・石川 大地 さん（ほか1人）から」（C-016）');
+  const rr = api({ op: 'exemptRequest', token: ISHI, from: td, to: L.addDays(td, -1), reason: 'けが', note: '' });
+  ok(rr.error === 'bad_range' && rr.message === '終了日は、開始日と同じ日かそれより後にしてください。', '終了日のまちがいは「開始日と同じ日かそれより後に」（1日だけも受け付けるので）（C-018）');
+}
 section('暗証番号の決まり・まちがいの数え方（E-008）');
 {
   gas.accountingEdit((sh) => { sh.data.push(['暗証 試験', '1年', '部員', true, sh.data.length * 10]); });

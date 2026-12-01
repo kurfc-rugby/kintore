@@ -293,7 +293,7 @@
       // 4:3 で頼むと、センターの全体を使うので画角が広くなる（16:9 だと上下が切られて近く見える）
       CAM.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: CAM.facing, width: { ideal: CAM_IDEAL[0] }, height: { ideal: CAM_IDEAL[1] } }, audio: false });
     } catch (e) {
-      camMsg('カメラを使えませんでした。ブラウザの設定でカメラを許可してください。');
+      camMsg('カメラを使えませんでした。カメラを許可してください（iPhone：「設定」アプリ →「Safari」→「カメラ」、Android：アイコンを長押し →「アプリ情報」→「権限」）。'); // どこで許可するかまで（C-028）
       return;
     }
     // ズームできる端末は、いちばん引いた状態にする
@@ -533,7 +533,7 @@
     b.innerHTML = '<div class="cam-meter" id="cam-meter" role="status" aria-live="polite">' +
       '<div class="cam-meter-top"><b id="cam-meter-lab">動画を送っています</b><span id="cam-meter-left"></span></div>' +
       '<div class="cam-meter-bar"><span id="cam-meter-fill"></span></div>' +
-      '<p class="cam-hint" id="cam-meter-note">' + (pend ? '取り消された日なので、幹部が確認すると「実施した」になります。' : '画面は先に「実施した」にしてあります。') +
+      '<p class="cam-hint" id="cam-meter-note">' + (pend ? '取り消された日なので、幹部が確認すると「実施した」になります。' : '「実施した」はもう付いています。') +
       (bg ? '' : '<br>送り終わるまで、この画面のまま待ってください') + '</p>' +
       (bg ? '<button class="btn cam-meter-btn" data-act="cam-bg">待たずに戻る（あとは裏で送ります）</button>' : '') + '</div>';
     clearInterval(CAM.meterTimer);
@@ -684,7 +684,7 @@
     if (stage === 'video') { if (!(CAM.meter && CAM.meter.at === item.at)) toast('動画も送り終わりました'); return; }
     // 「実施した」は押したときに画面で出してあるので、ここでは言わない（前に開いたときの動画を送り直したときだけ言う）
     if (r.again || S.marked[item.at]) return;
-    toast(r.pending ? '届きました。取り消された日なので、幹部が確認するまで待ちになります' : day + 'は「実施した」になりました');
+    toast(r.pending ? '届きました。取り消された日なので、幹部の確認待ちです（確認されると「実施した」になります）' : day + 'は「実施した」になりました');
   }
   // Service Worker からの知らせ（送れた・送れない動画だった・電波待ち）
   if ('serviceWorker' in navigator) {

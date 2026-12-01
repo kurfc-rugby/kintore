@@ -147,7 +147,7 @@ async function guideOverflow(pg) {
   await p.click('[data-act="cam-send"]'); await p.waitForSelector('#cam-meter', { timeout: 3000 });
   const mt = await p.locator('#cam-meter').innerText();
   ok(/送っています|記録しています|仕上げています/.test(mt) && /この画面のまま/.test(mt) && await p.locator('[data-act="cam-bg"]').count() === 0, '「送る」を押すと、送り終わるまでメーターが出る（裏で送れない端末は「この画面のまま」）（' + mt.replace(/\s+/g, ' ').slice(0, 50) + '）');
-  ok(/今日の1本は出しました/.test(await p.locator('.home-clips').innerText()) && /「実施した」にしてあります/.test(mt), '押したらすぐ「実施した」（サーバーの返事を待たない）');
+  ok(/今日の1本は出しました/.test(await p.locator('.home-clips').innerText()) && /「実施した」はもう付いています/.test(mt), '押したらすぐ「実施した」（サーバーの返事を待たない）');
   await p.waitForTimeout(700);
   const w1 = await p.evaluate(() => parseFloat(document.getElementById('cam-meter-fill').style.width) || 0);
   ok(w1 > 0 && w1 < 100, 'メーターが進む（' + w1 + '%）');
@@ -1166,6 +1166,28 @@ async function guideOverflow(pg) {
       ok(early[0] === 'dark' && early[1] === 'xl' && early[2], '画面の部品（app.js）が届く前から、テスト環境の明るさ・文字の大きさで描く（本番の保存場所を読まない）（F-011）：' + early.join(','));
       await x.c.close();
     }
+  }
+
+  console.log('■ 監査Low⑥：文言（C-004・C-012・C-013・C-026・C-031）');
+  {
+    const ex = (b) => fetch(new URL('/exec', BASE), { method: 'POST', body: JSON.stringify(b) }).then((r) => r.json());
+    const ppl = (await ex({ op: 'state' })).people;
+    const adTok = (await ex({ op: 'login', memberId: ppl.find((x) => x.name === '管理 太郎').id, pin: 'test-admin-1' })).token;
+    const c = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+    await c.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+    await c.addInitScript((t) => { localStorage.setItem('kintoreTest.token', JSON.stringify(t)); localStorage.setItem('kintoreTest.setupDone', '1'); localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); }, adTok);
+    const x = await c.newPage(); x.on('pageerror', (e) => errors.push(e.message));
+    await x.goto(BASE); await x.waitForSelector('.board', { timeout: 10000 }); await x.waitForTimeout(500);
+    const self = await x.locator('.selfcard .self-s').innerText().catch(() => '');
+    ok(/^(今週はあと\d+回で達成|今週の週\d+回を達成|今週は免除|週の目標は)/.test(self) && !/週連続$/.test(self), 'ホームの「わたし」は「今週はあと○回で達成・いま○週連続中」の形（C-004）：' + self);
+    ok(await x.locator('nav.nav[aria-label="画面の切り替え"]').count() === 1, '下のメニュー全体の読み上げ名は「画面の切り替え」（筋トレの「メニュー」と区別：C-031）');
+    await x.evaluate(() => { location.hash = '#help/push'; }); await x.waitForTimeout(500);
+    if (await x.locator('[data-act="help-role"][data-v="all"]').count()) { await x.click('[data-act="help-role"][data-v="all"]'); await x.waitForTimeout(400); } // 管理者は「管理者」の使い方から開くので、みんな向けに切り替える
+    const hp = await x.locator('#main').innerText();
+    ok(/「通知を受け取る」をオン/.test(hp) && !/通知をオンにする」/.test(hp) && !/先に ?ログイン/.test(hp) && /記録の節目/.test(hp) && /新しいメニュー/.test(hp) && /部員の登録・暗証番号の再発行の依頼/.test(hp), '使い方の「通知」は今の設定の画面（スイッチ）どおり・届く種類がそろっている（C-012・C-013）');
+    await x.evaluate(() => { location.hash = '#help'; }); await x.waitForTimeout(600);
+    ok(/みんなの動画と審議/.test(await x.locator('.tourcard').first().innerText().catch(() => '')), '「画面で案内を見る」の中身の一覧が、案内の中身と同じ（C-026）');
+    await c.close();
   }
 
   ok(errors.length === 0, '画面のエラーなし' + (errors.length ? '：' + errors.join(' / ') : ''));

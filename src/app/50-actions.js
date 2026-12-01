@@ -790,21 +790,21 @@
       await busy(btn, async () => {
         try {
           await api('pinRequest', { memberId: f.memberId.value });
-          openSheet('依頼を送りました', '<p class="lead-line">管理者に依頼が届きました。管理者が新しい最初の暗証番号を出したら、その番号でログインしてください（ログインすると、自分の暗証番号を決め直す画面になります）。</p><div class="actions"><button class="btn primary" data-act="sheet-close">閉じる</button></div>');
+          openSheet('依頼を送りました', '<p class="lead-line">新しい暗証番号を教えてもらったら、それでログインしてください。そのあと自分の暗証番号を決め直します。</p><div class="actions"><button class="btn primary" data-act="sheet-close">閉じる</button></div>');
         } catch (e) { sheetError(e.message); }
       });
     },
     exreq: async (f, btn) => {
-      if (f.to.value < f.from.value) { sheetError('終了日は開始日より後にしてください。'); return; }
+      if (f.to.value < f.from.value) { sheetError('終了日は、開始日と同じ日かそれより後にしてください。'); return; }
       await busy(btn, async () => {
         try {
           await api('exemptRequest', { from: f.from.value, to: f.to.value, reason: f.reason.value, note: f.note.value });
-          closeSheet(); await loadState(); render(); toast('申し込みました。主将・副主将が認めると免除になります');
+          closeSheet(); await loadState(); render(); toast('申し込みました。主将・副主将（または管理者）が認めると免除になります');
         } catch (e) { sheetError(e.message); }
       });
     },
     exempt: async (f, btn) => {
-      if (f.to.value < f.from.value) { sheetError('終了日は開始日より後にしてください。'); return; }
+      if (f.to.value < f.from.value) { sheetError('終了日は、開始日と同じ日かそれより後にしてください。'); return; }
       await busy(btn, async () => {
         try {
           await api('saveExempt', { memberId: f.memberId.value, from: f.from.value, to: f.to.value, reason: f.reason.value, note: f.note.value });

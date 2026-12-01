@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.27.5-t5';
+  const VERSION = '2.27.5-t6';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -180,7 +180,7 @@
     ['cheer', '応援が届いたとき', '1時間ごとにまとめて。夜10時〜朝7時は送りません', 'self'],
     ['milestone', '記録の節目', '連続達成が自己ベストに並んだ・更新した、通算○回になったとき', 'self'],
     ['menu', '新しいメニューが出たとき', '自分が対象のメニューだけ', 'self'],
-    ['pinreq', '管理者へのお知らせ', '管理者だけ。暗証番号の再発行の依頼と、要望・不具合が届いたらすぐ', 'admin'],
+    ['pinreq', '管理者へのお知らせ', '管理者だけ。部員の登録・暗証番号の再発行の依頼・要望や不具合が届いたらすぐ', 'admin'],
     ['clipq', '動画の確認', '幹部だけ。確認待ちの動画が届いたとき・部員が「審議」を押したとき', 'staff'],
     ['exreq', '免除の申し込み', '主将・副主将・管理者だけ。選手から免除の申し込みが届いたとき', 'judge'],
     ['clipnew', 'みんなの動画', 'だれかが今日の1本を出すたびに（自分の動画は来ません）', 'all']
@@ -274,14 +274,14 @@
   }
   /** 通知をオンにする（設定と紹介の両方から）。許可の確認は押した直後に出す（iPhone は押した操作の中でないと出せない） */
   async function enablePush(f, btn, kinds, after) {
-    if (!kinds.length) { sheetErrorIn(f, '受け取る通知を1つ以上選んでください。（すべてやめるときは「通知をオフにする」）'); return; }
+    if (!kinds.length) { sheetErrorIn(f, '受け取る通知を1つ以上選んでください。（すべてやめるときは、上の「通知を受け取る」をオフに）'); return; }
     if (Notification.permission === 'default') {
       let perm = 'default';
       try { perm = await Notification.requestPermission(); } catch (e) { perm = 'denied'; }
       if (perm !== 'granted') { sheetErrorIn(f, '通知が許可されませんでした。「許可」を押すと受け取れます。'); if (after) after(false); else render(); return; }
     }
     await busy(btn, async () => {
-      try { const r = (await registerPush(kinds)) || { kinds: [] }; if (after) after(true, r); else toast(r.kinds.length ? '通知をオンにしました。「テスト通知を送る」で確かめられます' : '受け取れる通知がありません（自分の名前を選んでください）'); }
+      try { const r = (await registerPush(kinds)) || { kinds: [] }; if (after) after(true, r); else toast(r.kinds.length ? '通知をオンにしました。「テスト通知を送る」で確かめられます' : '受け取れる通知がありません' + (loginAll() ? '' : '（自分の名前を選んでください）')); }
       catch (e) { sheetErrorIn(f, e.message); }
     });
   }
@@ -633,6 +633,8 @@
     });
   }
   function toast(msg, kind) {
+    // 最初の暗証番号でログインした直後：「新しい暗証番号を決める」画面を出しているので、裏の読み込みで返る「先に変更して」は出さない（C-023）
+    if (msg === '先に暗証番号を変更してください。' && me() && me().mustChange) return;
     // 同じ文のお知らせがまだ出ていれば、重ねずにそれを出し直す（通信できないとき、同時に何本も失敗して同じ文が並ばないように）
     const same = Array.from($('#toast-root').children).find((x) => x.textContent === String(msg) && !x.classList.contains('out'));
     if (same) { clearTimeout(same._t); same._t = setTimeout(() => { same.classList.add('out'); setTimeout(() => same.remove(), 300); }, kind === 'err' ? 5000 : 2600); return; }
@@ -1125,14 +1127,16 @@
     const streak = L.streakWeeks(S.idx, m, today, S.data.range.from, g);
     const recent = cheersFor(m.id).filter((x) => x.at.slice(0, 10) >= L.addDays(today, -14));
     const sum = stampSum(recent);
-    const state = nd.pre ? '週の目標は' + mdw(S.idx.goalFrom) + 'の週から' : nd.need === 0 ? '今週は免除' : c >= nd.need ? '今週の週' + nd.need + '回 達成' : 'あと' + (nd.need - c) + '回で今週の達成';
     const hit = nd.need && c >= nd.need;
+    // 連続は「いまいくつか」と分かる書き方に（未達のときの数は先週までの連続：C-004）
+    const state = (nd.pre ? '週の目標は' + mdw(S.idx.goalFrom) + 'の週から' : nd.need === 0 ? '今週は免除' : hit ? '今週の週' + nd.need + '回を達成' : '今週はあと' + (nd.need - c) + '回で達成') +
+      (streak ? (hit ? '・' : '・いま') + streak + '週連続中' : '');
     if (hit && !store.get('cele:' + m.id + ':' + ws, 0)) S.celebrate = { key: 'cele:' + m.id + ':' + ws, text: '今週の週' + nd.need + '回を達成しました' };
     const ms = milestoneOf(m);
     if (ms && !store.get('cele:' + m.id + ':' + ms.key, 0)) S.celebrate = { key: 'cele:' + m.id + ':' + ms.key, text: '通算' + ms.n + '回になりました' };
     return '<a class="selfcard' + (ms ? ' mile' : '') + '" href="#member/' + m.id + '"><span class="self-j">' + jersey({ num: c, name: m.name.split(/\s+/)[0] }) + '</span>' +
       '<span class="self-t"><small>わたし</small>' + avatar(m, 'av-xs') + '<b>' + esc(m.name) + '</b>' + (ms ? '<span class="self-m">通算<b class="num">' + ms.n + '</b>回 達成！</span>' : '') +
-      '<span class="self-s' + (hit ? ' ok' : '') + '">' + state + (streak ? '・' + streak + '週連続' : '') + '</span>' +
+      '<span class="self-s' + (hit ? ' ok' : '') + '">' + state + '</span>' +
       '<span class="self-p">' + vsLastWeek(c, lastWeekSoFar(m, today)) + '</span>' +
       (sum.total ? '<span class="self-c">' + fromNames(recent) + '応援が届いています ' + sum.html + '</span>' : '') + '</span>' + icon('next') + '</a>';
   }
@@ -1712,7 +1716,7 @@
     let h = '<section class="block"><div class="block-h"><h2>免除</h2>' + (staff ? '<button class="btn small" data-act="exempt-new" data-id="' + m.id + '">' + icon('plus') + '免除を追加</button>'
       : own ? '<button class="btn small" data-act="exreq-new">' + icon('plus') + '免除を申し込む</button>' : '') + '</div>';
     if (reqs.length) h += '<ul class="exlist exreq-mine">' + reqs.map(exReqMineRow).join('') + '</ul>';
-    if (!mine.length) h += reqs.length ? '' : '<p class="empty small">' + (own && !staff ? 'けが・病気・試験などで筋トレできない期間は「免除を申し込む」から。主将・副主将が認めると、その期間は週' + goal() + '回の判定とメニューの対象から外れます。'
+    if (!mine.length) h += reqs.length ? '' : '<p class="empty small">' + (own && !staff ? 'けが・病気・試験などで筋トレできない期間は「免除を申し込む」から。主将・副主将（または管理者）が認めると、その期間は週' + goal() + '回の判定とメニューの対象から外れます。'
       : 'けが・病気などで筋トレできない期間を登録すると、その日は週' + goal() + '回の判定とメニューの対象から外れます。') + '</p>';
     else h += '<ul class="exlist">' + mine.map((e) => exRow(e, today)).join('') + '</ul>';
     return h + '</section>';
@@ -1769,7 +1773,7 @@
     const today = S.data.today;
     openSheet('免除を申し込む',
       '<form data-form="exreq" class="form">' +
-      '<p class="lead-line small">けが・病気・試験などで筋トレできない期間を申し込みます。主将・副主将が認めると、その期間は「週' + goal() + '回」の判定とメニューの対象から外れます。</p>' +
+      '<p class="lead-line small">けが・病気・試験などで筋トレできない期間を申し込みます。主将・副主将（または管理者）が認めると、その期間は「週' + goal() + '回」の判定とメニューの対象から外れます。</p>' +
       '<div class="two"><label>開始日<input type="date" name="from" value="' + today + '" min="' + L.addDays(today, -14) + '" required></label><label>終了日<input type="date" name="to" value="' + L.addDays(today, 6) + '" min="' + L.addDays(today, -14) + '" required></label></div>' +
       '<label>理由<select name="reason" required>' + EX_REASONS.map((r) => '<option>' + r + '</option>').join('') + '</select></label>' +
       '<label>メモ（任意）<input type="text" name="note" maxlength="100" placeholder="例：右足首の捻挫、全治2週間"></label>' +
@@ -2485,7 +2489,7 @@
       h += '<section class="block warnbox"><div class="block-h"><h2>暗証番号の再発行の依頼</h2><span class="count">' + S.data.pinRequests.length + '件</span></div><ul class="exlist">' +
         S.data.pinRequests.map((x) => '<li><span class="ex-d">' + esc(x.at.slice(5, 16).replace('-', '/')) + '</span><span class="ex-r"><b>' + esc(x.name) + '</b><small>' + PERM[x.perm] + '</small></span>' +
           '<span class="pr-a"><button class="btn small primary" data-act="pin-reset" data-id="' + x.id + '">発行</button><button class="textbtn" data-act="pinreq-close" data-id="' + x.id + '">閉じる</button></span></li>').join('') + '</ul>' +
-        '<p class="note">「発行」で新しい最初の暗証番号が出ます。本人に直接伝えてください。心当たりのない依頼は「閉じる」。</p></section>';
+        '<p class="note">「発行」で新しい暗証番号が出ます。本人に直接伝えてください。心当たりのない依頼は「閉じる」。</p></section>';
     }
     const players = sortMembers(S.data.members.filter((x) => x.active && x.player));
     // 1. 自分の名前・見やすさ（この端末だけ）
@@ -2584,13 +2588,13 @@
         return;
       }
       openSheet('暗証番号を忘れたとき',
-        '<form data-form="pinreq" class="form"><input type="hidden" name="memberId" value="' + esc(sel.id) + '"><p class="lead-line small"><b>' + esc(sel.name) + '</b> さんの暗証番号の出し直しを、ほかの管理者に頼みます。新しい最初の暗証番号を出してもらったら、その番号でログインしてください。</p>' +
+        '<form data-form="pinreq" class="form"><input type="hidden" name="memberId" value="' + esc(sel.id) + '"><p class="lead-line small"><b>' + esc(sel.name) + '</b> さんの暗証番号の出し直しを、ほかの管理者に頼みます。新しい暗証番号を出してもらったら、直接教えてもらってください。</p>' +
         '<p class="form-err" hidden></p><div class="actions"><button type="button" class="btn" data-act="sheet-close">戻る</button><button class="btn primary" type="submit">依頼を送る</button></div></form>');
       return;
     }
     const staff = (S.data && S.data.staff) || [];
     openSheet('暗証番号を忘れたとき',
-      '<form data-form="pinreq" class="form"><p class="lead-line small">管理者に「暗証番号を出し直してほしい」と依頼を送ります。管理者が新しい最初の暗証番号を出したら、本人に直接伝えてもらってください。</p>' +
+      '<form data-form="pinreq" class="form"><p class="lead-line small">管理者に、暗証番号の出し直しを頼みます。新しい暗証番号を出してもらったら、直接教えてもらってください。</p>' +
       '<label>名前<select name="memberId" required><option value="">選んでください</option>' + staff.map((x) => '<option value="' + x.id + '">' + esc(x.name) + '（' + permLabel(memberById(x.id) || x) + '）</option>').join('') + '</select></label>' +
       '<p class="form-err" hidden></p><div class="actions"><button type="button" class="btn" data-act="' + (loginAll() ? 'sheet-close' : 'login') + '">戻る</button><button class="btn primary" type="submit">依頼を送る</button></div></form>');
   }
@@ -2627,12 +2631,11 @@
   function helpPush() {
     const iosNeedsHome = isIOS() && !isStandalone();
     return (iosNeedsHome ? '<p class="warnline">' + icon('lock') + '<span>iPhone では、<b>ホーム画面に追加したアプリから</b>でないと通知を受け取れません（iOS 16.4 以上）。先に「ホーム画面に追加」をしてください。</span></p>' : '') +
-      steps([
-        loginAll() ? '先に <b>ログイン</b>する（「今週あと○回」「応援」は、ログインした本人に届きます）' : '先に <b>自分の名前</b> を選ぶ（「今週あと○回」「応援」は、選んだ名前の人に届きます）',
-        '「設定」→ 下のほうの <b>「通知」</b>。はじめはすべてチェックが入っているので、いらないものだけ外す',
-        '<b>「通知をオンにする」</b> → スマホの確認で <b>「許可」</b>',
+      steps((loginAll() ? [] : ['先に <b>自分の名前</b> を選ぶ（「今週あと○回」「応援」は、選んだ名前の人に届きます）']).concat([ // 今の設定の画面の形（スイッチ）にそろえる（C-012）
+        '「設定」→<b>「通知」</b>の<b>「通知を受け取る」</b>をオン → スマホの確認で <b>「許可」</b>',
+        'いらない種類は、その下のスイッチで外す（押すとすぐ保存）',
         '<b>「テスト通知を送る」</b> で、数秒で届けばOK'
-      ]) +
+      ])) +
       '<table class="htable"><thead><tr><th>通知</th><th>いつ</th></tr></thead><tbody>' +
       '<tr><td><b>今週あと○回</b><small>まだ週' + goal() + '回に届いていない本人だけ</small></td><td>土曜18時・日曜9時</td></tr>' +
       '<tr><td><b>応援が届いた</b><small>だれからか・どのスタンプか</small></td><td>1時間ごとにまとめて（夜10時〜朝7時は送らない）</td></tr>' +
@@ -2641,10 +2644,12 @@
         '<tr><td><b>免除の申し込み</b><small>主将・副主将・管理者だけ</small></td><td>届いたらすぐ</td></tr>' +
         '<tr><td><b>みんなの動画</b><small>通知をオンにすると届きます（数が多いので、いらなければ「設定」→「通知」で外す）。だれが出したか（自分の動画は来ない）</small></td><td>だれかが出すたびにすぐ</td></tr>' +
         '<tr><td><b>免除が認められた・認められなかった</b><small>申し込んだ本人</small></td><td>決まったらすぐ</td></tr>' : '') +
-      '<tr><td><b>暗証番号の再発行の依頼</b><small>管理者だけ（ログインして設定）</small></td><td>依頼が来たらすぐ</td></tr></tbody></table>' +
+      '<tr><td><b>記録の節目</b><small>本人だけ。連続達成が自己ベストに並んだ・更新した、通算○回になった</small></td><td>記録がついたとき</td></tr>' + // 設定に出る種類とそろえる（C-013）
+      '<tr><td><b>新しいメニュー</b><small>自分が対象のメニューだけ</small></td><td>メニューが出たらすぐ</td></tr>' +
+      '<tr><td><b>管理者へのお知らせ</b><small>管理者だけ。部員の登録・暗証番号の再発行の依頼・要望や不具合</small></td><td>届いたらすぐ</td></tr></tbody></table>' +
       '<div class="toolbar">' + goBtn('#settings/push', '通知の設定を開く') + '</div>' +
       '<details class="faq"><summary>通知が来ないとき</summary><ul class="dots">' +
-      '<li>「テスト通知を送る」で届くか確かめる。届かなければ「通知をオフにする」→ もう一度「オンにする」</li>' +
+      '<li>「テスト通知を送る」で届くか確かめる。届かなければ「通知を受け取る」をいったんオフにして、もう一度オン</li>' +
       '<li>「許可しない」を押してしまった：<b>Android</b> はホーム画面の「筋トレ」のアイコンを長押し →「アプリ情報」→「通知」で許可。<b>iPhone</b> は「設定」アプリ →「通知」→「筋トレ」で許可</li>' +
       '<li>省電力モード・おやすみモード（集中モード）だと遅れたり出なかったりします</li>' +
       '<li>iPhone でホーム画面のアイコンを消すと、通知の設定も消えます（追加し直して、もう一度オン）</li>' +
@@ -2666,7 +2671,7 @@
       ['about', 'all', 'このアプリでできること', '全体の流れ',
         (loginAll() ? '<ul class="dots"><li>選手は、筋トレをしたらアプリで <b>2秒の動画</b> を撮って送ります。送るとその日は <b>「実施した」</b> になります</li>' +
         '<li>全員が <b>自分の名前と暗証番号でログイン</b> して使います。ログインした本人が「わたし」です</li>' +
-        '<li>みんなの動画は、ホームの<b>「今日の動画」→「すべて見る」</b>で見られます。応援スタンプを送れます。筋トレしているように見えない動画は<b>「審議」</b>を押すと、幹部が確認します（押したことは本人には伝わりません）。幹部は確認して取り消すこともできます</li>' +
+        '<li>みんなの動画は、ホームの<b>「今日の動画」→「すべて見る」</b>で見られます。応援スタンプを送れます。筋トレしているように見えない動画があったら、動画を開いた画面の下の<b>「審議」</b>を押してください。幹部が動画を見て判断します（押したことは本人には伝わりません）。幹部は確認して取り消すこともできます</li>' +
         '<li><b>週' + g + '回以上（月曜〜日曜）がマスト</b>。ホームで「まだの人」、ランキングで回数がわかります</li>' +
         '<li>主将・副主将のメニュー・自己ベスト・称号・体重の変化・通知もあります</li></ul>' +
         '<div class="flow"><span>筋トレ<small>アプリで2秒撮る</small></span>' + icon('next') + '<span>送る<small>自動で「実施した」</small></span>' + icon('next') + '<span>みんな<small>動画・ランキングで見る</small></span></div>' :
@@ -2694,7 +2699,7 @@
       ['home', 'all', 'ホームの見かた', '部全体の数字・まだの人・声をかけたい人・最近の達成',
         '<dl class="defs">' +
         '<dt>部全体の数字（赤い欄）</dt><dd>部全体の実施回数と、<b>週' + g + '回の達成率</b>。途中の週・月は、前の週・月の<b>同じ時点まで</b>と比べます。上の「週間／月間」と ' + kbd('‹') + kbd('›') + ' で期間を変えられます</dd>' +
-        '<dt>週' + g + '回（マスト）まだの人</dt><dd>今週まだ届いていない人と、あと何回か。週は<b>月曜〜日曜</b>で、日曜までに' + g + '回以上で達成。<b>けがなどで免除の日</b>がある人は、そのぶん必要な回数が減ります（7日とも免除ならその週は対象外）</dd>' +
+        '<dt>週' + g + '回（マスト）まだの人</dt><dd>今週まだ届いていない人と、あと何回か。週は<b>月曜〜日曜</b>で、日曜までに' + g + '回以上で達成。<b>けがなどで免除の日</b>がある人は、免除の日数に合わせて必要な回数が減ります' + '（例：3日免除なら週' + Math.ceil(g * 4 / 7) + '回、7日とも免除ならその週は数えません）' + '</dd>' +
         '<dt>声をかけたい人</dt><dd>「連続記録がピンチ」は、先週まで週' + g + '回を2週以上続けていて、今週まだ届いていない人のうち、残りの日数に余裕がなくなってきた人（余裕が2日以下。週の初めは出ません）。幹部には「ペースが落ちている人」（先々週・先週と2週続けて届かなかった人。免除の週がある人と、部で記録を始める前の週は入りません）も出ます</dd>' +
         '<dt>ランキング</dt><dd>上位3人の表彰台（ジャージの背番号が順位）。4位から下は「すべて見る」で</dd>' +
         '<dt>最近の達成</dt><dd>この10日間に週' + g + '回を達成した人・通算○回になった人。「＋応援」から<b>応援スタンプ</b>を送ると、その人に応援が届きます' + (loginAll() ? '' : '（ログイン不要。設定で自分の名前を選ぶと、だれからかも伝わります）') + '</dd>' +
@@ -2712,14 +2717,14 @@
         '<li><b>実績</b>：自己ベスト（通算・いちばん長い連続・いちばん多い月／週）、<b>称号のメダル</b>（全20種。押すと取った日と応援）、届いた応援</li>' +
         '<li><b>体重</b>：体重のグラフ、目標体重、重さの目安（入力は幹部）</li></ul>'],
       ['cheer', 'all', '応援スタンプを送る', loginAll() ? '「＋」から9種類' : '「＋」から9種類。ログインなしでOK',
-        steps(['ホームの<b>「最近の達成」</b>の「＋応援」、または部員ページの<b>称号</b>の下のスタンプを押す', '数字が増えれば送れています。<b>もう一度押すと取り消し</b>', '相手が通知をオンにしていれば、1時間以内に「応援が届きました」が届きます']) +
+        steps(['ホームの<b>「最近の達成」</b>の「＋応援」、または部員ページの<b>称号</b>の下のスタンプを押す', '数字が増えれば送れています。<b>もう一度押すと取り消し</b>', '相手が通知をオンにしていれば、1時間ごとにまとめて「応援が届きました」が届きます（夜10時〜朝7時は送りません）']) +
         tip((loginAll() ? 'ログインした人の名前で「○○さんから」と伝わります（見るだけの人は名前なし）。' : '自分の名前を選んでおくと「○○さんから」と伝わります。') + '自分あてのスタンプは押せません。')],
       loginAll() ? ['new', 'all', '新しくなったところ', '動画で記録・全員ログイン・アイコン・免除の申し込み',
         '<ul class="dots"><li><b>動画で「実施した」</b>：選手は筋トレをしたらアプリで2秒の動画を送ります。送るとその日は「実施した」になります（マネージャーが押さなくてよくなりました）</li>' +
         '<li><b>全員ログイン</b>：自分の名前と暗証番号で登録して使います。ログインした本人が「わたし」です</li>' +
-        '<li><b>みんなの動画</b>：ホームの「今日の動画」→「すべて見る」で、その日の動画が見られます。応援スタンプを送れます。筋トレしているように見えない動画は「審議」で幹部に確認してもらえます</li>' +
+        '<li><b>みんなの動画</b>：ホームの「今日の動画」→「すべて見る」で、その日の動画が見られます。応援スタンプを送れます。筋トレしているように見えない動画があったら「審議」を押してください。幹部が動画を見て判断します</li>' +
         '<li><b>アイコン</b>：自分のページで、絵文字か写真のアイコンを決められます</li>' +
-        '<li><b>免除の申し込み</b>：けが・病気・試験で休むときは、自分のページから申し込めます。主将・副主将が認めると免除になります</li>' +
+        '<li><b>免除の申し込み</b>：けが・病気・試験で休むときは、自分のページから申し込めます。主将・副主将（または管理者）が認めると免除になります</li>' +
         '<li><b>カレンダーから動画</b>：自分のページのカレンダーで、印のある日を押すと、その日の動画が開きます</li>' +
         '<li><b>見るだけの人</b>：監督・コーチ・OB などは「見るだけ」でログインできます</li>' +
         '<li>フォームの動画・やり方とポイント・応援スタンプ・画面の案内は、これまでどおり使えます</li></ul>'] :
@@ -2736,17 +2741,17 @@
         '<div class="toolbar">' + goBtn('#settings', '設定を開く') + '</div>'],
       loginAll() ? ['exempt', 'all', 'けが・病気・試験で休むとき', '免除を申し込む',
         steps(['自分のページ（ホームの<b>「わたし」</b>）の<b>「免除」</b>で<b>「免除を申し込む」</b>', '期間・理由（けが・病気・試験など）・メモを入れて<b>「申し込む」</b>', '<b>主将・副主将</b>が認めると「免除」になります（通知が届きます）']) +
-        '<p>免除の日は、その日数ぶん週' + g + '回の必要回数が減り、メニューの×にもなりません。</p>' +
+        '<p>免除の日数に合わせて、その週に必要な回数が減ります' + '（例：3日免除なら週' + Math.ceil(g * 4 / 7) + '回、7日とも免除ならその週は数えません）' + '。免除の日はメニューの×にもなりません。</p>' +
         '<ul class="dots"><li>2週間前の分まで申し込めます。それより前や、幹部に直接頼みたいときは、マネージャーに伝えてください</li>' +
         '<li>申し込み中なら<b>「取り消す」</b>で取り消せます。認められなかったときは、理由が届きます</li></ul>' +
         tip('理由とメモは、幹部（管理者・マネージャー・主将・副主将）にしか見えません（みんなの画面には「免除」とだけ出ます）。')] :
       ['exempt', 'all', 'けが・病気で休むとき', '免除してもらう',
-        '<p>けが・病気・就活などで筋トレできない期間は、<b>マネージャーに伝えてください</b>。「免除」に登録されると、その日数ぶん週' + g + '回の必要回数が減り、メニューの×にもなりません。</p>' +
+        '<p>けが・病気・就活などで筋トレできない期間は、<b>マネージャーに伝えてください</b>。「免除」に登録されると、免除の日数に合わせてその週に必要な回数が減ります' + '（例：3日免除なら週' + Math.ceil(g * 4 / 7) + '回、7日とも免除ならその週は数えません）' + '。免除の日はメニューの×にもなりません。</p>' +
         tip('免除の理由やメモは、幹部にしか見えません（みんなの画面には「免除」とだけ出ます）。')],
       loginAll() ? ['exjudge', 'all', '免除の申し込みを認める（主将・副主将）', '主将・副主将と管理者',
         steps(['申し込みが届くと、ホームに<b>「免除の申し込みが○件」</b>が出ます（通知の「免除の申し込み」をオンにすると、通知も届きます）', '期間・理由・メモを見て<b>「認める」</b>か<b>「認めない」</b>', '認めないときは理由を書くと、本人に届きます']) +
         '<ul class="dots"><li>主将・副主将は、部員の編集で<b>筋トレアプリの権限</b>を「主将」「副主将」にした人です（名簿の<b>役割</b>が「主将」「副主将」の選手も、自動でそうなります）</li>' +
-        '<li>自分の申し込みは、ほかの主将・副主将か管理者が認めます</li>' +
+        '<li>自分の申し込みは、ほかの主将・副主将（または管理者）が認めます</li>' +
         '<li>認めた免除を外すときは、マネージャーか管理者に頼んでください（その人のページの免除の「取り消す」）</li></ul>'] : null,
       ['faq', 'all', 'よくある質問', '記録がちがう・数え方・古いまま',
         '<dl class="defs"><dt>自分の記録がちがう</dt><dd>マネージャーに伝えてください（取り消しや追加ができます）</dd>' +
@@ -2830,7 +2835,7 @@
     if (!t) return '';
     const ok = !t.perm || can(t.perm);
     const what = (loginAll()
-      ? { all: 'ホーム・今日の動画・ランキング・メニューとフォーム動画・応援・要望の送り方', manager: '動画の確認・記録のつけ方・1週間まとめて・免除・LINEで知らせる', leader: 'メニューの作り方・型・種目の動画の登録', admin: '部員・部員の登録・見るだけの人・役職の付け替え・要望・部のルール・操作履歴' }
+      ? { all: 'わたし・今日の1本・みんなの動画と審議・今日のメニュー・まだの人・ランキング・応援・免除の申し込み・フォームの動画', manager: '動画の確認・記録のつけ方・1週間まとめて・免除・LINEで知らせる', leader: 'メニューの作り方・型・種目の動画の登録', admin: '部員・部員の登録・見るだけの人・役職の付け替え・要望・部のルール・操作履歴' }
       : { all: 'ホーム・ランキング・メニューとフォーム動画・応援・要望の送り方', manager: '記録のつけ方・1週間まとめて・免除・LINEで知らせる', leader: 'メニューの作り方・型・種目の動画の登録', admin: '部員・役職の付け替え・要望・部のルール・操作履歴' })[key];
     return '<div class="tourcard"><span class="tourcard-i" aria-hidden="true">' + icon('play') + '</span><span class="tourcard-t"><b>画面で案内を見る（1分）</b><small>' + what + '</small></span>' +
       (ok ? '<button class="btn small primary" data-act="tour-start" data-v="' + key + '">はじめる</button>' : '<span class="tourcard-n">' + t.name + 'でログインすると見られます</span>') + '</div>';
@@ -2966,8 +2971,9 @@
   function guideList1() {
     const pl = !!mePlayer();
     return GUIDE.map((g) => {
-      if (g.x === 'self') return { t: '画面で使い方を見る', i: 'cam', tour: g.tour, p: () => 'このあと、<b>実際の画面を光らせながら</b>、' + (pl ? '動画の撮り方・応援スタンプ・免除の申し込み' : '選手の動画・応援スタンプ・ランキング') + 'などの場所を順に案内します（10か所ほど・1分）。途中で<b>「閉じる」</b>を押しても、紹介の続きに戻ります。' };
-      if (g.i === 'home' && /ようこそ/.test(g.t)) return Object.assign({}, g, { p: () => '筋トレをしたら<b>2秒の動画</b>を送って記録し、部員みんなの記録と動画を見るアプリです。<br><b>ルールは3つ</b><br>① <b>月曜〜日曜に週{g}回以上</b>がマスト<br>② 筋トレをしたら<b>その日のうちに動画を送る</b>と「実施した」になる<br>③ けがや試験でできないときは<b>免除</b>を申し込む' });
+      if (g.x === 'self') return { intro: 1, t: '画面で使い方を見る', i: 'cam', tour: g.tour, p: () => { const l = guideList0(), last = !l.length || !!l[l.length - 1].intro; return 'このあと、<b>実際の画面を光らせながら</b>、' + (pl ? '動画の撮り方・応援スタンプ・免除の申し込み' : '選手の動画・応援スタンプ・ランキング') + 'などの場所を順に案内します（10か所ほど・1分）。' +
+        (last ? '途中で<b>「閉じる」</b>を押してもかまいません。あとから「設定」→<b>「使い方の案内をもう一度」</b>で見られます。' : '途中で<b>「閉じる」</b>を押しても、紹介の続きに戻ります。'); } }; // 案内が最後の1枚なら、戻る「続き」は無い（C-005）
+      if (g.i === 'home' && /ようこそ/.test(g.t)) return Object.assign({}, g, { p: () => '筋トレをしたら<b>2秒の動画</b>を送って記録し、部員みんなの記録と動画を見るアプリです。<br><b>ルールは3つ</b><br>① <b>月曜〜日曜に週{g}回以上</b>がマスト<br>② 筋トレをしたら、<b>その日のうちにアプリで2秒の動画を撮って送る</b>と「実施した」になる<br>③ けがや試験でできないときは<b>免除</b>を申し込む' });
       return g;
     });
   }
@@ -3024,15 +3030,15 @@
       { r: 'home', sel: '.home-clips', login: 1, t: '今日の1本を撮る', p: () => (mePlayer() ? '筋トレをしたら' : '選手は筋トレをしたら') + '<b>「今日の1本を撮る」</b>（または下の<b>「撮る」</b>）で<b>2秒の動画</b>を送ります。日時と今日の数字は自動で入り、送るとその日は<b>「実施した」</b>になります。みんなの動画もここで見られます。' },
       { r: 'clips', login: 1, sel: () => $('.view-clips .clip-grid') || $('.view-clips .clip-unit') || $('.view-clips .toolbar'), t: 'みんなの動画・審議',
         p: () => 'ここが<b>みんなの動画</b>です（ホームの「今日の動画」→「すべて見る」で来られます）。部員みんなのその日の動画が見られます（日・週で切り替え）。押すと大きく見られて、応援スタンプも送れます。' +
-          (me() && me().perm !== 'guest' ? '<br>筋トレしているように見えない動画は、<b>動画を押して開いた画面の下</b>にある<b>「審議」</b>を押すと、幹部が動画を見て判断します。<b>押したことは本人には伝わりません</b>。' +
+          (me() && me().perm !== 'guest' ? '<br>筋トレしているように見えない動画があったら、<b>動画を押して開いた画面の下</b>の<b>「審議」</b>を押してください。幹部が動画を見て判断します。<b>押したことは本人には伝わりません</b>。' +
             ($('.view-clips .clip-grid .clip-card') ? '' : '（この日はまだ動画がありません。動画が出たら、押して開くと下に「審議」があります）') : '') },
       { r: 'home', sel: '.todaycard', t: '今日のメニュー', p: '主将・副主将が出した今日のメニューです。押すと内容と、種目ごとの<b>フォームの動画</b>が見られます。' },
       { r: 'home', sel: '.board', t: '部全体の数字', p: '部全体の実施回数と、<b>週{g}回（マスト）</b>を達成した人の割合です。すぐ上で<b>週間・月間</b>を切り替えられ、矢印で前の週・月も見られます。' },
-      { r: 'home', sel: '.block.goal', t: 'まだの人', p: '今週まだ週{g}回に届いていない人です。名前を押すとその人のページ。その下の<b>「声をかけたい人」</b>は、連続達成がピンチの人や、ペースが落ちている人です。' },
+      { r: 'home', sel: '.block.goal', t: 'まだの人', p: '今週まだ週{g}回に届いていない人です。名前を押すとその人のページ。その下の<b>「声をかけたい人」</b>は、連続達成がピンチの人です（幹部には、ペースが落ちている人も出ます）。' }, // 選手にはペースの欄は出ない（C-010）
       { r: 'home', sel: () => { const e = $('.view-home .podium') || $('.view-home .rlist'); return e ? e.closest('.block') || e : null; }, t: 'ランキング', p: 'この期間の実施回数の上位です。<b>「すべて見る」</b>で全員の順位と、FW対BK・ポジション別などの<b>分析</b>が見られます。' },
       { r: 'home', sel: '.block.feed', t: '応援スタンプを送る', p: () => '週{g}回の達成や節目が出ます。<b>「＋応援」</b>から9種類のスタンプを送れます（もう一度押すと取り消し）。' + (loginAll() ? 'あなたの名前で届きます。<b>動画</b>や<b>部員のページ</b>からも送れます。' : '自分の名前を選んでおくと、だれからか伝わります。') },
       { r: 'member', prep: () => { S.memberTab = 'rec'; }, arg: () => (loginAll() && mePlayer() ? me().id : ''), sel: () => { const b = $('#app [data-act="exreq-new"]') || $('#app [data-act="exempt-new"]'); return b ? b.closest('.block') || b : null; }, t: '免除を申し込む',
-        p: () => 'けが・病気・試験などで筋トレできない期間は、自分のページのここから<b>免除</b>を' + (can('record') ? '入れます。幹部は<b>「免除を追加」</b>で、そのまま登録できます（選手は「免除を申し込む」から申し込み、主将・副主将が認めます）。' : '申し込みます。主将・副主将が認めると、') + '日数に合わせて<b>その週に必要な回数が減ります</b>（1週間まるごとなら、その週は数えません）。' },
+        p: () => 'けが・病気・試験などで筋トレできない期間は、自分のページのここから<b>免除</b>を' + (can('record') ? '入れます。幹部は<b>「免除を追加」</b>で、そのまま登録できます（選手は「免除を申し込む」から申し込み、主将・副主将（または管理者）が認めます）。' : '申し込みます。主将・副主将（または管理者）が認めると、') + '日数に合わせて<b>その週に必要な回数が減ります</b>（1週間まるごとなら、その週は数えません）。' },
       { r: 'menus', prep: () => { S.menuTab = 'exercises'; S.exPart = ''; }, sel: '.exparts-bar', t: 'フォームの動画', p: '種目の<b>フォームの動画</b>と<b>やり方・ポイント</b>は「メニュー」の<b>「種目の動画」</b>で、部位（胸・背中・脚など）から探せます。メニューの種目の横の<b>「フォーム」</b>からも見られます。' },
       { r: 'home', sel: '.top-help', t: '使い方ガイド', p: () => 'わからないときはここ。<b>' + howtoLen() + 'の動画</b>と、立場ごとの使い方があります。この案内ももう一度見られます。「こうしてほしい」「ここがおかしい」は、<b>「設定」→「要望・不具合を送る」</b>から管理者に送れます。' }
     ] },
@@ -3046,7 +3052,7 @@
       { r: 'record', sel: '.rec-more', t: 'その他', p: '<b>1週間まとめて記録・修正</b>（表）と、<b>取り消した記録</b>はここです。' },
       { r: 'record', sel: segOf('[data-act="rec-sort"]'), t: '並び順', p: '名前順・ポジション順などに並べ替えられます。FW・BKの絞り込みも上にあります。' },
       { r: 'home', sel: '.share-row', t: 'LINEで知らせる', p: '「まだの人」の一覧を、<b>LINE用の文章</b>にしてコピー・送信できます。' },
-      { r: 'member', arg: firstPlayer, sel: '[data-act="exempt-new"][data-id]', t: '免除', p: 'けが・試験などで今週休む人は、その人のページで<b>「免除を追加」</b>。その日数ぶん、週{g}回に必要な回数が減ります。' }
+      { r: 'member', arg: firstPlayer, sel: '[data-act="exempt-new"][data-id]', t: '免除', p: () => 'けが・試験などで今週休む人は、その人のページで<b>「免除を追加」</b>。免除の日数に合わせて、その週に必要な回数が減ります（例：3日免除なら週' + Math.ceil(goal() * 4 / 7) + '回）。' }
     ] },
     leader: { name: '主将・副主将', perm: 'menu', steps: [
       { r: 'menus', prep: () => { S.menuTab = 'upcoming'; }, sel: '[data-act="menu-new"]', t: 'メニューを作る', p: '日付・対象（全体・FW・BK・ポジション）・内容を入れて保存すると、対象の人に<b>通知</b>が届きます。' },
@@ -3283,7 +3289,9 @@
   const SETUP_HEAD = {
     icon: ['自分のアイコン', 'ランキング・応援・動画の一覧で、<b>名前の横</b>に出ます。<b>絵文字</b>か<b>写真</b>で決めてください。'],
     view: ['文字の大きさと明るさ', '押すとすぐ変わります。見やすいものを選んでください。'],
-    push: ['通知', '「今週あと○回」や「応援が届いた」などを、スマホに知らせます。']
+    // 選手でない人（幹部・見るだけ）には「今週あと○回」「応援」は届かないので、その人に届く種類で書く（C-022）
+    push: ['通知', () => PREF.self ? '「今週あと○回」や「応援が届いた」などを、スマホに知らせます。'
+      : pushKindsFor().filter((k) => k[3] !== 'self').slice(0, 2).map((k) => '「' + k[1] + '」').join('や') + 'などを、スマホに知らせます。']
   };
   function renderSetup() {
     if (!SETUP) return;
@@ -3296,8 +3304,8 @@
       '<button class="btn primary" data-act="setup-next" autofocus>' + (last ? 'はじめる' : '次へ') + '</button></div>';
     $('#guide-root').innerHTML = '<div class="guide-bg"></div><section class="guide setup" role="dialog" aria-modal="true" aria-label="はじめの設定">' +
       '<p class="setup-n">はじめの設定<span><b>' + (SETUP.i + 1) + '</b> / ' + n + '</span></p>' +
-      (SETUP.i === 0 ? '<p class="setup-hi">ようこそ、<b>' + esc(m ? m.name : '') + '</b> さん。はじめに' + n + 'つだけ決めましょう（あとで「設定」からいつでも変えられます）。</p>' : '') +
-      '<h2>' + SETUP_HEAD[k][0] + '</h2><p>' + SETUP_HEAD[k][1] + '</p>' +
+      (SETUP.i === 0 ? '<p class="setup-hi">ようこそ、<b>' + esc(m ? m.name : '') + '</b> さん。はじめに' + n + 'つだけ決めましょう（' + (SETUP.list.indexOf('icon') >= 0 ? 'どれもあとから変えられます。アイコンは自分のページ、ほかは「設定」から' : 'あとで「設定」からいつでも変えられます') + '）。</p>' : '') +
+      '<h2>' + SETUP_HEAD[k][0] + '</h2><p>' + (typeof SETUP_HEAD[k][1] === 'function' ? SETUP_HEAD[k][1]() : SETUP_HEAD[k][1]) + '</p>' +
       '<div class="setup-b">' + body + '</div>' + acts +
       '<div class="guide-dots" aria-hidden="true">' + SETUP.list.map((x, i) => '<i class="' + (i === SETUP.i ? 'on' : '') + '"></i>').join('') + '</div></section>';
     document.body.classList.add('sheet-open');
@@ -3670,7 +3678,7 @@
       '<a class="top-help' + (r === 'help' ? ' on' : '') + '" href="#help" aria-label="使い方ガイド">' + icon('help') + '</a>' +
       '<a class="top-acct' + (navOn === 'settings' ? ' on' : '') + '" href="#settings" aria-label="設定">' + (m && (STAFF_P[m.perm] || !loginAll()) ? '<span class="who">' + permLabel(memberById(m.id) || m) + '</span>' : hint && hint.who && (STAFF_P[hint.perm] || !loginAll()) ? '<span class="who">' + esc(hint.who) + '</span>' : '') + icon('gear') + '</a></header>' +
       '<div class="hoops" aria-hidden="true"></div>' +
-      '<nav class="nav n' + items.length + '" aria-label="メニュー">' + items.map((n) =>
+      '<nav class="nav n' + items.length + '" aria-label="画面の切り替え">' + items.map((n) =>
         (n[0] === 'shoot' ? '<button class="rec shoot" data-act="cam-open" aria-label="動画を撮る">' + icon(n[2]) + '<span>' + n[1] + '</span></button>' :
         '<a href="#' + n[0] + '" class="' + (navOn === n[0] ? 'on' : '') + (n[0] === 'record' && !shoot ? ' rec' : '') + '"' + (navOn === n[0] ? ' aria-current="page"' : '') + '>' + (navOn === n[0] ? '<i class="nav-ind" aria-hidden="true"></i>' : '') + icon(n[2]) + '<span>' + n[1] + '</span></a>')).join('') +
       '<a href="#settings" class="nav-set ' + (navOn === 'settings' ? 'on' : '') + '">' + (navOn === 'settings' ? '<i class="nav-ind" aria-hidden="true"></i>' : '') + icon('gear') + '<span>設定</span></a></nav>' +
@@ -4044,7 +4052,7 @@
       // 4:3 で頼むと、センターの全体を使うので画角が広くなる（16:9 だと上下が切られて近く見える）
       CAM.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: CAM.facing, width: { ideal: CAM_IDEAL[0] }, height: { ideal: CAM_IDEAL[1] } }, audio: false });
     } catch (e) {
-      camMsg('カメラを使えませんでした。ブラウザの設定でカメラを許可してください。');
+      camMsg('カメラを使えませんでした。カメラを許可してください（iPhone：「設定」アプリ →「Safari」→「カメラ」、Android：アイコンを長押し →「アプリ情報」→「権限」）。'); // どこで許可するかまで（C-028）
       return;
     }
     // ズームできる端末は、いちばん引いた状態にする
@@ -4284,7 +4292,7 @@
     b.innerHTML = '<div class="cam-meter" id="cam-meter" role="status" aria-live="polite">' +
       '<div class="cam-meter-top"><b id="cam-meter-lab">動画を送っています</b><span id="cam-meter-left"></span></div>' +
       '<div class="cam-meter-bar"><span id="cam-meter-fill"></span></div>' +
-      '<p class="cam-hint" id="cam-meter-note">' + (pend ? '取り消された日なので、幹部が確認すると「実施した」になります。' : '画面は先に「実施した」にしてあります。') +
+      '<p class="cam-hint" id="cam-meter-note">' + (pend ? '取り消された日なので、幹部が確認すると「実施した」になります。' : '「実施した」はもう付いています。') +
       (bg ? '' : '<br>送り終わるまで、この画面のまま待ってください') + '</p>' +
       (bg ? '<button class="btn cam-meter-btn" data-act="cam-bg">待たずに戻る（あとは裏で送ります）</button>' : '') + '</div>';
     clearInterval(CAM.meterTimer);
@@ -4435,7 +4443,7 @@
     if (stage === 'video') { if (!(CAM.meter && CAM.meter.at === item.at)) toast('動画も送り終わりました'); return; }
     // 「実施した」は押したときに画面で出してあるので、ここでは言わない（前に開いたときの動画を送り直したときだけ言う）
     if (r.again || S.marked[item.at]) return;
-    toast(r.pending ? '届きました。取り消された日なので、幹部が確認するまで待ちになります' : day + 'は「実施した」になりました');
+    toast(r.pending ? '届きました。取り消された日なので、幹部の確認待ちです（確認されると「実施した」になります）' : day + 'は「実施した」になりました');
   }
   // Service Worker からの知らせ（送れた・送れない動画だった・電波待ち）
   if ('serviceWorker' in navigator) {
@@ -5673,21 +5681,21 @@
       await busy(btn, async () => {
         try {
           await api('pinRequest', { memberId: f.memberId.value });
-          openSheet('依頼を送りました', '<p class="lead-line">管理者に依頼が届きました。管理者が新しい最初の暗証番号を出したら、その番号でログインしてください（ログインすると、自分の暗証番号を決め直す画面になります）。</p><div class="actions"><button class="btn primary" data-act="sheet-close">閉じる</button></div>');
+          openSheet('依頼を送りました', '<p class="lead-line">新しい暗証番号を教えてもらったら、それでログインしてください。そのあと自分の暗証番号を決め直します。</p><div class="actions"><button class="btn primary" data-act="sheet-close">閉じる</button></div>');
         } catch (e) { sheetError(e.message); }
       });
     },
     exreq: async (f, btn) => {
-      if (f.to.value < f.from.value) { sheetError('終了日は開始日より後にしてください。'); return; }
+      if (f.to.value < f.from.value) { sheetError('終了日は、開始日と同じ日かそれより後にしてください。'); return; }
       await busy(btn, async () => {
         try {
           await api('exemptRequest', { from: f.from.value, to: f.to.value, reason: f.reason.value, note: f.note.value });
-          closeSheet(); await loadState(); render(); toast('申し込みました。主将・副主将が認めると免除になります');
+          closeSheet(); await loadState(); render(); toast('申し込みました。主将・副主将（または管理者）が認めると免除になります');
         } catch (e) { sheetError(e.message); }
       });
     },
     exempt: async (f, btn) => {
-      if (f.to.value < f.from.value) { sheetError('終了日は開始日より後にしてください。'); return; }
+      if (f.to.value < f.from.value) { sheetError('終了日は、開始日と同じ日かそれより後にしてください。'); return; }
       await busy(btn, async () => {
         try {
           await api('saveExempt', { memberId: f.memberId.value, from: f.from.value, to: f.to.value, reason: f.reason.value, note: f.note.value });
