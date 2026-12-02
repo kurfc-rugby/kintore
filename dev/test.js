@@ -1455,13 +1455,13 @@ section('版のちがい（F-004・F-005・F-008）');
   ok(L.newerVersion('2.27.3-t12', '2.27.3-t11') && L.newerVersion('2.28.0', '2.27.9') && L.newerVersion('2.27.10', '2.27.9'), '版の比べ方：数字のかたまりを数として比べる（2.27.10 は 2.27.9 より新しい）');
   ok(!L.newerVersion('2.27.3', '2.27.3') && !L.newerVersion('2.27.2', '2.27.3') && !L.newerVersion('', '2.27.3'), '同じ版・古い版・空のときは「新しい」としない');
   const sv = gas.props.getProperty('SCHEMA');
-  ok(sv === '12', 'シートの形の版が記録されている');
+  ok(sv === '13', 'シートの形の版が記録されている');
   gas.props.setProperty('SCHEMA', '99'); gas.forget();
   api({ op: 'state' });
   ok(gas.props.getProperty('SCHEMA') === '99', 'シートの形の版が、このコードより新しいときは、作り直さない（古い版のコードに戻したとき：F-004）');
-  gas.props.setProperty('SCHEMA', '11'); gas.forget();
+  gas.props.setProperty('SCHEMA', '12'); gas.forget();
   api({ op: 'state' });
-  ok(gas.props.getProperty('SCHEMA') === '12', 'シートの形の版が古いときは、いまの版に直す');
+  ok(gas.props.getProperty('SCHEMA') === '13', 'シートの形の版が古いときは、いまの版に直す');
   // 知らせの TTL は受け箱（6時間）に合わせる
   const t = api({ op: 'state', token: A }).today;
   gas.push.sent.length = 0;
