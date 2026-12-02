@@ -602,6 +602,28 @@
     });
   }
   function cacheDrop(id) { Object.keys(S.clipCache).forEach((k) => { const l = S.clipCache[k]; if (Array.isArray(l)) S.clipCache[k] = l.filter((x) => x.id !== id); }); }
+  /** 読み込み済みの動画の一覧（日・週・部員の月）を、新しく読んだ state の動画（最近35日）にそろえる。
+   *  一覧は一度読むと作り直さないので、あとからほかの人が出した動画が「日」に出ず、あとで初めて開いた「週」には出ていた（2026-12-02）。
+   *  35日より前の分（state に無い）と、送っている途中の自分の仮の行は残す */
+  function clipCacheSync() {
+    if (!S.clipCache || !S.data || !Array.isArray(S.data.clips) || !S.data.today) return;
+    const win = L.addDays(S.data.today, -STATE_CLIP_DAYS);
+    const src = S.data.clips.filter((c) => !c.local);
+    Object.keys(S.clipCache).forEach((k) => {
+      const l = S.clipCache[k];
+      if (!Array.isArray(l)) return;
+      let from, to, mid = '';
+      if (/^d:\d{4}-\d\d-\d\d$/.test(k)) from = to = k.slice(2);
+      else if (/^w:\d{4}-\d\d-\d\d$/.test(k)) { from = k.slice(2); to = L.addDays(from, 6); }
+      else if (/^m:[^:]+:\d{4}-\d\d$/.test(k)) { const p = k.split(':'); mid = p[1]; from = p[2] + '-01'; to = p[2] + '-31'; }
+      else return; // 確認の一覧（queue）は別に読み直す
+      if (to < win) return;
+      const lo = from < win ? win : from;
+      const fresh = src.filter((c) => c.d >= lo && c.d <= to && (!mid || c.m === mid));
+      const rest = l.filter((c) => c.d < lo || (c.local && !fresh.some((x) => x.m === c.m && x.at === c.at)));
+      S.clipCache[k] = fresh.concat(rest).sort((a, b) => (a.at < b.at ? 1 : -1));
+    });
+  }
   function markLocal(item) {
     const m = me(); if (!m) return false;
     const d = item.at.slice(0, 10), lid = 'local:' + item.at;
