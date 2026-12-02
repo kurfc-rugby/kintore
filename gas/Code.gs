@@ -10,8 +10,8 @@
  * 最初にやること：スプレッドシートのメニュー「筋トレ管理」→「管理者を登録」
  * 詳しくは 04_ドキュメント/筋トレ管理アプリ_使い方と引き継ぎ.md
  */
-const APP_VERSION = '2.27.8';
-const SCHEMA_VERSION = '12';
+const APP_VERSION = '2.28.0';
+const SCHEMA_VERSION = '13'; // 13：トレーニング内容（やったメニュー）のシート
 const TZ = 'Asia/Tokyo';
 const SESSION_DAYS = 90;
 const VIEW_SESSION_DAYS = 180;
@@ -106,7 +106,12 @@ const DEF = {
   exercises: { name: '種目の動画', cols: [
     ['id', 'ID'], ['name', '種目名'], ['aliases', '別の書き方'], ['video', '動画リンク'],
     ['createdBy', '登録者ID'], ['createdAt', '登録日時'], ['updatedBy', '更新者ID'], ['updatedAt', '更新日時'],
-    ['deletedBy', '削除者ID'], ['deletedAt', '削除日時'], ['parts', '部位'], ['points', 'ポイント'], ['gear', '器具']] }
+    ['deletedBy', '削除者ID'], ['deletedAt', '削除日時'], ['parts', '部位'], ['points', 'ポイント'], ['gear', '器具']] },
+  // やったメニュー（任意）：選手が自分で、その日にやった種目・重さ・回数・セットを残す。1人1日1行。種目は JSON（[{n,w,r,s}]）。
+  // 見られるのは本人と幹部（管理者・マネージャー・主将・副主将）だけ。「実施した」の数え方には使わない
+  workouts: { name: 'トレーニング内容', cols: [
+    ['id', 'ID'], ['memberId', '部員ID'], ['date', '日付'], ['items', '種目（JSON）'], ['note', 'メモ'],
+    ['createdBy', '記録者ID'], ['createdAt', '記録日時'], ['updatedBy', '修正者ID'], ['updatedAt', '修正日時'], ['deletedAt', '削除日時']] }
 };
 /** 種目の部位（筋トレ辞典の部位別にならう。ラグビー部なので「首」も） */
 const EX_PARTS = ['胸', '肩', '背中', '腕', '腹', '脚', '尻', '首', '全身'];
@@ -341,6 +346,8 @@ function dispatch_(op, ctx) {
     case 'trash': return opTrash_(ctx);
     case 'restoreRecord': return opRestoreRecord_(ctx);
     case 'saveBody': return opSaveBody_(ctx);
+    case 'workouts': return opWorkouts_(ctx);
+    case 'saveWorkout': return opSaveWorkout_(ctx);
     case 'deleteBody': return opDeleteBody_(ctx);
     case 'stamp': return opStamp_(ctx);
     case 'pinRequest': return opPinRequest_(ctx);
@@ -557,7 +564,7 @@ function tableW_(tkey) {
 //   - 手でシートを直したときは onEdit が印を変える。念のため2時間で忘れる（1時間ごとの処理が読み直して覚え直す）
 // ---------------------------------------------------------------------------
 const TCACHE_TTL = 7200; // 1時間ごとの処理（pushHourly）が覚え直すので、ふだんは切れない
-const TCACHE_SKIP = { logs: 1, clipThumbs: 1, clipsOld: 1 }; // 大きくて、ふだん読まない表
+const TCACHE_SKIP = { logs: 1, clipThumbs: 1, clipsOld: 1, workouts: 1 }; // 大きくて、ふだん読まない表（トレーニング内容は、部員のページを開いたときだけ読む）
 const TCACHE_CHUNK = 90000;
 function tcacheOk_(tkey) { return !!(REQ_ && !REQ_.lockDepth && !REQ_.fresh && !REQ_.noTcache && !TCACHE_SKIP[tkey] && DEF[tkey]); }
 const tgenKey_ = function (k) { return 'k:tg:' + k; };
@@ -3100,6 +3107,70 @@ function bodyWire_(me) {
   return table_('body').rows.filter(function (b) { return !b.deletedAt; })
     .map(function (b) { return [b.id, b.memberId, b.date, b.weight === '' ? null : Number(b.weight), b.fat === '' ? null : Number(b.fat), b.muscle === '' ? null : Number(b.muscle), staff ? b.note : '', staff ? b.createdBy : '']; });
 }
+// ---- やったメニュー（トレーニング内容。任意） ----
+const WK_MAX_ITEMS = 30, WK_PAST_DAYS = 60;
+/** 見てよい人：本人と幹部（管理者・マネージャー・主将・副主将）。見るだけの人は見られない */
+function wkCanSee_(me, memberId) { return !!me && me.perm !== 'guest' && (me.id === String(memberId) || !!STAFF[me.perm]); }
+function wkWire_(r) {
+  let items = [];
+  try { items = JSON.parse(r.items || '[]'); } catch (x) { items = []; }
+  return { d: r.date, items: Array.isArray(items) ? items : [], note: r.note || '', at: r.updatedAt || r.createdAt || '' };
+}
+/** 数：空なら null。範囲の外・数でないものはエラー */
+function wkNum_(v, label, max, step) {
+  if (v === null || v === undefined || String(v).trim() === '') return null;
+  const n = Number(String(v).normalize('NFKC').trim());
+  if (!isFinite(n) || n <= 0 || n > max) throw err_('bad_number', label + 'は 0 より大きく ' + max + ' 以下の数で入れてください。');
+  return step === 1 ? Math.round(n) : Math.round(n * 100) / 100;
+}
+function wkItems_(arr) {
+  const list = Array.isArray(arr) ? arr : [];
+  if (list.length > WK_MAX_ITEMS) throw err_('too_many', '種目は' + WK_MAX_ITEMS + '個までです。');
+  const out = [];
+  list.forEach(function (it) {
+    it = it || {};
+    const n = text_(it.n, 40, '種目名', false);
+    const w = wkNum_(it.w, '重さ（kg）', 1000, 0), r = wkNum_(it.r, '回数', 1000, 1), s = wkNum_(it.s, 'セット数', 100, 1);
+    if (!n) { if (w !== null || r !== null || s !== null) throw err_('required', '種目名を入れてください（重さ・回数・セットだけの行があります）。'); return; }
+    out.push({ n: n, w: w, r: r, s: s });
+  });
+  return out;
+}
+function opWorkouts_(ctx) {
+  const me = requireRole_(ctx, ['admin', 'manager', 'leader', 'member']);
+  const mid = String(ctx.req.memberId || me.id);
+  if (!wkCanSee_(me, mid)) throw err_('forbidden', 'やったメニューを見られるのは、本人と幹部だけです。');
+  const from = ctx.req.from ? reqDate_(ctx.req.from, '開始日') : '', to = ctx.req.to ? reqDate_(ctx.req.to, '終了日') : '';
+  const rows = table_('workouts').rows.filter(function (r) { return r.memberId === mid && !r.deletedAt && (!from || r.date >= from) && (!to || r.date <= to); })
+    .sort(function (a, b) { return a.date < b.date ? 1 : -1; }).slice(0, 500);
+  return { ok: true, memberId: mid, workouts: rows.map(wkWire_) };
+}
+/** 自分のその日のやったメニューを残す（上書き）。種目もメモも空なら、その日の分を消す */
+function opSaveWorkout_(ctx) {
+  const me = requireRole_(ctx, ['admin', 'manager', 'leader', 'member']);
+  const m = memberById_(me.id);
+  if (!m || !m.player || m.gone) throw err_('not_player', 'やったメニューを残せるのは選手だけです。');
+  const today = today_();
+  const date = reqDate_(ctx.req.date, '日付');
+  if (date > today) throw err_('future_date', '未来の日付には入れられません。');
+  if (date < addDays_(today, -WK_PAST_DAYS)) throw err_('too_old', WK_PAST_DAYS + '日より前の日には入れられません。');
+  const items = wkItems_(ctx.req.items), note = text_(ctx.req.note, 300, 'メモ', false);
+  return withLock_(function () {
+    const now = now_();
+    const ex = table_('workouts').rows.filter(function (r) { return r.memberId === me.id && r.date === date && !r.deletedAt; })[0] || null;
+    if (!items.length && !note) {
+      if (ex) { ex.deletedAt = now; ex.updatedBy = me.id; ex.updatedAt = now; update_('workouts', ex); log_(me, 'やったメニューを消した', date); }
+      return { ok: true, removed: true, date: date };
+    }
+    let row = ex;
+    if (ex) Object.assign(ex, { items: JSON.stringify(items), note: note, updatedBy: me.id, updatedAt: now });
+    else row = { id: newId_('w'), memberId: me.id, date: date, items: JSON.stringify(items), note: note, createdBy: me.id, createdAt: now, updatedBy: '', updatedAt: '', deletedAt: '' };
+    if (ex) update_('workouts', ex); else insert_('workouts', [row]);
+    log_(me, 'やったメニューを記録', date + '：' + items.length + '種目' + (items.length ? '（' + items.slice(0, 3).map(function (i) { return i.n; }).join('、') + (items.length > 3 ? 'ほか' : '') + '）' : ''));
+    return { ok: true, workout: wkWire_(row) };
+  });
+}
+
 function opSaveBody_(ctx) {
   const me = requireRole_(ctx, ['admin', 'manager', 'leader']);
   const rows = Array.isArray(ctx.req.rows) ? ctx.req.rows : [];
