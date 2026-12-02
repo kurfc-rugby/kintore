@@ -116,8 +116,18 @@
       const all = loginAll();
       S.token = ''; store.del('token'); store.del('navHint'); pendingOldPin = '';
       if (all) { store.del('state2'); store.del('clipQueue'); CLIPQ.clear(); S.clipCache = {}; S.clipErr = {}; S.clipThumb = {}; S.clipUrl = {}; }
+      S.wk = {}; S.wkErr = {}; // やったメニューは本人と幹部だけのもの。ログアウトしたら端末に残さない
       closeSheet(); await loadState(); render(); toast('ログアウトしました');
     },
+    // やったメニュー（任意）
+    'wk-open': (el) => openWorkout(el.dataset.d),
+    'wk-add': () => wkAdd(),
+    'wk-del': (el) => wkDel(+el.dataset.i),
+    'wk-src': (el) => wkUseSource(el.dataset.k),
+    'wk-clear': (el) => { if (!el.dataset.sure) { el.dataset.sure = '1'; el.textContent = 'もう一度押すと消します'; return; } wkSave(el, true); },
+    'wk-ex': (el) => { S.wkEx = el.dataset.k; render(); },
+    'wk-retry': (el) => { delete S.wkErr[el.dataset.id]; loadWk(el.dataset.id).then(() => render()); render(); },
+    'wk-pick': () => wkPick(),
     'pin-change': () => openPinChange(false),
     'goal-open': () => openGoal(),
     'countfrom-open': () => openCountFrom(),
@@ -793,6 +803,12 @@
           openSheet('依頼を送りました', '<p class="lead-line">新しい暗証番号を教えてもらったら、それでログインしてください。そのあと自分の暗証番号を決め直します。</p><div class="actions"><button class="btn primary" data-act="sheet-close">閉じる</button></div>');
         } catch (e) { sheetError(e.message); }
       });
+    },
+    workout: (f, btn) => wkSave(btn, false),
+    wkpick: (f) => {
+      const d = f.d.value, today = S.data.today;
+      if (!L.isDate(d) || d > today || d < L.addDays(today, -WK_PAST)) { sheetError('今日から' + WK_PAST + '日前までの日を選んでください。'); return; }
+      openWorkout(d);
     },
     exreq: async (f, btn) => {
       if (f.to.value < f.from.value) { sheetError('終了日は、開始日と同じ日かそれより後にしてください。'); return; }
