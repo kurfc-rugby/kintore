@@ -239,6 +239,10 @@ async function guideOverflow(pg) {
   await b2.goto(BASE); await b2.waitForSelector('.board'); await b2.waitForTimeout(1500);
   ok(/今日の1本は出しました/.test(await b2.locator('.home-clips').innerText()), '閉じたあと Service Worker が送っていた（開くと「出しました」）');
   ok(await b2.evaluate(() => !localStorage.getItem('kintoreTest.clipQueue')), '送れていない動画は残っていない');
+  // 森さんは「動画」の「日」をもう開いている（一覧を読み込み済み）。そのあとに石川さんが出した動画も、読み直すと「日」に出る（2026-12-02 の不具合）
+  await p.evaluate(async () => { location.hash = '#clips'; await window.__reload(); }); await p.waitForTimeout(600);
+  ok(/石川 大地/.test(await p.locator('.clip-grid').first().innerText().catch(() => '')), 'あとからほかの人が出した動画も、読み直すと「日」の一覧に出る（一覧を読み込み済みでも）');
+  await p.evaluate(() => { location.hash = ''; }); await p.waitForTimeout(300);
 
   console.log('■ Android：下書きの返事が①より先に着いても、すぐ送り終わる（取り違えで15秒待たない）');
   await b2.evaluate(() => fetch('/__delay?clipDraft=-1500&clipStart=3500'));
