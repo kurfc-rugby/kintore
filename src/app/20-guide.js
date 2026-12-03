@@ -739,11 +739,7 @@
   const NEWS_REV = 1;
   const NEWS = [
     { rev: 1, date: '2026-12', title: 'やったメニューを残せるようになりました', items: [
-      { who: 'player', i: 'plus', t: 'やったメニューを残せます（任意）', p: '今日の動画を出したあと、ホームに<b>「今日やったメニューも記録しますか？」</b>が出ます。種目・重さ・回数・セットを入れられます。入れなくても「実施した」は動画で付きます。見られるのは<b>自分と幹部だけ</b>です。' },
-      { who: 'player', i: 'rank', t: '自己ベストと重さの推移', p: '自分のページの<b>「やった種目」</b>で、種目ごとの自己ベストと重さの推移のグラフが見られます。自己ベストを更新すると、お祝いが出ます。' },
-      { who: 'player', i: 'reload', t: '前に入れたメニューをワンタップで', p: '入力画面の<b>「ワンタップで入れる」</b>から、前にやった日の分をまるごと（日ごと）、または種目ごとに前回の重さ・回数のまま入れられます。重さを変えたセットも書けます。' },
-      { who: 'staff', i: 'users', t: '部員のやったメニューが見られます（幹部）', p: '部員のページの<b>「やった種目」</b>で、部員が残したメニュー・自己ベスト・推移が見られます。ホームには<b>「自己ベストを更新した人（この7日）」</b>が出ます。' },
-      { who: 'all', i: 'check', t: 'つながりにくいときは自動でやり直します', p: '保存や送信の返事が来ないときは、アプリが自動でやり直します（二重にはなりません）。「失敗しました」が出にくくなりました。' }
+      { who: 'player', i: 'plus', t: 'やったメニューを残せます（任意）', p: '今日の動画を出したあと、ホームに<b>「今日やったメニューも記録しますか？」</b>が出ます。種目・重さ・回数・セットを入れられます。入れなくても「実施した」は動画で付きます。見られるのは<b>自分と幹部だけ</b>です。' }
     ] }
   ];
   function newsItems(n) {
@@ -764,12 +760,11 @@
   function openNews(n) {
     n = n || NEWS[0];
     const items = newsItems(n);
-    const m = me(), pl = !!mePlayer();
     $('#guide-root').innerHTML = '<div class="guide-bg"></div><section class="guide news" role="dialog" aria-modal="true" aria-label="新しくなったこと">' +
       '<div class="guide-i" aria-hidden="true">' + icon('star') + '</div><h2>' + esc(n.title) + '</h2>' +
       '<p class="news-v">アプリが新しくなりました（' + esc(n.date.replace('-', '年').replace(/^(\d+年)0?/, '$1')) + '月）</p>' +
       '<ul class="news-l">' + items.map((x) => '<li><span class="news-ic" aria-hidden="true">' + icon(x.i) + '</span><div><b>' + esc(x.t) + '</b><p>' + x.p + '</p></div></li>').join('') + '</ul>' +
-      '<div class="actions">' + (pl && m ? '<button class="btn" data-act="news-wk">やった種目を見る</button>' : '') + '<button class="btn primary" data-act="news-close" autofocus>わかりました</button></div>' +
+      '<div class="actions"><button class="btn primary" data-act="news-close" autofocus>わかりました</button></div>' +
       '<p class="guide-n">あとからでも「設定」→「新しくなったこと」で見られます</p></section>';
     document.body.classList.add('sheet-open');
     store.set('newsSeen', NEWS_REV);
@@ -777,6 +772,8 @@
     const g = $('#guide-root .guide'); if (g) g.scrollTop = 0;
   }
   window.__news = () => openNews();
+  /** 設定に「新しくなったこと」を出すか（その人に見せる中身があるときだけ） */
+  const newsAny = () => !!(loginAll() && me() && me().perm !== 'guest' && newsItems(NEWS[0]).length);
   function maybeIconAsk() {
     const m = me(), mm = m && memberById(m.id);
     if (!iconsOn() || !m || m.perm === 'guest' || !mm || mm.ic || store.get('iconAsk', 0) || TOUR || SETUP || gated() || $('#guide-root').innerHTML || $('#sheet-root').innerHTML) return false;

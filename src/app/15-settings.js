@@ -52,7 +52,7 @@
     // 5. サポート
     h += '<section class="block" id="feedback"><div class="block-h"><h2>サポート</h2></div><ul class="links">' +
       '<li><a href="#help">' + icon('help') + '使い方ガイド<small>' + howtoLen() + 'の動画と、立場ごとの使い方</small></a></li>' +
-      (loginAll() && me() && me().perm !== 'guest' ? '<li><button data-act="news-open">' + icon('star') + '新しくなったこと<small>やったメニュー・自己ベスト・自動のやり直し（2026年12月）</small></button></li>' : '') +
+      (newsAny() ? '<li><button data-act="news-open">' + icon('star') + '新しくなったこと<small>やったメニューを残せるようになりました（2026年12月）</small></button></li>' : '') +
       '<li><button data-act="guide">' + icon('play') + '使い方の案内をもう一度<small>はじめて開いたときの紹介と、実際の画面を見ながらの案内（1分）</small></button></li>' +
       '<li><button data-act="fb-open">' + icon('send') + '要望・不具合を送る<small>「こうしてほしい」「ここがおかしい」を管理者に' + (loginAll() ? '' : '。ログインはいりません') + '</small></button></li></ul></section>';
     h +=

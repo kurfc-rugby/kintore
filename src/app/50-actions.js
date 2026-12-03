@@ -211,7 +211,6 @@
     'icon-ask-later': () => clearGuideRoot(),
     'news-open': () => openNews(),
     'news-close': () => { clearGuideRoot(); setTimeout(() => { if (!maybeIconAsk()) maybeRoleTour(); }, 400); },
-    'news-wk': () => { clearGuideRoot(); const m = me(); if (m) { S.memberTab = 'wk'; location.hash = '#member/' + m.id; } },
     'icon-ask-go': () => { clearGuideRoot(); openIconEditor(); },
     'tour-next': () => { if (TOUR) tourGo(TOUR.i + 1, 1); },
     'tour-prev': () => { if (TOUR) tourGo(TOUR.i - 1, -1); },
