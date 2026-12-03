@@ -10,7 +10,7 @@
  * 最初にやること：スプレッドシートのメニュー「筋トレ管理」→「管理者を登録」
  * 詳しくは 04_ドキュメント/筋トレ管理アプリ_使い方と引き継ぎ.md
  */
-const APP_VERSION = '2.28.0';
+const APP_VERSION = '2.28.1';
 const SCHEMA_VERSION = '13'; // 13：トレーニング内容（やったメニュー）のシート
 const TZ = 'Asia/Tokyo';
 const SESSION_DAYS = 90;
@@ -227,7 +227,12 @@ function out_(obj) {
 let REQ_ = null; // 1回のリクエストの間だけ使う読み取りキャッシュ
 
 /** 押し直しても二重にしない操作（作るもの。A-012）。画面（app.js の ONCE_OPS）と同じ */
-const ONCE_OPS = { saveMenu: 1, copyMenu: 1, saveTemplate: 1, saveExempt: 1, saveExercise: 1, importExercises: 1, guestSave: 1, feedback: 1, exemptRequest: 1, saveBody: 1 };
+// 2.28.1：書く操作は全部（対策③。画面が時間切れ・混雑のときに自動で送り直すため）
+const ONCE_OPS = { saveMenu: 1, copyMenu: 1, saveTemplate: 1, saveExempt: 1, saveExercise: 1, importExercises: 1, guestSave: 1, feedback: 1, exemptRequest: 1, saveBody: 1,
+  register: 1, login: 1, changePin: 1, unregister: 1, regsAck: 1, clipFlag: 1, clipCancel: 1, clipApprove: 1, setIcon: 1, resetIcon: 1,
+  exemptDecide: 1, exemptCancel: 1, guestDelete: 1, deleteRecord: 1, restoreRecord: 1, deleteMenu: 1, deleteTemplate: 1, saveMember: 1, bulkMembers: 1,
+  importMembers: 1, setMemberActive: 1, promote: 1, deleteExempt: 1, resetPin: 1, saveSettings: 1, deleteBody: 1, saveBodyGoal: 1, deleteExercise: 1,
+  stamp: 1, pinRequest: 1, dismissPinRequest: 1, logoutSession: 1, bulkPerms: 1, feedbackDone: 1 };
 /** 「送る」のメモをシートに書かずに済ませる操作（速さが大事なもの）。ほかの操作は、読む前に必ず書く */
 const NO_FLUSH = { clipStart: 1, clipDraft: 1, clipDraftDrop: 1, ping: 1 };
 function handle_(req) {
@@ -348,6 +353,7 @@ function dispatch_(op, ctx) {
     case 'saveBody': return opSaveBody_(ctx);
     case 'workouts': return opWorkouts_(ctx);
     case 'saveWorkout': return opSaveWorkout_(ctx);
+    case 'wkPRs': return opWkPRs_(ctx);
     case 'deleteBody': return opDeleteBody_(ctx);
     case 'stamp': return opStamp_(ctx);
     case 'pinRequest': return opPinRequest_(ctx);
@@ -372,7 +378,7 @@ function dispatch_(op, ctx) {
   }
 }
 /** 書いたあとの最新の情報を付けない操作（読むだけ・ログインまわり・動画を送るなど） */
-const NO_AFTER = { ping: 1, state: 1, login: 1, logout: 1, register: 1, viewLogin: 1, changePin: 1, clipStart: 1, clipDraft: 1, clipDraftDrop: 1, clipUpload: 1, clipVideo: 1, clips: 1, clipThumbs: 1, icons: 1, logs: 1, sessions: 1, trash: 1, feedbackList: 1, memberHistory: 1, menuArchive: 1, pushInbox: 1, pushMove: 1, clientError: 1 };
+const NO_AFTER = { wkPRs: 1, workouts: 1, ping: 1, state: 1, login: 1, logout: 1, register: 1, viewLogin: 1, changePin: 1, clipStart: 1, clipDraft: 1, clipDraftDrop: 1, clipUpload: 1, clipVideo: 1, clips: 1, clipThumbs: 1, icons: 1, logs: 1, sessions: 1, trash: 1, feedbackList: 1, memberHistory: 1, menuArchive: 1, pushInbox: 1, pushMove: 1, clientError: 1 };
 
 function err_(code, message) {
   const e = new Error(message);
@@ -588,6 +594,16 @@ function touch_(tkey) {
   if (REQ_ && REQ_.lockDepth) { (REQ_.touched || (REQ_.touched = {}))[tkey] = 1; return; }
   try { SpreadsheetApp.flush(); } catch (x) { /* noop */ } // 書いた内容がほかの実行から読めるようになってから印を変える
   bumpTables_([tkey]);
+  bumpWrittenGens_([tkey]);
+}
+/** 部員設定・ログインの印を、書いた内容がシートに出たあとでもう一度変える（2.28.1）。
+ *  書く前に変えた印のまま、ほかの実行がまだ古いシートを読んで覚えてしまうことがある（登録した直後に「未登録」のまま10分出た件）。
+ *  書いたあと（flush のあと）にもう一度変えれば、その古い覚えは使われない */
+function bumpWrittenGens_(keys) {
+  try {
+    if (keys.indexOf('people') >= 0) bumpPeopleGen_();
+    if (keys.indexOf('sessions') >= 0) bumpSesGen_();
+  } catch (x) { console.error(x); }
 }
 function bumpTables_(keys) {
   if (!keys.length) return;
@@ -777,7 +793,7 @@ function withLock_(fn, opt) {
     }
     const res = fn();
     SpreadsheetApp.flush();
-    if (REQ_ && outer) { const tk = Object.keys(REQ_.touched || {}); REQ_.touched = {}; bumpTables_(tk); }
+    if (REQ_ && outer) { const tk = Object.keys(REQ_.touched || {}); REQ_.touched = {}; bumpTables_(tk); bumpWrittenGens_(tk); }
     bumpDataVersion_();
     if (REQ_ && REQ_.clipDirty) { REQ_.clipDirty = false; try { saveClipIndex_(); } catch (x) { console.error(x); } } // 動画の行が変わった：小さな索引を作り直す（ロックの中なので確か）
     return res;
@@ -785,7 +801,7 @@ function withLock_(fn, opt) {
     if (REQ_) {
       if (!keep) { REQ_.roster = null; REQ_.members = null; } REQ_.fresh = false; REQ_.goalHist = null;
       REQ_.lockDepth = Math.max(0, (REQ_.lockDepth || 1) - 1);
-      if (outer && REQ_.touched && Object.keys(REQ_.touched).length) { const tk = Object.keys(REQ_.touched); REQ_.touched = {}; bumpTables_(tk); } // 途中でエラーになっても、書いた分は忘れる
+      if (outer && REQ_.touched && Object.keys(REQ_.touched).length) { const tk = Object.keys(REQ_.touched); REQ_.touched = {}; try { SpreadsheetApp.flush(); } catch (x) { /* noop */ } bumpTables_(tk); bumpWrittenGens_(tk); } // 途中でエラーになっても、書いた分は忘れる
     }
     lock.releaseLock();
   }
@@ -3144,6 +3160,44 @@ function opWorkouts_(ctx) {
   const rows = table_('workouts').rows.filter(function (r) { return r.memberId === mid && !r.deletedAt && (!from || r.date >= from) && (!to || r.date <= to); })
     .sort(function (a, b) { return a.date < b.date ? 1 : -1; }).slice(0, 500);
   return { ok: true, memberId: mid, workouts: rows.map(wkWire_) };
+}
+/** 自己ベストの比べ方（画面の wkBetter と同じ）：重いほう。同じ重さなら回数の多いほう。重さのない種目は回数 */
+function wkBetter_(a, b) {
+  if (!b) return true;
+  if (a.w !== null) return b.w === null || a.w > b.w || (a.w === b.w && (a.r || 0) > (b.r || 0));
+  return a.r !== null && b.w === null && a.r > (b.r || 0);
+}
+/** 幹部：この数日（ふつうは7日）で自己ベストを更新した人（2.28.1）。初めて入れた種目は数えない */
+function opWkPRs_(ctx) {
+  const me = requireRole_(ctx, ['admin', 'manager', 'leader', 'member']);
+  if (!me || me.perm === 'guest' || !STAFF[me.perm]) throw err_('forbidden', '自己ベストを更新した人の一覧を見られるのは、幹部だけです。');
+  const days = Math.min(31, Math.max(1, Math.round(+ctx.req.days || 7)));
+  const today = today_(), from = addDays_(today, -(days - 1));
+  const by = {};
+  table_('workouts').rows.forEach(function (r) { if (!r.deletedAt && r.date <= today) (by[r.memberId] || (by[r.memberId] = [])).push(r); });
+  const out = [];
+  Object.keys(by).forEach(function (mid) {
+    const m = memberById_(mid);
+    if (!m || m.gone) return;
+    const best = {};
+    by[mid].sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }).forEach(function (r) {
+      const day = {};
+      wkWire_(r).items.forEach(function (it) {
+        if (!it || !it.n) return;
+        const w = it.w === null || it.w === undefined || it.w === '' ? null : +it.w, rp = it.r ? +it.r : null;
+        if (w === null && rp === null) return;
+        const k = exKey_(it.n), c = { w: w, r: rp };
+        if (!day[k] || wkBetter_(c, day[k].c)) day[k] = { c: c, n: it.n };
+      });
+      Object.keys(day).forEach(function (k) {
+        const x = day[k], prev = best[k];
+        if (r.date >= from && prev && wkBetter_(x.c, prev)) out.push({ m: mid, d: r.date, n: x.n, w: x.c.w, r: x.c.r, pw: prev.w, pr: prev.r });
+        if (wkBetter_(x.c, prev)) best[k] = x.c;
+      });
+    });
+  });
+  out.sort(function (a, b) { return a.d < b.d ? 1 : a.d > b.d ? -1 : 0; });
+  return { ok: true, from: from, to: today, prs: out.slice(0, 200) };
 }
 /** 自分のその日のやったメニューを残す（上書き）。種目もメモも空なら、その日の分を消す */
 function opSaveWorkout_(ctx) {
