@@ -745,15 +745,14 @@ section('通知（Web Push）');
   gas.run('setupPush'); gas.run('setupPush');
   ok(gas.push.triggers.length === 1, '1時間ごとのトリガーは1つだけ入る（何度実行しても）');
   gas.clock.offset += 60000;
-  api({ op: 'stamp', target: p.id, event: 'g:2026-11-09', kind: 'fire', device: '1234567890abcdef1234', from: id['村上 樹'] });
-  api({ op: 'stamp', target: p.id, event: 'g:2026-11-09', kind: 'clap', device: '1234567890abcdef5678' });
-  gas.clock.offset += 60000;
   gas.push.sent.length = 0;
-  gas.run('pushHourly');
+  api({ op: 'stamp', target: p.id, event: 'g:2026-11-09', kind: 'fire', device: '1234567890abcdef1234', from: id['村上 樹'] });
   let box = api({ op: 'pushInbox', endpoint: EP }).messages;
-  ok(gas.push.sent.length === 1 && box.length === 1 && /🔥/.test(box[0].title) && /👏/.test(box[0].title) && /村上 樹/.test(box[0].body), '応援が届くと、本人の端末に1時間ごとにまとめて通知（送った人の名前つき）');
+  ok(gas.push.sent.length === 1 && box.length === 1 && /🔥/.test(box[0].title) && /村上 樹/.test(box[0].body), '応援が届くと、すぐ本人の端末に通知（送った人の名前つき。2.28.1）');
+  api({ op: 'stamp', target: p.id, event: 'g:2026-11-09', kind: 'clap', device: '1234567890abcdef5678' });
+  ok(gas.push.sent.length === 1, '続けて届いた応援は、1分に1回まで（何度も鳴らない）');
   gas.push.sent.length = 0; gas.run('pushHourly');
-  ok(gas.push.sent.length === 0, '同じ応援で二度は通知しない');
+  ok(gas.push.sent.length === 0, '1時間ごとの処理では、もう応援を送らない（二度は通知しない）');
   // 土曜18時の「今週あと○回」
   gas.setToday('2026-11-14'); gas.clock.offset += 6 * 3600000; // 土曜 18時台
   const wk = api({ op: 'state' }).records.filter((x) => x[0] === p.id && x[1] >= '2026-11-09' && x[2] === 1).length;

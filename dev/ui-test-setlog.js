@@ -950,6 +950,68 @@ async function guideOverflow(pg) {
     await pl.c.close(); await mg.c.close();
   }
 
+  console.log('■ スクリーンタイムが何時間も数えられる件（2.28.1）：裏では通信を残さない・ロック画面が点いただけでは読み込まない・カメラを置きっぱなしにしない');
+  {
+    const x = await mk();
+    const P = x.p;
+    await P.goto(BASE); await P.waitForSelector('.login-gate');
+    await pick(P, '森 健太'); await P.fill('form[data-form="mlogin"] input[name="pin"]', 'mori-pin-1');
+    await P.click('form[data-form="mlogin"] button[type="submit"]'); await P.waitForSelector('.board'); await P.waitForTimeout(1500);
+    const ops = [];
+    let hang = 0;
+    await P.route('**/exec', async (r) => {
+      let op = ''; try { op = JSON.parse(r.request().postData() || '{}').op || ''; } catch (e) { /* noop */ }
+      ops.push({ op, t: Date.now() });
+      if (op === 'state' && hang > 0) { hang--; return; } // 返事をしない（止まった通信）
+      await r.continue().catch(() => {});
+    });
+    const setVis = (v, noRaf) => P.evaluate(([v, noRaf]) => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => v });
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => v === 'hidden' });
+      if (noRaf) { window.__rafSave = window.__rafSave || window.requestAnimationFrame; window.requestAnimationFrame = () => 0; } else if (window.__rafSave) { window.requestAnimationFrame = window.__rafSave; }
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, [v, !!noRaf]);
+    const nState = (since) => ops.filter((o) => o.op === 'state' && o.t >= since).length;
+    // ① ロック画面が点いただけ（表示中になったが、画面の描き直しが来ない）では読み込まない
+    await setVis('hidden'); await P.waitForTimeout(300);
+    await P.evaluate(() => window.__lastLoadAgo(5 * 60000));
+    let t0 = Date.now();
+    await setVis('visible', true); await P.waitForTimeout(2500);
+    ok(nState(t0) === 0, '通知でロック画面が点いただけ（画面に描かれていない）のときは、読み込みを始めない');
+    await setVis('hidden'); await P.waitForTimeout(300);
+    t0 = Date.now();
+    await setVis('visible'); await P.waitForTimeout(3000);
+    ok(nState(t0) >= 1, '本当に画面に戻ったときは、今までどおり読み直す');
+    // ② 読み込みの途中で裏に回ったら打ち切り、戻ったらすぐ送り直す（止まった通信を残さない）
+    hang = 1;
+    t0 = Date.now();
+    await P.evaluate(() => { window.__rl = window.__reload().then(() => 'done', (e) => 'err'); });
+    await P.waitForTimeout(1200);
+    await setVis('hidden'); await P.waitForTimeout(800);
+    const back = Date.now();
+    await setVis('visible');
+    const res = await P.evaluate(() => Promise.race([window.__rl, new Promise((ok) => setTimeout(() => ok('wait'), 6000))]));
+    const st = ops.filter((o) => o.op === 'state' && o.t >= t0);
+    ok(res === 'done' && st.length === 2 && st[1].t - back < 3000 && await P.locator('.banner.err').count() === 0, '読み込みの途中で裏に回ると打ち切り、画面に戻ったらすぐ送り直す（8秒の時間切れを待たない・エラーも出さない）（' + res + '・state ' + st.length + '回・戻ってから' + (st[1] ? st[1].t - back : '-') + 'ms）');
+    await P.unroute('**/exec');
+    // ③ カメラ：裏に回ったら止める →「カメラをつける」でまた使える
+    await P.evaluate(() => { location.hash = '#home'; }); await P.waitForTimeout(500);
+    await P.click('.nav .shoot'); await P.waitForSelector('.cam'); await P.waitForTimeout(1500);
+    let cs = await P.evaluate(() => window.__camState());
+    ok(cs.live && !cs.paused, '（準備）カメラを開くとカメラが動く');
+    await setVis('hidden'); await P.waitForTimeout(400);
+    cs = await P.evaluate(() => window.__camState());
+    ok(!cs.stream && cs.paused, 'アプリが裏に回ったら、カメラを止める（iPhone はカメラを使っている間は画面を消さないため）');
+    await setVis('visible'); await P.waitForTimeout(300);
+    ok(/カメラを止めました/.test(await P.locator('#cam-msg').innerText().catch(() => '')), '戻ると「カメラを止めました」と「カメラをつける」が出る');
+    await shot(P, '47-cam-paused');
+    await P.click('[data-act="cam-resume"]'); await P.waitForTimeout(1500);
+    cs = await P.evaluate(() => window.__camState());
+    ok(cs.live && !cs.paused && await P.locator('[data-act="cam-shoot"]').count() === 1, '「カメラをつける」で、また撮れる');
+    await P.click('[data-act="cam-close"]'); await P.waitForTimeout(300);
+    await x.c.close();
+  }
+
   console.log('■ いろいろな画面の大きさ（映像がボタンに重ならない）');
   for (const [w, h, lab] of [[360, 560, '縦が短いスマホ'], [844, 390, '横向き'], [768, 1024, 'タブレット']]) {
     const c2 = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, isMobile: w < 700, hasTouch: true, reducedMotion: 'reduce', permissions: ['camera'] });

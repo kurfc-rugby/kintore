@@ -1162,6 +1162,35 @@ section('書く操作の印（rid）：時間切れで送り直しても二重�
   ok(!miss.length, '書く操作で印のないものがない（読むだけ・別の仕組みで二重を防ぐもの以外）' + (miss.length ? '：' + miss.join('、') : ''));
 }
 
+section('応援の通知はすぐ届く（2.28.1。前は1時間ごとにまとめて・夜は送らなかった）');
+{
+  const lg = (name, pin) => api({ op: 'login', memberId: id[name], pin: pin }).token;
+  const MRt = lg('森 健太', 'mori-pin-1'), IHt = lg('石川 大地', 'ishi-pin-1');
+  const EP = 'https://web.push.apple.com/cheer-now-mori';
+  ok(api({ op: 'pushRegister', token: MRt, sub: { endpoint: EP }, kinds: ['cheer'] }).ok, '（準備）森さんが「応援が届いたとき」をオン');
+  const MO = id['森 健太'];
+  gas.push.sent.length = 0;
+  delete gas.cache._all['cheerpush:' + MO];
+  let r = api({ op: 'stamp', token: IHt, target: MO, event: 'g:2026-11-16', kind: 'fire', device: 'c1c1c1c1c1c1c1c1' });
+  const sent1 = gas.push.sent.filter((x) => x.url === EP).length;
+  const msg = (api({ op: 'pushInbox', endpoint: EP }).messages || [])[0] || {};
+  ok(r.ok && r.on && sent1 === 1 && /応援が届きました/.test(msg.title) && /🔥/.test(msg.title) && /石川 大地 さんから/.test(msg.body), 'スタンプを押すと、その場で本人に「応援が届きました 🔥」（石川 大地 さんから）が届く（' + JSON.stringify(msg).slice(0, 120) + '）');
+  r = api({ op: 'stamp', token: IHt, target: MO, event: 'g:2026-11-16', kind: 'clap', device: 'c1c1c1c1c1c1c1c1' });
+  ok(r.ok && gas.push.sent.filter((x) => x.url === EP).length === 1, '続けて押しても、同じ人への通知は1分に1回まで');
+  delete gas.cache._all['cheerpush:' + MO];
+  r = api({ op: 'stamp', token: IHt, target: MO, event: 'g:2026-11-16', kind: 'party', device: 'c1c1c1c1c1c1c1c1' });
+  ok(gas.push.sent.filter((x) => x.url === EP).length === 2, '1分たてば、また届く');
+  delete gas.cache._all['cheerpush:' + MO];
+  r = api({ op: 'stamp', token: IHt, target: MO, event: 'g:2026-11-16', kind: 'party', device: 'c1c1c1c1c1c1c1c1' });
+  ok(r.ok && r.on === false && gas.push.sent.filter((x) => x.url === EP).length === 2, 'スタンプを取り消したときは届かない');
+  delete gas.cache._all['cheerpush:' + MO];
+  r = api({ op: 'stamp', token: MRt, target: MO, event: 'g:2026-11-16', kind: 'star', device: 'd2d2d2d2d2d2d2d2' });
+  ok(r.ok && gas.push.sent.filter((x) => x.url === EP).length === 2, '自分で自分に押したときは届かない');
+  gas.push.sent.length = 0;
+  gas.run('pushHourly');
+  ok(!gas.push.sent.some((x) => x.url === EP), '1時間ごとの処理では、もう応援をまとめて送らない（二重に届かない）');
+}
+
 section('シートのキャッシュ');
 ok(afChecks > 10 && !afBad.length, '書いたあとに一緒に返す最新の情報は、読み直したものと同じ（' + afChecks + '回）' + (afBad.length ? '：違い ' + afBad.slice(0, 6).join(' / ') : ''));
 ok(tcChecks > 20 && !tcBad.length, 'キャッシュから読んだ state は、シートから読んだものと同じ（' + tcChecks + '回）' + (tcBad.length ? '：違い ' + tcBad.slice(0, 5).join(' / ') : ''));
