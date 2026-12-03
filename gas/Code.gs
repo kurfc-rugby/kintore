@@ -3338,7 +3338,7 @@ function opStamp_(ctx) {
   const dk = dayKeys_('stamp', ctx, device), ck = dk.one;
   const n = parseInt(cache.get(ck) || '0', 10), na = parseInt(cache.get(dk.all) || '0', 10);
   if (n >= STAMP_DAY_MAX || na >= STAMP_ALL_DAY_MAX) throw err_('too_many', '今日はもう送れません。また明日どうぞ。');
-  return withLock_(function () {
+  const res = withLock_(function () {
     const t = table_('stamps');
     const ex = t.rows.filter(function (s) { return s.device === device && s.target === target && s.event === event && s.kind === kind; })[0];
     let on;
@@ -3351,6 +3351,24 @@ function opStamp_(ctx) {
     const mine = stampsWire_('0000-01-01', device).filter(function (o) { return o.t === target && o.e === event; })[0] || { t: target, e: event, c: {}, f: [], mine: [], at: '' };
     return { ok: true, on: on, stamp: mine };
   });
+  if (res.on && fromId !== target) notifyCheer_(target, kind, fromId); // 2.28.1：応援はすぐ知らせる（ロックの外。自分への応援は知らせない）
+  return res;
+}
+/** 応援が届いたことを、すぐ本人に知らせる（2.28.1。前は1時間ごとにまとめて・夜は送らなかった）。
+ *  続けて押されたときに何度も鳴らないよう、同じ人への通知は1分に1回まで（同じ tag なので、届いた通知は置きかわる） */
+const CHEER_GAP_SEC = 60;
+function notifyCheer_(target, kind, fromId) {
+  try {
+    const c = CacheService.getScriptCache(), key = 'cheerpush:' + target;
+    if (c.get(key)) return;
+    const rows = pushTargets_('cheer').filter(function (r) { return r.memberId === target && pushSelfOk_(r); });
+    if (!rows.length) return;
+    c.put(key, '1', CHEER_GAP_SEC);
+    const f = fromId ? memberById_(fromId) : null;
+    sendPush_(rows, function () {
+      return { title: withEmoji_(f ? pushEmoji_(f.id, '📣') : '📣', '応援が届きました ' + (STAMP_EMOJI[kind] || '')), body: cheerFrom_(f ? [f.name] : []) + 'スタンプが届いています。', url: './#member/' + target, tag: 'cheer' };
+    }, { light: true });
+  } catch (x) { console.error(x); }
 }
 
 // ---------------------------------------------------------------------------
@@ -3571,7 +3589,7 @@ function ecKeygen_() {
 // ---------------------------------------------------------------------------
 // 通知（Web Push）。中身は送らず「お知らせがある」とだけ押し、端末が pushInbox で中身を取りに来る
 //   （中身を暗号化しなくてよいので、Apps Script だけで送れる）。届いた中身はキャッシュに6時間だけ置く。
-//   種類：goal＝今週あと○回（土曜18時・日曜9時）／cheer＝応援が届いた（7〜22時に1時間ごとにまとめて）／pinreq＝暗証番号の再発行の依頼（管理者）
+//   種類：goal＝今週あと○回（土曜18時・日曜9時）／cheer＝応援が届いた（押されたらすぐ。同じ人へは1分に1回まで：2.28.1）／pinreq＝暗証番号の再発行の依頼（管理者）
 // ---------------------------------------------------------------------------
 const PUSH_KINDS = { goal: 1, cheer: 1, pinreq: 1, menu: 1, milestone: 1, clipq: 1, exreq: 1, clipnew: 1 }; // clipq：動画の確認（全員ログイン版の幹部）、exreq：免除の申し込み（キャプテン・管理者）、clipnew：だれかが動画を出したとき（全員ログイン版）
 // 通知サービスの宛先は、実在する各社のホストだけ（E-006：google.com の下のどんな名前でも通していた）
@@ -3862,7 +3880,7 @@ function pushHourly() {
     const hour = +Utilities.formatDate(now, TZ, 'yyyy-MM-dd HH:mm:ss').slice(11, 13);
     const today = today_();
     const dow = dow_(today);
-    if (pushTargets_('cheer').length && hour >= 7 && hour < 22) pushCheers_();
+    // 応援は 2.28.1 から押されたときにすぐ知らせる（notifyCheer_）。1時間ごとのまとめ（pushCheers_）はしない
     const slot = (dow === 6 && hour === 18) ? 'sat' : (dow === 0 && hour === 9) ? 'sun' : '';
     if (slot && setting_('pushGoalSent') !== today + slot) {
       withLock_(function () { setSetting_('pushGoalSent', today + slot); });
