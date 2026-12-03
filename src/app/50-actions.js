@@ -122,13 +122,17 @@
     // やったメニュー（任意）
     'wk-open': (el) => openWorkout(el.dataset.d),
     'wk-add': () => wkAdd(),
-    'wk-del': (el) => wkDel(+el.dataset.i),
+    'wk-ex-del': (el) => wkExDel(+el.dataset.c),
+    'wk-ex-up': (el) => wkExMove(+el.dataset.c, -1),
+    'wk-ex-down': (el) => wkExMove(+el.dataset.c, 1),
+    'wk-set-add': (el) => wkSetAdd(+el.dataset.c),
+    'wk-set-del': (el) => wkSetDel(+el.dataset.c, +el.dataset.s),
     'wk-src': (el) => wkUseSource(el.dataset.k),
     'wk-clear': (el) => { if (!el.dataset.sure) { el.dataset.sure = '1'; el.textContent = 'もう一度押すと消します'; return; } wkSave(el, true); },
     'wk-ex': (el) => { S.wkEx = el.dataset.k; render(); },
     'wk-retry': (el) => { delete S.wkErr[el.dataset.id]; loadWk(el.dataset.id).then(() => render()); render(); },
     'wk-pick': () => wkPick(),
-    'wk-split': (el) => wkSplit(+el.dataset.i),
+    'wk-vol': (el) => { S.wkVolMode = el.dataset.v === 'week' ? 'week' : 'day'; render(); },
     'wk-more-ex': () => wkMoreEx(),
     'wk-draft-drop': () => wkDraftThrow(),
     'wk-skip': () => { store.set('wkSkip', S.data.today); render(); toast('今日はやめておきます。あとで入れたくなったら、ホームの「やったメニューを残す」から入れられます'); },
@@ -257,19 +261,19 @@
     'badge-open': (el) => openBadge(el.dataset.id, el.dataset.k),
     'week-open': () => { if (recDirty() && !confirm('この日の保存していない記録は消えます。続けますか？')) return; S.rec.edits = {}; saveRecDraft(); openWeek(L.weekStart(S.rec.date || S.data.today)); },
     'week-move': (el) => {
-      const n = Object.keys(S.wk.edits).length;
+      const n = Object.keys(S.weekEd.edits).length;
       if (n && !confirm('この週の保存していない変更（' + n + '件）は消えます。続けますか？')) return;
-      const ws = L.addDays(S.wk.ws, +el.dataset.v * 7);
+      const ws = L.addDays(S.weekEd.ws, +el.dataset.v * 7);
       if (ws > S.data.today) return;
-      S.wk = { ws: ws, edits: {} };
+      S.weekEd = { ws: ws, edits: {} };
       ensureRange(ws, L.addDays(ws, 6)).then(refreshWeek);
       refreshWeek();
     },
     'week-cell': (el) => {
       const k = el.dataset.k, id = k.split('|')[0], dt = k.split('|')[1];
       const r = S.data.records.find((x) => x[0] === id && x[1] === dt), saved = !!(r && +r[2] === 1);
-      const cur = S.wk.edits[k] !== undefined ? S.wk.edits[k] : saved;
-      if (!cur === saved) delete S.wk.edits[k]; else S.wk.edits[k] = !cur;
+      const cur = S.weekEd.edits[k] !== undefined ? S.weekEd.edits[k] : saved;
+      if (!cur === saved) delete S.weekEd.edits[k]; else S.weekEd.edits[k] = !cur;
       tick(!cur ? 10 : 5);
       refreshWeek();
       const b = $('#sheet-root .wk-c[data-k="' + k.replace(/"/g, '') + '"]');
@@ -277,7 +281,7 @@
     },
     'week-save': async (el) => {
       const by = {};
-      Object.keys(S.wk.edits).forEach((k) => { const a = k.split('|'); (by[a[1]] = by[a[1]] || []).push({ memberId: a[0], done: S.wk.edits[k] }); });
+      Object.keys(S.weekEd.edits).forEach((k) => { const a = k.split('|'); (by[a[1]] = by[a[1]] || []).push({ memberId: a[0], done: S.weekEd.edits[k] }); });
       const days = Object.keys(by).sort().map((dt) => ({ date: dt, items: by[dt] }));
       const before = S.idx;
       await busy(el, async () => {
@@ -285,7 +289,7 @@
           const r = await api('saveRecordsWeek', { days: days });
           r.days.forEach((dt) => replaceDay(dt, r.records.filter((x) => x[1] === dt)));
           setData(S.data); S.hist = {};
-          const hit = goalHitters(before, S.idx, [S.wk.ws]);
+          const hit = goalHitters(before, S.idx, [S.weekEd.ws]);
           closeSheet(); render();
           if (r.rejected.length) toast('保存できなかった記録があります：' + r.rejected.map((x) => (x.name || '') + ' ' + md(x.date) + '（' + x.message + '）').join('、'), 'err');
           else toast('保存しました（実施 ' + r.saved + '件' + (r.removed ? '・取り消し ' + r.removed + '件' : '') + '）' + (hit.length ? '　' + hit.slice(0, 3).join('・') + (hit.length > 3 ? 'ほか' : '') + 'が週' + goal() + '回を達成！' : ''));
