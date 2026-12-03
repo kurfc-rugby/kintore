@@ -416,7 +416,7 @@
     document.body.classList.add('sheet-open');
     const b = $('#guide-root [autofocus]'); if (b) b.focus();
   }
-  function closeGuide() { $('#guide-root').innerHTML = ''; store.set('guided', GUIDE_REV); if (!$('#sheet-root').innerHTML) document.body.classList.remove('sheet-open'); if (S.data && !S.data.locked) render(); }
+  function closeGuide() { $('#guide-root').innerHTML = ''; if (!+store.get('guided', 0)) store.set('newsSeen', NEWS_REV); store.set('guided', GUIDE_REV); if (!$('#sheet-root').innerHTML) document.body.classList.remove('sheet-open'); if (S.data && !S.data.locked) render(); }
 
   // ---------- 実際の画面を指して案内する（ツアー） ----------
   // 1ステップ = { r: 画面, prep: 画面を開く前の準備, sel: 光らせる所（CSSセレクタ・配列・関数）, t: 見出し, p: 説明 }
@@ -648,7 +648,7 @@
   function afterLogin() {
     setTimeout(() => {
       if (gated() || TOUR || $('#guide-root').innerHTML || $('#sheet-root').innerHTML) return;
-      if (guideDue()) openGuide(0); else if (!maybeIconAsk()) maybeRoleTour();
+      if (guideDue()) openGuide(0); else if (!maybeNews() && !maybeIconAsk()) maybeRoleTour();
     }, 900);
   }
 
@@ -733,6 +733,50 @@
       '<p class="hint">' + (on ? '届くもの' : 'オンにすると届くもの') + '：' + kinds.map((k) => k[1]).join('・') + '。いらないものは「設定」→「通知」で外せます。' + (kinds.some((k) => k[0] === 'clipnew') ? '<b>みんなの動画</b>は、だれかが出すたびに届くので数が多くなります。多いと感じたら、これだけ外してください。' : '') + '</p>';
   }
   /** もう登録している人で、アイコンがまだの人に1回だけ聞く（この端末で1回） */
+  // ---------- 新しくなったこと（2.28.1）：本番に新しい機能を出したとき、前から使っている人に1回だけ知らせる ----------
+  // 新しい機能を出すたびに NEWS の先頭に1つ足して NEWS_REV を上げる。はじめて使う人（紹介を見る人）には出さない
+  // who：'player'＝選手だけ・'staff'＝幹部だけ・'all'＝全員（見るだけの人を除く）
+  const NEWS_REV = 1;
+  const NEWS = [
+    { rev: 1, date: '2026-12', title: 'やったメニューを残せるようになりました', items: [
+      { who: 'player', i: 'plus', t: 'やったメニューを残せます（任意）', p: '今日の動画を出したあと、ホームに<b>「今日やったメニューも記録しますか？」</b>が出ます。種目・重さ・回数・セットを入れられます。入れなくても「実施した」は動画で付きます。見られるのは<b>自分と幹部だけ</b>です。' },
+      { who: 'player', i: 'rank', t: '自己ベストと重さの推移', p: '自分のページの<b>「やった種目」</b>で、種目ごとの自己ベストと重さの推移のグラフが見られます。自己ベストを更新すると、お祝いが出ます。' },
+      { who: 'player', i: 'reload', t: '前に入れたメニューをワンタップで', p: '入力画面の<b>「ワンタップで入れる」</b>から、前にやった日の分をまるごと（日ごと）、または種目ごとに前回の重さ・回数のまま入れられます。重さを変えたセットも書けます。' },
+      { who: 'staff', i: 'users', t: '部員のやったメニューが見られます（幹部）', p: '部員のページの<b>「やった種目」</b>で、部員が残したメニュー・自己ベスト・推移が見られます。ホームには<b>「自己ベストを更新した人（この7日）」</b>が出ます。' },
+      { who: 'all', i: 'check', t: 'つながりにくいときは自動でやり直します', p: '保存や送信の返事が来ないときは、アプリが自動でやり直します（二重にはなりません）。「失敗しました」が出にくくなりました。' }
+    ] }
+  ];
+  function newsItems(n) {
+    const m = me(), pl = !!mePlayer(), st = !!(m && m.perm !== 'guest' && can('anyStaff'));
+    return n.items.filter((x) => x.who === 'all' ? !!(m && m.perm !== 'guest') : x.who === 'player' ? pl : st);
+  }
+  /** 前から使っている人に、まだ見ていない「新しくなったこと」を出す。出したら true */
+  function maybeNews() {
+    const m = me();
+    if (!loginAll() || !m || m.perm === 'guest' || m.mustChange || TOUR || SETUP || gated() || $('#guide-root').innerHTML || $('#sheet-root').innerHTML) return false;
+    if (!+store.get('guided', 0)) return false; // はじめて使う人には出さない（紹介を閉じたときに見たことにする）
+    if ((+store.get('newsSeen', 0) || 0) >= NEWS_REV) return false;
+    const n = NEWS.find((x) => x.rev > (+store.get('newsSeen', 0) || 0) && newsItems(x).length);
+    if (!n) { store.set('newsSeen', NEWS_REV); return false; }
+    openNews(n);
+    return true;
+  }
+  function openNews(n) {
+    n = n || NEWS[0];
+    const items = newsItems(n);
+    const m = me(), pl = !!mePlayer();
+    $('#guide-root').innerHTML = '<div class="guide-bg"></div><section class="guide news" role="dialog" aria-modal="true" aria-label="新しくなったこと">' +
+      '<div class="guide-i" aria-hidden="true">' + icon('star') + '</div><h2>' + esc(n.title) + '</h2>' +
+      '<p class="news-v">アプリが新しくなりました（' + esc(n.date.replace('-', '年').replace(/^(\d+年)0?/, '$1')) + '月）</p>' +
+      '<ul class="news-l">' + items.map((x) => '<li><span class="news-ic" aria-hidden="true">' + icon(x.i) + '</span><div><b>' + esc(x.t) + '</b><p>' + x.p + '</p></div></li>').join('') + '</ul>' +
+      '<div class="actions">' + (pl && m ? '<button class="btn" data-act="news-wk">やった種目を見る</button>' : '') + '<button class="btn primary" data-act="news-close" autofocus>わかりました</button></div>' +
+      '<p class="guide-n">あとからでも「設定」→「新しくなったこと」で見られます</p></section>';
+    document.body.classList.add('sheet-open');
+    store.set('newsSeen', NEWS_REV);
+    const b = $('#guide-root [autofocus]'); if (b) b.focus({ preventScroll: true }); // 長いときも、上（見出し）から読めるように
+    const g = $('#guide-root .guide'); if (g) g.scrollTop = 0;
+  }
+  window.__news = () => openNews();
   function maybeIconAsk() {
     const m = me(), mm = m && memberById(m.id);
     if (!iconsOn() || !m || m.perm === 'guest' || !mm || mm.ic || store.get('iconAsk', 0) || TOUR || SETUP || gated() || $('#guide-root').innerHTML || $('#sheet-root').innerHTML) return false;
