@@ -445,6 +445,7 @@
       try { await api('resetIcon', { memberId: m.id }); m.ic = ''; saveIcons(); render(); toast('アイコンを元に戻しました'); } catch (e) { toast(e.message, 'err'); }
     }),
     'cam-meter-close': () => { camMeterStop(); camClose(); render(); },
+    'cam-resume': () => camResume(),
     'cam-flip': () => { CAM.facing = CAM.facing === 'user' ? 'environment' : 'user'; camStart(); },
     'cam-shoot': () => camShoot(),
     'cam-retake': () => { dropDraft(CAM.at); CAM.blob = null; const pv = $('#cam-preview'); if (pv) { pv.pause(); pv.hidden = true; } $('#cam-canvas').hidden = false; $('#cam-bottom').innerHTML = camButtons('ready'); camStart(); },
@@ -974,11 +975,13 @@
   window.addEventListener('beforeunload', (ev) => {
     if (S.route.name === 'record' && S.idx && can('record') && recDirty()) { ev.preventDefault(); ev.returnValue = ''; }
   });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.data && S.data.loginAll) syncQueueList().then(() => retryClips()); });
+  // 表示に戻ったとき：本当に画面に出ているときだけ通信する（通知でロック画面が点いただけのときは何もしない：2.28.1）
+  document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && S.data && S.data.loginAll && await onScreen()) syncQueueList().then(() => retryClips()); });
   // 開いたまま0時（日本時間）をまたいだら読み直す（前の日が「今日」のままにならないように：B-007）。
   // 入力の途中（シートを開いている・記録をつけている途中）なら読み直さずに知らせる。見ていないときは、戻ったときに下で読み直す
   async function midnightTick() {
     if (!S.data || S.loading || S.data.today === todaySrv() || document.visibilityState !== 'visible') return false;
+    if (!(await onScreen())) return false; // 画面に出ていない（止められる直前など）：戻ったときに読み直す
     if ($('#sheet-root').innerHTML || (S.route.name === 'record' && S.idx && can('record') && recDirty())) { toast('日付が変わりました。入力が終わったら、画面を下に引っぱって読み直してください'); return false; }
     await loadState(); render(); return true;
   }
@@ -991,8 +994,9 @@
     window.__clock = () => ({ off: CLOCK.off, now: nowSrv(), stamp: jstStamp(), today: todaySrv() }); // サーバーの時計とのずれ（D-013）
   }
   document.addEventListener('visibilitychange', async () => {
-    if (document.visibilityState === 'visible' && PWA.reg) PWA.reg.update().catch(() => {});
-    if (document.visibilityState !== 'visible' || !S.data || S.loading) return;
+    if (document.visibilityState !== 'visible' || !(await onScreen())) return; // 本当に画面に出ているときだけ（2.28.1）
+    if (PWA.reg) PWA.reg.update().catch(() => {});
+    if (!S.data || S.loading) return;
     if (Date.now() - S.lastLoad < 60000) return;
     if ($('#sheet-root').innerHTML || (S.route.name === 'record' && S.idx && can('record') && recDirty())) return;
     await loadState(); render();

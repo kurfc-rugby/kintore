@@ -177,7 +177,7 @@
   const PUSH = { endpoint: null, ready: false };
   const PUSH_KINDS = [
     ['goal', '今週あと○回のお知らせ', '土曜18時・日曜9時。まだ届いていない週だけ', 'self'],
-    ['cheer', '応援が届いたとき', '1時間ごとにまとめて。夜10時〜朝7時は送りません', 'self'],
+    ['cheer', '応援が届いたとき', '届いたらすぐ（続けて届いたときは1分に1回まで）', 'self'],
     ['milestone', '記録の節目', '連続達成が自己ベストに並んだ・更新した、通算○回になったとき', 'self'],
     ['menu', '新しいメニューが出たとき', '自分が対象のメニューだけ', 'self'],
     ['pinreq', '管理者へのお知らせ', '管理者だけ。部員の登録・暗証番号の再発行の依頼・要望や不具合が届いたらすぐ', 'admin'],
@@ -482,6 +482,36 @@
   // 書く操作は読むより時間がかかる（登録は6〜8秒、ほかの人の保存を待つこともある）ので長めに待つ。
   // 1回目がサーバーでまだ動いているときは「処理中」と返るので、少し待って聞き直す（終わっていれば1回目の結果が返る）
   const W_TRY_MS = [15000, 15000, 20000];
+  // ---------- アプリが裏に回ったら、途中の通信を残さない（2.28.1：スクリーンタイムが何時間も数えられる件） ----------
+  // iPhone はアプリを裏で止める。途中の通信が残ったまま止まると、その間ずっと「使っている」と数えられることがある
+  // （通知で一瞬起こされたときに始めた読み込みが、次に起こされるまで何時間も残っていた：2026-12-03 調査）。
+  // 裏に回ったら打ち切り、表示に戻ったら送り直す（読むもの・印のある書く操作・上書きの保存は、送り直しても二重にならない）。
+  // 動画を送る流れ（下書き・①・動画）は今までどおり（送り終わるまで画面を開いておく前提・自分でやり直す仕組みがある）
+  const INFLIGHT = new Set();
+  const KEEP_IN_BG = { clipStart: 1, clipDraft: 1, clipDraftDrop: 1, clipUpload: 1, clientError: 1, pushInbox: 1 };
+  function abortInflight() { INFLIGHT.forEach((f) => { f.hidden = true; try { f.ctl.abort(); } catch (e) { /* noop */ } }); }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') abortInflight(); });
+  window.addEventListener('pagehide', abortInflight);
+  /** 本当に画面に出ているか：表示中で、しかも画面の描き直し（requestAnimationFrame）が1秒以内に来る。
+   *  ロック画面が点いただけ（通知）・止められる直前は描き直しが来ないので false */
+  function onScreen(ms) {
+    return new Promise((ok) => {
+      if (document.visibilityState !== 'visible') { ok(false); return; }
+      let done = false;
+      const fin = (v) => { if (!done) { done = true; ok(v && document.visibilityState === 'visible'); } };
+      requestAnimationFrame(() => requestAnimationFrame(() => fin(true)));
+      setTimeout(() => fin(false), ms || 1000);
+    });
+  }
+  /** 本当に画面に出るまで待つ（裏で打ち切った通信を送り直す前） */
+  function whenOnScreen() {
+    return new Promise((ok) => {
+      const tryIt = async () => { if (await onScreen()) { document.removeEventListener('visibilitychange', h); ok(); } };
+      const h = () => { if (document.visibilityState === 'visible') setTimeout(tryIt, 300); };
+      document.addEventListener('visibilitychange', h);
+      tryIt();
+    });
+  }
   const W_BUSY_WAIT = [2000, 3500, 5000, 7000];
   const autoResend = (op) => !!(RESEND_OK[op] || ONCE_OPS[op]);
   async function api(op, payload, opt) {
@@ -504,6 +534,11 @@
           if (timedOut || netErr) reportNet(op, (W ? '書く操作・' : '') + 'やり直しで' + (W ? 'できた' : '読めた'), Date.now() - t0);
           return r;
         } catch (e) {
+          // 裏に回って打ち切った：表示に戻るまで待って送り直す（数えない）。送り直して二重になる操作は、ここでエラーにする
+          if (e && e.code === 'hidden') {
+            if (!(READ_OPS[op] || op === 'ping' || autoResend(op))) { if (ridKey) RIDS.delete(ridKey); throw { code: 'network', message: '通信が途中で止まりました（アプリが裏に回りました）。もう一度試してください。' }; }
+            await whenOnScreen(); k--; continue;
+          }
           if (ridKey && !(e && (e.code === 'network' || e.code === 'timeout' || e.busy))) RIDS.delete(ridKey);
           if (e && e.code === 'timeout' && tries && timedOut < tries.length - 1) { timedOut++; k--; continue; } // すぐに送り直す（待たない）
           if (e && e.code === 'timeout' && timedOut) reportNet(op, (W ? '書く操作・' : '') + 'やり直してもだめだった', Date.now() - t0);
@@ -525,21 +560,25 @@
     if (AFTER_OPS[op] && S.data && S.data.range && S.data.today === todaySrv()) body.after = { from: S.data.range.from, to: S.data.range.to };
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
     const timer = ctl ? setTimeout(() => ctl.abort(), waitMs || (op === 'clipUpload' || op === 'clipVideo' ? 60000 : READ_OPS[op] || op === 'ping' ? 15000 : 30000)) : 0;
+    const fl = ctl && !KEEP_IN_BG[op] ? { ctl: ctl, hidden: false } : null;
+    if (fl) INFLIGHT.add(fl);
     let res, j;
     const t0 = Date.now();
     try {
       try {
         res = await fetch(API, { method: 'POST', body: JSON.stringify(body), redirect: 'follow', signal: ctl ? ctl.signal : undefined });
       } catch (e) {
+        if (fl && fl.hidden) throw { code: 'hidden', message: 'アプリが裏に回ったので、通信を止めました。' };
         if (ctl && ctl.signal.aborted) throw timeoutError(op);
         throw { code: 'network', message: '通信できませんでした。電波の状態を確認して、もう一度試してください。' };
       }
       try { j = await res.json(); } catch (e) {
+        if (fl && fl.hidden) throw { code: 'hidden', message: 'アプリが裏に回ったので、通信を止めました。' };
         if (ctl && ctl.signal.aborted) throw timeoutError(op);
         // Google のエラー画面（HTML）：同時に動ける数の上限など、混んでいるとき（busy＝やり直してよいことがある）
         throw { code: 'network', busy: true, message: 'サーバーから正しい返事がありませんでした。少し待ってもう一度試してください。' };
       }
-    } finally { clearTimeout(timer); }
+    } finally { clearTimeout(timer); if (fl) INFLIGHT.delete(fl); }
     if (j && typeof j.now === 'number') clockSet(j.now, t0, Date.now());
     else if (j && j._state && typeof j._state.now === 'number') clockSet(j._state.now, t0, Date.now());
     if (!j.ok) throw { code: j.error, busy: j.error === 'busy', message: j.message || 'エラーが起きました。' };

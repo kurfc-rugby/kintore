@@ -232,7 +232,7 @@
   }
 
   // ---- 撮る（アプリの中のカメラだけ。音なし2秒。日時と今日の数字を動画に入れる） ----
-  const CAM = { stream: null, facing: 'environment', raf: 0, rec: null, blob: null, url: '', thumb: '', at: '', mime: '', busy: false };
+  const CAM = { stream: null, facing: 'environment', raf: 0, rec: null, blob: null, url: '', thumb: '', at: '', mime: '', busy: false, idle: 0, keepUntil: 0 };
   const CLIP_SEC = 2;
   const CLIP_KEEP = 90; // 動画は3か月で消える（サーバーの CLIP_KEEP_DAYS と同じ）
   // 画質。縦3:横4（スマホのカメラ（4:3）をほぼ切らずに使える）。使うのは std（720×960・30fps・1.5Mbps・約400KB）に決めた。ほかは見比べたときの記録として残す
@@ -265,8 +265,13 @@
     // 撮っている間にサーバーを起こしておく（ログインの確認も済ませておく）→「送る」が速くなる
     api('ping').catch(() => {});
     // カメラを開いている間は、20秒ごとにサーバーを起こしておく（接続と起動を保つ）
+    // ただし、画面に出ているときだけ・開いて（最後に操作して）から3分まで（放っておかれたまま通信し続けない：2.28.1）
     clearInterval(CAM.keep);
-    CAM.keep = setInterval(() => { if ($('#cam-root .cam')) api('ping').catch(() => {}); else clearInterval(CAM.keep); }, 20000);
+    CAM.keepUntil = Date.now() + CAM_KEEP_MS;
+    CAM.keep = setInterval(() => {
+      if (!$('#cam-root .cam')) { clearInterval(CAM.keep); return; }
+      if (document.visibilityState === 'visible' && Date.now() < CAM.keepUntil) api('ping').catch(() => {});
+    }, 20000);
     $('#cam-root').innerHTML = camHtml();
     document.body.classList.add('cam-open');
     await camStart();
@@ -283,6 +288,7 @@
   function camButtons(stage) {
     if (stage === 'ready') return '<p class="cam-hint">押すと' + CLIP_SEC + '秒撮ります。日時と今日の数字は自動で入ります</p><button class="cam-shoot" data-act="cam-shoot" aria-label="撮る"><span></span></button>';
     if (stage === 'rec') return '<p class="cam-hint">撮っています…</p><button class="cam-shoot on" disabled aria-label="撮っています"><span></span></button>';
+    if (stage === 'paused') return '<button class="btn primary cam-resume" data-act="cam-resume">' + icon('cam') + 'カメラをつける</button>';
     if (stage === 'done') return '<div class="cam-actions"><button class="btn" data-act="cam-retake">撮り直す</button><button class="btn primary" data-act="cam-send">送る</button></div>';
     return '';
   }
@@ -305,6 +311,7 @@
     v.srcObject = CAM.stream;
     try { await v.play(); } catch (e) { /* 自動で始まらない端末もある */ }
     camDraw();
+    camIdleArm();
   }
   function camMsg(t) { const el = $('#cam-msg'); if (el) { el.textContent = t; el.hidden = !t; } }
   function camDraw() {
@@ -342,7 +349,26 @@
     };
     step();
   }
+  // ---------- カメラを使いっぱなしにしない（2.28.1） ----------
+  // iPhone はカメラを使っているページでは画面を自動で消さない。撮らずに置いておくと、画面が点いたまま電池とスクリーンタイムを使う。
+  // 撮らずに2分たったら・アプリが裏に回ったら、カメラを止める（「カメラをつける」でまた使える）
+  const CAM_IDLE_MS = 120000, CAM_KEEP_MS = 180000;
+  function camIdleArm() { clearTimeout(CAM.idle); CAM.keepUntil = Math.max(CAM.keepUntil, Date.now() + CAM_KEEP_MS); CAM.idle = setTimeout(() => camPause('2分たったので'), CAM_IDLE_MS); }
+  function camPause(why) {
+    if (!CAM.stream || CAM.busy || CAM.blob || !$('#cam-root .cam')) return;
+    camStopStream();
+    camMsg('カメラを止めました（' + why + '）。下の「カメラをつける」で、また撮れます。');
+    const b = $('#cam-bottom'); if (b) b.innerHTML = camButtons('paused');
+  }
+  function camResume() {
+    camMsg('');
+    CAM.keepUntil = Date.now() + CAM_KEEP_MS;
+    const b = $('#cam-bottom'); if (b) b.innerHTML = camButtons('ready');
+    camStart();
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') camPause('アプリが裏に回ったので'); });
   function camStopStream() {
+    clearTimeout(CAM.idle);
     cancelAnimationFrame(CAM.raf);
     if (CAM.stream) { CAM.stream.getTracks().forEach((t) => t.stop()); CAM.stream = null; }
   }
@@ -357,6 +383,7 @@
   function camShoot() {
     const c = $('#cam-canvas');
     if (!c || !CAM.stream || CAM.busy) return;
+    clearTimeout(CAM.idle); CAM.keepUntil = Date.now() + CAM_KEEP_MS; // 撮った：止めない・送るまでサーバーを起こしておく
     if (S.data.today !== todaySrv()) { toast('日付が変わりました。画面を下に引っぱって読み込み直してから撮ってください', 'err'); return; }
     const mime = pickMime();
     let stream;
