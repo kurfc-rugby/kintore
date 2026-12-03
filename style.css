@@ -1811,6 +1811,27 @@ html[data-theme="dark"] .wk-gbar { background: rgba(255, 255, 255, .15); }
 .wk-goal b { display: block; font-size: 13px; color: var(--ink); }
 .wk-goal.ok b { color: #1f7a3a; }
 html[data-theme="dark"] .wk-goal.ok b { color: #6fd08c; }
+/* 2.29.0：重さの目安を ExRx の基準の 基本・目標・上級 に。自己ベストのカードは3つに分けた棒、体重の「重さの目安」は表 */
+.wk-segs { display: flex; gap: 3px; }
+.wk-segs > span { flex: 1 1 0; min-width: 0; }
+.wk-segs .sb { display: block; height: 6px; border-radius: 3px; background: rgba(0, 0, 0, .1); overflow: hidden; }
+html[data-theme="dark"] .wk-segs .sb { background: rgba(255, 255, 255, .15); }
+.wk-segs i { display: block; height: 100%; background: var(--enji); }
+.wk-segs em { display: block; margin-top: 2px; font-style: normal; font-size: 10px; line-height: 1.2; color: var(--sub); text-align: right; }
+.wk-segs .on em { color: var(--enji); font-weight: 700; }
+.wk-lv b { margin-top: 3px; }
+.wk-lv small { margin-top: 1px; white-space: normal; text-align: left; }
+.wk-lv .nw { white-space: nowrap; }
+.lvtab { width: 100%; margin-top: 6px; border-collapse: separate; border-spacing: 0; background: var(--soft); border-radius: 8px; font-size: 12px; }
+.lvtab th, .lvtab td { padding: 6px 8px; text-align: right; white-space: nowrap; }
+.lvtab thead th { padding-bottom: 0; font-size: 11px; font-weight: 700; color: var(--sub); }
+.lvtab thead th.mid { color: var(--enji); }
+.lvtab tbody th { text-align: left; font-weight: 700; }
+.lvtab tbody tr + tr > * { border-top: 1px solid var(--line); }
+.lvtab td { font-weight: 700; color: var(--sub); }
+.lvtab td .num { margin-right: 1px; font-size: 17px; color: var(--ink); }
+.lvtab td.mid .num { font-size: 20px; color: var(--enji); }
+.lvtab + .lifts { margin-top: 8px; }
 /* 2.29.0 案3：部位ごとのセット数（この7日） */
 .wk-parts-box { margin-bottom: 14px; }
 .wk-parts { list-style: none; margin: 8px 0 6px; padding: 0; display: grid; gap: 7px; }

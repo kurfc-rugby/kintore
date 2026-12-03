@@ -580,6 +580,35 @@
   }
   function pct(rate) { return rate === null || rate === undefined ? '－' : Math.round(rate * 100) + '%'; }
 
+  // ---- 重さの目安の ExRx の基準（2.29.0）：18〜39歳の男性・1RM（kg）。体重の区分ごとの Novice・Intermediate・Advanced を、
+  // 部の 基本（初心者）・目標（中級）・上級（上級）にする。出どころ：ExRx.net「Bench Press / Squat / Deadlift Standards（kg）」。
+  // あいだの体重は前後の区分から直線で出し、2.5kg 単位に丸める。145kg より重い人は「145+」の行、52kg 以下の人は 52kg の行。
+  // 画面（体重の「重さの目安」・自己ベストのカード）とサーバー（幹部のホームの「目安に届いた人」）で共用
+  var EXRX_BW = [52, 56, 60, 67, 75, 82, 90, 100, 110, 125, 145];
+  var EXRX = {
+    'ベンチプレス': { rows: [[50, 60, 82.5], [52.5, 62.5, 90], [57.5, 70, 95], [65, 77.5, 107.5], [70, 85, 115], [75, 90, 125], [80, 97.5, 132.5], [82.5, 102.5, 137.5], [85, 105, 142.5], [87.5, 107.5, 147.5], [90, 112.5, 152.5]], over: [92.5, 115, 155] },
+    'スクワット': { rows: [[65, 80, 107.5], [70, 87.5, 117.5], [77.5, 92.5, 127.5], [85, 105, 142.5], [92.5, 112.5, 155], [100, 122.5, 167.5], [105, 130, 177.5], [110, 135, 185], [115, 140, 192.5], [117.5, 145, 197.5], [122.5, 147.5, 202.5]], over: [125, 150, 207.5] },
+    'デッドリフト': { rows: [[82.5, 92.5, 135], [87.5, 100, 145], [95, 110, 155], [107.5, 122.5, 172.5], [115, 135, 185], [125, 142.5, 200], [132.5, 152.5, 207.5], [137.5, 160, 217.5], [145, 165, 222.5], [147.5, 170, 227.5], [152.5, 172.5, 230]], over: [155, 177.5, 232.5] }
+  };
+  var EXRX_LIFTS = ['ベンチプレス', 'スクワット', 'デッドリフト'];
+  var EXRX_LV = ['基本', '目標', '上級'];
+  /** その体重の 基本・目標・上級（kg、2.5kg 単位）。種目が表にない・体重がないときは null */
+  function exrxLevels(lift, bw) {
+    var t = EXRX[lift];
+    bw = +bw;
+    if (!t || !(bw > 0)) return null;
+    var row;
+    if (bw > EXRX_BW[EXRX_BW.length - 1]) row = t.over;
+    else if (bw <= EXRX_BW[0]) row = t.rows[0];
+    else {
+      var i = 1;
+      while (EXRX_BW[i] < bw) i++;
+      var f = (bw - EXRX_BW[i - 1]) / (EXRX_BW[i] - EXRX_BW[i - 1]);
+      row = t.rows[i - 1].map(function (v, k) { return v + (t.rows[i][k] - v) * f; });
+    }
+    return row.map(function (v) { return Math.round(v / 2.5) * 2.5; });
+  }
+
   return {
     newerVersion: newerVersion, pad: pad, ymd: ymd, parse: parse, fmt: fmt, isDate: isDate, addDays: addDays, dow: dow, weekStart: weekStart,
     weekRange: weekRange, monthRange: monthRange, addMonths: addMonths, todayJST: todayJST, dateList: dateList,
@@ -588,6 +617,7 @@
     cellState: cellState, memberStats: memberStats, periodStats: periodStats, positionStats: positionStats, rank: rank, dayStatus: dayStatus,
     DEFAULT_GOAL: DEFAULT_GOAL, goalOf: goalOf, goalAt: goalAt, weekCount: weekCount, weekNeed: weekNeed, exemptOn: exemptOn, goalWeeks: goalWeeks, goalSummary: goalSummary, streakWeeks: streakWeeks, pct: pct,
     personal: personal, streakAt: streakAt, firstMonday: firstMonday, badgeList: badgeList, pinchList: pinchList, slipList: slipList, TOTAL_MARKS: TOTAL_MARKS, feedEvents: feedEvents, doneDates: doneDates,
-    exKey: exKey, exLines: exLines, exMatch: exMatch, exInText: exInText
+    exKey: exKey, exLines: exLines, exMatch: exMatch, exInText: exInText,
+    EXRX_LIFTS: EXRX_LIFTS, EXRX_LV: EXRX_LV, exrxLevels: exrxLevels
   };
 });
