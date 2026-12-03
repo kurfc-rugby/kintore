@@ -3205,8 +3205,45 @@ function opWkPRs_(ctx) {
     });
   });
   out.sort(function (a, b) { return a.d < b.d ? 1 : a.d > b.d ? -1 : 0; });
-  return { ok: true, from: from, to: today, prs: out.slice(0, 200) };
+  // 目安に届いた人（2.29.0）：部の「重さの目安」（いちばん新しい体重×倍率を2.5kg単位。画面の liftBlock・wkBlock と同じ）に、
+  // 推定1RM（重さ×(1＋回数÷40)）がはじめて届いた日が、この期間にある人。種目は名前か「種目の動画」の別の書き方で同じとみなす
+  const lifts = liftRatios_(), goals = [];
+  if (lifts.length) {
+    const canon = exCanonMap_(), bw = {};
+    table_('body').rows.forEach(function (b) { const w = +b.weight; if (b.deletedAt || !(w > 0)) return; if (!bw[b.memberId] || b.date >= bw[b.memberId].d) bw[b.memberId] = { d: b.date, w: w }; });
+    const keys = lifts.map(function (x) { return exCanon_(canon, x.name); });
+    Object.keys(by).forEach(function (mid) {
+      const m = memberById_(mid);
+      if (!m || m.gone || !bw[mid]) return;
+      const days = by[mid].slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }).map(function (r) { return { d: r.date, items: wkWire_(r).items }; });
+      lifts.forEach(function (lift, i) {
+        const t = Math.round(bw[mid].w * (+lift.ratio || 0) / 2.5) * 2.5;
+        if (!(t > 0)) return;
+        let first = '', best = 0, en = '';
+        days.forEach(function (x) {
+          x.items.forEach(function (it) {
+            if (!it || !it.n || exCanon_(canon, it.n) !== keys[i]) return;
+            const v = wk1rm_(it.w, it.r);
+            if (v > best) { best = v; en = it.n; }
+            if (!first && Math.round(v * 10) / 10 >= t) first = x.d;
+          });
+        });
+        if (first && first >= from) goals.push({ m: mid, n: lift.name, en: en, d: first, rm: Math.round(best * 10) / 10, t: t });
+      });
+    });
+    goals.sort(function (a, b) { return a.d < b.d ? 1 : a.d > b.d ? -1 : 0; });
+  }
+  return { ok: true, from: from, to: today, prs: out.slice(0, 200), goals: goals.slice(0, 200) };
 }
+/** 推定1RM（2.29.0）：重さ×(1＋回数÷40)。重さと回数がそろっているときだけ（画面の wk1rm と同じ） */
+function wk1rm_(w, r) { w = +w || 0; r = +r || 0; return w > 0 && r >= 1 ? w * (1 + r / 40) : 0; }
+/** 種目名 → くらべるときの鍵の表：「種目の動画」の名前と別の書き方 → その ID（画面の wkCanon と同じ） */
+function exCanonMap_() {
+  const m = {};
+  table_('exercises').rows.forEach(function (x) { if (x.deletedAt) return; m[exKey_(x.name)] = x.id; (x.aliases ? String(x.aliases).split('、') : []).forEach(function (a) { if (a) m[exKey_(a)] = x.id; }); });
+  return m;
+}
+function exCanon_(map, n) { const k = exKey_(n); return map[k] ? 'x:' + map[k] : 'k:' + k; }
 /** 自分のその日のやったメニューを残す（上書き）。種目もメモも空なら、その日の分を消す */
 function opSaveWorkout_(ctx) {
   const me = requireRole_(ctx, ['admin', 'manager', 'leader', 'member']);
