@@ -932,21 +932,21 @@ async function guideOverflow(pg) {
     };
     const pl = await ctxNews('森 健太', 'mori-pin-1');
     const nt = await pl.p.locator('.guide.news').innerText().catch(() => '');
-    ok(/新しくなりました/.test(nt) && /やったメニューを残せます/.test(nt) && /自己ベストと重さの推移/.test(nt) && /ワンタップ/.test(nt) && /自動でやり直します/.test(nt) && !/幹部）/.test(nt) && await pl.p.locator('.news-l li').count() === 4, '前から使っている選手には、ログインしたあとに「新しくなったこと」が出る（選手向け4つ。幹部向けは出ない）（' + nt.replace(/\s+/g, ' ').slice(0, 80) + '）');
+    ok(/新しくなりました/.test(nt) && /やったメニューを残せます（任意）/.test(nt) && /記録しますか/.test(nt) && await pl.p.locator('.news-l li').count() === 1 && await pl.p.locator('.guide.news .btn').count() === 1, '前から使っている選手には、ログインしたあとに「新しくなったこと」が出る（やったメニューを残せることだけ。ボタンは「わかりました」だけ）（' + nt.replace(/\s+/g, ' ').slice(0, 80) + '）');
     await shot(pl.p, '45-news-player');
-    await pl.p.click('.guide.news [data-act="news-wk"]'); await pl.p.waitForTimeout(1200);
-    ok(/#member\//.test(await pl.p.evaluate(() => location.hash)) && await pl.p.locator('[data-act="member-tab"][data-v="wk"][aria-pressed="true"]').count() === 1, '「やった種目を見る」で自分のページの「やった種目」が開く');
+    await pl.p.click('.guide.news [data-act="news-close"]'); await pl.p.waitForTimeout(300);
+    ok(await pl.p.locator('.guide.news').count() === 0, '「わかりました」で閉じる');
     await pl.p.reload(); await pl.p.waitForSelector('#main'); await pl.p.waitForTimeout(2500);
     ok(await pl.p.locator('.guide.news').count() === 0, '1回見たら、開き直しても出ない');
     await pl.p.evaluate(() => { location.hash = '#settings'; }); await pl.p.waitForTimeout(500);
     await pl.p.click('[data-act="news-open"]'); await pl.p.waitForSelector('.guide.news');
-    ok(await pl.p.locator('.news-l li').count() === 4, '「設定」→「新しくなったこと」で、もう一度見られる');
+    ok(await pl.p.locator('.news-l li').count() === 1, '「設定」→「新しくなったこと」で、もう一度見られる');
     await pl.p.click('.guide.news [data-act="news-close"]'); await pl.p.waitForTimeout(300);
-    ok(await pl.p.locator('.guide.news').count() === 0, '「わかりました」で閉じる');
     const mg = await ctxNews('マネ 花子', 'test-mgr-01');
-    const mt = await mg.p.locator('.guide.news').innerText().catch(() => '');
-    ok(/部員のやったメニューが見られます/.test(mt) && /自己ベストを更新した人/.test(mt) && !/やったメニューを残せます（任意）/.test(mt) && await mg.p.locator('.guide.news [data-act="news-wk"]').count() === 0, 'マネージャー（選手でない幹部）には、幹部向けと全員向けだけ（' + mt.replace(/\s+/g, ' ').slice(0, 80) + '）');
-    await shot(mg.p, '46-news-manager');
+    await mg.p.waitForTimeout(1500);
+    ok(await mg.p.locator('.guide.news').count() === 0, 'マネージャー（選手でない幹部）には出ない（やったメニューを残すのは選手だけ）');
+    await mg.p.evaluate(() => { location.hash = '#settings'; }); await mg.p.waitForTimeout(500);
+    ok(await mg.p.locator('[data-act="news-open"]').count() === 0, 'マネージャーの「設定」には「新しくなったこと」も出ない');
     await pl.c.close(); await mg.c.close();
   }
 
