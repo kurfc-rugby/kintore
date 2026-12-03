@@ -22,7 +22,7 @@ let tcChecks = 0;
 const tcBad = [];
 // now（サーバーの今の時刻：D-013）は読むたびに変わるので、いちばん外側の now だけ比べない
 const tcStrip = (s) => JSON.stringify(s, function (k, v) { return k === '_t' || (k === 'now' && this === s) ? undefined : v; });
-const NO_AFTER_T = { workouts: 1, ping: 1, state: 1, login: 1, logout: 1, register: 1, viewLogin: 1, changePin: 1, clipStart: 1, clipDraft: 1, clipDraftDrop: 1, clipUpload: 1, clipVideo: 1, clips: 1, clipThumbs: 1, icons: 1, logs: 1, sessions: 1, trash: 1, feedbackList: 1, memberHistory: 1, menuArchive: 1, pushInbox: 1, pushMove: 1, clientError: 1 };
+const NO_AFTER_T = { wkPRs: 1, workouts: 1, ping: 1, state: 1, login: 1, logout: 1, register: 1, viewLogin: 1, changePin: 1, clipStart: 1, clipDraft: 1, clipDraftDrop: 1, clipUpload: 1, clipVideo: 1, clips: 1, clipThumbs: 1, icons: 1, logs: 1, sessions: 1, trash: 1, feedbackList: 1, memberHistory: 1, menuArchive: 1, pushInbox: 1, pushMove: 1, clientError: 1 };
 let afChecks = 0;
 const afBad = [];
 const api = (req) => {
@@ -1112,6 +1112,54 @@ section('やったメニュー（トレーニング内容・任意）：本人�
   ok(w.ok && w.removed && api({ op: 'workouts', token: MR }).workouts.length === 1, '種目もメモも空にして保存すると、その日の分を消す');
   ok(gas.sheet('操作履歴').data.some((row) => row.join('|').includes('やったメニューを記録')) && gas.sheet('操作履歴').data.some((row) => row.join('|').includes('やったメニューを消した')), '操作履歴に残る');
   ok(!('workouts' in api({ op: 'state', token: MR })), 'state には入れない（部員のページを開いたときだけ読む）');
+
+  // 2.28.1：幹部向け「この7日で自己ベストを更新した人」
+  api({ op: 'saveWorkout', token: MR, date: L.addDays(today, -20), items: [{ n: 'ベンチプレス', w: 60, r: 5, s: 3 }] });
+  api({ op: 'saveWorkout', token: MR, date: L.addDays(today, -10), items: [{ n: 'ベンチプレス', w: 70, r: 5, s: 3 }, { n: '懸垂', r: 8 }] });
+  api({ op: 'saveWorkout', token: MR, date: today, items: [{ n: 'ﾍﾞﾝﾁﾌﾟﾚｽ', w: 60, r: 10, s: 1 }, { n: 'ベンチプレス', w: 80, r: 5, s: 1 }, { n: 'デッドリフト', w: 120, r: 3, s: 3 }, { n: '懸垂', r: 10 }] });
+  let pr = api({ op: 'wkPRs', token: MGt });
+  const prM = (pr.prs || []).filter((x) => x.m === id['森 健太']);
+  ok(pr.ok && prM.some((x) => x.d === today && x.n === 'ベンチプレス' && x.w === 80 && x.pw === 75), '幹部は「この7日で自己ベストを更新した人」を見られる（ベンチ 75→80kg。同じ日に何行あってもいちばん重い行で比べる）（' + JSON.stringify(prM) + '）');
+  ok(prM.some((x) => x.n === '懸垂' && x.w === null && x.r === 10 && x.pr === 8), '重さのない種目は回数で比べる（懸垂 8→10回）');
+  ok(!prM.some((x) => x.n === 'デッドリフト'), '初めて入れた種目は「更新」に数えない');
+  ok(!prM.some((x) => x.d === L.addDays(today, -10)), '7日より前の更新は出さない');
+  ok(prM.filter((x) => x.d === today && (x.n === 'ベンチプレス' || x.n === 'ﾍﾞﾝﾁﾌﾟﾚｽ')).length === 1, '表記ゆれ（半角カナ）も同じ種目として1つにまとめる');
+  ok(api({ op: 'wkPRs', token: AD }).ok, '管理者も見られる');
+  ok(api({ op: 'wkPRs', token: IH }).error === 'forbidden' && api({ op: 'wkPRs', token: GU }).error === 'forbidden' && api({ op: 'wkPRs' }).error === 'auth', '選手・見るだけの人・ログインしていない人は見られない');
+  ok(api({ op: 'wkPRs', token: MGt, days: 31 }).prs.some((x) => x.d === L.addDays(today, -10) && x.w === 70 && x.pw === 60), '日数を変えられる（31日：60→70kg も出る）');
+}
+
+section('書く操作の印（rid）：時間切れで送り直しても二重にならない（2.28.1：対策③）／登録した直後に「未登録」と出ない');
+{
+  const lgA = api({ op: 'login', memberId: id['橋本 侑青'], pin: 'admin-pin-01' }).token;
+  const nid = id['小川 陽向'];
+  ok(api({ op: 'unregister', token: lgA, memberId: nid }).ok, '（準備）管理者が小川さんの登録を消す');
+  let st = api({ op: 'state' });
+  ok(st.people && st.people.some((p) => p.id === nid && !p.reg), 'ログインの画面に「まだ登録していない人」として出る（キャッシュに入る）');
+  const rq = { op: 'register', memberId: nid, pin: 'resend-pin-1', deviceName: 'Android', device: 'rrrrrrrrrrrrrrrr', rid: 'abcd0001abcd0001' };
+  const r1 = api(rq);
+  ok(r1.ok && r1.token, '登録できる（印つき）');
+  const r2 = api(rq);
+  ok(r2.ok && r2.again && r2.token === r1.token, '同じ印で送り直すと「この名前はもう登録されています」にならず、1回目の結果が返る（杉さんの件）');
+  ok(api(Object.assign({}, rq, { rid: 'abcd0002abcd0002' })).error === 'already', '印が違えば（わざと2回目）、今までどおり「登録済み」');
+  st = api({ op: 'state' });
+  ok(st.people.some((p) => p.id === nid && p.reg), '登録した直後のログインの画面で、もう「登録済み」になっている');
+  gas.cache.put('rid:abcd0003abcd0003', 'busy');
+  ok(api(Object.assign({}, rq, { rid: 'abcd0003abcd0003' })).error === 'busy', '1回目がまだ処理中なら「まだ処理しています」（画面は少し待って聞き直す）');
+  // 書いたあと（flush のあと）にも印を変える：書く前の印のまま古い中身を覚えた分は使われない
+  const g0 = gas.cache.get('k:pgen');
+  api({ op: 'saveBodyGoal', token: r1.token, rid: 'abcd0004abcd0004' });
+  api({ op: 'changePin', token: r1.token, oldPin: 'resend-pin-1', newPin: 'resend-pin-2', rid: 'abcd0005abcd0005' });
+  const g1 = gas.cache.get('k:pgen');
+  ok(g0 !== g1, '部員設定（暗証番号）を書くと、印（世代）が変わる');
+  const onceKeys = (src) => { const m = src.match(/const ONCE_OPS = \{([\s\S]*?)\};/); return m ? m[1].replace(/\/\/.*$/mg, '').split(',').map((x) => x.split(':')[0].trim()).filter(Boolean).sort().join(',') : ''; };
+  const fsx = require('fs'), pathx = require('path');
+  const kc = onceKeys(fsx.readFileSync(pathx.join(__dirname, '../src/app/00-core.js'), 'utf8')), ks = onceKeys(fsx.readFileSync(pathx.join(__dirname, '../gas/Code.gs'), 'utf8'));
+  ok(kc && kc === ks && kc.split(',').length >= 40, '印を付ける操作の一覧が、画面とサーバーで同じ（' + kc.split(',').length + '個）');
+  const allOps = fsx.readFileSync(pathx.join(__dirname, '../gas/Code.gs'), 'utf8').match(/case '([A-Za-z]+)': return op/g).map((x) => x.slice(6, x.indexOf("'", 6)));
+  const READS = 'ping,state,viewLogin,logout,clips,clipThumbs,clipVideo,icons,logs,memberHistory,menuArchive,trash,sessions,feedbackList,workouts,wkPRs,pushInbox,pushMove,pushRegister,pushUnregister,pushTest,clientError,clipStart,clipDraft,clipDraftDrop,clipUpload,saveRecords,saveRecordsWeek,saveWorkout'.split(',');
+  const miss = allOps.filter((o) => kc.split(',').indexOf(o) < 0 && READS.indexOf(o) < 0);
+  ok(!miss.length, '書く操作で印のないものがない（読むだけ・別の仕組みで二重を防ぐもの以外）' + (miss.length ? '：' + miss.join('、') : ''));
 }
 
 section('シートのキャッシュ');

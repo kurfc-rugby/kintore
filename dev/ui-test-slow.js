@@ -251,7 +251,7 @@ const shot = async (p, name) => { if (SHOT) { require('fs').mkdirSync(SHOT, { re
     await hook(p, '/__html?n=1&op=stamp&status=200'); await opsOf();
     const r2 = await p.evaluate(() => window.__api('stamp', { target: 'x', event: 'g:2026-12-01', kind: 'clap' }).then(() => 'ok').catch((e) => e.code));
     o1 = (await opsOf()).filter((o) => /^stamp/.test(o)).map((o) => o.replace(/@\d+/, ''));
-    ok(r2 === 'network' && o1.join() === 'stamp#', '応援など、届いたかわからない操作は、自動ではやり直さない（' + o1.join(' ') + '）');
+    ok(r2 !== 'network' && o1.join() === 'stamp#,stamp', '応援など書く操作も、印（rid）があるので、届いたかわからないときは自動で1回やり直す（2.28.1：対策③）（' + o1.join(' ') + '・' + r2 + '）');
     // 動画の先読み：Wi‑Fi かどうかわからない端末（このテストのブラウザ）は、押すまで取らない
     vids.length = 0;
     await p.evaluate(() => { location.hash = '#clips'; }); await p.waitForTimeout(6000);
@@ -262,7 +262,7 @@ const shot = async (p, name) => { if (SHOT) { require('fs').mkdirSync(SHOT, { re
   }
 
   {
-    console.log('■ 押し直しても二重にできない（A-012）：要望を送ったあとで HTML が返り、もう一度押した');
+    console.log('■ 送り直しても二重にできない（A-012・対策③）：要望を送ったあとで HTML が返った');
     const { p } = await mk();
     await register(p, '藤田 新', 'fujita-pin-7');
     await p.click('form[data-form="register"] button[type="submit"]'); await p.waitForSelector('.board', { timeout: 25000 }); await skipSetup(p);
@@ -272,17 +272,14 @@ const shot = async (p, name) => { if (SHOT) { require('fs').mkdirSync(SHOT, { re
     await hook(p, '/__html?n=1&op=feedback&status=500&done=1');
     await opsOf();
     await p.click('form[data-form="feedback"] button[type="submit"]');
-    await p.waitForFunction(() => /正しい返事がありませんでした/.test((document.querySelector('#sheet-root') || {}).innerText || ''), null, { timeout: 25000 }).catch(() => {});
-    ok(/正しい返事がありませんでした/.test(await p.locator('#sheet-root').innerText()), '送ったあとで HTML が返ると、エラーが出る（届いたかどうかは画面からはわからない）');
-    await p.click('form[data-form="feedback"] button[type="submit"]');
     await p.waitForFunction(() => [...document.querySelectorAll('.toast')].some((t) => /送りました/.test(t.textContent)), null, { timeout: 25000 }).catch(() => {});
-    ok((await toasts(p)).some((t) => /送りました/.test(t)), 'もう一度押すと「送りました」');
+    ok((await toasts(p)).some((t) => /送りました/.test(t)) && !/正しい返事がありませんでした/.test(await p.locator('#sheet-root').innerText().catch(() => '')), '送ったあとで HTML が返っても、同じ印のまま自動でやり直して「送りました」（エラーを見せない。2.28.1：対策③）');
     const ex = (b) => fetch(new URL('/exec', BASE), { method: 'POST', body: JSON.stringify(b) }).then((r) => r.json());
     const AD = (await ex({ op: 'state' })).people.find((x) => x.name === '管理 太郎').id;
     const at = (await ex({ op: 'login', memberId: AD, pin: 'test-admin-1' })).token;
     const n = (await ex({ op: 'feedbackList', token: at })).feedback.filter((f) => f.text === 'A-012 の画面のテスト').length;
     const fo = (await opsOf()).filter((o) => /^feedback[#@]/.test(o)).map((o) => o.replace(/@\d+/, ''));
-    ok(n === 1 && fo.join() === 'feedback#,feedback', 'もう一度押しても、要望は1つだけ（2回目はサーバーが1回目の結果を返す）：' + n + '件（' + fo.join(' ') + '）');
+    ok(n === 1 && fo.join() === 'feedback#,feedback', '自動でやり直しても、要望は1つだけ（2回目はサーバーが1回目の結果を返す）：' + n + '件（' + fo.join(' ') + '）');
     await p.context().close();
   }
   ok(errors.length === 0, '画面のエラーなし' + (errors.length ? '：' + errors.join(' / ') : ''));
