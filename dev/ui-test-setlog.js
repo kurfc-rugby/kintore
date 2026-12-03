@@ -917,12 +917,16 @@ async function guideOverflow(pg) {
     ok(await P.locator('.wk-hist > li').count() === 2 && /75kg × 8回 × 3セット/.test(hist), 'これまでのやったメニューに、日ごとの種目と「75kg × 8回 × 3セット」');
     ok(/80kg × 5回 × 3セット → 85kg × 2回/.test(hist) && /ベスト更新/.test(hist), '同じ重さ・回数のセットはまとめて「80kg × 5回 × 3セット → 85kg × 2回」。その時点のベスト更新に印（' + hist.replace(/\s+/g, ' ').slice(0, 140) + '）');
     ok(/3種目・10セット・62レップ・総負荷量 2,870kg/.test(hist) && /1種目・3セット・24レップ・総負荷量 1,800kg/.test(hist), '日ごとに、その日の合計（種目・セット・レップ・総負荷量）');
-    // 2.29.0 案2：部の「重さの目安」（体重×倍率）と推定1RM（森さんの体重 74.4kg → ベンチ 75kg・スクワット 112.5kg）
+    // 2.29.0 案2：重さの目安（ExRx の基準。森さんの体重 74.4kg → ベンチ 基本 70・目標 85・上級 115、スクワット 92.5・112.5・155）と推定1RM
     const gb = await P.evaluate(() => Array.from(document.querySelectorAll('.wk-best li')).map((li) => li.textContent.replace(/\s+/g, ' ').trim()));
     const benchG = gb.find((t) => /^ベンチプレス/.test(t)) || '', sqG = gb.find((t) => /^スクワット/.test(t)) || '';
-    ok(/目安 75kg（体重×1）/.test(benchG) && /達成（\+15\.0kg）/.test(benchG) && await P.locator('.wk-best .wk-goal.ok').count() >= 2, '自己ベストのカードに、部の目安までの棒と「達成（+15.0kg）」（' + benchG + '）');
-    ok(/目安 112\.5kg（体重×1\.5）/.test(sqG) && /達成/.test(sqG) && !/\+0\.0/.test(sqG), 'ちょうど届いたときは「達成」だけ（スクワット 112.5kg）');
-    ok(!/目安/.test(gb.find((t) => /^懸垂/.test(t)) || '') && /体重 74\.4kg × 倍率/.test(await P.locator('.wk-goal-note').innerText().catch(() => '')), '目安のない種目（懸垂）には出ない。上に「体重 74.4kg × 倍率とくらべます」');
+    const benchSeg = await P.evaluate(() => { const li = Array.from(document.querySelectorAll('.wk-best li')).find((x) => /^ベンチプレス/.test(x.textContent.trim()));
+      return li ? Array.from(li.querySelectorAll('.wk-segs > span')).map((x) => (x.classList.contains('on') ? 'on' : '') + ':' + x.querySelector('i').style.width) : []; });
+    ok(/目標 達成/.test(benchG) && /上級 115kg まで あと 25\.0kg/.test(benchG) && JSON.stringify(benchSeg) === '["on:100%","on:100%",":17%"]',
+      '自己ベストのカードに、基本・目標・上級 の3つに分けた棒（届いた段階は塗りつぶし）と「目標 達成」「上級 115kg まで あと 25.0kg」（' + benchG + ' ' + JSON.stringify(benchSeg) + '）');
+    ok(/目標 達成/.test(sqG) && /上級 155kg まで あと 42\.5kg/.test(sqG) && await P.locator('.wk-best .wk-goal.wk-lv.ok').count() >= 2, 'ちょうど届いたときもその段階は「達成」（スクワット 推定1RM 112.5kg ＝ 目標 112.5kg）（' + sqG + '）');
+    const gnote = await P.locator('.wk-goal-note').innerText().catch(() => '');
+    ok(!/達成|まで あと/.test(gb.find((t) => /^懸垂/.test(t)) || '') && /体重 74\.4kg での重さの目安/.test(gnote) && /ExRx の基準の 基本・目標・上級/.test(gnote), '目安のない種目（懸垂）には出ない。上に「体重 74.4kg での重さの目安（ExRx の基準の 基本・目標・上級）とくらべます」（' + gnote + '）');
     // 2.29.0 案3：部位ごとのセット数（この7日。ベンチプレス＝胸・腕、スクワット＝脚・尻、懸垂は種目に登録なし）
     const pt = await P.evaluate(() => Object.fromEntries(Array.from(document.querySelectorAll('.wk-parts li')).map((li) => [li.querySelector('.pn').textContent, +li.querySelector('b').textContent])));
     ok(pt['胸'] === 7 && pt['腕'] === 7 && pt['脚'] === 3 && pt['尻'] === 3 && pt['首'] === 0 && pt['背中'] === 0, '部位ごとのセット数（この7日）：胸7・腕7・脚3・尻3・首0（' + JSON.stringify(pt) + '）');
@@ -1000,7 +1004,7 @@ async function guideOverflow(pg) {
     const prs = await ad.p.locator('.wk-prs').innerText().catch(() => '');
     ok(/自己ベストを更新した人/.test(prs) && /森 健太/.test(prs) && /ベンチプレス/.test(prs) && /87.5kg/.test(prs), '管理者（幹部）のホームに「自己ベストを更新した人（この7日）」（' + prs.replace(/\s+/g, ' ').slice(0, 100) + '）');
     const gls = await ad.p.locator('.wk-goals').innerText().catch(() => '');
-    ok(/目安に届いた人/.test(gls) && /森 健太/.test(gls) && /ベンチプレス 推定1RM [\d.]+kg（目安 75kg）/.test(gls) && /スクワット 推定1RM 112\.5kg（目安 112\.5kg）/.test(gls), '管理者（幹部）のホームに「目安に届いた人（この7日）」（' + gls.replace(/\s+/g, ' ').slice(0, 120) + '）');
+    ok(/目安に届いた人/.test(gls) && /森 健太/.test(gls) && /ベンチプレス 推定1RM [\d.]+kg（目標 85kg）/.test(gls) && /スクワット 推定1RM 112\.5kg（目標 112\.5kg）/.test(gls) && /ExRx の基準/.test(gls), '管理者（幹部）のホームに「目安に届いた人（この7日）」と届いた段階（' + gls.replace(/\s+/g, ' ').slice(0, 120) + '）');
     await shot(ad.p, '43-home-prs');
     await ad.p.click('.wk-prs [data-act="wk-goto"]'); await ad.p.waitForTimeout(1200);
     ok(/#member\//.test(await ad.p.evaluate(() => location.hash)) && await ad.p.locator('[data-act="member-tab"][data-v="wk"][aria-pressed="true"]').count() === 1, '押すと、その人のページの「やった種目」が開く');

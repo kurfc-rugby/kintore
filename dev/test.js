@@ -903,12 +903,23 @@ section('v2.9：エラーの記録・要望・目標体重・重さの目安・�
   ok(api({ op: 'state' }).members.find((m) => m.id === K).goalW === undefined, '空にすると目標体重を外せる');
   // 重さの目安
   let st = api({ op: 'state' });
-  eq(st.liftRatios.map((x) => x.name), ['ベンチプレス', 'スクワット', 'デッドリフト'], '重さの目安は最初から3種目入っている');
+  eq(st.liftRatios, [], '重さの目安（体重×倍率）は最初は空（2.29.0：ベンチプレス・スクワット・デッドリフトは ExRx の基準で出す）');
   ok(api({ op: 'saveSettings', token: LD, liftRatios: [] }).error === 'forbidden', '重さの目安を変えられるのは管理者だけ');
   ok(api({ op: 'saveSettings', token: A, liftRatios: [{ name: 'ベンチ', ratio: 9 }] }).error === 'bad_number', '倍率は0.1〜5');
   ok(api({ op: 'saveSettings', token: A, liftRatios: [{ name: 'ベンチ', ratio: 1 }, { name: 'ベンチ', ratio: 1.2 }] }).error === 'dup', '同じ種目は2つ入れられない');
-  r = api({ op: 'saveSettings', token: A, liftRatios: [{ name: 'ベンチプレス', ratio: '1.25' }, { name: 'パワークリーン', ratio: 0.9 }] });
-  ok(r.ok && api({ op: 'state' }).liftRatios.length === 2 && api({ op: 'state' }).liftRatios[0].ratio === 1.25, '管理者は種目と倍率を変えられる');
+  r = api({ op: 'saveSettings', token: A, liftRatios: [{ name: 'パワークリーン', ratio: 0.9 }, { name: 'ベンチプレス', ratio: '1.25' }] });
+  ok(r.error === 'exrx' && /ExRx/.test(r.message), 'ベンチプレス・スクワット・デッドリフトは ExRx の基準で出すので、体重×倍率には入れられない（' + r.message + '）');
+  r = api({ op: 'saveSettings', token: A, liftRatios: [{ name: 'パワークリーン', ratio: '０．９' }, { name: 'ハングクリーン', ratio: 0.8 }] });
+  ok(r.ok && api({ op: 'state' }).liftRatios.length === 2 && api({ op: 'state' }).liftRatios[0].ratio === 0.9, '管理者はほかの種目の倍率を決められる（全角でもよい）');
+  {
+    // 2.28 までに3種目の倍率を保存していた部：ExRx の3種目は外して、ほかの種目だけ返す
+    const sh = gas.sheet('設定'), k = sh.data.findIndex((x) => x[0] === 'liftRatios');
+    sh.data[k][1] = JSON.stringify([{ name: 'ベンチプレス', ratio: 1.2 }, { name: 'スクワット', ratio: 1.6 }, { name: 'パワークリーン', ratio: 0.9 }]);
+    Object.keys(gas.cache._all).forEach((c) => { if (c.indexOf('t:') === 0 || c.indexOf('st:') === 0) delete gas.cache._all[c]; });
+    const lr = api({ op: 'state' }).liftRatios;
+    ok(k > 0 && lr.length === 1 && lr[0].name === 'パワークリーン', '前に保存した3種目の倍率は使わない（ほかの種目だけ残る）（' + JSON.stringify(lr) + '）');
+  }
+  r = api({ op: 'saveSettings', token: A, liftRatios: [{ name: 'パワークリーン', ratio: 0.9 }] });
   // 自主トレのおすすめ
   r = api({ op: 'saveTemplate', token: LD, template: { title: '自重サーキット', group: 'ALL', content: '腕立て・スクワット・プランク', selfRec: true } });
   const r2 = api({ op: 'saveTemplate', token: LD, template: { title: 'ふつうの型', group: 'ALL', content: 'x' } });

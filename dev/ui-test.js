@@ -598,10 +598,16 @@ async function guideOverflow(pg) {
     await q.click('[data-act="fb-done"]'); await q.waitForTimeout(800);
     ok((await q.locator('.toast').allInnerTexts()).some((t) => t.includes('対応済み')), '「対応済み」にできる');
     // 重さの目安
-    await qgo('#settings'); await q.click('[data-act="lifts-open"]');
+    await qgo('#settings');
+    ok(/ExRx/.test(await q.locator('[data-act="lifts-open"]').innerText()), '設定の「重さの目安」に、3種目は ExRx の基準と出る');
+    await q.click('[data-act="lifts-open"]');
+    await q.locator('input[name="ln"]').nth(0).fill('ベンチプレス'); await q.locator('input[name="lr"]').nth(0).fill('1.2');
+    await q.click('form[data-form="lifts"] button[type="submit"]'); await q.waitForTimeout(300);
+    ok(/ExRx の基準/.test(await q.locator('form[data-form="lifts"] .form-err').innerText().catch(() => '')), 'ベンチプレス・スクワット・デッドリフトは ExRx の基準で出すので、倍率には入れられない');
+    await q.locator('input[name="ln"]').nth(0).fill(''); await q.locator('input[name="lr"]').nth(0).fill('');
     await q.locator('input[name="ln"]').nth(3).fill('パワークリーン'); await q.locator('input[name="lr"]').nth(3).fill('0.9');
     await q.click('form[data-form="lifts"] button[type="submit"]'); await q.waitForTimeout(900);
-    ok((await q.locator('.toast').allInnerTexts()).some((t) => t.includes('重さの目安を保存')), '管理者は重さの目安（種目と倍率）を変えられる');
+    ok((await q.locator('.toast').allInnerTexts()).some((t) => t.includes('重さの目安を保存')), '管理者はほかの種目の重さの目安（種目と倍率）を決められる');
     // 体重の目標・重さの目安・体重と回数
     const bodyMember = await page.evaluate(() => JSON.parse(localStorage.getItem('kintore.self')));
     await qgo('#member/' + bodyMember); await q.click('[data-act="member-tab"][data-v="body"]'); await q.waitForTimeout(500);
@@ -609,7 +615,9 @@ async function guideOverflow(pg) {
     await q.fill('form[data-form="bodygoal"] input[name="weight"]', '85'); await q.fill('form[data-form="bodygoal"] input[name="date"]', '2027-03-31');
     await q.click('form[data-form="bodygoal"] button[type="submit"]'); await q.waitForTimeout(900);
     ok((await q.locator('.bgoal').innerText()).includes('85') && await q.locator('.bchart line.goal').count() === 1, '目標体重を入れると、「あと何kg」とグラフに目標の線が出る');
-    ok(await q.locator('.lifts li').count() === 4 && (await q.locator('.lifts').innerText()).includes('パワークリーン'), '体重から種目ごとの重さの目安が出る');
+    const lvt = await q.locator('.lvtab').innerText().catch(() => '');
+    ok(await q.locator('.lvtab tbody tr').count() === 3 && /基本[\s\S]*目標[\s\S]*上級/.test(lvt) && /ベンチプレス/.test(lvt) && /デッドリフト/.test(lvt), '体重から ベンチプレス・スクワット・デッドリフトの 基本・目標・上級（ExRx の基準）が出る');
+    ok(await q.locator('.lifts li').count() === 1 && (await q.locator('.lifts').innerText()).includes('パワークリーン') && /ExRx（18〜39歳の男性）/.test(await q.locator('.lvtab ~ .note').first().innerText().catch(() => '')), 'ほかの種目（体重×倍率）も出る。ExRx の基準だと書いてある');
     ok(await q.locator('.bchart.vs').count() <= 1, '体重と月の実施回数のグラフ（測定が2か月以上あれば）');
     await q.click('[data-act="member-tab"][data-v="best"]'); await q.waitForSelector('.badges', { timeout: 5000 }).catch(() => {});
     ok(await q.locator('.badges .medal').count() >= 1, '称号はメダル（数字入り）で見せる');

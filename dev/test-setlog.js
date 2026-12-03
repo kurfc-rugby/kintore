@@ -1141,18 +1141,34 @@ section('やったメニュー（トレーニング内容・任意）：本人�
   ok(api({ op: 'wkPRs', token: IH }).error === 'forbidden' && api({ op: 'wkPRs', token: GU }).error === 'forbidden' && api({ op: 'wkPRs' }).error === 'auth', '選手・見るだけの人・ログインしていない人は見られない');
   ok(api({ op: 'wkPRs', token: MGt, days: 31 }).prs.some((x) => x.d === L.addDays(today, -10) && x.w === 70 && x.pw === 60), '日数を変えられる（31日：60→70kg も出る）');
 
-  // 2.29.0：目安に届いた人（部の「重さの目安」＝いちばん新しい体重×倍率を2.5kg単位。既定はベンチ×1.0・スクワット×1.5・デッド×1.8）
+  // 2.29.0：目安に届いた人（ベンチプレス・スクワット・デッドリフトは ExRx の基準＝いちばん新しい体重の 基本・目標・上級。
+  // この期間にはじめて届いた段階のうち、いちばん上を1つ出す。ほかの種目は部で決めた体重×倍率）
   ok(api({ op: 'saveExercise', token: AD, exercise: { name: 'ベンチプレス', aliases: 'ベンチ', video: 'https://www.youtube.com/watch?v=bench-example', parts: ['胸', '腕'] } }).ok, '（種目「ベンチプレス」・別の書き方「ベンチ」を登録）');
-  ok(api({ op: 'saveBody', token: AD, rows: [{ memberId: id['森 健太'], date: L.addDays(today, -30), weight: 70 }, { memberId: id['森 健太'], date: today, weight: 80 }] }).ok, '（森さんの体重：いちばん新しいのは 80kg → ベンチの目安 80kg）');
-  api({ op: 'saveWorkout', token: MR, date: L.addDays(today, -3), items: [{ n: 'ベンチ', w: 77.5, r: 2, s: 1 }] });
+  ok(api({ op: 'saveBody', token: AD, rows: [{ memberId: id['森 健太'], date: L.addDays(today, -30), weight: 70 }, { memberId: id['森 健太'], date: today, weight: 80 }] }).ok,
+    '（森さんの体重：いちばん新しいのは 80kg → ベンチの 基本 72.5・目標 87.5・上級 122.5kg、デッドの 基本 122.5・目標 140kg）');
+  const lv80 = JSON.stringify(L.exrxLevels('ベンチプレス', 80).concat(L.exrxLevels('デッドリフト', 80)));
+  ok(lv80 === '[72.5,87.5,122.5,122.5,140,195]', 'ExRx の表から体重 80kg の目安（75kg と 82kg のあいだを直線で出して 2.5kg 単位）（' + lv80 + '）');
+  const lvE = JSON.stringify([L.exrxLevels('ベンチプレス', 75), L.exrxLevels('スクワット', 40), L.exrxLevels('デッドリフト', 150), L.exrxLevels('懸垂', 80), L.exrxLevels('ベンチプレス', '')]);
+  ok(lvE === '[[70,85,115],[65,80,107.5],[155,177.5,232.5],null,null]', '表の体重ちょうどはその値・52kg 以下は 52kg の行・145kg より重い人は「145+」の行・表にない種目や体重なしは null（' + lvE + '）');
+  api({ op: 'saveWorkout', token: MR, date: L.addDays(today, -3), items: [{ n: 'ベンチ', w: 85, r: 2, s: 1 }] });
   let gl = api({ op: 'wkPRs', token: MGt });
   let glM = (gl.goals || []).filter((x) => x.m === id['森 健太']);
-  ok(glM.length === 1 && glM[0].n === 'ベンチプレス' && glM[0].t === 80 && glM[0].d === L.addDays(today, -3) && glM[0].rm === 90 && glM[0].en === 'ベンチプレス',
-    '推定1RM が目安にはじめて届いた日がこの7日なら「目安に届いた人」に出る（3日前の「ベンチ」77.5kg×2回＝81.4 が最初。別の書き方も同じ種目。推定1RM はいちばん高い 90.0）（' + JSON.stringify(glM) + '）');
-  ok(!glM.some((x) => x.n === 'デッドリフト'), '届いていない種目は出ない（デッドリフト 推定 129 ＜ 目安 145kg）');
-  api({ op: 'saveBody', token: AD, rows: [{ memberId: id['森 健太'], date: today, weight: 76 }] });
+  const gB = glM.filter((x) => x.n === 'ベンチプレス'), gD = glM.find((x) => x.n === 'デッドリフト');
+  ok(gB.length === 1 && gB[0].lv === 1 && gB[0].t === 87.5 && gB[0].d === L.addDays(today, -3) && gB[0].rm === 90 && gB[0].en === 'ベンチプレス',
+    'はじめて届いた段階がこの7日なら「目安に届いた人」に出る。いちばん上の段階を1つだけ（ベンチ：基本は10日前に届いていた。目標 87.5 は3日前の「ベンチ」85kg×2回＝89.3 がはじめて。別の書き方も同じ種目。推定1RM はいちばん高い 90.0）（' + JSON.stringify(glM) + '）');
+  ok(gD && gD.lv === 0 && gD.t === 122.5 && gD.d === today && gD.rm === 129, 'デッドリフトは今日の 120kg×3回＝129 で 基本 122.5kg（目標 140kg には届いていない）');
+  ok(!glM.some((x) => x.n === 'スクワット' || x.n === '懸垂'), 'やっていない種目・目安のない種目は出ない');
+  api({ op: 'saveBody', token: AD, rows: [{ memberId: id['森 健太'], date: today, weight: 65 }] });
   glM = (api({ op: 'wkPRs', token: MGt }).goals || []).filter((x) => x.m === id['森 健太']);
-  ok(!glM.length, '7日より前にもう届いていれば出ない（体重 76kg → 目安 75kg。10日前の 70kg×5回＝78.8 で届いていた）');
+  ok(!glM.some((x) => x.n === 'ベンチプレス') && glM.some((x) => x.n === 'デッドリフト' && x.lv === 1 && x.t === 120),
+    '届いているいちばん上の段階がこの7日より前なら出ない（体重 65kg → ベンチの目標 75kg は10日前の 70kg×5回＝78.8 で届いていた。上級 105kg は届いていない）。デッドリフトは 目標 120kg（' + JSON.stringify(glM) + '）');
+  ok(api({ op: 'saveSettings', token: AD, liftRatios: [{ name: 'パワークリーン', ratio: 0.9 }] }).ok, '（ほかの種目：パワークリーン 体重×0.9）');
+  api({ op: 'saveWorkout', token: MR, date: L.addDays(today, -1), items: [{ n: 'パワークリーン', w: 60, r: 3, s: 1 }] });
+  const gP = (api({ op: 'wkPRs', token: MGt }).goals || []).find((x) => x.m === id['森 健太'] && x.n === 'パワークリーン');
+  ok(gP && gP.t === 57.5 && !('lv' in gP) && gP.rm === 64.5, 'ほかの種目は部で決めた体重×倍率（65kg×0.9＝57.5kg）に届いた人。段階はない（' + JSON.stringify(gP) + '）');
+  api({ op: 'saveSettings', token: AD, liftRatios: [] });
+  api({ op: 'saveWorkout', token: MR, date: L.addDays(today, -1), items: [], note: '' });
+  api({ op: 'saveBody', token: AD, rows: [{ memberId: id['森 健太'], date: today, weight: 76 }] });
   ok(api({ op: 'saveWorkout', token: MR, date: L.addDays(today, -3), items: [], note: '' }).removed, '（確かめに使った分を消す）');
 }
 
