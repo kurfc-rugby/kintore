@@ -1791,6 +1791,40 @@ a.tap { display: inline-block; min-height: 24px; padding: 3px 1px; }
 .wk-tot small { font-size: 10.5px; font-weight: 700; color: var(--sub); }
 .wk-tot b { font-size: 17px; color: var(--ink); overflow-wrap: anywhere; }
 .wk-dt { margin: 2px 0 0; font-size: 11.5px; color: var(--sub); }
+/* 2.29.0 案1：前回の数字（カードの中）・空いているセットのうすい数・前回とくらべた一言 */
+.wk-prev { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin: 8px 0 2px; padding: 7px 10px; border-radius: 8px; background: var(--enji-tint); font-size: 12.5px; color: var(--sub); }
+.wk-prev[hidden] { display: none; }
+.wk-prev b { color: var(--ink); font-size: 13px; }
+.wk-puse { margin-left: auto; min-height: 32px; padding: 4px 12px; border: 1.5px solid var(--enji); border-radius: 99px; background: var(--paper); color: var(--enji); font-size: 12px; font-weight: 700; cursor: pointer; }
+.wk-set input.pv::placeholder { color: #b9b2a6; opacity: 1; }
+html[data-theme="dark"] .wk-set input.pv::placeholder { color: #6f675e; }
+.wk-cmp { margin: 2px 0 0 30px; font-size: 12px; color: var(--sub); }
+.wk-cmp.up { color: #1f7a3a; font-weight: 700; }
+html[data-theme="dark"] .wk-cmp.up { color: #6fd08c; }
+/* 2.29.0 案2：部の「重さの目安」までの棒（自己ベストのカード） */
+.wk-goal-note { margin: -2px 0 8px; font-size: 12px; color: var(--sub); }
+.wk-goal { display: block; margin-top: 7px; text-align: left; }
+.wk-gbar { display: block; height: 6px; border-radius: 3px; background: rgba(0, 0, 0, .1); overflow: hidden; }
+html[data-theme="dark"] .wk-gbar { background: rgba(255, 255, 255, .15); }
+.wk-gbar i { display: block; height: 100%; background: var(--enji); }
+.wk-goal small { display: block; margin-top: 4px; font-size: 11px; color: var(--sub); white-space: nowrap; }
+.wk-goal b { display: block; font-size: 13px; color: var(--ink); }
+.wk-goal.ok b { color: #1f7a3a; }
+html[data-theme="dark"] .wk-goal.ok b { color: #6fd08c; }
+/* 2.29.0 案3：部位ごとのセット数（この7日） */
+.wk-parts-box { margin-bottom: 14px; }
+.wk-parts { list-style: none; margin: 8px 0 6px; padding: 0; display: grid; gap: 7px; }
+.wk-parts li { display: grid; grid-template-columns: 36px minmax(0, 1fr) 26px 66px; align-items: center; gap: 8px; font-size: 13px; }
+.wk-parts .pn { font-weight: 700; }
+.wk-parts .pb { height: 10px; border-radius: 5px; background: rgba(0, 0, 0, .08); overflow: hidden; }
+html[data-theme="dark"] .wk-parts .pb { background: rgba(255, 255, 255, .12); }
+.wk-parts .pb i { display: block; height: 100%; background: var(--enji); }
+.wk-parts b { text-align: right; }
+.wk-parts small { font-size: 11px; color: var(--sub); white-space: nowrap; }
+.wk-parts li.zero .pn, .wk-parts li.zero b { color: #b4261a; }
+html[data-theme="dark"] .wk-parts li.zero .pn, html[data-theme="dark"] .wk-parts li.zero b { color: #ff8a7a; }
+.wk-pwarn { margin: 6px 0; padding: 7px 10px; border-radius: 8px; background: #fdecea; color: #a3271b; font-size: 12.5px; font-weight: 700; }
+html[data-theme="dark"] .wk-pwarn { background: #3a1c18; color: #ffb4a8; }
 .wk-volh { display: flex; align-items: flex-end; justify-content: space-between; gap: 4px 8px; flex-wrap: wrap; }
 .wk-volh .sub3 { margin-bottom: 4px; }
 .wk-volseg { margin-bottom: 4px; }
