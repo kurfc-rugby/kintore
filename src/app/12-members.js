@@ -75,9 +75,12 @@
       '<div class="tile-s">' + (sm.rate === null ? (m.mode === 'self' ? '自主トレは回数で見ます' : 'まだ対象日がありません') : sm.doneT + '/' + sm.targetDays + '日') + '</div></div>' +
       '<div class="tile"><div class="tile-k">週' + g + '回の連続達成</div><div class="tile-v"><span class="num">' + streak + '</span>週</div></div></div>';
     // 3つに分けて見せる：記録（カレンダー・履歴・免除）／実績（自己ベスト・称号・応援）／体（体重）
-    const tab = S.memberTab || 'rec';
-    h += '<div class="fbar"><div class="seg wide3" role="group" aria-label="表示">' + [['rec', '記録'], ['best', '実績'], ['body', '体重']].map((x) =>
+    // やった種目（任意のトレーニング内容）は、本人と幹部にだけタブを出す
+    const tabs = [['rec', '記録']].concat(loginAll() && wkCanSee(m.id) ? [['wk', 'やった種目']] : [], [['best', '実績'], ['body', '体重']]);
+    const tab = tabs.some((x) => x[0] === S.memberTab) ? S.memberTab : 'rec';
+    h += '<div class="fbar"><div class="seg wide3' + (tabs.length > 3 ? ' wide4' : '') + '" role="group" aria-label="表示">' + tabs.map((x) =>
       '<button data-act="member-tab" data-v="' + x[0] + '" aria-pressed="' + (tab === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div>';
+    if (tab === 'wk') return h + wkBlock(m);
     if (tab === 'best') {
       const pers = personalOf(m);
       return h + bestsBlock(m, pers) + badgesBlock(m, pers) + cheerBlock(m);

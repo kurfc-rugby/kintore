@@ -22,7 +22,7 @@ let tcChecks = 0;
 const tcBad = [];
 // now（サーバーの今の時刻：D-013）は読むたびに変わるので、いちばん外側の now だけ比べない
 const tcStrip = (s) => JSON.stringify(s, function (k, v) { return k === '_t' || (k === 'now' && this === s) ? undefined : v; });
-const NO_AFTER_T = { ping: 1, state: 1, login: 1, logout: 1, register: 1, viewLogin: 1, changePin: 1, clipStart: 1, clipDraft: 1, clipDraftDrop: 1, clipUpload: 1, clipVideo: 1, clips: 1, clipThumbs: 1, icons: 1, logs: 1, sessions: 1, trash: 1, feedbackList: 1, memberHistory: 1, menuArchive: 1, pushInbox: 1, pushMove: 1, clientError: 1 };
+const NO_AFTER_T = { wkPRs: 1, workouts: 1, ping: 1, state: 1, login: 1, logout: 1, register: 1, viewLogin: 1, changePin: 1, clipStart: 1, clipDraft: 1, clipDraftDrop: 1, clipUpload: 1, clipVideo: 1, clips: 1, clipThumbs: 1, icons: 1, logs: 1, sessions: 1, trash: 1, feedbackList: 1, memberHistory: 1, menuArchive: 1, pushInbox: 1, pushMove: 1, clientError: 1 };
 let afChecks = 0;
 const afBad = [];
 const api = (req) => {
@@ -1080,6 +1080,117 @@ section('同時に動いたとき（F-002）');
   ok(b1.concat(b2).indexOf('三つ目') >= 0, '取り出している間に来たお知らせも、消えずに次で取り出せる（' + b1.join('・') + '／' + b2.join('・') + '）');
   api0({ op: 'pushUnregister', sub: { endpoint: E } }); api0({ op: 'logout', token: T });
 }
+section('やったメニュー（トレーニング内容・任意）：本人が残し、本人と幹部だけが見られる');
+{
+  const lg = (name, pin) => { const x = api({ op: 'login', memberId: id[name], pin: pin }); return x && x.token; };
+  const MR = lg('森 健太', 'mori-pin-1'), IH = lg('石川 大地', 'ishi-pin-1'), MGt = lg('マネ 花子', 'manager-pin-1'), AD = lg('橋本 侑青', 'admin-pin-01'), GU = lg(gid, 'guest-pin-1') || api({ op: 'login', memberId: gid, pin: 'guest-pin-1' }).token;
+  ok(MR && IH && MGt && AD && GU, 'ログインし直せる（森・石川・マネージャー・管理者・見るだけの人）');
+  const today = api({ op: 'ping' }).today;
+  const items = [{ n: 'ベンチプレス', w: '80', r: '5', s: '3' }, { n: 'スクワット', w: 100, r: 5, s: 5 }, { n: '懸垂', w: '', r: 10, s: 3 }, { n: '', w: '', r: '', s: '' }];
+  let w = api({ op: 'saveWorkout', token: MR, date: today, items: items, note: 'ベンチが軽く感じた' });
+  ok(w.ok && w.workout.items.length === 3 && w.workout.items[0].w === 80 && w.workout.items[0].r === 5 && w.workout.items[2].w === null && w.workout.note === 'ベンチが軽く感じた', '種目・重さ・回数・セット・メモを残せる（空の行は捨てる・重さなしも可）');
+  ok(gas.sheet('トレーニング内容').data.length === 2, 'シート「トレーニング内容」に1行');
+  w = api({ op: 'saveWorkout', token: MR, date: today, items: [{ n: 'ベンチプレス', w: 82.5, r: 3, s: 2 }], note: '' });
+  ok(w.ok && gas.sheet('トレーニング内容').data.length === 2 && w.workout.items.length === 1 && w.workout.items[0].w === 82.5, '同じ日に入れ直すと上書き（1日1行）・2.5kg きざみも可');
+  api({ op: 'saveWorkout', token: MR, date: L.addDays(today, -3), items: [{ n: 'ベンチプレス', w: 75, r: 8, s: 3 }] });
+  let g = api({ op: 'workouts', token: MR });
+  ok(g.ok && g.workouts.length === 2 && g.workouts[0].d === today && g.workouts[1].d === L.addDays(today, -3), '自分の分を新しい順に読める');
+  ok(api({ op: 'workouts', token: MGt, memberId: id['森 健太'] }).workouts.length === 2, 'マネージャー（幹部）はほかの人の分も見られる');
+  ok(api({ op: 'workouts', token: AD, memberId: id['森 健太'] }).workouts.length === 2, '管理者も見られる');
+  ok(api({ op: 'workouts', token: IH, memberId: id['森 健太'] }).error === 'forbidden', 'ほかの選手は見られない');
+  ok(api({ op: 'workouts', token: GU, memberId: id['森 健太'] }).error === 'forbidden', '見るだけの人も見られない');
+  ok(api({ op: 'workouts', memberId: id['森 健太'] }).error === 'auth', 'ログインしていないと見られない');
+  ok(api({ op: 'workouts', token: MR, from: today, to: today }).workouts.length === 1, '日付で絞れる');
+  ok(api({ op: 'saveWorkout', token: MR, date: L.addDays(today, 1), items: items }).error === 'future_date', '未来の日には入れられない');
+  ok(api({ op: 'saveWorkout', token: MR, date: L.addDays(today, -61), items: items }).error === 'too_old', '60日より前の日には入れられない');
+  ok(api({ op: 'saveWorkout', token: MR, date: today, items: [{ n: '', w: 50 }] }).error === 'required', '重さだけで種目名がない行はエラー');
+  ok(api({ op: 'saveWorkout', token: MR, date: today, items: [{ n: 'ベンチ', w: -5 }] }).error === 'bad_number', 'マイナスの重さはエラー');
+  ok(api({ op: 'saveWorkout', token: MR, date: today, items: Array.from({ length: 31 }, (_, i) => ({ n: '種目' + i })) }).error === 'too_many', '種目は30個まで');
+  ok(api({ op: 'saveWorkout', token: MGt, date: today, items: items }).error === 'not_player', '選手でない人（マネージャー）は残せない');
+  ok(api({ op: 'saveWorkout', token: GU, date: today, items: items }).error === 'forbidden', '見るだけの人は残せない');
+  w = api({ op: 'saveWorkout', token: MR, date: today, items: [], note: '' });
+  ok(w.ok && w.removed && api({ op: 'workouts', token: MR }).workouts.length === 1, '種目もメモも空にして保存すると、その日の分を消す');
+  ok(gas.sheet('操作履歴').data.some((row) => row.join('|').includes('やったメニューを記録')) && gas.sheet('操作履歴').data.some((row) => row.join('|').includes('やったメニューを消した')), '操作履歴に残る');
+  ok(!('workouts' in api({ op: 'state', token: MR })), 'state には入れない（部員のページを開いたときだけ読む）');
+
+  // 2.28.1：幹部向け「この7日で自己ベストを更新した人」
+  api({ op: 'saveWorkout', token: MR, date: L.addDays(today, -20), items: [{ n: 'ベンチプレス', w: 60, r: 5, s: 3 }] });
+  api({ op: 'saveWorkout', token: MR, date: L.addDays(today, -10), items: [{ n: 'ベンチプレス', w: 70, r: 5, s: 3 }, { n: '懸垂', r: 8 }] });
+  api({ op: 'saveWorkout', token: MR, date: today, items: [{ n: 'ﾍﾞﾝﾁﾌﾟﾚｽ', w: 60, r: 10, s: 1 }, { n: 'ベンチプレス', w: 80, r: 5, s: 1 }, { n: 'デッドリフト', w: 120, r: 3, s: 3 }, { n: '懸垂', r: 10 }] });
+  let pr = api({ op: 'wkPRs', token: MGt });
+  const prM = (pr.prs || []).filter((x) => x.m === id['森 健太']);
+  ok(pr.ok && prM.some((x) => x.d === today && x.n === 'ベンチプレス' && x.w === 80 && x.pw === 75), '幹部は「この7日で自己ベストを更新した人」を見られる（ベンチ 75→80kg。同じ日に何行あってもいちばん重い行で比べる）（' + JSON.stringify(prM) + '）');
+  ok(prM.some((x) => x.n === '懸垂' && x.w === null && x.r === 10 && x.pr === 8), '重さのない種目は回数で比べる（懸垂 8→10回）');
+  ok(!prM.some((x) => x.n === 'デッドリフト'), '初めて入れた種目は「更新」に数えない');
+  ok(!prM.some((x) => x.d === L.addDays(today, -10)), '7日より前の更新は出さない');
+  ok(prM.filter((x) => x.d === today && (x.n === 'ベンチプレス' || x.n === 'ﾍﾞﾝﾁﾌﾟﾚｽ')).length === 1, '表記ゆれ（半角カナ）も同じ種目として1つにまとめる');
+  ok(api({ op: 'wkPRs', token: AD }).ok, '管理者も見られる');
+  ok(api({ op: 'wkPRs', token: IH }).error === 'forbidden' && api({ op: 'wkPRs', token: GU }).error === 'forbidden' && api({ op: 'wkPRs' }).error === 'auth', '選手・見るだけの人・ログインしていない人は見られない');
+  ok(api({ op: 'wkPRs', token: MGt, days: 31 }).prs.some((x) => x.d === L.addDays(today, -10) && x.w === 70 && x.pw === 60), '日数を変えられる（31日：60→70kg も出る）');
+}
+
+section('書く操作の印（rid）：時間切れで送り直しても二重にならない（2.28.1：対策③）／登録した直後に「未登録」と出ない');
+{
+  const lgA = api({ op: 'login', memberId: id['橋本 侑青'], pin: 'admin-pin-01' }).token;
+  const nid = id['小川 陽向'];
+  ok(api({ op: 'unregister', token: lgA, memberId: nid }).ok, '（準備）管理者が小川さんの登録を消す');
+  let st = api({ op: 'state' });
+  ok(st.people && st.people.some((p) => p.id === nid && !p.reg), 'ログインの画面に「まだ登録していない人」として出る（キャッシュに入る）');
+  const rq = { op: 'register', memberId: nid, pin: 'resend-pin-1', deviceName: 'Android', device: 'rrrrrrrrrrrrrrrr', rid: 'abcd0001abcd0001' };
+  const r1 = api(rq);
+  ok(r1.ok && r1.token, '登録できる（印つき）');
+  const r2 = api(rq);
+  ok(r2.ok && r2.again && r2.token === r1.token, '同じ印で送り直すと「この名前はもう登録されています」にならず、1回目の結果が返る（杉さんの件）');
+  ok(api(Object.assign({}, rq, { rid: 'abcd0002abcd0002' })).error === 'already', '印が違えば（わざと2回目）、今までどおり「登録済み」');
+  st = api({ op: 'state' });
+  ok(st.people.some((p) => p.id === nid && p.reg), '登録した直後のログインの画面で、もう「登録済み」になっている');
+  gas.cache.put('rid:abcd0003abcd0003', 'busy');
+  ok(api(Object.assign({}, rq, { rid: 'abcd0003abcd0003' })).error === 'busy', '1回目がまだ処理中なら「まだ処理しています」（画面は少し待って聞き直す）');
+  // 書いたあと（flush のあと）にも印を変える：書く前の印のまま古い中身を覚えた分は使われない
+  const g0 = gas.cache.get('k:pgen');
+  api({ op: 'saveBodyGoal', token: r1.token, rid: 'abcd0004abcd0004' });
+  api({ op: 'changePin', token: r1.token, oldPin: 'resend-pin-1', newPin: 'resend-pin-2', rid: 'abcd0005abcd0005' });
+  const g1 = gas.cache.get('k:pgen');
+  ok(g0 !== g1, '部員設定（暗証番号）を書くと、印（世代）が変わる');
+  const onceKeys = (src) => { const m = src.match(/const ONCE_OPS = \{([\s\S]*?)\};/); return m ? m[1].replace(/\/\/.*$/mg, '').split(',').map((x) => x.split(':')[0].trim()).filter(Boolean).sort().join(',') : ''; };
+  const fsx = require('fs'), pathx = require('path');
+  const kc = onceKeys(fsx.readFileSync(pathx.join(__dirname, '../src/app/00-core.js'), 'utf8')), ks = onceKeys(fsx.readFileSync(pathx.join(__dirname, '../gas/Code.gs'), 'utf8'));
+  ok(kc && kc === ks && kc.split(',').length >= 40, '印を付ける操作の一覧が、画面とサーバーで同じ（' + kc.split(',').length + '個）');
+  const allOps = fsx.readFileSync(pathx.join(__dirname, '../gas/Code.gs'), 'utf8').match(/case '([A-Za-z]+)': return op/g).map((x) => x.slice(6, x.indexOf("'", 6)));
+  const READS = 'ping,state,viewLogin,logout,clips,clipThumbs,clipVideo,icons,logs,memberHistory,menuArchive,trash,sessions,feedbackList,workouts,wkPRs,pushInbox,pushMove,pushRegister,pushUnregister,pushTest,clientError,clipStart,clipDraft,clipDraftDrop,clipUpload,saveRecords,saveRecordsWeek,saveWorkout'.split(',');
+  const miss = allOps.filter((o) => kc.split(',').indexOf(o) < 0 && READS.indexOf(o) < 0);
+  ok(!miss.length, '書く操作で印のないものがない（読むだけ・別の仕組みで二重を防ぐもの以外）' + (miss.length ? '：' + miss.join('、') : ''));
+}
+
+section('応援の通知はすぐ届く（2.28.1。前は1時間ごとにまとめて・夜は送らなかった）');
+{
+  const lg = (name, pin) => api({ op: 'login', memberId: id[name], pin: pin }).token;
+  const MRt = lg('森 健太', 'mori-pin-1'), IHt = lg('石川 大地', 'ishi-pin-1');
+  const EP = 'https://web.push.apple.com/cheer-now-mori';
+  ok(api({ op: 'pushRegister', token: MRt, sub: { endpoint: EP }, kinds: ['cheer'] }).ok, '（準備）森さんが「応援が届いたとき」をオン');
+  const MO = id['森 健太'];
+  gas.push.sent.length = 0;
+  delete gas.cache._all['cheerpush:' + MO];
+  let r = api({ op: 'stamp', token: IHt, target: MO, event: 'g:2026-11-16', kind: 'fire', device: 'c1c1c1c1c1c1c1c1' });
+  const sent1 = gas.push.sent.filter((x) => x.url === EP).length;
+  const msg = (api({ op: 'pushInbox', endpoint: EP }).messages || [])[0] || {};
+  ok(r.ok && r.on && sent1 === 1 && /応援が届きました/.test(msg.title) && /🔥/.test(msg.title) && /石川 大地 さんから/.test(msg.body), 'スタンプを押すと、その場で本人に「応援が届きました 🔥」（石川 大地 さんから）が届く（' + JSON.stringify(msg).slice(0, 120) + '）');
+  r = api({ op: 'stamp', token: IHt, target: MO, event: 'g:2026-11-16', kind: 'clap', device: 'c1c1c1c1c1c1c1c1' });
+  ok(r.ok && gas.push.sent.filter((x) => x.url === EP).length === 1, '続けて押しても、同じ人への通知は1分に1回まで');
+  delete gas.cache._all['cheerpush:' + MO];
+  r = api({ op: 'stamp', token: IHt, target: MO, event: 'g:2026-11-16', kind: 'party', device: 'c1c1c1c1c1c1c1c1' });
+  ok(gas.push.sent.filter((x) => x.url === EP).length === 2, '1分たてば、また届く');
+  delete gas.cache._all['cheerpush:' + MO];
+  r = api({ op: 'stamp', token: IHt, target: MO, event: 'g:2026-11-16', kind: 'party', device: 'c1c1c1c1c1c1c1c1' });
+  ok(r.ok && r.on === false && gas.push.sent.filter((x) => x.url === EP).length === 2, 'スタンプを取り消したときは届かない');
+  delete gas.cache._all['cheerpush:' + MO];
+  r = api({ op: 'stamp', token: MRt, target: MO, event: 'g:2026-11-16', kind: 'star', device: 'd2d2d2d2d2d2d2d2' });
+  ok(r.ok && gas.push.sent.filter((x) => x.url === EP).length === 2, '自分で自分に押したときは届かない');
+  gas.push.sent.length = 0;
+  gas.run('pushHourly');
+  ok(!gas.push.sent.some((x) => x.url === EP), '1時間ごとの処理では、もう応援をまとめて送らない（二重に届かない）');
+}
+
 section('シートのキャッシュ');
 ok(afChecks > 10 && !afBad.length, '書いたあとに一緒に返す最新の情報は、読み直したものと同じ（' + afChecks + '回）' + (afBad.length ? '：違い ' + afBad.slice(0, 6).join(' / ') : ''));
 ok(tcChecks > 20 && !tcBad.length, 'キャッシュから読んだ state は、シートから読んだものと同じ（' + tcChecks + '回）' + (tcBad.length ? '：違い ' + tcBad.slice(0, 5).join(' / ') : ''));

@@ -12,7 +12,7 @@
     const ranked = rk.filter((r) => r.rank !== null);
     const prevWord = (S.kind === 'week' ? '前の週' : '前の月') + (pvTo !== pv.to ? 'の同じ時点' : '');
     const t = cur.team;
-    let h = rosterDownBanner() + promoBanner() + backupErrBanner() + rateTripBanner() + pinReqBanner() + newRegBanner() + exReqBanner() + selfCard() + homeClips() + periodBar();
+    let h = rosterDownBanner() + promoBanner() + backupErrBanner() + rateTripBanner() + pinReqBanner() + newRegBanner() + exReqBanner() + selfCard() + homeClips() + homeWkPR() + periodBar();
     h += '<section class="board" aria-label="部全体の状況"><svg class="board-streaks" viewBox="25 40 85 66" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href="#jk-streaks"/></svg>' +
       '<div class="board-main"><div class="board-k">部全体の実施回数</div>' +
       '<div class="board-v"><span class="num" data-count="' + t.done + '">' + t.done + '</span><span class="unit">回</span></div>' +

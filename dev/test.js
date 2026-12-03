@@ -745,15 +745,14 @@ section('通知（Web Push）');
   gas.run('setupPush'); gas.run('setupPush');
   ok(gas.push.triggers.length === 1, '1時間ごとのトリガーは1つだけ入る（何度実行しても）');
   gas.clock.offset += 60000;
-  api({ op: 'stamp', target: p.id, event: 'g:2026-11-09', kind: 'fire', device: '1234567890abcdef1234', from: id['村上 樹'] });
-  api({ op: 'stamp', target: p.id, event: 'g:2026-11-09', kind: 'clap', device: '1234567890abcdef5678' });
-  gas.clock.offset += 60000;
   gas.push.sent.length = 0;
-  gas.run('pushHourly');
+  api({ op: 'stamp', target: p.id, event: 'g:2026-11-09', kind: 'fire', device: '1234567890abcdef1234', from: id['村上 樹'] });
   let box = api({ op: 'pushInbox', endpoint: EP }).messages;
-  ok(gas.push.sent.length === 1 && box.length === 1 && /🔥/.test(box[0].title) && /👏/.test(box[0].title) && /村上 樹/.test(box[0].body), '応援が届くと、本人の端末に1時間ごとにまとめて通知（送った人の名前つき）');
+  ok(gas.push.sent.length === 1 && box.length === 1 && /🔥/.test(box[0].title) && /村上 樹/.test(box[0].body), '応援が届くと、すぐ本人の端末に通知（送った人の名前つき。2.28.1）');
+  api({ op: 'stamp', target: p.id, event: 'g:2026-11-09', kind: 'clap', device: '1234567890abcdef5678' });
+  ok(gas.push.sent.length === 1, '続けて届いた応援は、1分に1回まで（何度も鳴らない）');
   gas.push.sent.length = 0; gas.run('pushHourly');
-  ok(gas.push.sent.length === 0, '同じ応援で二度は通知しない');
+  ok(gas.push.sent.length === 0, '1時間ごとの処理では、もう応援を送らない（二度は通知しない）');
   // 土曜18時の「今週あと○回」
   gas.setToday('2026-11-14'); gas.clock.offset += 6 * 3600000; // 土曜 18時台
   const wk = api({ op: 'state' }).records.filter((x) => x[0] === p.id && x[1] >= '2026-11-09' && x[2] === 1).length;
@@ -1455,13 +1454,13 @@ section('版のちがい（F-004・F-005・F-008）');
   ok(L.newerVersion('2.27.3-t12', '2.27.3-t11') && L.newerVersion('2.28.0', '2.27.9') && L.newerVersion('2.27.10', '2.27.9'), '版の比べ方：数字のかたまりを数として比べる（2.27.10 は 2.27.9 より新しい）');
   ok(!L.newerVersion('2.27.3', '2.27.3') && !L.newerVersion('2.27.2', '2.27.3') && !L.newerVersion('', '2.27.3'), '同じ版・古い版・空のときは「新しい」としない');
   const sv = gas.props.getProperty('SCHEMA');
-  ok(sv === '12', 'シートの形の版が記録されている');
+  ok(sv === '13', 'シートの形の版が記録されている');
   gas.props.setProperty('SCHEMA', '99'); gas.forget();
   api({ op: 'state' });
   ok(gas.props.getProperty('SCHEMA') === '99', 'シートの形の版が、このコードより新しいときは、作り直さない（古い版のコードに戻したとき：F-004）');
-  gas.props.setProperty('SCHEMA', '11'); gas.forget();
+  gas.props.setProperty('SCHEMA', '12'); gas.forget();
   api({ op: 'state' });
-  ok(gas.props.getProperty('SCHEMA') === '12', 'シートの形の版が古いときは、いまの版に直す');
+  ok(gas.props.getProperty('SCHEMA') === '13', 'シートの形の版が古いときは、いまの版に直す');
   // 知らせの TTL は受け箱（6時間）に合わせる
   const t = api({ op: 'state', token: A }).today;
   gas.push.sent.length = 0;

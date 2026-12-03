@@ -37,7 +37,7 @@
       ])) +
       '<table class="htable"><thead><tr><th>通知</th><th>いつ</th></tr></thead><tbody>' +
       '<tr><td><b>今週あと○回</b><small>まだ週' + goal() + '回に届いていない本人だけ</small></td><td>土曜18時・日曜9時</td></tr>' +
-      '<tr><td><b>応援が届いた</b><small>だれからか・どのスタンプか</small></td><td>1時間ごとにまとめて（夜10時〜朝7時は送らない）</td></tr>' +
+      '<tr><td><b>応援が届いた</b><small>だれからか・どのスタンプか</small></td><td>届いたらすぐ（続けて届いたときは1分に1回まで）</td></tr>' +
       (loginAll() ? '<tr><td><b>動画が取り消された</b><small>本人だけ。理由つき</small></td><td>取り消されたらすぐ</td></tr>' +
         '<tr><td><b>動画の確認</b><small>幹部だけ。確認待ちの動画・「審議」</small></td><td>届いたらすぐ</td></tr>' +
         '<tr><td><b>免除の申し込み</b><small>主将・副主将・管理者だけ</small></td><td>届いたらすぐ</td></tr>' +
@@ -116,7 +116,7 @@
         '<li><b>実績</b>：自己ベスト（通算・いちばん長い連続・いちばん多い月／週）、<b>称号のメダル</b>（全20種。押すと取った日と応援）、届いた応援</li>' +
         '<li><b>体重</b>：体重のグラフ、目標体重、重さの目安（入力は幹部）</li></ul>'],
       ['cheer', 'all', '応援スタンプを送る', loginAll() ? '「＋」から9種類' : '「＋」から9種類。ログインなしでOK',
-        steps(['ホームの<b>「最近の達成」</b>の「＋応援」、または部員ページの<b>称号</b>の下のスタンプを押す', '数字が増えれば送れています。<b>もう一度押すと取り消し</b>', '相手が通知をオンにしていれば、1時間ごとにまとめて「応援が届きました」が届きます（夜10時〜朝7時は送りません）']) +
+        steps(['ホームの<b>「最近の達成」</b>の「＋応援」、または部員ページの<b>称号</b>の下のスタンプを押す', '数字が増えれば送れています。<b>もう一度押すと取り消し</b>', '相手が通知をオンにしていれば、すぐに「応援が届きました」が届きます']) +
         tip((loginAll() ? 'ログインした人の名前で「○○さんから」と伝わります（見るだけの人は名前なし）。' : '自分の名前を選んでおくと「○○さんから」と伝わります。') + '自分あてのスタンプは押せません。')],
       loginAll() ? ['new', 'all', '新しくなったところ', '動画で記録・全員ログイン・アイコン・免除の申し込み',
         '<ul class="dots"><li><b>動画で「実施した」</b>：選手は筋トレをしたらアプリで2秒の動画を送ります。送るとその日は「実施した」になります（マネージャーが押さなくてよくなりました）</li>' +
@@ -416,7 +416,7 @@
     document.body.classList.add('sheet-open');
     const b = $('#guide-root [autofocus]'); if (b) b.focus();
   }
-  function closeGuide() { $('#guide-root').innerHTML = ''; store.set('guided', GUIDE_REV); if (!$('#sheet-root').innerHTML) document.body.classList.remove('sheet-open'); if (S.data && !S.data.locked) render(); }
+  function closeGuide() { $('#guide-root').innerHTML = ''; if (!+store.get('guided', 0)) store.set('newsSeen', NEWS_REV); store.set('guided', GUIDE_REV); if (!$('#sheet-root').innerHTML) document.body.classList.remove('sheet-open'); if (S.data && !S.data.locked) render(); }
 
   // ---------- 実際の画面を指して案内する（ツアー） ----------
   // 1ステップ = { r: 画面, prep: 画面を開く前の準備, sel: 光らせる所（CSSセレクタ・配列・関数）, t: 見出し, p: 説明 }
@@ -628,7 +628,7 @@
     }
     tip.style.left = tx / k + 'px'; tip.style.top = ty / k + 'px';
   }
-  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__tourEl = () => TOUR && TOUR.el; window.__clipCacheClear = () => { S.clipCache = {}; S.clipErr = {}; }; window.__guideOpen = (i, fakePush) => { if (fakePush && !PUSH.endpoint) PUSH.endpoint = 'https://example.invalid/dev'; openGuide(i); return guideList().length; }; window.__setupOpen = (i) => { openSetup(() => {}); if (SETUP && i) setupGo(i); return SETUP ? SETUP.list.length : 0; }; window.__clipThumbReset = () => { S.clipThumb = {}; THUMB.asked = {}; }; window.__api = (op, payload, opt) => api(op, payload, opt); window.__net = () => ({ n: NET.n, bg: NET.bg, q: NET.q.length }); window.__render = () => { const t = performance.now(); render(); return performance.now() - t; }; } // 開発時のテスト用
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__tourEl = () => TOUR && TOUR.el; window.__clipCacheClear = () => { S.clipCache = {}; S.clipErr = {}; }; window.__guideOpen = (i, fakePush) => { if (fakePush && !PUSH.endpoint) PUSH.endpoint = 'https://example.invalid/dev'; openGuide(i); return guideList().length; }; window.__setupOpen = (i) => { openSetup(() => {}); if (SETUP && i) setupGo(i); return SETUP ? SETUP.list.length : 0; }; window.__clipThumbReset = () => { S.clipThumb = {}; THUMB.asked = {}; }; window.__api = (op, payload, opt) => api(op, payload, opt); window.__net = () => ({ n: NET.n, bg: NET.bg, q: NET.q.length }); window.__render = () => { const t = performance.now(); render(); return performance.now() - t; }; window.__reload = async () => { await loadState(); render(); }; window.__wkFromMenu = (t, d) => wkFromMenu(t, d); window.__lastLoadAgo = (ms) => { S.lastLoad = Date.now() - ms; }; window.__camState = () => ({ stream: !!CAM.stream, live: !!(CAM.stream && CAM.stream.getTracks().some((t) => t.readyState === 'live')), paused: !!document.querySelector('[data-act="cam-resume"]') }); } // 開発時のテスト用
   function endTour(done) {
     if (!TOUR) return;
     const t = TOUR; TOUR = null;
@@ -648,7 +648,7 @@
   function afterLogin() {
     setTimeout(() => {
       if (gated() || TOUR || $('#guide-root').innerHTML || $('#sheet-root').innerHTML) return;
-      if (guideDue()) openGuide(0); else if (!maybeIconAsk()) maybeRoleTour();
+      if (guideDue()) openGuide(0); else if (!maybeNews() && !maybeIconAsk()) maybeRoleTour();
     }, 900);
   }
 
@@ -733,6 +733,47 @@
       '<p class="hint">' + (on ? '届くもの' : 'オンにすると届くもの') + '：' + kinds.map((k) => k[1]).join('・') + '。いらないものは「設定」→「通知」で外せます。' + (kinds.some((k) => k[0] === 'clipnew') ? '<b>みんなの動画</b>は、だれかが出すたびに届くので数が多くなります。多いと感じたら、これだけ外してください。' : '') + '</p>';
   }
   /** もう登録している人で、アイコンがまだの人に1回だけ聞く（この端末で1回） */
+  // ---------- 新しくなったこと（2.28.1）：本番に新しい機能を出したとき、前から使っている人に1回だけ知らせる ----------
+  // 新しい機能を出すたびに NEWS の先頭に1つ足して NEWS_REV を上げる。はじめて使う人（紹介を見る人）には出さない
+  // who：'player'＝選手だけ・'staff'＝幹部だけ・'all'＝全員（見るだけの人を除く）
+  const NEWS_REV = 1;
+  const NEWS = [
+    { rev: 1, date: '2026-12', title: 'やったメニューを残せるようになりました', items: [
+      { who: 'player', i: 'plus', t: 'やったメニューを残せます（任意）', p: '今日の動画を出したあと、ホームに<b>「今日やったメニューも記録しますか？」</b>が出ます。種目・重さ・回数・セットを入れられます。入れなくても「実施した」は動画で付きます。見られるのは<b>自分と幹部だけ</b>です。' }
+    ] }
+  ];
+  function newsItems(n) {
+    const m = me(), pl = !!mePlayer(), st = !!(m && m.perm !== 'guest' && can('anyStaff'));
+    return n.items.filter((x) => x.who === 'all' ? !!(m && m.perm !== 'guest') : x.who === 'player' ? pl : st);
+  }
+  /** 前から使っている人に、まだ見ていない「新しくなったこと」を出す。出したら true */
+  function maybeNews() {
+    const m = me();
+    if (!loginAll() || !m || m.perm === 'guest' || m.mustChange || TOUR || SETUP || gated() || $('#guide-root').innerHTML || $('#sheet-root').innerHTML) return false;
+    if (!+store.get('guided', 0)) return false; // はじめて使う人には出さない（紹介を閉じたときに見たことにする）
+    if ((+store.get('newsSeen', 0) || 0) >= NEWS_REV) return false;
+    const n = NEWS.find((x) => x.rev > (+store.get('newsSeen', 0) || 0) && newsItems(x).length);
+    if (!n) { store.set('newsSeen', NEWS_REV); return false; }
+    openNews(n);
+    return true;
+  }
+  function openNews(n) {
+    n = n || NEWS[0];
+    const items = newsItems(n);
+    $('#guide-root').innerHTML = '<div class="guide-bg"></div><section class="guide news" role="dialog" aria-modal="true" aria-label="新しくなったこと">' +
+      '<div class="guide-i" aria-hidden="true">' + icon('star') + '</div><h2>' + esc(n.title) + '</h2>' +
+      '<p class="news-v">アプリが新しくなりました（' + esc(n.date.replace('-', '年').replace(/^(\d+年)0?/, '$1')) + '月）</p>' +
+      '<ul class="news-l">' + items.map((x) => '<li><span class="news-ic" aria-hidden="true">' + icon(x.i) + '</span><div><b>' + esc(x.t) + '</b><p>' + x.p + '</p></div></li>').join('') + '</ul>' +
+      '<div class="actions"><button class="btn primary" data-act="news-close" autofocus>わかりました</button></div>' +
+      '<p class="guide-n">あとからでも「設定」→「新しくなったこと」で見られます</p></section>';
+    document.body.classList.add('sheet-open');
+    store.set('newsSeen', NEWS_REV);
+    const b = $('#guide-root [autofocus]'); if (b) b.focus({ preventScroll: true }); // 長いときも、上（見出し）から読めるように
+    const g = $('#guide-root .guide'); if (g) g.scrollTop = 0;
+  }
+  window.__news = () => openNews();
+  /** 設定に「新しくなったこと」を出すか（その人に見せる中身があるときだけ） */
+  const newsAny = () => !!(loginAll() && me() && me().perm !== 'guest' && newsItems(NEWS[0]).length);
   function maybeIconAsk() {
     const m = me(), mm = m && memberById(m.id);
     if (!iconsOn() || !m || m.perm === 'guest' || !mm || mm.ic || store.get('iconAsk', 0) || TOUR || SETUP || gated() || $('#guide-root').innerHTML || $('#sheet-root').innerHTML) return false;

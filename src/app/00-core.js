@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.27.7';
+  const VERSION = '2.28.1';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -177,7 +177,7 @@
   const PUSH = { endpoint: null, ready: false };
   const PUSH_KINDS = [
     ['goal', '今週あと○回のお知らせ', '土曜18時・日曜9時。まだ届いていない週だけ', 'self'],
-    ['cheer', '応援が届いたとき', '1時間ごとにまとめて。夜10時〜朝7時は送りません', 'self'],
+    ['cheer', '応援が届いたとき', '届いたらすぐ（続けて届いたときは1分に1回まで）', 'self'],
     ['milestone', '記録の節目', '連続達成が自己ベストに並んだ・更新した、通算○回になったとき', 'self'],
     ['menu', '新しいメニューが出たとき', '自分が対象のメニューだけ', 'self'],
     ['pinreq', '管理者へのお知らせ', '管理者だけ。部員の登録・暗証番号の再発行の依頼・要望や不具合が届いたらすぐ', 'admin'],
@@ -414,11 +414,16 @@
 
   // ---------- 通信 ----------
   // 待つ時間の上限（電波が弱くて返事が来ないとき、ずっと待たない）。読むだけは15秒、保存などは30秒
-  const READ_OPS = { state: 1, memberHistory: 1, logs: 1, feedbackList: 1, sessions: 1, trash: 1, menuArchive: 1, clips: 1, clipVideo: 1 };
-  const RESEND_OK = { saveRecords: 1, saveRecordsWeek: 1 }; // 送り直しても二重にならない
+  const READ_OPS = { workouts: 1, wkPRs: 1, state: 1, memberHistory: 1, logs: 1, feedbackList: 1, sessions: 1, trash: 1, menuArchive: 1, clips: 1, clipVideo: 1 };
+  const RESEND_OK = { saveRecords: 1, saveRecordsWeek: 1, saveWorkout: 1 }; // 送り直しても二重にならない
   // 押し直しても二重にできない操作（作るもの：A-012）。同じ中身で送り直すときは同じ印（rid）を付け、サーバーは2回目に1回目の結果を返す。
   // 返事が来たら（うまくいった・中身のまちがい）印を捨てる。時間切れ・通信のエラー・混雑のときだけ残す（押し直しのため）。サーバーの ONCE_OPS と同じ
-  const ONCE_OPS = { saveMenu: 1, copyMenu: 1, saveTemplate: 1, saveExempt: 1, saveExercise: 1, importExercises: 1, guestSave: 1, feedback: 1, exemptRequest: 1, saveBody: 1 };
+  // 2.28.1：書く操作は全部この印を付ける（対策③）。印があるので、時間切れ・混雑のときは自動で送り直す（二重にならない）
+  const ONCE_OPS = { saveMenu: 1, copyMenu: 1, saveTemplate: 1, saveExempt: 1, saveExercise: 1, importExercises: 1, guestSave: 1, feedback: 1, exemptRequest: 1, saveBody: 1,
+    register: 1, login: 1, changePin: 1, unregister: 1, regsAck: 1, clipFlag: 1, clipCancel: 1, clipApprove: 1, setIcon: 1, resetIcon: 1,
+    exemptDecide: 1, exemptCancel: 1, guestDelete: 1, deleteRecord: 1, restoreRecord: 1, deleteMenu: 1, deleteTemplate: 1, saveMember: 1, bulkMembers: 1,
+    importMembers: 1, setMemberActive: 1, promote: 1, deleteExempt: 1, resetPin: 1, saveSettings: 1, deleteBody: 1, saveBodyGoal: 1, deleteExercise: 1,
+    stamp: 1, pinRequest: 1, dismissPinRequest: 1, logoutSession: 1, bulkPerms: 1, feedbackDone: 1 };
   const RIDS = new Map();
   // サーバーの時計とのずれ（D-013）。返事に now（サーバーの今の時刻）があれば、往復の真ん中の時刻と比べて覚える。
   // 「今日」と撮った時刻はサーバーの時計で決める（スマホの時計がずれていても、0時の前後に撮れない・日曜の夜の分が次の週に入る、にならないように）
@@ -471,8 +476,44 @@
   // スマホでアプリを裏から戻した直後などは、前のつながりが切れたままで返事が来ないことがある。新しく送り直すと、たいてい数秒で返る。
   // Google 側で、受け取った通信が動かないまま返事が来ないことがある（2026-12-01 の実測で4回に1回。実行数に「失敗・0秒」と出るもの）。
   // ふだんは4秒以内に返るので、8秒待って返事がなければ止まったとみなして送り直す。やり直しは2回まで（8秒→10秒→12秒）
-  const TIMEOUT_RETRY = { state: 1, memberHistory: 1, logs: 1, feedbackList: 1, sessions: 1, trash: 1, menuArchive: 1, clips: 1, ping: 1 };
+  const TIMEOUT_RETRY = { workouts: 1, wkPRs: 1, state: 1, memberHistory: 1, logs: 1, feedbackList: 1, sessions: 1, trash: 1, menuArchive: 1, clips: 1, ping: 1 };
   const TRY_MS = [8000, 10000, 12000];
+  // 書く操作（印つき・送り直しても二重にならないもの）の待ち時間と、やり直しの回数（2.28.1：対策③）。
+  // 書く操作は読むより時間がかかる（登録は6〜8秒、ほかの人の保存を待つこともある）ので長めに待つ。
+  // 1回目がサーバーでまだ動いているときは「処理中」と返るので、少し待って聞き直す（終わっていれば1回目の結果が返る）
+  const W_TRY_MS = [15000, 15000, 20000];
+  // ---------- アプリが裏に回ったら、途中の通信を残さない（2.28.1：スクリーンタイムが何時間も数えられる件） ----------
+  // iPhone はアプリを裏で止める。途中の通信が残ったまま止まると、その間ずっと「使っている」と数えられることがある
+  // （通知で一瞬起こされたときに始めた読み込みが、次に起こされるまで何時間も残っていた：2026-12-03 調査）。
+  // 裏に回ったら打ち切り、表示に戻ったら送り直す（読むもの・印のある書く操作・上書きの保存は、送り直しても二重にならない）。
+  // 動画を送る流れ（下書き・①・動画）は今までどおり（送り終わるまで画面を開いておく前提・自分でやり直す仕組みがある）
+  const INFLIGHT = new Set();
+  const KEEP_IN_BG = { clipStart: 1, clipDraft: 1, clipDraftDrop: 1, clipUpload: 1, clientError: 1, pushInbox: 1 };
+  function abortInflight() { INFLIGHT.forEach((f) => { f.hidden = true; try { f.ctl.abort(); } catch (e) { /* noop */ } }); }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') abortInflight(); });
+  window.addEventListener('pagehide', abortInflight);
+  /** 本当に画面に出ているか：表示中で、しかも画面の描き直し（requestAnimationFrame）が1秒以内に来る。
+   *  ロック画面が点いただけ（通知）・止められる直前は描き直しが来ないので false */
+  function onScreen(ms) {
+    return new Promise((ok) => {
+      if (document.visibilityState !== 'visible') { ok(false); return; }
+      let done = false;
+      const fin = (v) => { if (!done) { done = true; ok(v && document.visibilityState === 'visible'); } };
+      requestAnimationFrame(() => requestAnimationFrame(() => fin(true)));
+      setTimeout(() => fin(false), ms || 1000);
+    });
+  }
+  /** 本当に画面に出るまで待つ（裏で打ち切った通信を送り直す前） */
+  function whenOnScreen() {
+    return new Promise((ok) => {
+      const tryIt = async () => { if (await onScreen()) { document.removeEventListener('visibilitychange', h); ok(); } };
+      const h = () => { if (document.visibilityState === 'visible') setTimeout(tryIt, 300); };
+      document.addEventListener('visibilitychange', h);
+      tryIt();
+    });
+  }
+  const W_BUSY_WAIT = [2000, 3500, 5000, 7000];
+  const autoResend = (op) => !!(RESEND_OK[op] || ONCE_OPS[op]);
   async function api(op, payload, opt) {
     let ridKey = '';
     if (ONCE_OPS[op]) {
@@ -481,21 +522,32 @@
       payload = Object.assign({}, payload, { rid: RIDS.get(ridKey) });
     }
     const free = await netTake(!!(opt && opt.bg) || !!BG_OPS[op]);
-    let timedOut = 0;
+    const W = autoResend(op) && !TIMEOUT_RETRY[op];
+    const tries = TIMEOUT_RETRY[op] ? TRY_MS : W ? W_TRY_MS : null;
+    let timedOut = 0, netErr = 0;
     const t0 = Date.now();
     try {
       for (let k = 0; ; k++) {
         try {
-          const r = await apiOnce(op, payload, TIMEOUT_RETRY[op] ? TRY_MS[timedOut] : 0);
+          const r = await apiOnce(op, payload, tries ? tries[timedOut] : 0);
           if (ridKey) RIDS.delete(ridKey);
-          if (timedOut) reportNet(op, 'やり直しで読めた', Date.now() - t0);
+          if (timedOut || netErr) reportNet(op, (W ? '書く操作・' : '') + 'やり直しで' + (W ? 'できた' : '読めた'), Date.now() - t0);
           return r;
         } catch (e) {
+          // 裏に回って打ち切った：表示に戻るまで待って送り直す（数えない）。送り直して二重になる操作は、ここでエラーにする
+          if (e && e.code === 'hidden') {
+            if (!(READ_OPS[op] || op === 'ping' || autoResend(op))) { if (ridKey) RIDS.delete(ridKey); throw { code: 'network', message: '通信が途中で止まりました（アプリが裏に回りました）。もう一度試してください。' }; }
+            await whenOnScreen(); k--; continue;
+          }
           if (ridKey && !(e && (e.code === 'network' || e.code === 'timeout' || e.busy))) RIDS.delete(ridKey);
-          if (e && e.code === 'timeout' && TIMEOUT_RETRY[op] && timedOut < TRY_MS.length - 1) { timedOut++; k--; continue; } // すぐに送り直す（待たない）
-          if (e && e.code === 'timeout' && timedOut) reportNet(op, 'やり直しても読めなかった', Date.now() - t0);
-          if (!(e && e.busy) || !RETRY_OK[op] || k >= RETRY_WAIT.length) throw e;
-          await new Promise((ok) => setTimeout(ok, RETRY_WAIT[k] + Math.random() * 1500)); // みんなが同じ時刻にやり直さないよう、少しずらす
+          if (e && e.code === 'timeout' && tries && timedOut < tries.length - 1) { timedOut++; k--; continue; } // すぐに送り直す（待たない）
+          if (e && e.code === 'timeout' && timedOut) reportNet(op, (W ? '書く操作・' : '') + 'やり直してもだめだった', Date.now() - t0);
+          // 書く操作：電波が一瞬切れた（届かなかった）ときは、1.5秒待って1回だけ送り直す（印があるので二重にならない）
+          if (W && e && e.code === 'network' && !e.busy && !netErr) { netErr++; k--; await new Promise((ok) => setTimeout(ok, 1500)); continue; }
+          // 1回目がまだサーバーで動いている（印の「処理中」）ときは長めに待つ。混雑・エラー画面はこれまでと同じ回数だけ
+          const waits = W && e && /前に押した分/.test(e.message || '') ? W_BUSY_WAIT : RETRY_WAIT;
+          if (!(e && e.busy) || !(RETRY_OK[op] || W) || k >= waits.length) throw e;
+          await new Promise((ok) => setTimeout(ok, waits[k] + Math.random() * 1500)); // みんなが同じ時刻にやり直さないよう、少しずらす
         }
       }
     } finally { free(); }
@@ -508,21 +560,25 @@
     if (AFTER_OPS[op] && S.data && S.data.range && S.data.today === todaySrv()) body.after = { from: S.data.range.from, to: S.data.range.to };
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
     const timer = ctl ? setTimeout(() => ctl.abort(), waitMs || (op === 'clipUpload' || op === 'clipVideo' ? 60000 : READ_OPS[op] || op === 'ping' ? 15000 : 30000)) : 0;
+    const fl = ctl && !KEEP_IN_BG[op] ? { ctl: ctl, hidden: false } : null;
+    if (fl) INFLIGHT.add(fl);
     let res, j;
     const t0 = Date.now();
     try {
       try {
         res = await fetch(API, { method: 'POST', body: JSON.stringify(body), redirect: 'follow', signal: ctl ? ctl.signal : undefined });
       } catch (e) {
+        if (fl && fl.hidden) throw { code: 'hidden', message: 'アプリが裏に回ったので、通信を止めました。' };
         if (ctl && ctl.signal.aborted) throw timeoutError(op);
         throw { code: 'network', message: '通信できませんでした。電波の状態を確認して、もう一度試してください。' };
       }
       try { j = await res.json(); } catch (e) {
+        if (fl && fl.hidden) throw { code: 'hidden', message: 'アプリが裏に回ったので、通信を止めました。' };
         if (ctl && ctl.signal.aborted) throw timeoutError(op);
         // Google のエラー画面（HTML）：同時に動ける数の上限など、混んでいるとき（busy＝やり直してよいことがある）
         throw { code: 'network', busy: true, message: 'サーバーから正しい返事がありませんでした。少し待ってもう一度試してください。' };
       }
-    } finally { clearTimeout(timer); }
+    } finally { clearTimeout(timer); if (fl) INFLIGHT.delete(fl); }
     if (j && typeof j.now === 'number') clockSet(j.now, t0, Date.now());
     else if (j && j._state && typeof j._state.now === 'number') clockSet(j._state.now, t0, Date.now());
     if (!j.ok) throw { code: j.error, busy: j.error === 'busy', message: j.message || 'エラーが起きました。' };
@@ -563,6 +619,7 @@
     checkServerVersion(d);
     const gate = d.locked || d.needLogin;
     S.idx = gate ? null : L.buildIndex(d);
+    if (!gate && d.loginAll) clipCacheSync(); // 読み込み済みの動画の一覧を、新しい state にそろえる
     // 全員ログイン（setlog）：「わたし」はログインした本人だけ。選手なら自分の名前を自動で選び、選手でない人（幹部・見るだけ）は、
     // 前の版でこの端末に選んでいた名前を消す（名前を選ぶ画面はもう無いので、残ると別の人が「わたし」になる）
     if (d.loginAll && d.me) {

@@ -1749,3 +1749,84 @@ a.tap { display: inline-block; min-height: 24px; padding: 3px 1px; }
 }
 @media (max-width: 400px) { html[data-size="l"] .brand-t { display: none; } }
 .top-title > span.two { white-space: normal; word-break: keep-all; overflow-wrap: normal; line-height: 1.15; text-align: right; }
+
+/* ---- やったメニュー（任意のトレーニング内容：2.28.0） ---- */
+.seg.wide4 button { font-size: 12.5px; padding-left: 4px; padding-right: 4px; white-space: nowrap; }
+.wk-cta { display: flex; align-items: center; gap: 6px; margin: 2px 0 10px; font-size: 13px; font-weight: 700; color: var(--enji); }
+.wk-cta svg { width: 16px; height: 16px; }
+.wk-src { margin: 0 0 12px; }
+.wk-src-h { font-size: 12px; font-weight: 700; color: var(--sub); margin: 0 0 6px; }
+.wk-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.wk-chip { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 12px; border: 1.5px solid var(--enji); border-radius: 10px; background: var(--paper); color: var(--text); text-align: left; cursor: pointer; max-width: 100%; }
+.wk-chip b { font-size: 13px; color: var(--enji); overflow-wrap: anywhere; }
+.wk-chip small { font-size: 11px; color: var(--sub); }
+.wk-chip:active { background: var(--enji-tint); }
+.wk-rows { list-style: none; margin: 0 0 8px; padding: 0; }
+.wk-row { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.wk-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.form .wk-top input[type="text"] { margin: 0; min-height: 42px; }
+.wk-del { width: 36px; height: 36px; border: 0; border-radius: 50%; background: var(--xbtn); color: var(--sub); font-size: 18px; line-height: 1; cursor: pointer; }
+.wk-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
+.form .wk-nums label { display: flex; align-items: center; gap: 3px; margin: 0; font-size: 12px; font-weight: 700; color: var(--sub); min-width: 0; }
+.form .wk-nums label span { white-space: nowrap; flex: none; }
+.form .wk-nums input[type="number"] { flex: 1 1 auto; min-width: 0; width: auto; margin: 0; min-height: 40px; padding: 6px 6px; font-size: 16px; text-align: right; }
+.wk-add { margin: 0 0 14px; }
+.wk-add svg { width: 14px; height: 14px; }
+.wk-best li { padding: 0; }
+.wk-exbtn { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: 6px; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: inherit; text-align: left; cursor: pointer; font: inherit; }
+.wk-exbtn small { grid-column: 1 / -1; font-size: 10.5px; color: var(--sub); }
+.wk-best li.on { box-shadow: inset 0 0 0 2px var(--enji); }
+.wk-hist { list-style: none; margin: 8px 0 0; padding: 0; }
+.wk-hist > li { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.wk-hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.wk-items { list-style: none; margin: 4px 0 0; padding: 0; font-size: 13px; }
+.wk-items li { display: flex; flex-wrap: wrap; gap: 2px 8px; padding: 2px 0; }
+.wk-items span { color: var(--sub); }
+.wk-note { margin: 4px 0 0; font-size: 12px; color: var(--sub); white-space: pre-wrap; }
+/* ---- やったメニュー 2.28.1：動画のあとの「記録しますか？」・履歴（日ごと・種目ごと）・重さを変えたセット・下書き・自己ベスト ---- */
+.wk-ask { margin: 4px 0 12px; padding: 12px; border: 1.5px solid var(--enji); border-radius: 12px; background: var(--enji-tint); }
+.wk-ask p { margin: 0 0 10px; font-size: 13.5px; line-height: 1.55; }
+.wk-ask p b { display: block; font-size: 14px; color: var(--enji); }
+.wk-ask p small { display: block; margin-top: 2px; font-size: 11.5px; color: var(--sub); }
+.wk-ask-b { display: flex; justify-content: flex-end; gap: 8px; }
+.wk-ask-b svg { width: 14px; height: 14px; }
+.wk-src-t { font-size: 13px; font-weight: 700; margin: 0 0 6px; }
+.wk-sg { margin: 0 0 10px; }
+.wk-src-h small { margin-left: 6px; font-weight: 400; }
+.wk-chip.wk-more { justify-content: center; border-style: dashed; color: var(--enji); font-size: 12px; font-weight: 700; }
+.wk-row.wk-cont { padding-top: 4px; margin-left: 14px; border-left: 3px solid var(--enji-tint); padding-left: 8px; }
+.wk-row.wk-cont .wk-n { font-size: 13px; color: var(--sub); }
+.wk-split { display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; font-size: 12px; color: var(--enji); }
+.wk-split svg { width: 12px; height: 12px; }
+.wk-restored { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0 0 10px; padding: 8px 10px; border-radius: 8px; background: var(--enji-tint); font-size: 12.5px; }
+.wk-restored svg { width: 15px; height: 15px; flex: none; color: var(--enji); }
+.wk-restored span { flex: 1 1 160px; }
+.wk-pr { display: inline-block; padding: 0 6px; border-radius: 6px; background: var(--enji); color: #fff; font-size: 10.5px; font-style: normal; font-weight: 700; line-height: 1.6; }
+.wk-cele { text-align: center; }
+.wk-cele-i { font-size: 44px; margin: 0; line-height: 1.2; }
+.wk-cele-l { list-style: none; margin: 8px 0 12px; padding: 0; }
+.wk-cele-l li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 4px; border-bottom: 1px solid var(--line); font-size: 15px; }
+.wk-cele-l li span { color: var(--enji); font-weight: 700; }
+.wk-prl { list-style: none; margin: 0; padding: 0; }
+.wk-prl > li { border-bottom: 1px solid var(--line); }
+.wk-prl .more-n { padding: 8px 4px; font-size: 12px; color: var(--sub); }
+.wk-prb { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 8px; width: 100%; padding: 10px 4px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.wk-prb > svg { width: 16px; height: 16px; color: var(--sub); grid-row: 1 / 3; grid-column: 2; }
+.wk-prn { font-weight: 700; font-size: 14px; }
+.wk-prx { grid-column: 1; display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 12px; color: var(--sub); }
+.wk-prx b { color: var(--text); font-weight: 700; }
+/* ---- 新しくなったこと（2.28.1） ---- */
+.guide.news { text-align: left; }
+.guide.news .guide-i, .guide.news h2, .guide.news .news-v, .guide.news .guide-n { text-align: center; }
+.guide.news .guide-i { margin-left: auto; margin-right: auto; }
+.news-v { margin: -4px 0 10px; font-size: 12px; color: var(--sub); }
+.news-l { list-style: none; margin: 0 0 14px; padding: 0; }
+.news-l li { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+.news-ic { width: 32px; height: 32px; border-radius: 50%; background: var(--enji-tint); color: var(--enji); display: flex; align-items: center; justify-content: center; }
+.news-ic svg { width: 17px; height: 17px; }
+.news-l li > div > b { display: block; font-size: 14.5px; margin-bottom: 2px; }
+.news-l p b { color: var(--enji); }
+.news-l p { margin: 0; font-size: 13px; line-height: 1.6; color: var(--text); }
+/* ---- カメラを止めたとき（2.28.1） ---- */
+.cam-resume { display: inline-flex; align-items: center; gap: 8px; min-height: 52px; padding: 0 26px; font-size: 16px; }
+.cam-resume svg { width: 20px; height: 20px; }

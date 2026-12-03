@@ -838,6 +838,31 @@ async function guideOverflow(pg) {
       ok(sent.includes('clientError'), '時間切れのことを「画面のエラー」として記録に送る');
       await p4.unroute('**/exec');
     }
+    // 2.28.1（対策③）：書く操作で、サーバーは書いたのに返事が届かない → 15秒で同じ印のまま送り直し、二重にならずに「送りました」
+    {
+      const fb = [];
+      let held = null;
+      await p4.route('**/exec', async (r) => {
+        let b = {}; try { b = JSON.parse(r.request().postData() || '{}'); } catch (e) { /* noop */ }
+        if (b.op !== 'feedback') { await r.continue().catch(() => {}); return; }
+        const res = await r.fetch().catch(() => null);
+        const j = res ? await res.json().catch(() => ({})) : {};
+        fb.push({ rid: b.rid, again: !!j.again, ok: j.ok });
+        if (fb.length === 1) { held = r; return; } // サーバーは書いた。でも返事は画面に届かない
+        await r.fulfill({ response: res }).catch(() => {});
+      });
+      await p4.evaluate(() => { location.hash = '#settings'; }); await p4.waitForTimeout(500);
+      await p4.click('[data-act="fb-open"]');
+      await p4.check('form[data-form="feedback"] input[value="idea"]', { force: true });
+      await p4.fill('textarea[name="text"]', '送り直しのテスト（1回だけ届く）');
+      await p4.click('form[data-form="feedback"] button[type="submit"]');
+      await p4.waitForFunction(() => Array.from(document.querySelectorAll('.toast')).some((t) => t.textContent.includes('送りました')), null, { timeout: 25000 }).catch(() => {});
+      ok(fb.length === 2 && fb[0].rid && fb[0].rid === fb[1].rid && fb[1].again && fb[0].ok && fb[1].ok, '書く操作の返事が届かなくても、15秒で同じ印のまま自動で送り直し、サーバーは1回目の結果を返す（二重にならない）（' + JSON.stringify(fb) + '）');
+      ok((await p4.locator('.toast').allInnerTexts()).some((t) => t.includes('送りました')) && await p4.locator('.sheet .err, .sheet-err').count() === 0, '利用者には失敗を見せずに「送りました」');
+      if (held) await held.abort().catch(() => {});
+      await p4.unroute('**/exec');
+      await p4.evaluate(() => { location.hash = ''; }); await p4.waitForTimeout(300);
+    }
     await p4.reload(); await p4.waitForSelector('.board'); await p4.waitForTimeout(400);
     // 記録の下書き
     await p4.evaluate(() => { location.hash = '#settings'; }); await p4.waitForTimeout(400);

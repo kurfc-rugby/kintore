@@ -116,8 +116,23 @@
       const all = loginAll();
       S.token = ''; store.del('token'); store.del('navHint'); pendingOldPin = '';
       if (all) { store.del('state2'); store.del('clipQueue'); CLIPQ.clear(); S.clipCache = {}; S.clipErr = {}; S.clipThumb = {}; S.clipUrl = {}; }
+      S.wk = {}; S.wkErr = {}; S.wkPR = null; store.del('wkDraft'); // やったメニュー（入れかけの下書きも）は本人と幹部だけのもの。ログアウトしたら端末に残さない
       closeSheet(); await loadState(); render(); toast('ログアウトしました');
     },
+    // やったメニュー（任意）
+    'wk-open': (el) => openWorkout(el.dataset.d),
+    'wk-add': () => wkAdd(),
+    'wk-del': (el) => wkDel(+el.dataset.i),
+    'wk-src': (el) => wkUseSource(el.dataset.k),
+    'wk-clear': (el) => { if (!el.dataset.sure) { el.dataset.sure = '1'; el.textContent = 'もう一度押すと消します'; return; } wkSave(el, true); },
+    'wk-ex': (el) => { S.wkEx = el.dataset.k; render(); },
+    'wk-retry': (el) => { delete S.wkErr[el.dataset.id]; loadWk(el.dataset.id).then(() => render()); render(); },
+    'wk-pick': () => wkPick(),
+    'wk-split': (el) => wkSplit(+el.dataset.i),
+    'wk-more-ex': () => wkMoreEx(),
+    'wk-draft-drop': () => wkDraftThrow(),
+    'wk-skip': () => { store.set('wkSkip', S.data.today); render(); toast('今日はやめておきます。あとで入れたくなったら、ホームの「やったメニューを残す」から入れられます'); },
+    'wk-goto': (el) => { S.memberTab = 'wk'; S.wkEx = el.dataset.k || ''; location.hash = '#member/' + el.dataset.id; },
     'pin-change': () => openPinChange(false),
     'goal-open': () => openGoal(),
     'countfrom-open': () => openCountFrom(),
@@ -194,6 +209,8 @@
     'setup-next': () => setupGo(1),
     'setup-prev': () => setupGo(-1),
     'icon-ask-later': () => clearGuideRoot(),
+    'news-open': () => openNews(),
+    'news-close': () => { clearGuideRoot(); setTimeout(() => { if (!maybeIconAsk()) maybeRoleTour(); }, 400); },
     'icon-ask-go': () => { clearGuideRoot(); openIconEditor(); },
     'tour-next': () => { if (TOUR) tourGo(TOUR.i + 1, 1); },
     'tour-prev': () => { if (TOUR) tourGo(TOUR.i - 1, -1); },
@@ -428,6 +445,7 @@
       try { await api('resetIcon', { memberId: m.id }); m.ic = ''; saveIcons(); render(); toast('アイコンを元に戻しました'); } catch (e) { toast(e.message, 'err'); }
     }),
     'cam-meter-close': () => { camMeterStop(); camClose(); render(); },
+    'cam-resume': () => camResume(),
     'cam-flip': () => { CAM.facing = CAM.facing === 'user' ? 'environment' : 'user'; camStart(); },
     'cam-shoot': () => camShoot(),
     'cam-retake': () => { dropDraft(CAM.at); CAM.blob = null; const pv = $('#cam-preview'); if (pv) { pv.pause(); pv.hidden = true; } $('#cam-canvas').hidden = false; $('#cam-bottom').innerHTML = camButtons('ready'); camStart(); },
@@ -794,6 +812,12 @@
         } catch (e) { sheetError(e.message); }
       });
     },
+    workout: (f, btn) => wkSave(btn, false),
+    wkpick: (f) => {
+      const d = f.d.value, today = S.data.today;
+      if (!L.isDate(d) || d > today || d < L.addDays(today, -WK_PAST)) { sheetError('今日から' + WK_PAST + '日前までの日を選んでください。'); return; }
+      openWorkout(d);
+    },
     exreq: async (f, btn) => {
       if (f.to.value < f.from.value) { sheetError('終了日は、開始日と同じ日かそれより後にしてください。'); return; }
       await busy(btn, async () => {
@@ -951,11 +975,13 @@
   window.addEventListener('beforeunload', (ev) => {
     if (S.route.name === 'record' && S.idx && can('record') && recDirty()) { ev.preventDefault(); ev.returnValue = ''; }
   });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.data && S.data.loginAll) syncQueueList().then(() => retryClips()); });
+  // 表示に戻ったとき：本当に画面に出ているときだけ通信する（通知でロック画面が点いただけのときは何もしない：2.28.1）
+  document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && S.data && S.data.loginAll && await onScreen()) syncQueueList().then(() => retryClips()); });
   // 開いたまま0時（日本時間）をまたいだら読み直す（前の日が「今日」のままにならないように：B-007）。
   // 入力の途中（シートを開いている・記録をつけている途中）なら読み直さずに知らせる。見ていないときは、戻ったときに下で読み直す
   async function midnightTick() {
     if (!S.data || S.loading || S.data.today === todaySrv() || document.visibilityState !== 'visible') return false;
+    if (!(await onScreen())) return false; // 画面に出ていない（止められる直前など）：戻ったときに読み直す
     if ($('#sheet-root').innerHTML || (S.route.name === 'record' && S.idx && can('record') && recDirty())) { toast('日付が変わりました。入力が終わったら、画面を下に引っぱって読み直してください'); return false; }
     await loadState(); render(); return true;
   }
@@ -968,8 +994,9 @@
     window.__clock = () => ({ off: CLOCK.off, now: nowSrv(), stamp: jstStamp(), today: todaySrv() }); // サーバーの時計とのずれ（D-013）
   }
   document.addEventListener('visibilitychange', async () => {
-    if (document.visibilityState === 'visible' && PWA.reg) PWA.reg.update().catch(() => {});
-    if (document.visibilityState !== 'visible' || !S.data || S.loading) return;
+    if (document.visibilityState !== 'visible' || !(await onScreen())) return; // 本当に画面に出ているときだけ（2.28.1）
+    if (PWA.reg) PWA.reg.update().catch(() => {});
+    if (!S.data || S.loading) return;
     if (Date.now() - S.lastLoad < 60000) return;
     if ($('#sheet-root').innerHTML || (S.route.name === 'record' && S.idx && can('record') && recDirty())) return;
     await loadState(); render();
