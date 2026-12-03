@@ -10,7 +10,7 @@
  * 最初にやること：スプレッドシートのメニュー「筋トレ管理」→「管理者を登録」
  * 詳しくは 04_ドキュメント/筋トレ管理アプリ_使い方と引き継ぎ.md
  */
-const APP_VERSION = '2.28.1';
+const APP_VERSION = '2.29.0';
 const SCHEMA_VERSION = '13'; // 13：トレーニング内容（やったメニュー）のシート
 const TZ = 'Asia/Tokyo';
 const SESSION_DAYS = 90;
@@ -3124,7 +3124,14 @@ function bodyWire_(me) {
     .map(function (b) { return [b.id, b.memberId, b.date, b.weight === '' ? null : Number(b.weight), b.fat === '' ? null : Number(b.fat), b.muscle === '' ? null : Number(b.muscle), staff ? b.note : '', staff ? b.createdBy : '']; });
 }
 // ---- やったメニュー（トレーニング内容。任意） ----
-const WK_MAX_ITEMS = 30, WK_PAST_DAYS = 60;
+// 2.29.0：画面は1セット＝1行で送る（同じ種目が続く行が1つの種目）。行は100まで・種目（続く行のまとまり）は30まで
+const WK_MAX_ITEMS = 100, WK_MAX_EX = 30, WK_PAST_DAYS = 60;
+/** 同じ種目が続く行をまとめる → [{k, n}]（画面の wkGroups と同じ） */
+function wkGroups_(items) {
+  const g = [];
+  items.forEach(function (it) { const k = exKey_(it.n); if (!g.length || g[g.length - 1].k !== k) g.push({ k: k, n: it.n }); });
+  return g;
+}
 /** 見てよい人：本人と幹部（管理者・マネージャー・主将・副主将）。見るだけの人は見られない */
 function wkCanSee_(me, memberId) { return !!me && me.perm !== 'guest' && (me.id === String(memberId) || !!STAFF[me.perm]); }
 function wkWire_(r) {
@@ -3141,7 +3148,7 @@ function wkNum_(v, label, max, step) {
 }
 function wkItems_(arr) {
   const list = Array.isArray(arr) ? arr : [];
-  if (list.length > WK_MAX_ITEMS) throw err_('too_many', '種目は' + WK_MAX_ITEMS + '個までです。');
+  if (list.length > WK_MAX_ITEMS) throw err_('too_many', 'セットは全部で' + WK_MAX_ITEMS + 'までです。');
   const out = [];
   list.forEach(function (it) {
     it = it || {};
@@ -3150,6 +3157,7 @@ function wkItems_(arr) {
     if (!n) { if (w !== null || r !== null || s !== null) throw err_('required', '種目名を入れてください（重さ・回数・セットだけの行があります）。'); return; }
     out.push({ n: n, w: w, r: r, s: s });
   });
+  if (wkGroups_(out).length > WK_MAX_EX) throw err_('too_many', '種目は' + WK_MAX_EX + '個までです。');
   return out;
 }
 function opWorkouts_(ctx) {
@@ -3220,7 +3228,8 @@ function opSaveWorkout_(ctx) {
     if (ex) Object.assign(ex, { items: JSON.stringify(items), note: note, updatedBy: me.id, updatedAt: now });
     else row = { id: newId_('w'), memberId: me.id, date: date, items: JSON.stringify(items), note: note, createdBy: me.id, createdAt: now, updatedBy: '', updatedAt: '', deletedAt: '' };
     if (ex) update_('workouts', ex); else insert_('workouts', [row]);
-    log_(me, 'やったメニューを記録', date + '：' + items.length + '種目' + (items.length ? '（' + items.slice(0, 3).map(function (i) { return i.n; }).join('、') + (items.length > 3 ? 'ほか' : '') + '）' : ''));
+    const gs = wkGroups_(items);
+    log_(me, 'やったメニューを記録', date + '：' + gs.length + '種目・' + items.reduce(function (a, i) { return a + (i.s || 1); }, 0) + 'セット' + (gs.length ? '（' + gs.slice(0, 3).map(function (g) { return g.n; }).join('、') + (gs.length > 3 ? 'ほか' : '') + '）' : ''));
     return { ok: true, workout: wkWire_(row) };
   });
 }
