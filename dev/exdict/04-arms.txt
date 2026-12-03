@@ -1,0 +1,120 @@
+# 種目辞典：腕（上腕二頭筋・上腕三頭筋・前腕）
+
+# ---- 上腕二頭筋：バーベル ----
+バーベルカール | Barbell Curl | アームカール,バーベルアームカール,スタンディングバーベルカール | 腕 | バーベル | sv:アームカール | biceps/biceps-barbell-curl
+EZバーカール | EZ-Bar Curl |  | 腕 | EZバー |  | biceps/ez-bar-biceps-curl
+ワイドグリップバーベルカール | Wide-Grip Barbell Curl | ワイドグリップカール | 腕 | バーベル |
+ナローグリップバーベルカール | Close-Grip Barbell Curl | ナローグリップカール | 腕 | バーベル |  | biceps/close-grip-biceps-curl
+ドラッグカール | Barbell Drag Curl | バーベルドラッグカール | 腕 | バーベル | sv:バーベルドラッグカール | biceps/barbell-drag-curl
+21カール | 21s Curl | 21s | 腕 | バーベル | sv:21カール
+チートカール | Cheat Curl | | 腕 | バーベル |
+リバースカール | Barbell Reverse Curl | バーベルリバースカール | 腕 | バーベル | sv:リバースカール
+EZバーリバースカール | EZ-Bar Reverse Curl | | 腕 | EZバー |
+プリーチャーカール | Barbell Preacher Curl | プリチャーカール,プリチャーベンチカール,スコットカール,アームカールベンチ | 腕 | バーベル,ベンチ | sv:プリチャーベンチカール,lf:アームカールベンチ | biceps/barbell-preacher-curl
+EZバープリーチャーカール | EZ-Bar Preacher Curl |  | 腕 | EZバー,ベンチ |  | biceps/ez-bar-preacher-curl
+スパイダーバーベルカール | Barbell Spider Curl | | 腕 | バーベル,ベンチ |
+# ---- 上腕二頭筋：ダンベル ----
+ダンベルカール | Dumbbell Curl | ダンベルアームカール,DBカール | 腕 | ダンベル | sv:ダンベルアームカール | biceps/dumbbell-biceps-curl
+オルタネイトダンベルカール | Alternating Dumbbell Curl | オルタネイトカール | 腕 | ダンベル |  | biceps/alternate-biceps-curl
+シーテッドダンベルカール | Seated Dumbbell Curl |  | 腕 | ダンベル,ベンチ |  | biceps/seated-dumbbell-curl
+ハンマーカール | Hammer Curl | ダンベルハンマーカール | 腕 | ダンベル | sv:ハンマーカール | biceps/dumbbell-hammer-curl
+オルタネイトハンマーカール | Alternating Hammer Curl |  | 腕 | ダンベル |  | biceps/alternate-dumbbell-hammer-curl
+クロスボディハンマーカール | Cross-Body Hammer Curl | | 腕 | ダンベル |
+インクラインダンベルカール | Incline Dumbbell Curl | インクラインアームカール,インクラインカール | 腕 | ダンベル,ベンチ | sv:インクラインアームカール | biceps/seated-incline-biceps-curl
+インクラインハンマーカール | Incline Hammer Curl | | 腕 | ダンベル,ベンチ | sv:インクラインハンマーカール
+コンセントレーションカール | Concentration Curl | | 腕 | ダンベル,ベンチ | sv:コンセントレーションカール
+ワンアームダンベルプリーチャーカール | Single-Arm Dumbbell Preacher Curl | プリチャーワンアームカール | 腕 | ダンベル,ベンチ | sv:プリチャーワンアームカール | biceps/one-arm-dumbbell-preacher-curl
+スパイダーカール | Dumbbell Spider Curl | | 腕 | ダンベル,ベンチ | sv:スパイダーカール
+スパイダーハンマーカール | Spider Hammer Curl | | 腕 | ダンベル,ベンチ | sv:スパイダーハンマーカール
+スパイダースクリューカール | Spider Supination Curl | | 腕 | ダンベル,ベンチ | sv:スパイダースクリューカール
+スクリューカール | Alternating Supination Curl | スクリューカール（オルタネイト） | 腕 | ダンベル | sv:スクリューカール(オルタネイト) | biceps/dumbbell-alternate-supinated-curl
+インクラインスクリューカール | Incline Supination Curl | | 腕 | ダンベル,ベンチ | sv:インクラインスクリューカール
+ゾットマンカール | Zottman Curl |  | 腕 | ダンベル | sv:ゾットマンカール | biceps/zottman-curl
+ダンベルリバースカール | Dumbbell Reverse Curl | | 腕 | ダンベル | sv:ダンベルリバースカール
+ダンベルドラッグカール | Dumbbell Drag Curl | | 腕 | ダンベル |
+ダンベル&チューブカール | Dumbbell and Band Curl | ダンベル&チューブアームカール | 腕 | ダンベル,チューブ | sv:ダンベル&チューブアームカール
+ケトルベルカール | Kettlebell Curl | KBカール | 腕 | ケトルベル |
+# ---- 上腕二頭筋：ケーブル・マシン・チューブ・自重 ----
+ケーブルカール | Cable Curl |  | 腕 | ケーブル |  | biceps/bar-cable-biceps-curl
+ロープハンマーカール | Cable Rope Hammer Curl | ケーブルハンマーカール | 腕 | ケーブル |  | biceps/rope-cable-hammer-curl
+ハイケーブルカール | High Cable Curl | | 腕 | ケーブル |
+ベイシアンカール | Bayesian Cable Curl | | 腕 | ケーブル |
+シングルアームケーブルカール | Single-Arm Cable Curl | ワンアームケーブルカール | 腕 | ケーブル |
+ケーブルプリーチャーカール | Cable Preacher Curl |  | 腕 | ケーブル,ベンチ |  | biceps/cable-preacher-curl
+マシンアームカール | Machine Biceps Curl | バイセップスカール,マシンバイセップスカール,マシンカール | 腕 | マシン | lf:バイセップスカール,lf:バイセップス・トライセップスカール | biceps/machine-biceps-curl
+チューブカール | Band Curl | チューブアームカール | 腕 | チューブ | sv:チューブアームカール
+チューブスクリューカール | Band Supination Curl | | 腕 | チューブ | sv:チューブスクリューカール
+チューブハンマーカール | Band Hammer Curl | | 腕 | チューブ | sv:チューブハンマーカール
+アームカール&プッシュダウン | Isometric Curl and Push-Down | | 腕 | | sv:アームカール&プッシュダウン
+サスペンションカール | Suspension Biceps Curl | TRXカール | 腕 | サスペンション |
+# ---- 上腕三頭筋：寝て行う ----
+スカルクラッシャー | Barbell Skull Crusher | ライイングトライセップスエクステンション,ライイングエクステンション,ライイングフレンチプレス | 腕 | バーベル,ベンチ | sv:スカルクラッシャー | triceps/lying-barbell-triceps-extension-(skullcrusher)
+45度スカルクラッシャー | 45-Degree Skull Crusher | 45°スカルクラッシャー | 腕 | バーベル,ベンチ | sv:45°スカルクラッシャー
+EZバースカルクラッシャー | EZ-Bar Skull Crusher | EZバーライイングエクステンション | 腕 | EZバー,ベンチ |  | triceps/lying-ez-bar-triceps-extension
+ダンベルスカルクラッシャー | Dumbbell Skull Crusher | ダンベルライイングエクステンション,トライセップスエクステンション（2アーム） | 腕 | ダンベル,ベンチ | sv:トライセップスエクステンション(2アーム) | triceps/dumbbell-lying-triceps-extension
+ワンアームライイングエクステンション | Single-Arm Lying Triceps Extension | トライセップスエクステンション（1アーム） | 腕 | ダンベル,ベンチ | sv:トライセップスエクステンション(1アーム)
+クロスフェイスエクステンション | Cross-Face Triceps Extension | トライセップスエクステンションクロスフェイス | 腕 | ダンベル,ベンチ | sv:トライセップスエクステンションクロスフェイス
+テイトプレス | Tate Press | エルボーアウトエクステンション | 腕 | ダンベル,ベンチ | sv:テイトプレス(エルボーアウトエクステンション) | triceps/tate-press
+JMプレス | JM Press |  | 腕 | バーベル,ベンチ |  | triceps/jm-press
+# ---- 上腕三頭筋：頭の上で行う ----
+フレンチプレス | Barbell Overhead Triceps Extension | バーベルフレンチプレス,EZバーフレンチプレス | 腕 | EZバー,ベンチ | sv:フレンチプレス | triceps/ez-bar-seated-triceps-extension
+ダンベルフレンチプレス | Dumbbell Overhead Triceps Extension | フレンチプレス（2アーム）,ダンベルオーバーヘッドエクステンション,トライセップスエクステンション | 腕 | ダンベル,ベンチ | sv:フレンチプレス(2アーム) | triceps/dumbbell-seated-triceps-extension
+ワンアームフレンチプレス | Single-Arm Overhead Triceps Extension | フレンチプレス（1アーム）,ワンハンドフレンチプレス | 腕 | ダンベル,ベンチ | sv:フレンチプレス(1アーム) | triceps/one-arm-overhead-triceps-extension
+インクラインフレンチプレス | Incline Overhead Triceps Extension | | 腕 | ダンベル,ベンチ | sv:インクラインフレンチプレス
+チューブフレンチプレス | Band Overhead Triceps Extension |  | 腕 | チューブ | sv:チューブフレンチプレス | triceps/overhead-band-triceps-extension
+ケーブルオーバーヘッドエクステンション | Cable Overhead Triceps Extension | ケーブルフレンチプレス,ロープオーバーヘッドエクステンション | 腕 | ケーブル |
+# ---- 上腕三頭筋：プレスダウン・キックバック ----
+トライセップスプレスダウン | Cable Triceps Pushdown | プレスダウン,プッシュダウン,トライセップスプッシュダウン,ケーブルプレスダウン | 腕 | ケーブル |  | triceps/cable-triceps-pushdown
+ローププレスダウン | Rope Triceps Pushdown | ローププッシュダウン | 腕 | ケーブル |  | triceps/rope-triceps-pushdown
+リバースグリッププレスダウン | Reverse-Grip Triceps Pushdown |  | 腕 | ケーブル |  | triceps/triceps-cable-pushdown-reverse-grip
+シングルアームプレスダウン | Single-Arm Cable Pushdown | ワンアームプレスダウン | 腕 | ケーブル |  | triceps/one-arm-cable-pushdown
+チューブプレスダウン | Band Triceps Pushdown |  | 腕 | チューブ |  | triceps/band-triceps-pushdown
+キックバック | Dumbbell Triceps Kickback | トライセップスキックバック,ダンベルキックバック,トライセップスキックバック（2アーム） | 腕 | ダンベル | sv:トライセップスキックバック(2アーム)
+ワンアームキックバック | Single-Arm Triceps Kickback | トライセップスキックバック（1アーム） | 腕 | ダンベル,ベンチ | sv:トライセップスキックバック(1アーム)
+ケーブルキックバック | Cable Triceps Kickback |  | 腕 | ケーブル |  | triceps/triceps-cable-kickback
+チューブキックバック | Band Triceps Kickback | | 腕 | チューブ | sv:チューブキックバック
+# ---- 上腕三頭筋：マシン・自重 ----
+マシントライセップスプレス | Machine Triceps Press | トライセップスプレス,シーテッドディップス | 腕 | マシン | lf:トライセップスプレス
+マシントライセップスエクステンション | Machine Triceps Extension |  | 腕 | マシン |  | triceps/machine-triceps-extension
+ベンチディップス | Bench Dip | ベンチディップ,リバースディップス | 腕 | ベンチ | sv:ディップス | triceps/seated-triceps-bench-dip
+トライセップスディップス | Triceps Dip |  | 腕 | ディップスタンド |  | triceps/dips
+サスペンショントライセップスエクステンション | Suspension Triceps Extension | TRXトライセップス | 腕 | サスペンション |
+# ---- 前腕・握力 ----
+リストカール | Dumbbell Wrist Curl | ダンベルリストカール | 腕 | ダンベル,ベンチ | sv:リストカール
+バーベルリストカール | Barbell Wrist Curl |  | 腕 | バーベル,ベンチ | sv:リストカール② | forearms/barbell-wrist-curl
+リバースリストカール | Reverse Wrist Curl | ダンベルリバースリストカール | 腕 | ダンベル,ベンチ | sv:リバースリストカール
+バーベルリバースリストカール | Barbell Reverse Wrist Curl |  | 腕 | バーベル,ベンチ |  | forearms/barbell-reverse-wrist-curl
+ビハインドバックリストカール | Behind-the-Back Wrist Curl | スタンディングリストカール | 腕 | バーベル | sv:スタンディングリストカール
+ケーブルリストカール | Cable Wrist Curl | | 腕 | ケーブル |
+ラディアルフレクション | Radial Deviation | | 腕 | ダンベル | sv:ラディアルフレクション
+ウルナフレクション | Ulnar Deviation | | 腕 | ダンベル | sv:ウルナフレクション
+スピネーション&プロネーション | Forearm Supination and Pronation | 回内回外 | 腕 | ダンベル,ベンチ | sv:スピネーション&プロネーション
+リストローラー | Wrist Roller |  | 腕 | ロープ,プレート |  | forearms/wrist-roller
+プレートピンチ | Plate Pinch | ピンチグリップ | 腕 | プレート |
+デッドハング | Dead Hang | ぶら下がり | 腕,背中 | 鉄棒 |
+タオル懸垂 | Towel Pull-Up | タオルプルアップ | 腕,背中 | 鉄棒,タオル |
+タオルハング | Towel Hang | | 腕 | 鉄棒,タオル |
+ハンドグリッパー | Hand Gripper | ハンドグリップ,握力 | 腕 | |
+バーベルホールド | Barbell Static Hold | スタティックホールド | 腕 | バーベル |
+# ---- 追加：バリエーション ----
+インクラインケーブルカール | Incline Cable Curl |  | 腕 | ケーブル,ベンチ |  | biceps/incline-cable-curl
+オーバーヘッドケーブルカール | Overhead Cable Curl | | 腕 | ケーブル |
+ライイングケーブルカール | Lying Cable Curl |  | 腕 | ケーブル |  | biceps/lying-cable-biceps-curl
+ケーブルコンセントレーションカール | Cable Concentration Curl | | 腕 | ケーブル |
+マシンプリーチャーカール | Machine Preacher Curl | | 腕 | マシン |
+プリーチャーハンマーカール | Preacher Hammer Curl | | 腕 | ダンベル,ベンチ |
+ゴブレットカール | Goblet Curl |  | 腕 | ダンベル |  | biceps/single-dumbbell-curl
+プレートカール | Plate Curl | | 腕 | プレート |
+ケーブルライイングエクステンション | Cable Lying Triceps Extension | ケーブルスカルクラッシャー | 腕 | ケーブル,ベンチ |
+デクラインスカルクラッシャー | Decline Skull Crusher | | 腕 | バーベル,ベンチ |
+ローリングダンベルエクステンション | Rolling Dumbbell Triceps Extension | | 腕 | ダンベル,ベンチ |
+シングルアームケーブルオーバーヘッドエクステンション | Single-Arm Cable Overhead Extension | | 腕 | ケーブル |
+クロスボディケーブルエクステンション | Cross-Body Cable Triceps Extension | | 腕 | ケーブル |
+加重ベンチディップス | Weighted Bench Dip |  | 腕 | ベンチ,プレート |  | triceps/weighted-bench-dips
+ケトルベルオーバーヘッドエクステンション | Kettlebell Overhead Triceps Extension | | 腕 | ケトルベル |
+ファーマーズホールド | Farmer's Hold | | 腕 | ダンベル |
+ファットグリップホールド | Fat Grip Hold | | 腕 | ダンベル |
+Vバープレスダウン | V-Bar Triceps Pushdown | Vハンドルプレスダウン | 腕 | ケーブル |  | triceps/triceps-pushdown-v-bar
+ダブルバイセップスケーブルカール | Double Cable Biceps Curl | | 腕 | ケーブル |
+スミスマシンJMプレス | Smith Machine JM Press | | 腕 | スミスマシン,ベンチ |
+スタンディングダンベルフレンチプレス | Standing Dumbbell Overhead Extension | | 腕 | ダンベル |

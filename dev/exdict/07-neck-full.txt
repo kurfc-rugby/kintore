@@ -1,0 +1,122 @@
+# 種目辞典：首・全身（ウエイトリフティング・パワー・キャリー・ストロングマン・コンディショニング）
+
+# ---- 首 ----
+ネックフレクション | Plate Neck Flexion | ネックフレクション（プレート）,首の前屈 | 首 | プレート,ベンチ |
+ネックエクステンション | Plate Neck Extension | ネックエクステンション（プレート） | 首 | プレート,ベンチ |
+サイドネックフレクション | Lying Lateral Neck Flexion | ネックラテラルフレクション | 首 | プレート,ベンチ |
+ネックハーネスエクステンション | Neck Harness Extension | ネックハーネス | 首 | プレート |
+ネックブリッジ | Wrestler's Bridge | レスラーブリッジ,首ブリッジ | 首 | |
+フロントネックブリッジ | Front Neck Bridge | | 首 | |
+ネックマシン | 4-Way Neck Machine | 4ウェイネック | 首 | マシン |
+チューブネックフレクション | Band Neck Flexion | | 首 | チューブ |
+チューブネックエクステンション | Band Neck Extension | | 首 | チューブ |
+チューブサイドネックフレクション | Band Lateral Neck Flexion | | 首 | チューブ |
+アイソメトリックネック（前） | Isometric Neck Flexion | ネックアイソメトリック | 首 | |
+アイソメトリックネック（後ろ） | Isometric Neck Extension | | 首 | |
+アイソメトリックネック（横） | Isometric Lateral Neck Hold | | 首 | |
+パートナーネック | Partner Manual Neck Resistance | マニュアルネック | 首 | |
+# ---- ウエイトリフティング ----
+パワークリーン | Power Clean | ハイクリーン,クリーン | 全身 | バーベル |  | legs/power-clean
+ハングパワークリーン | Hang Power Clean | ハングクリーン,ハングハイクリーン | 全身 | バーベル |  | legs/hang-power-clean
+スクワットクリーン | Squat Clean | フルクリーン | 全身 | バーベル |
+クリーンプル | Clean Pull | | 全身 | バーベル |
+ハイプル | Clean High Pull | クリーンハイプル | 全身 | バーベル |
+マッスルクリーン | Muscle Clean | | 全身 | バーベル |
+パワースナッチ | Power Snatch | | 全身 | バーベル |
+ハングパワースナッチ | Hang Power Snatch | ハングスナッチ | 全身 | バーベル |
+スナッチ | Squat Snatch | フルスナッチ | 全身 | バーベル |  | legs/snatch
+スナッチプル | Snatch Pull |  | 全身 | バーベル |  | legs/snatch-pull
+スナッチハイプル | Snatch High Pull | | 全身 | バーベル |
+クリーン&ジャーク | Clean and Jerk | C&J | 全身 | バーベル |  | legs/clean-and-jerk
+プッシュプレス | Push Press |  | 肩,脚 | バーベル |  | legs/barbell-push-press
+プッシュジャーク | Push Jerk | ジャーク | 全身 | バーベル |
+スプリットジャーク | Split Jerk | | 全身 | バーベル |
+スラスター | Barbell Thruster | スクワットプッシュプレス | 全身 | バーベル | sv:スクワットプッシュプレス② | legs/barbell-thruster
+ダンベルスラスター | Dumbbell Thruster | ダンベルスクワットプッシュプレス | 全身 | ダンベル | sv:スクワットプッシュプレス
+ダンベルスナッチ | Dumbbell Snatch | ワンアームダンベルスナッチ | 全身 | ダンベル |  | shoulders/dumbbell-snatch
+ダンベルクリーン | Dumbbell Clean | ダンベルハングクリーン | 全身 | ダンベル |
+ダンベルクリーン&プレス | Dumbbell Clean and Press | | 全身 | ダンベル |
+ダンベルプッシュプレス | Dumbbell Push Press |  | 肩,脚 | ダンベル |  | shoulders/dumbbell-push-press
+ケトルベルクリーン | Single-Arm Kettlebell Clean | KBワンアームクリーン,KBクリーン | 全身 | ケトルベル | sv:KBワンアームクリーン | legs/kettelbell-clean
+ケトルベルクリーン&プレス | Kettlebell Clean and Press | KBクリーン&プレス | 全身 | ケトルベル | sv:KBクリーン&プレス
+ケトルベルスナッチ | Single-Arm Kettlebell Snatch | KBワンアームスナッチ,KBスナッチ | 全身 | ケトルベル | sv:KBワンアームスナッチ
+ケトルベルワンアームスラスター | Single-Arm Kettlebell Thruster | KBワンアームスラスター | 全身 | ケトルベル | sv:KBワンアームスラスター
+ケトルベルスクワットトゥアップライトロウ | Kettlebell Squat to Upright Row | KBスクワットtoアップライトロウ | 全身 | ケトルベル | sv:KBスクワットtoアップライトロウ
+ターキッシュゲットアップ | Turkish Get-Up | TGU | 全身 | ケトルベル |
+ランドマインスラスター | Landmine Thruster | | 全身 | ランドマイン |
+ランドマインクリーン&プレス | Landmine Clean and Press | | 全身 | ランドマイン |
+# ---- 自重・コンディショニング ----
+バーピー | Burpee |  | 全身 |  |  | legs/burpee
+バーピージャンプ | Burpee Jump | | 全身 | | sv:バーピージャンプ
+ジャンピングジャック | Jumping Jack |  | 全身 |  | sv:ジャンピングジャック | legs/jumping-jacks
+マンメーカー | Man Maker | | 全身 | ダンベル |
+ベアクロール | Bear Crawl | | 全身 | |
+クラブウォーク | Crab Walk | | 全身 | |
+メディシンボールスラム | Medicine Ball Slam | ボールスラム | 全身 | メディシンボール |  | shoulders/medicine-ball-slam
+オーバーヘッドメディシンボールスロー | Overhead Medicine Ball Throw | | 全身 | メディシンボール |
+ウォールボール | Wall Ball | メディシンボールスクワットスロー | 全身 | メディシンボール |
+バトルロープ | Battle Rope Waves | | 全身 | ロープ |
+縄跳び | Jump Rope | なわとび | 全身 | ロープ |  | legs/jump-rope
+スプリント | Sprint | ダッシュ | 全身 | |
+シャトルラン | Shuttle Run | | 全身 | |
+ランニング | Running | ジョグ,ジョギング | 全身 |  |  | legs/running
+# ---- キャリー・ストロングマン・ラグビー ----
+ファーマーズウォーク | Farmer's Walk | ファーマーズキャリー,ファーマーズ | 全身 | ダンベル | sv:ファーマーズウォーク | forearms/farmer-walk
+トラップバーキャリー | Trap Bar Carry | | 全身 | トラップバー |
+ケトルベルラックキャリー | Kettlebell Front Rack Carry | フロントラックキャリー | 全身 | ケトルベル |
+サンドバッグキャリー | Sandbag Carry | | 全身 | サンドバッグ |
+サンドバッグクリーン | Sandbag Clean | | 全身 | サンドバッグ |
+サンドバッグショルダー | Sandbag to Shoulder | | 全身 | サンドバッグ |
+スレッドプッシュ | Sled Push | プロウラープッシュ | 全身 | スレッド |  | legs/prowler-sled
+スレッドプル | Sled Pull | スレッドドラッグ | 全身 | スレッド |
+バックワードスレッドドラッグ | Backward Sled Drag | | 脚 | スレッド |
+タイヤフリップ | Tire Flip | | 全身 | タイヤ |
+スレッジハンマー | Sledgehammer Tire Slam | ハンマースラム | 全身 | タイヤ |
+スクラムマシン | Scrum Machine Push | スクラムマシンプッシュ | 全身 | マシン |
+# ---- 有酸素マシン ----
+トレッドミル | Treadmill | ランニングマシン | 全身 | マシン | lf:トレッドミル
+アップライトバイク | Upright Bike | エアロバイク,バイク | 全身 | マシン | lf:アップライトバイク | legs/stationary-bike
+リカンベントバイク | Recumbent Bike | | 全身 | マシン | lf:リカンベントバイク
+クロストレーナー | Cross Trainer | エリプティカル | 全身 | マシン | lf:クロストレーナー | legs/elliptical-trainer
+ローイングマシン | Rowing Machine | ローイングエルゴ,エルゴ | 全身 | マシン |  | back/rowing-machine
+エアバイク | Assault Air Bike | アサルトバイク | 全身 | マシン |  | abs/air-bike
+スキーエルゴ | Ski Ergometer | | 全身 | マシン |
+# ---- 追加：首 ----
+タオルネックレジスタンス | Towel Neck Resistance | | 首 | タオル |
+チューブネックローテーション | Band Neck Rotation | | 首 | チューブ |
+バランスボールネックホールド | Stability Ball Neck Hold | | 首 | バランスボール |
+# ---- 追加：全身 ----
+ケトルベルハイプル | Kettlebell High Pull | | 全身 | ケトルベル |
+ジャンプシュラッグ | Jump Shrug | | 全身 | バーベル |
+ハングスクワットクリーン | Hang Squat Clean | | 全身 | バーベル |
+クリーンデッドリフト | Clean Deadlift | | 背中,脚,尻 | バーベル |
+スナッチバランス | Snatch Balance | | 全身 | バーベル |
+メディシンボールバックスロー | Medicine Ball Backward Throw | | 全身 | メディシンボール |
+ゴブレットキャリー | Goblet Carry | | 全身 | ケトルベル |
+ヨークキャリー | Yoke Carry | | 全身 | マシン |
+ログプレス | Log Press | | 肩,全身 | バーベル |
+アトラスストーン | Atlas Stone | | 全身 | サンドバッグ |
+サンドバッグスロー | Sandbag Throw | | 全身 | サンドバッグ |
+ハンドオーバーハンドスレッドプル | Hand-Over-Hand Sled Pull | ロープスレッドプル | 背中,全身 | スレッド,ロープ |
+レジステッドスプリント | Resisted Sled Sprint | スレッドスプリント | 脚,全身 | スレッド |
+デビルプレス | Devil Press | | 全身 | ダンベル |
+スクワットスラスト | Squat Thrust | | 全身 | |
+階段ダッシュ | Stair Sprint | | 脚,全身 | |
+坂道ダッシュ | Hill Sprint | | 脚,全身 | |
+スタージャンプ | Star Jump |  | 全身 |  |  | legs/star-jump
+フロッグジャンプ | Frog Jump | | 脚,尻 | |
+バーピープルアップ | Burpee Pull-Up | | 全身 | 鉄棒 |
+バーピーボックスジャンプ | Burpee Box Jump | | 全身 | 台 |
+メディシンボールスクープトス | Medicine Ball Scoop Toss | | 全身 | メディシンボール |
+メディシンボールショットプット | Medicine Ball Shot Put Throw | | 全身 | メディシンボール |
+スレッドロウ | Sled Row | | 背中,全身 | スレッド,ロープ |
+サンドバッグベアハグキャリー | Sandbag Bear Hug Carry | | 全身 | サンドバッグ |
+バトルロープスラム | Battle Rope Slam | | 全身 | ロープ |
+オルタネイトバトルロープ | Alternating Battle Rope Waves | | 全身 | ロープ |
+バーベルクリーン&プレス | Barbell Clean and Press | | 全身 | バーベル |
+ダブルケトルベルクリーン | Double Kettlebell Clean | | 全身 | ケトルベル |
+ケトルベルアラウンドザボディ | Kettlebell Around the Body | | 腹,全身 | ケトルベル |
+ケトルベルクリーン&ジャーク | Kettlebell Clean and Jerk | ケトルベルロングサイクル | 全身 | ケトルベル |  | shoulders/kettlebell-clean-and-jerk
+ケトルベルジャーク | Kettlebell Jerk | | 全身 | ケトルベル |
+ブロードジャンプバーピー | Broad Jump Burpee | | 全身 | |
+スプロール | Sprawl | | 全身 | |

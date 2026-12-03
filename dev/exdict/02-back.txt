@@ -1,0 +1,167 @@
+# 種目辞典：背中（デッドリフト系・懸垂・ロウ・プルダウン・背筋・シュラッグ・肩甲骨まわり）
+
+# ---- デッドリフト・ヒップヒンジ ----
+デッドリフト | Barbell Deadlift | デッド,DL,コンベンショナルデッドリフト,バーベルデッドリフト | 背中,脚,尻 | バーベル | sv:デッドリフト | legs/deadlift
+自重デッドリフト | Bodyweight Deadlift | | 背中,脚,尻 | | sv:デッドリフト②
+スモウデッドリフト | Sumo Deadlift | スモウデッド,相撲デッドリフト,ワイドスタンスデッドリフト | 脚,尻,背中 | バーベル | sv:オワイドスタンスデッドリフト | gluteus/sumo-deadlift
+ダンベルスモウデッドリフト | Dumbbell Sumo Deadlift | ダンベルワイドスタンスデッドリフト | 脚,尻,背中 | ダンベル | sv:ダンベルワイドスタンスデッドリフト
+自重ワイドスタンスデッドリフト | Bodyweight Wide-Stance Deadlift | | 脚,尻,背中 | | sv:ワイドスタンスデッドリフト
+ルーマニアンデッドリフト | Romanian Deadlift | RDL,ルーマニアン,ルーマニアンデッド,バーベルルーマニアンデッドリフト | 脚,尻,背中 | バーベル | sv:ルーマニアンデッドリフト③ | gluteus/romanian-deadlift
+ダンベルルーマニアンデッドリフト | Dumbbell Romanian Deadlift | ダンベルRDL,DBRDL | 脚,尻,背中 | ダンベル | sv:ルーマニアンデッドリフト | legs/dumbbell-romanian-deadlift
+自重ルーマニアンデッドリフト | Bodyweight Romanian Deadlift | ヒップヒンジ | 脚,尻,背中 | | sv:ルーマニアンデッドリフト②
+ロングレバールーマニアンデッドリフト | Long-Lever Romanian Deadlift | ルーマニアンデッドリフト（ロングレバー） | 脚,尻,背中 | | sv:ルーマニアンデッドリフト(ロングレバー)
+シングルレッグルーマニアンデッドリフト | Single-Leg Romanian Deadlift | 片脚ルーマニアンデッドリフト,片脚RDL,SLRDL,ルーマニアンデッドリフト（1レッグ） | 脚,尻,背中 |  | sv:ルーマニアンデッドリフト(1レッグ) | legs/bodyweight-single-leg-romanian-deadlift
+ダンベルシングルレッグルーマニアンデッドリフト | Dumbbell Single-Leg Romanian Deadlift | ダンベル片脚RDL | 脚,尻 | ダンベル |  | gluteus/single-leg-romanian-deadlift
+ケトルベルシングルレッグデッドリフト | Kettlebell Single-Leg Deadlift | KB片脚デッドリフト | 脚,尻 | ケトルベル |
+スタッガースタンスルーマニアンデッドリフト | Staggered-Stance Romanian Deadlift | Bスタンスルーマニアンデッドリフト,Bスタンスデッドリフト | 脚,尻,背中 | | sv:スタッガースタンスルーマニアンデッドリフト
+ダンベルスタッガースタンスルーマニアンデッドリフト | Dumbbell Staggered-Stance Romanian Deadlift | ダンベルBスタンスRDL | 脚,尻,背中 | ダンベル | sv:スタッガースタンスルーマニアンデッドリフト② | legs/b-stance-romanian-deadlift
+スティフレッグデッドリフト | Stiff-Leg Deadlift | SLDL,スティフレッグドデッドリフト | 脚,尻,背中 | バーベル |  | legs/barbell-straight-leg-deadlift
+ダンベルスティフレッグデッドリフト | Dumbbell Stiff-Leg Deadlift | | 脚,尻,背中 | ダンベル |
+トラップバーデッドリフト | Trap Bar Deadlift | ヘックスバーデッドリフト,トラップバーデッド | 脚,尻,背中 | トラップバー |  | legs/trap-bar-deadlift
+ダンベルデッドリフト | Dumbbell Deadlift |  | 背中,脚,尻 | ダンベル | sv:ダンベルデッドリフト | legs/dumbbell-deadlift
+ケトルベルデッドリフト | Kettlebell Deadlift | KBデッドリフト | 脚,尻,背中 | ケトルベル |  | legs/kettlebell-deadlift
+デフィシットデッドリフト | Deficit Deadlift |  | 背中,脚,尻 | バーベル,台 |  | legs/deficit-deadlift
+ラックプル | Rack Pull | ラックデッドリフト,パーシャルデッドリフト,ブロックプル | 背中,尻 | バーベル |  | legs/barbell-rack-pull
+スナッチグリップデッドリフト | Snatch-Grip Deadlift | | 背中,脚,尻 | バーベル |
+ポーズデッドリフト | Paused Deadlift | 止めデッドリフト | 背中,脚,尻 | バーベル |
+スミスマシンデッドリフト | Smith Machine Deadlift | | 背中,脚,尻 | スミスマシン |
+ジェファーソンデッドリフト | Jefferson Deadlift | ジェファーソンリフト | 脚,尻 | バーベル | sv:ジェファーソンリフト
+グッドモーニング | Barbell Good Morning | グッドモーニングエクササイズ | 脚,尻,背中 | バーベル | sv:グッドモーニングエクササイズ | gluteus/barbell-good-morning
+シーテッドグッドモーニング | Seated Good Morning |  | 背中 | バーベル,ベンチ |  | gluteus/seated-good-morning
+チューブグッドモーニング | Band Good Morning | | 脚,尻,背中 | チューブ |
+# ---- 懸垂 ----
+懸垂 | Pull-Up | チンニング,プルアップ,順手懸垂 | 背中,腕 | 鉄棒 |  | back/pull-up
+逆手懸垂 | Chin-Up | チンアップ,逆手チンニング | 背中,腕 | 鉄棒 |  | back/chin-up
+ワイドグリップ懸垂 | Wide-Grip Pull-Up | ワイドチンニング,ワイドプルアップ | 背中 | 鉄棒 |  | back/pull-up-wide-grip
+パラレルグリップ懸垂 | Neutral-Grip Pull-Up | ニュートラルグリップ懸垂,パラレルチンニング | 背中,腕 | 鉄棒 |  | back/pull-up-neutral-grip
+加重懸垂 | Weighted Pull-Up | 加重チンニング | 背中,腕 | 鉄棒,プレート |  | back/weighted-pull-up
+ネガティブ懸垂 | Negative Pull-Up | ネガティブチンニング | 背中,腕 | 鉄棒 |  | back/negative-pull-up
+バンドアシスト懸垂 | Band-Assisted Pull-Up | チューブアシスト懸垂 | 背中,腕 | 鉄棒,チューブ |  | back/band-assisted-pull-up
+アシストチンニング | Assisted Pull-Up (Machine) | アシスト懸垂,マシンアシスト懸垂 | 背中,腕 | マシン | lf:アシストチンニング | back/assisted-pull-up
+スキャプラプルアップ | Scapular Pull-Up | 肩甲骨懸垂 | 背中 | 鉄棒 |
+アーチャー懸垂 | Archer Pull-Up | | 背中,腕 | 鉄棒 |
+L字懸垂 | L-Sit Pull-Up | Lシットプルアップ | 背中,腹 | 鉄棒 |  | back/l-pull-up
+マッスルアップ | Muscle-Up |  | 背中,胸,腕 | 鉄棒 |  | back/muscle-up
+斜め懸垂 | Inverted Row | インバーテッドロウ,オーストラリアンプルアップ | 背中,腕 | 鉄棒 |  | back/inverted-row-(australian)
+テーブルインバーテッドロウ | Table Inverted Row | | 背中 | テーブル | sv:テーブルインバーテッドロウ
+サスペンションロウ | Suspension Row | TRXロウ | 背中,腕 | サスペンション |
+ロープクライム | Rope Climb | 綱登り | 背中,腕 | ロープ |
+# ---- プルダウン ----
+ラットプルダウン | Lat Pulldown | ラットプル,LPD,フロントラットプルダウン | 背中,腕 | マシン | lf:ラットプルダウン,lf:ラットプルダウン・プーリーロー | back/cable-lat-pulldown
+ナローグリップラットプルダウン | Close-Grip Lat Pulldown | ナロープルダウン,Vバープルダウン | 背中,腕 | マシン |  | back/cable-close-grip-lat-pulldown
+リバースグリップラットプルダウン | Reverse-Grip Lat Pulldown | 逆手ラットプルダウン | 背中,腕 | マシン |  | back/cable-reverse-grip-pulldown
+ワイドグリップラットプルダウン | Wide-Grip Lat Pulldown | ワイドプルダウン | 背中 | マシン |  | back/wide-grip-lat-pulldown
+ビハインドネックラットプルダウン | Behind-the-Neck Lat Pulldown | ビハインドネックプルダウン | 背中 | マシン |
+シングルアームラットプルダウン | Single-Arm Lat Pulldown | ワンアームラットプルダウン,片手ラットプルダウン | 背中 | ケーブル |  | back/one-arm-lat-pulldown
+ストレートアームプルダウン | Straight-Arm Pulldown | ストレートアームラットプルダウン | 背中 | ケーブル |  | back/straight-arm-lat-pulldown
+プレートプルダウン | Plate-Loaded Pulldown |  | 背中,腕 | マシン | lf:プレートプルダウン | back/lat-pulldown-machine
+チューブラットプルダウン | Band Lat Pulldown | | 背中 | チューブ |
+プローンラットプルダウン | Prone Lat Pulldown (Bodyweight) |  | 背中 |  | sv:プローンラットプルダウン | back/prone-lat-pulldown
+ベントオーバーラットプルダウン | Bent-Over Lat Pulldown (Bodyweight) | | 背中 | | sv:ベントオーバーラットプルダウン
+片脚ベントオーバーラットプルダウン | Single-Leg Bent-Over Lat Pulldown | ベントオーバーラットプルダウン（1レッグ） | 背中,尻 | | sv:ベントオーバーラットプルダウン(1レッグ)
+マシンプルオーバー | Machine Pullover | | 背中 | マシン |
+# ---- ロウ（バーベル・ダンベル） ----
+ベントオーバーロウ | Barbell Bent-Over Row | ベントオーバーロー,ベントオーバーローイング,バーベルロウ,バーベルロー,BOR | 背中 | バーベル | sv:ベントオーバーロウ | back/barbell-bent-over-row
+ワイドグリップベントオーバーロウ | Wide-Grip Bent-Over Row | | 背中,肩 | バーベル | sv:ワイドグリップベントオーバーロウ
+リバースグリップベントオーバーロウ | Reverse-Grip Bent-Over Row | 逆手ベントオーバーロウ,アンダーハンドロウ | 背中,腕 | バーベル | sv:リバースグリップベントオーバーロウ | back/barbell-reverse-grip-bent-over-row
+ペンドレーロウ | Pendlay Row | ペンドレイロウ | 背中 | バーベル |  | back/pendlay-row
+ヤテスロウ | Yates Row | | 背中,腕 | バーベル |
+シールロウ | Seal Row |  | 背中 | バーベル,ベンチ |  | back/seal-row
+Tバーロウ | T-Bar Row | Tバーロー,Tバーローイング | 背中 | ランドマイン |  | back/t-bar-bent-over-row
+チェストサポーテッドTバーロウ | Chest-Supported T-Bar Row | マシンTバーロウ | 背中 | マシン |  | back/t-bar-chest-suported-row
+メドウズロウ | Meadows Row |  | 背中 | ランドマイン |  | back/one-arm-landmine-bent-over-row
+スミスマシンベントオーバーロウ | Smith Machine Bent-Over Row | スミスロウ | 背中 | スミスマシン |  | back/smith-bent-over-row
+ワンアームダンベルロウ | One-Arm Dumbbell Row | ワンハンドロウ,ワンハンドローイング,ダンベルロウ,ダンベルロー,ワンハンドダンベルロウ | 背中 | ダンベル,ベンチ | sv:ワンアームダンベルロウ | back/dumbbell-bent-over-row
+ダンベルベントオーバーロウ | Dumbbell Bent-Over Row | 両手ダンベルロウ | 背中 | ダンベル |  | back/double-dumbbell-bent-over-row
+オルタネイトダンベルロウ | Alternating Dumbbell Row | | 背中 | ダンベル | sv:オルタネイトダンベルロウ
+ベントオーバーダンベルロウ（ダンベル1つ） | One-Dumbbell Bent-Over Row | ベントオーバーダンベルロウ（1ダンベル） | 背中 | ダンベル | sv:ベントオーバーダンベルロウ(1ダンベル)
+ワンレッグワンアームダンベルロウ | Single-Leg One-Arm Dumbbell Row | 片脚ダンベルロウ | 背中 | ダンベル,椅子 | sv:ワンレッグワンアームダンベルロウ
+チェストサポーテッドダンベルロウ | Chest-Supported Dumbbell Row | サポーテッドロウイング,インクラインダンベルロウ | 背中 | ダンベル,ベンチ | sv:サポーテッドロウイング
+クロックロウ | Kroc Row | | 背中 | ダンベル |
+レネゲードロウ | Renegade Row | レネゲートロウ,プランクロウ | 背中,胸,腹 | ダンベル | sv:レネゲートロウ | back/alternate-renegade-row
+ケトルベルロウ | Kettlebell Row | KBロウ | 背中 | ケトルベル |
+ゴリラロウ | Gorilla Row | | 背中 | ケトルベル |
+ニーロウ | Isometric Knee Row | | 背中 | 椅子 | sv:ニーロウ
+# ---- ロウ（ケーブル・マシン・チューブ） ----
+シーテッドケーブルロウ | Seated Cable Row | シーテッドロウ,ケーブルロウ,ロープーリーロウ | 背中,腕 | ケーブル |  | back/seated-cable-row
+ワイドグリップシーテッドロウ | Wide-Grip Seated Cable Row | | 背中,肩 | ケーブル |
+シングルアームケーブルロウ | Single-Arm Cable Row | ワンアームケーブルロウ | 背中 | ケーブル |  | back/one-arm-seated-row
+マシンローイング | Seated Machine Row | ローイング,マシンロウ,シーテッドローイング | 背中,腕 | マシン | lf:ローイング
+プレートローイング | Plate-Loaded Row | | 背中,腕 | マシン | lf:プレートローイング
+マシンハイロウ | Machine High Row | ハイロウ | 背中 | マシン |  | back/lever-high-row
+チューブシーテッドロウ | Seated Band Row | チューブローイング,チューブシーティッドロウイング | 背中 | チューブ,椅子 | sv:チューブシーティッドロウイング
+チューブベントオーバーロウ | Band Bent-Over Row | チューブベントオーバーロウイング | 背中 | チューブ | sv:チューブベントオーバーロウイング
+# ---- 背筋 ----
+バックエクステンション | Back Extension | ハイパーエクステンション,45度バックエクステンション,ヒップエクステンション | 背中,尻 | マシン | lf:バックエクステンション
+マシンバックエクステンション | Machine Back Extension | バックエクステンション（マシン） | 背中 | マシン | lf:バックエクステンション（マシン）
+加重バックエクステンション | Weighted Back Extension |  | 背中,尻 | マシン,プレート |  | legs/weighted-back-extension
+リバースハイパーエクステンション | Reverse Hyperextension | リバースハイパー | 尻,背中 | マシン |
+スーパーマン | Superman | ライイングバックアーチ,うつ伏せ背筋 | 背中 |  | sv:ライイングバックアーチ | legs/superman
+オルタネイトスーパーマン | Alternating Superman | ライイングバックアーチ（オルタネイト） | 背中 | | sv:ライイングバックアーチ(オルタネイト)
+アッパーバックアーチ | Upper Back Arch | | 背中,肩 | | sv:アッパーバックアーチ
+ロウワーバックアーチ | Lower Back Arch | | 背中,尻 | | sv:ロウワーバックアーチ
+バランスボールバックエクステンション | Stability Ball Back Extension | BBバックエクステンション | 背中 | バランスボール | sv:BBバックエクステンション
+# ---- シュラッグ ----
+シュラッグ | Barbell Shrug | バーベルシュラッグ | 背中 | バーベル | sv:シュラッグ | back/barbell-shoulder-shrug
+ダンベルシュラッグ | Dumbbell Shrug |  | 背中 | ダンベル | sv:ダンベルシュラッグ | back/dumbbell-shoulder-shrugs
+ベントオーバーダンベルシュラッグ | Bent-Over Dumbbell Shrug | ダンベルシュラッグ（ベントオーバー） | 背中 | ダンベル | sv:ダンベルシュラッグ(ベントオーバー)
+ダンベルシュラッグローテーション | Dumbbell Shrug Rotation | | 背中 | ダンベル | sv:ダンベルシュラッグローテーション
+トラップバーシュラッグ | Trap Bar Shrug | | 背中 | トラップバー |
+スミスマシンシュラッグ | Smith Machine Shrug | | 背中 | スミスマシン |
+ケーブルシュラッグ | Cable Shrug | | 背中 | ケーブル |
+# ---- プルオーバー ----
+ダンベルプルオーバー（背中） | Dumbbell Pullover for Lats | プルオーバー,ダンベルプルオーバー,ダンベルプルオーバーフォーバック | 背中,胸 | ダンベル,ベンチ | sv:ダンベルプルオーバー フォー バック | back/dumbbell-lat-pullover
+ストレートアームプルオーバー | Straight-Arm EZ-Bar Pullover | EZバープルオーバー | 背中,胸 | EZバー,ベンチ | sv:ストレートアームプルオーバー
+ベントアームプルオーバー | Bent-Arm EZ-Bar Pullover | | 胸,背中 | EZバー,ベンチ | sv:ベントアームプルオーバー
+プルオーバー&エクステンション | Pullover and Triceps Extension | | 背中,腕 | EZバー,ベンチ | sv:プルオーバー&エクステンション
+ケーブルプルオーバー | Cable Pullover | ライイングケーブルプルオーバー | 背中 | ケーブル |
+チューブプルオーバー | Band Pullover | | 背中,胸 | チューブ | sv:チューブプルオーバー
+# ---- 肩甲骨まわり ----
+Yレイズ | Bent-Over Y Raise | ベントオーバーY | 肩,背中 | | sv:ベントオーバーY
+チューブYレイズ | Band Y Raise | ベントオーバーY（チューブ） | 肩,背中 | チューブ | sv:ベントオーバーY②
+Tレイズ | Bent-Over T Raise | ベントオーバーT | 背中,肩 | | sv:ベントオーバーT
+Wレイズ | Bent-Over W Raise | ベントオーバーW | 背中,肩 | | sv:ベントオーバーW
+プローンYTW | Prone Y-T-W Raise | YTW | 背中,肩 | ベンチ |
+チューブロンボイド | Band Rhomboid Squeeze | ロンボイド | 背中 | チューブ | sv:ロンボイド
+チューブプルアパート | Band Pull-Apart | バンドプルアパート,プルアパート,チューブリアレイズ | 肩,背中 | チューブ | sv:チューブリアレイズ
+ケーブルプルアパート | Cable Pull-Apart | | 肩,背中 | ケーブル |
+# ---- 追加：バリエーション ----
+ケトルベルルーマニアンデッドリフト | Kettlebell Romanian Deadlift | KBルーマニアンデッドリフト | 脚,尻,背中 | ケトルベル |
+スミスマシンルーマニアンデッドリフト | Smith Machine Romanian Deadlift |  | 脚,尻,背中 | スミスマシン |  | gluteus/smith-romanian-deadlift
+チューブデッドリフト | Band Deadlift | | 背中,脚,尻 | チューブ |
+加重逆手懸垂 | Weighted Chin-Up | 加重チンアップ | 背中,腕 | 鉄棒,プレート |
+コマンドー懸垂 | Commando Pull-Up | | 背中,腕 | 鉄棒 |
+片手懸垂 | One-Arm Pull-Up | ワンアームプルアップ | 背中,腕 | 鉄棒 |
+フロントレバー | Front Lever | | 背中,腹 | 鉄棒 |
+足上げ斜め懸垂 | Feet-Elevated Inverted Row | | 背中,腕 | 鉄棒,台 |
+アイソラテラルロウ | Iso-Lateral Row | ハンマーロウ | 背中 | マシン |
+アイソラテラルプルダウン | Iso-Lateral Pulldown |  | 背中 | マシン | 
+マシンローロウ | Machine Low Row | | 背中 | マシン |
+ケーブルハイロウ | Cable High Row | | 背中,肩 | ケーブル |
+ハーフニーリングケーブルロウ | Half-Kneeling Single-Arm Cable Row | | 背中,腹 | ケーブル |
+ロープシーテッドロウ | Seated Cable Rope Row | | 背中,肩 | ケーブル |
+ロープストレートアームプルダウン | Rope Straight-Arm Pulldown |  | 背中 | ケーブル |  | back/rope-straight-arm-lat-pulldown
+チューブストレートアームプルダウン | Band Straight-Arm Pulldown | | 背中 | チューブ |
+ダンベルリアデルトロウ | Dumbbell Rear Delt Row | | 背中,肩 | ダンベル,ベンチ |
+ケーブルリアデルトロウ | Cable Rear Delt Row | | 背中,肩 | ケーブル |
+ビハインドバックシュラッグ | Behind-the-Back Barbell Shrug |  | 背中 | バーベル |  | back/barbell-shrug-behind-the-back
+オーバーヘッドシュラッグ | Overhead Shrug | | 背中,肩 | バーベル |
+サスペンションYレイズ | Suspension Y Raise | TRX Yレイズ | 肩,背中 | サスペンション |
+サスペンションフェイスプル | Suspension Face Pull | | 肩,背中 | サスペンション |
+ローマンチェアバックエクステンション | Roman Chair Back Extension | ローマンチェア | 背中,尻 | ベンチ |
+バランスボールリバースハイパー | Stability Ball Reverse Hyperextension | | 尻,背中 | バランスボール |
+ニーリングシングルアームラットプルダウン | Kneeling Single-Arm Lat Pulldown |  | 背中 | ケーブル |  | back/one-arm-cable-half-kneeling-lat-pulldown
+ニュートラルグリップラットプルダウン | Neutral-Grip Lat Pulldown | パラレルグリップラットプルダウン | 背中,腕 | マシン |  | back/cable-neutral-grip-lat-pulldown
+フレックスドアームハング | Flexed-Arm Hang | 懸垂キープ | 背中,腕 | 鉄棒 |
+ケーブルルーマニアンデッドリフト | Cable Romanian Deadlift |  | 脚,尻,背中 | ケーブル |  | legs/cable-romanian-deadlift
+ダンベルグッドモーニング | Dumbbell Good Morning |  | 脚,尻,背中 | ダンベル |  | legs/dumbbell-good-morning
+スキンザキャット | Skin the Cat | | 背中,肩 | 鉄棒 |
+バックレバー | Back Lever | | 背中,肩 | 鉄棒 |
+アーチロック | Arch Body Rock | スーパーマンロック | 背中 | |
+チューブアップライトロウ | Band Upright Row | | 肩 | チューブ |
+チェストサポーテッドマシンロウ | Chest-Supported Machine Row |  | 背中 | マシン |  | back/chest-supported-machine-row
+ツイスティングバックエクステンション | Twisting Back Extension | | 背中,腹 | マシン |
+サイドハイパーエクステンション | Side Hyperextension | | 腹,背中 | マシン |
+ランドマインデッドリフト | Landmine Deadlift | | 脚,尻,背中 | ランドマイン |
+トラップバールーマニアンデッドリフト | Trap Bar Romanian Deadlift | | 脚,尻,背中 | トラップバー |
+アイソメトリックミッドサイプル | Isometric Mid-Thigh Pull | IMTP | 全身 | バーベル |
