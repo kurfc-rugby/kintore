@@ -116,7 +116,8 @@ const DEF = {
 /** 種目の部位（筋トレ辞典の部位別にならう。ラグビー部なので「首」も） */
 const EX_PARTS = ['胸', '肩', '背中', '腕', '腹', '脚', '尻', '首', '全身'];
 /** 種目に使う器具（空なら自重） */
-const EX_GEAR = ['ダンベル', 'バーベル', 'ケトルベル', 'バランスボール', 'チューブ', 'メディシンボール', 'マシン', '鉄棒', 'ベンチ', '椅子', 'プレート', '台', 'テーブル', 'タオル', 'ロープ'];
+const EX_GEAR = ['ダンベル', 'バーベル', 'ケトルベル', 'バランスボール', 'チューブ', 'メディシンボール', 'マシン', '鉄棒', 'ベンチ', '椅子', 'プレート', '台', 'テーブル', 'タオル', 'ロープ',
+  'ケーブル', 'スミスマシン', 'EZバー', 'ランドマイン', 'トラップバー', 'サスペンション', 'アブローラー', 'ディップスタンド', 'スレッド', 'サンドバッグ', 'タイヤ']; // 2.29.0：種目辞典の器具を足した（画面の EX_GEAR・dev/exdict-build.js と同じ）
 function gearOf_(v) { return EX_GEAR.filter(function (g) { return Array.isArray(v) && v.indexOf(g) >= 0; }); }
 const DATE_COLS = { start: 1, left: 1, effDate: 1, date: 1, from: 1, to: 1, repeatFrom: 1, repeatTo: 1, targetDate: 1 };
 
@@ -354,6 +355,7 @@ function dispatch_(op, ctx) {
     case 'workouts': return opWorkouts_(ctx);
     case 'saveWorkout': return opSaveWorkout_(ctx);
     case 'wkPRs': return opWkPRs_(ctx);
+    case 'wkNames': return opWkNames_(ctx);
     case 'deleteBody': return opDeleteBody_(ctx);
     case 'stamp': return opStamp_(ctx);
     case 'pinRequest': return opPinRequest_(ctx);
@@ -378,7 +380,7 @@ function dispatch_(op, ctx) {
   }
 }
 /** 書いたあとの最新の情報を付けない操作（読むだけ・ログインまわり・動画を送るなど） */
-const NO_AFTER = { wkPRs: 1, workouts: 1, ping: 1, state: 1, login: 1, logout: 1, register: 1, viewLogin: 1, changePin: 1, clipStart: 1, clipDraft: 1, clipDraftDrop: 1, clipUpload: 1, clipVideo: 1, clips: 1, clipThumbs: 1, icons: 1, logs: 1, sessions: 1, trash: 1, feedbackList: 1, memberHistory: 1, menuArchive: 1, pushInbox: 1, pushMove: 1, clientError: 1 };
+const NO_AFTER = { wkPRs: 1, wkNames: 1, workouts: 1, ping: 1, state: 1, login: 1, logout: 1, register: 1, viewLogin: 1, changePin: 1, clipStart: 1, clipDraft: 1, clipDraftDrop: 1, clipUpload: 1, clipVideo: 1, clips: 1, clipThumbs: 1, icons: 1, logs: 1, sessions: 1, trash: 1, feedbackList: 1, memberHistory: 1, menuArchive: 1, pushInbox: 1, pushMove: 1, clientError: 1 };
 
 function err_(code, message) {
   const e = new Error(message);
@@ -3246,15 +3248,57 @@ function opWkPRs_(ctx) {
   }
   return { ok: true, from: from, to: today, prs: out.slice(0, 200), goals: goals.slice(0, 200) };
 }
+/**
+ * やったメニューに出てくる種目名（2.29.0）：幹部の「種目の動画」で、種目辞典にも登録にもない名前を出すため（辞典は画面が持っているので、ここでは名前を集めるだけ）。
+ * この1年の分。名前のゆれ（exFold）が同じものは1つにまとめ、いちばん多い書き方を出す。{n: 名前, c: 行の数, m: 人数, d: いちばん新しい日}
+ */
+function opWkNames_(ctx) {
+  const me = requireRole_(ctx, ['admin', 'manager', 'leader', 'member']);
+  if (!me || me.perm === 'guest' || !STAFF[me.perm]) throw err_('forbidden', '種目名の一覧を見られるのは、幹部だけです。');
+  const from = addDays_(today_(), -365), by = {};
+  table_('workouts').rows.forEach(function (r) {
+    if (r.deletedAt || r.date < from) return;
+    const m = memberById_(r.memberId);
+    if (!m || m.gone) return;
+    wkWire_(r).items.forEach(function (it) {
+      const n = it && it.n ? String(it.n).trim() : '';
+      const k = n ? KLogic.exFold(n) : '';
+      if (!k) return;
+      const o = by[k] || (by[k] = { names: {}, c: 0, mem: {}, d: '' });
+      o.names[n] = (o.names[n] || 0) + 1;
+      o.c++; o.mem[r.memberId] = 1;
+      if (r.date > o.d) o.d = r.date;
+    });
+  });
+  const out = Object.keys(by).map(function (k) {
+    const o = by[k], names = Object.keys(o.names).sort(function (a, b) { return o.names[b] - o.names[a]; });
+    return { n: names[0], c: o.c, m: Object.keys(o.mem).length, d: o.d };
+  }).sort(function (a, b) { return b.c - a.c || (a.d < b.d ? 1 : -1); });
+  return { ok: true, names: out.slice(0, 500) };
+}
 /** 推定1RM（2.29.0）：重さ×(1＋回数÷40)。重さと回数がそろっているときだけ（画面の wk1rm と同じ） */
 function wk1rm_(w, r) { w = +w || 0; r = +r || 0; return w > 0 && r >= 1 ? w * (1 + r / 40) : 0; }
 /** 種目名 → くらべるときの鍵の表：「種目の動画」の名前と別の書き方 → その ID（画面の wkCanon と同じ） */
+/**
+ * 種目の同じさ（2.29.0）：名前のゆれをそろえた形（logic.js の exFold）で、「種目の動画」の名前・別の書き方を同じ種目とみなす。
+ * ベンチプレス・スクワット・デッドリフトは、種目辞典の別名（logic.js の EXRX_ALIASES）も同じ種目（画面の種目辞典と同じ答え）
+ */
 function exCanonMap_() {
   const m = {};
-  table_('exercises').rows.forEach(function (x) { if (x.deletedAt) return; m[exKey_(x.name)] = x.id; (x.aliases ? String(x.aliases).split('、') : []).forEach(function (a) { if (a) m[exKey_(a)] = x.id; }); });
+  table_('exercises').rows.forEach(function (x) {
+    if (x.deletedAt) return;
+    [x.name].concat(x.aliases ? String(x.aliases).split('、') : []).forEach(function (a) { const k = KLogic.exFold(a); if (k && !m[k]) m[k] = 'x:' + x.id; });
+  });
+  KLogic.EXRX_LIFTS.forEach(function (lift) {
+    const names = [lift].concat(KLogic.EXRX_ALIASES[lift] || []);
+    let c = '';
+    names.forEach(function (n) { const k = KLogic.exFold(n); if (!c && m[k]) c = m[k]; });
+    c = c || 'e:' + KLogic.exFold(lift);
+    names.forEach(function (n) { const k = KLogic.exFold(n); if (!m[k]) m[k] = c; });
+  });
   return m;
 }
-function exCanon_(map, n) { const k = exKey_(n); return map[k] ? 'x:' + map[k] : 'k:' + k; }
+function exCanon_(map, n) { const k = KLogic.exFold(n); return map[k] || 'k:' + k; }
 /** 自分のその日のやったメニューを残す（上書き）。種目もメモも空なら、その日の分を消す */
 function opSaveWorkout_(ctx) {
   const me = requireRole_(ctx, ['admin', 'manager', 'leader', 'member']);
@@ -4311,8 +4355,7 @@ function opSaveExercise_(ctx) {
   const name = text_(src.name, 40, '種目名', true).replace(/\s+/g, ' ');
   const aliases = String(src.aliases == null ? '' : src.aliases).split(/[、,，\n]/).map(function (a) { return a.replace(/\s+/g, ' ').trim().slice(0, 40); })
     .filter(function (a, i, arr) { return a && exKey_(a) !== exKey_(name) && arr.map(exKey_).indexOf(exKey_(a)) === i; }).slice(0, 10);
-  const video = url_(src.video, '動画リンク');
-  if (!video) throw err_('need_video', '動画リンクを入れてください。');
+  const video = url_(src.video, '動画リンク'); // 2.29.0：動画なしでも登録できる（名前・部位・別の書き方だけ先に。動画はあとで足せる）
   const parts = EX_PARTS.filter(function (p) { return Array.isArray(src.parts) && src.parts.indexOf(p) >= 0; });
   const points = text_(src.points, 400, 'ポイント', false);
   const gear = gearOf_(src.gear);
