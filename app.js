@@ -177,7 +177,7 @@
   const PUSH = { endpoint: null, ready: false };
   const PUSH_KINDS = [
     ['goal', '今週あと○回のお知らせ', '土曜18時・日曜9時。まだ届いていない週だけ', 'self'],
-    ['cheer', '応援が届いたとき', '1時間ごとにまとめて。夜10時〜朝7時は送りません', 'self'],
+    ['cheer', '応援が届いたとき', '届いたらすぐ（続けて届いたときは1分に1回まで）', 'self'],
     ['milestone', '記録の節目', '連続達成が自己ベストに並んだ・更新した、通算○回になったとき', 'self'],
     ['menu', '新しいメニューが出たとき', '自分が対象のメニューだけ', 'self'],
     ['pinreq', '管理者へのお知らせ', '管理者だけ。部員の登録・暗証番号の再発行の依頼・要望や不具合が届いたらすぐ', 'admin'],
@@ -482,6 +482,36 @@
   // 書く操作は読むより時間がかかる（登録は6〜8秒、ほかの人の保存を待つこともある）ので長めに待つ。
   // 1回目がサーバーでまだ動いているときは「処理中」と返るので、少し待って聞き直す（終わっていれば1回目の結果が返る）
   const W_TRY_MS = [15000, 15000, 20000];
+  // ---------- アプリが裏に回ったら、途中の通信を残さない（2.28.1：スクリーンタイムが何時間も数えられる件） ----------
+  // iPhone はアプリを裏で止める。途中の通信が残ったまま止まると、その間ずっと「使っている」と数えられることがある
+  // （通知で一瞬起こされたときに始めた読み込みが、次に起こされるまで何時間も残っていた：2026-12-03 調査）。
+  // 裏に回ったら打ち切り、表示に戻ったら送り直す（読むもの・印のある書く操作・上書きの保存は、送り直しても二重にならない）。
+  // 動画を送る流れ（下書き・①・動画）は今までどおり（送り終わるまで画面を開いておく前提・自分でやり直す仕組みがある）
+  const INFLIGHT = new Set();
+  const KEEP_IN_BG = { clipStart: 1, clipDraft: 1, clipDraftDrop: 1, clipUpload: 1, clientError: 1, pushInbox: 1 };
+  function abortInflight() { INFLIGHT.forEach((f) => { f.hidden = true; try { f.ctl.abort(); } catch (e) { /* noop */ } }); }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') abortInflight(); });
+  window.addEventListener('pagehide', abortInflight);
+  /** 本当に画面に出ているか：表示中で、しかも画面の描き直し（requestAnimationFrame）が1秒以内に来る。
+   *  ロック画面が点いただけ（通知）・止められる直前は描き直しが来ないので false */
+  function onScreen(ms) {
+    return new Promise((ok) => {
+      if (document.visibilityState !== 'visible') { ok(false); return; }
+      let done = false;
+      const fin = (v) => { if (!done) { done = true; ok(v && document.visibilityState === 'visible'); } };
+      requestAnimationFrame(() => requestAnimationFrame(() => fin(true)));
+      setTimeout(() => fin(false), ms || 1000);
+    });
+  }
+  /** 本当に画面に出るまで待つ（裏で打ち切った通信を送り直す前） */
+  function whenOnScreen() {
+    return new Promise((ok) => {
+      const tryIt = async () => { if (await onScreen()) { document.removeEventListener('visibilitychange', h); ok(); } };
+      const h = () => { if (document.visibilityState === 'visible') setTimeout(tryIt, 300); };
+      document.addEventListener('visibilitychange', h);
+      tryIt();
+    });
+  }
   const W_BUSY_WAIT = [2000, 3500, 5000, 7000];
   const autoResend = (op) => !!(RESEND_OK[op] || ONCE_OPS[op]);
   async function api(op, payload, opt) {
@@ -504,6 +534,11 @@
           if (timedOut || netErr) reportNet(op, (W ? '書く操作・' : '') + 'やり直しで' + (W ? 'できた' : '読めた'), Date.now() - t0);
           return r;
         } catch (e) {
+          // 裏に回って打ち切った：表示に戻るまで待って送り直す（数えない）。送り直して二重になる操作は、ここでエラーにする
+          if (e && e.code === 'hidden') {
+            if (!(READ_OPS[op] || op === 'ping' || autoResend(op))) { if (ridKey) RIDS.delete(ridKey); throw { code: 'network', message: '通信が途中で止まりました（アプリが裏に回りました）。もう一度試してください。' }; }
+            await whenOnScreen(); k--; continue;
+          }
           if (ridKey && !(e && (e.code === 'network' || e.code === 'timeout' || e.busy))) RIDS.delete(ridKey);
           if (e && e.code === 'timeout' && tries && timedOut < tries.length - 1) { timedOut++; k--; continue; } // すぐに送り直す（待たない）
           if (e && e.code === 'timeout' && timedOut) reportNet(op, (W ? '書く操作・' : '') + 'やり直してもだめだった', Date.now() - t0);
@@ -525,21 +560,25 @@
     if (AFTER_OPS[op] && S.data && S.data.range && S.data.today === todaySrv()) body.after = { from: S.data.range.from, to: S.data.range.to };
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
     const timer = ctl ? setTimeout(() => ctl.abort(), waitMs || (op === 'clipUpload' || op === 'clipVideo' ? 60000 : READ_OPS[op] || op === 'ping' ? 15000 : 30000)) : 0;
+    const fl = ctl && !KEEP_IN_BG[op] ? { ctl: ctl, hidden: false } : null;
+    if (fl) INFLIGHT.add(fl);
     let res, j;
     const t0 = Date.now();
     try {
       try {
         res = await fetch(API, { method: 'POST', body: JSON.stringify(body), redirect: 'follow', signal: ctl ? ctl.signal : undefined });
       } catch (e) {
+        if (fl && fl.hidden) throw { code: 'hidden', message: 'アプリが裏に回ったので、通信を止めました。' };
         if (ctl && ctl.signal.aborted) throw timeoutError(op);
         throw { code: 'network', message: '通信できませんでした。電波の状態を確認して、もう一度試してください。' };
       }
       try { j = await res.json(); } catch (e) {
+        if (fl && fl.hidden) throw { code: 'hidden', message: 'アプリが裏に回ったので、通信を止めました。' };
         if (ctl && ctl.signal.aborted) throw timeoutError(op);
         // Google のエラー画面（HTML）：同時に動ける数の上限など、混んでいるとき（busy＝やり直してよいことがある）
         throw { code: 'network', busy: true, message: 'サーバーから正しい返事がありませんでした。少し待ってもう一度試してください。' };
       }
-    } finally { clearTimeout(timer); }
+    } finally { clearTimeout(timer); if (fl) INFLIGHT.delete(fl); }
     if (j && typeof j.now === 'number') clockSet(j.now, t0, Date.now());
     else if (j && j._state && typeof j._state.now === 'number') clockSet(j._state.now, t0, Date.now());
     if (!j.ok) throw { code: j.error, busy: j.error === 'busy', message: j.message || 'エラーが起きました。' };
@@ -3085,7 +3124,7 @@
       ])) +
       '<table class="htable"><thead><tr><th>通知</th><th>いつ</th></tr></thead><tbody>' +
       '<tr><td><b>今週あと○回</b><small>まだ週' + goal() + '回に届いていない本人だけ</small></td><td>土曜18時・日曜9時</td></tr>' +
-      '<tr><td><b>応援が届いた</b><small>だれからか・どのスタンプか</small></td><td>1時間ごとにまとめて（夜10時〜朝7時は送らない）</td></tr>' +
+      '<tr><td><b>応援が届いた</b><small>だれからか・どのスタンプか</small></td><td>届いたらすぐ（続けて届いたときは1分に1回まで）</td></tr>' +
       (loginAll() ? '<tr><td><b>動画が取り消された</b><small>本人だけ。理由つき</small></td><td>取り消されたらすぐ</td></tr>' +
         '<tr><td><b>動画の確認</b><small>幹部だけ。確認待ちの動画・「審議」</small></td><td>届いたらすぐ</td></tr>' +
         '<tr><td><b>免除の申し込み</b><small>主将・副主将・管理者だけ</small></td><td>届いたらすぐ</td></tr>' +
@@ -3164,7 +3203,7 @@
         '<li><b>実績</b>：自己ベスト（通算・いちばん長い連続・いちばん多い月／週）、<b>称号のメダル</b>（全20種。押すと取った日と応援）、届いた応援</li>' +
         '<li><b>体重</b>：体重のグラフ、目標体重、重さの目安（入力は幹部）</li></ul>'],
       ['cheer', 'all', '応援スタンプを送る', loginAll() ? '「＋」から9種類' : '「＋」から9種類。ログインなしでOK',
-        steps(['ホームの<b>「最近の達成」</b>の「＋応援」、または部員ページの<b>称号</b>の下のスタンプを押す', '数字が増えれば送れています。<b>もう一度押すと取り消し</b>', '相手が通知をオンにしていれば、1時間ごとにまとめて「応援が届きました」が届きます（夜10時〜朝7時は送りません）']) +
+        steps(['ホームの<b>「最近の達成」</b>の「＋応援」、または部員ページの<b>称号</b>の下のスタンプを押す', '数字が増えれば送れています。<b>もう一度押すと取り消し</b>', '相手が通知をオンにしていれば、すぐに「応援が届きました」が届きます']) +
         tip((loginAll() ? 'ログインした人の名前で「○○さんから」と伝わります（見るだけの人は名前なし）。' : '自分の名前を選んでおくと「○○さんから」と伝わります。') + '自分あてのスタンプは押せません。')],
       loginAll() ? ['new', 'all', '新しくなったところ', '動画で記録・全員ログイン・アイコン・免除の申し込み',
         '<ul class="dots"><li><b>動画で「実施した」</b>：選手は筋トレをしたらアプリで2秒の動画を送ります。送るとその日は「実施した」になります（マネージャーが押さなくてよくなりました）</li>' +
@@ -3676,7 +3715,7 @@
     }
     tip.style.left = tx / k + 'px'; tip.style.top = ty / k + 'px';
   }
-  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__tourEl = () => TOUR && TOUR.el; window.__clipCacheClear = () => { S.clipCache = {}; S.clipErr = {}; }; window.__guideOpen = (i, fakePush) => { if (fakePush && !PUSH.endpoint) PUSH.endpoint = 'https://example.invalid/dev'; openGuide(i); return guideList().length; }; window.__setupOpen = (i) => { openSetup(() => {}); if (SETUP && i) setupGo(i); return SETUP ? SETUP.list.length : 0; }; window.__clipThumbReset = () => { S.clipThumb = {}; THUMB.asked = {}; }; window.__api = (op, payload, opt) => api(op, payload, opt); window.__net = () => ({ n: NET.n, bg: NET.bg, q: NET.q.length }); window.__render = () => { const t = performance.now(); render(); return performance.now() - t; }; window.__reload = async () => { await loadState(); render(); }; window.__wkFromMenu = (t, d) => wkFromMenu(t, d); } // 開発時のテスト用
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__tourEl = () => TOUR && TOUR.el; window.__clipCacheClear = () => { S.clipCache = {}; S.clipErr = {}; }; window.__guideOpen = (i, fakePush) => { if (fakePush && !PUSH.endpoint) PUSH.endpoint = 'https://example.invalid/dev'; openGuide(i); return guideList().length; }; window.__setupOpen = (i) => { openSetup(() => {}); if (SETUP && i) setupGo(i); return SETUP ? SETUP.list.length : 0; }; window.__clipThumbReset = () => { S.clipThumb = {}; THUMB.asked = {}; }; window.__api = (op, payload, opt) => api(op, payload, opt); window.__net = () => ({ n: NET.n, bg: NET.bg, q: NET.q.length }); window.__render = () => { const t = performance.now(); render(); return performance.now() - t; }; window.__reload = async () => { await loadState(); render(); }; window.__wkFromMenu = (t, d) => wkFromMenu(t, d); window.__lastLoadAgo = (ms) => { S.lastLoad = Date.now() - ms; }; window.__camState = () => ({ stream: !!CAM.stream, live: !!(CAM.stream && CAM.stream.getTracks().some((t) => t.readyState === 'live')), paused: !!document.querySelector('[data-act="cam-resume"]') }); } // 開発時のテスト用
   function endTour(done) {
     if (!TOUR) return;
     const t = TOUR; TOUR = null;
@@ -4479,7 +4518,7 @@
   }
 
   // ---- 撮る（アプリの中のカメラだけ。音なし2秒。日時と今日の数字を動画に入れる） ----
-  const CAM = { stream: null, facing: 'environment', raf: 0, rec: null, blob: null, url: '', thumb: '', at: '', mime: '', busy: false };
+  const CAM = { stream: null, facing: 'environment', raf: 0, rec: null, blob: null, url: '', thumb: '', at: '', mime: '', busy: false, idle: 0, keepUntil: 0 };
   const CLIP_SEC = 2;
   const CLIP_KEEP = 90; // 動画は3か月で消える（サーバーの CLIP_KEEP_DAYS と同じ）
   // 画質。縦3:横4（スマホのカメラ（4:3）をほぼ切らずに使える）。使うのは std（720×960・30fps・1.5Mbps・約400KB）に決めた。ほかは見比べたときの記録として残す
@@ -4512,8 +4551,13 @@
     // 撮っている間にサーバーを起こしておく（ログインの確認も済ませておく）→「送る」が速くなる
     api('ping').catch(() => {});
     // カメラを開いている間は、20秒ごとにサーバーを起こしておく（接続と起動を保つ）
+    // ただし、画面に出ているときだけ・開いて（最後に操作して）から3分まで（放っておかれたまま通信し続けない：2.28.1）
     clearInterval(CAM.keep);
-    CAM.keep = setInterval(() => { if ($('#cam-root .cam')) api('ping').catch(() => {}); else clearInterval(CAM.keep); }, 20000);
+    CAM.keepUntil = Date.now() + CAM_KEEP_MS;
+    CAM.keep = setInterval(() => {
+      if (!$('#cam-root .cam')) { clearInterval(CAM.keep); return; }
+      if (document.visibilityState === 'visible' && Date.now() < CAM.keepUntil) api('ping').catch(() => {});
+    }, 20000);
     $('#cam-root').innerHTML = camHtml();
     document.body.classList.add('cam-open');
     await camStart();
@@ -4530,6 +4574,7 @@
   function camButtons(stage) {
     if (stage === 'ready') return '<p class="cam-hint">押すと' + CLIP_SEC + '秒撮ります。日時と今日の数字は自動で入ります</p><button class="cam-shoot" data-act="cam-shoot" aria-label="撮る"><span></span></button>';
     if (stage === 'rec') return '<p class="cam-hint">撮っています…</p><button class="cam-shoot on" disabled aria-label="撮っています"><span></span></button>';
+    if (stage === 'paused') return '<button class="btn primary cam-resume" data-act="cam-resume">' + icon('cam') + 'カメラをつける</button>';
     if (stage === 'done') return '<div class="cam-actions"><button class="btn" data-act="cam-retake">撮り直す</button><button class="btn primary" data-act="cam-send">送る</button></div>';
     return '';
   }
@@ -4552,6 +4597,7 @@
     v.srcObject = CAM.stream;
     try { await v.play(); } catch (e) { /* 自動で始まらない端末もある */ }
     camDraw();
+    camIdleArm();
   }
   function camMsg(t) { const el = $('#cam-msg'); if (el) { el.textContent = t; el.hidden = !t; } }
   function camDraw() {
@@ -4589,7 +4635,26 @@
     };
     step();
   }
+  // ---------- カメラを使いっぱなしにしない（2.28.1） ----------
+  // iPhone はカメラを使っているページでは画面を自動で消さない。撮らずに置いておくと、画面が点いたまま電池とスクリーンタイムを使う。
+  // 撮らずに2分たったら・アプリが裏に回ったら、カメラを止める（「カメラをつける」でまた使える）
+  const CAM_IDLE_MS = 120000, CAM_KEEP_MS = 180000;
+  function camIdleArm() { clearTimeout(CAM.idle); CAM.keepUntil = Math.max(CAM.keepUntil, Date.now() + CAM_KEEP_MS); CAM.idle = setTimeout(() => camPause('2分たったので'), CAM_IDLE_MS); }
+  function camPause(why) {
+    if (!CAM.stream || CAM.busy || CAM.blob || !$('#cam-root .cam')) return;
+    camStopStream();
+    camMsg('カメラを止めました（' + why + '）。下の「カメラをつける」で、また撮れます。');
+    const b = $('#cam-bottom'); if (b) b.innerHTML = camButtons('paused');
+  }
+  function camResume() {
+    camMsg('');
+    CAM.keepUntil = Date.now() + CAM_KEEP_MS;
+    const b = $('#cam-bottom'); if (b) b.innerHTML = camButtons('ready');
+    camStart();
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') camPause('アプリが裏に回ったので'); });
   function camStopStream() {
+    clearTimeout(CAM.idle);
     cancelAnimationFrame(CAM.raf);
     if (CAM.stream) { CAM.stream.getTracks().forEach((t) => t.stop()); CAM.stream = null; }
   }
@@ -4604,6 +4669,7 @@
   function camShoot() {
     const c = $('#cam-canvas');
     if (!c || !CAM.stream || CAM.busy) return;
+    clearTimeout(CAM.idle); CAM.keepUntil = Date.now() + CAM_KEEP_MS; // 撮った：止めない・送るまでサーバーを起こしておく
     if (S.data.today !== todaySrv()) { toast('日付が変わりました。画面を下に引っぱって読み込み直してから撮ってください', 'err'); return; }
     const mime = pickMime();
     let stream;
@@ -5847,6 +5913,7 @@
       try { await api('resetIcon', { memberId: m.id }); m.ic = ''; saveIcons(); render(); toast('アイコンを元に戻しました'); } catch (e) { toast(e.message, 'err'); }
     }),
     'cam-meter-close': () => { camMeterStop(); camClose(); render(); },
+    'cam-resume': () => camResume(),
     'cam-flip': () => { CAM.facing = CAM.facing === 'user' ? 'environment' : 'user'; camStart(); },
     'cam-shoot': () => camShoot(),
     'cam-retake': () => { dropDraft(CAM.at); CAM.blob = null; const pv = $('#cam-preview'); if (pv) { pv.pause(); pv.hidden = true; } $('#cam-canvas').hidden = false; $('#cam-bottom').innerHTML = camButtons('ready'); camStart(); },
@@ -6376,11 +6443,13 @@
   window.addEventListener('beforeunload', (ev) => {
     if (S.route.name === 'record' && S.idx && can('record') && recDirty()) { ev.preventDefault(); ev.returnValue = ''; }
   });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.data && S.data.loginAll) syncQueueList().then(() => retryClips()); });
+  // 表示に戻ったとき：本当に画面に出ているときだけ通信する（通知でロック画面が点いただけのときは何もしない：2.28.1）
+  document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && S.data && S.data.loginAll && await onScreen()) syncQueueList().then(() => retryClips()); });
   // 開いたまま0時（日本時間）をまたいだら読み直す（前の日が「今日」のままにならないように：B-007）。
   // 入力の途中（シートを開いている・記録をつけている途中）なら読み直さずに知らせる。見ていないときは、戻ったときに下で読み直す
   async function midnightTick() {
     if (!S.data || S.loading || S.data.today === todaySrv() || document.visibilityState !== 'visible') return false;
+    if (!(await onScreen())) return false; // 画面に出ていない（止められる直前など）：戻ったときに読み直す
     if ($('#sheet-root').innerHTML || (S.route.name === 'record' && S.idx && can('record') && recDirty())) { toast('日付が変わりました。入力が終わったら、画面を下に引っぱって読み直してください'); return false; }
     await loadState(); render(); return true;
   }
@@ -6393,8 +6462,9 @@
     window.__clock = () => ({ off: CLOCK.off, now: nowSrv(), stamp: jstStamp(), today: todaySrv() }); // サーバーの時計とのずれ（D-013）
   }
   document.addEventListener('visibilitychange', async () => {
-    if (document.visibilityState === 'visible' && PWA.reg) PWA.reg.update().catch(() => {});
-    if (document.visibilityState !== 'visible' || !S.data || S.loading) return;
+    if (document.visibilityState !== 'visible' || !(await onScreen())) return; // 本当に画面に出ているときだけ（2.28.1）
+    if (PWA.reg) PWA.reg.update().catch(() => {});
+    if (!S.data || S.loading) return;
     if (Date.now() - S.lastLoad < 60000) return;
     if ($('#sheet-root').innerHTML || (S.route.name === 'record' && S.idx && can('record') && recDirty())) return;
     await loadState(); render();
