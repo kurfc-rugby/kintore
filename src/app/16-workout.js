@@ -44,6 +44,56 @@
   }
   const wkVolText = (v) => Math.round(v).toLocaleString('ja-JP') + 'kg';
   const wkTotText = (t) => t.ex + '種目・' + t.sets + 'セット' + (t.reps ? '・' + t.reps + 'レップ' : '') + (t.vol ? '・総負荷量 ' + wkVolText(t.vol) : '');
+  // ---- 種目の同じさ（2.29.0）：「種目の動画」に名前か別の書き方で登録してある名前は、その種目として扱う（サーバーの exCanon_ と同じ） ----
+  const wkExAll = () => (S.data && S.data.exercises) || [];
+  let wkExMemo = { src: null, m: new Map() };
+  function wkExDef(n) {
+    const src = wkExAll();
+    if (wkExMemo.src !== src) wkExMemo = { src: src, m: new Map() };
+    const k = L.exKey(n);
+    if (wkExMemo.m.has(k)) return wkExMemo.m.get(k);
+    const x = k ? src.find((e) => L.exKey(e.name) === k || (e.aliases || []).some((a) => L.exKey(a) === k)) || null : null;
+    wkExMemo.m.set(k, x);
+    return x;
+  }
+  /** くらべるときの鍵：登録した種目なら x:ID、なければ名前の鍵 */
+  const wkCanon = (n) => { const x = wkExDef(n); return x ? 'x:' + x.id : 'k:' + L.exKey(n); };
+  /** 部位を数えるときの種目：名前・別の書き方が同じ種目。なければ前から合う種目（「ベンチプレス（ナロー）」→ ベンチプレス） */
+  const wkExForParts = (n) => wkExDef(n) || L.exMatch(wkExAll(), n);
+  const wkAgo = (d) => Math.round((Date.parse(S.data.today + 'T00:00:00Z') - Date.parse(d + 'T00:00:00Z')) / 864e5);
+  const wkAgoText = (d) => { const a = wkAgo(d); return a <= 0 ? '今日' : a === 1 ? '昨日' : a + '日前'; };
+  // ---- 前回の数字（2.29.0 案1）：その日より前で、いちばん近い日のその種目 ----
+  function wkPrevOf(n, d) {
+    if (!n || !me()) return null;
+    const k = wkCanon(n);
+    const x = wkList(me().id).find((y) => y.d < d && y.items.some((it) => it.n && wkCanon(it.n) === k)); // 新しい順
+    return x ? { d: x.d, its: x.items.filter((it) => it.n && wkCanon(it.n) === k) } : null;
+  }
+  /** 前回のセット（数の入っているものだけ。前の版の s=3 は3つに分ける） */
+  function wkPrevSets(p) {
+    const out = [];
+    if (p) wkToEx(p.its).forEach((c) => c.sets.forEach((x) => { if (x.w !== null || x.r !== null) out.push({ w: x.w, r: x.r }); }));
+    return out;
+  }
+  /** 前回とくらべた一言：推定1RM（いちばん高いセット）。重さのない種目はいちばん多い回数 */
+  function wkCmp(c, p) {
+    if (!p) return null;
+    const now = (c.sets || []).filter((x) => x.w !== null || x.r !== null), ps = wkPrevSets(p);
+    if (!now.length || !ps.length) return null;
+    const best = (l) => Math.max(0, ...l.map((x) => wk1rm(x.w, x.r) || 0));
+    const a = best(ps), b = best(now);
+    if (a && b) {
+      const d = Math.round((b - a) * 10) / 10;
+      return d > 0 ? { up: true, t: '▲ 推定1RM ' + wkKg(a) + ' → ' + wkKg(b) + '（前回より +' + d.toFixed(1) + 'kg）' } : { up: false, t: d === 0 ? '推定1RM は前回と同じ（' + wkKg(b) + '）' : '推定1RM 前回 ' + wkKg(a) + ' → 今回 ' + wkKg(b) };
+    }
+    if (ps.some((x) => wkN(x.w)) || now.some((x) => wkN(x.w))) return null;
+    const ra = Math.max(0, ...ps.map((x) => wkN(x.r) || 0)), rb = Math.max(0, ...now.map((x) => wkN(x.r) || 0));
+    if (!ra || !rb) return null;
+    return rb > ra ? { up: true, t: '▲ 回数 ' + ra + '回 → ' + rb + '回（前回より +' + (rb - ra) + '回）' } : { up: false, t: rb === ra ? '回数は前回と同じ（' + rb + '回）' : '回数 前回 ' + ra + '回 → 今回 ' + rb + '回' };
+  }
+  // ---- 部の「重さの目安」（2.29.0 案2）：体重×倍率を 2.5kg 単位（12-members.js の liftBlock と同じ）。種目は名前か別の書き方で同じとみなす ----
+  const wkLiftOf = (n) => { const k = wkCanon(n); return (S.data.liftRatios || []).find((x) => wkCanon(x.name) === k) || null; };
+  const wkTargetKg = (bw, ratio) => Math.round(bw * ratio / 2.5) * 2.5;
 
   /** メニューの1行（「ベンチプレス 80kg 5回×3セット」「スクワット 5×5」）から、種目・重さ・回数・セットを取り出す。
    *  「5×3」のように単位がないときは「回×セット」と読む */
@@ -236,22 +286,37 @@
     if (!WK.ex.length) WK.ex.push(wkBlank());
     wkRender();
   }
-  function wkSetHtml(x, ci, si) {
+  /** 空いているセットのうすい数（前回の同じ番号のセット。足りなければ前回の最後のセット） */
+  const wkPh = (ps, si, k) => { const v = ps.length ? (ps[si] || ps[ps.length - 1])[k] : null; return v !== null && v !== undefined ? String(v) : (k === 'w' ? 'kg' : '回'); };
+  function wkSetHtml(x, ci, si, ps) {
     const no = si + 1, rm = wk1rm(x.w, x.r);
+    ps = ps || [];
+    const pw = wkPh(ps, si, 'w'), pr = wkPh(ps, si, 'r');
     return '<li class="wk-set" data-s="' + si + '"><span class="wk-no num">' + no + '</span>' +
-      '<input type="number" name="w" inputmode="decimal" step="any" min="0" max="1000" value="' + esc(wkNum(x.w)) + '" placeholder="kg" aria-label="' + no + 'セット目の重さ（kg）">' +
-      '<input type="number" name="r" inputmode="numeric" step="1" min="0" max="1000" value="' + esc(wkNum(x.r)) + '" placeholder="回" aria-label="' + no + 'セット目の回数">' +
+      '<input type="number" name="w" inputmode="decimal" step="any" min="0" max="1000" value="' + esc(wkNum(x.w)) + '" placeholder="' + esc(pw) + '"' + (pw !== 'kg' ? ' class="pv"' : '') + ' aria-label="' + no + 'セット目の重さ（kg）">' +
+      '<input type="number" name="r" inputmode="numeric" step="1" min="0" max="1000" value="' + esc(wkNum(x.r)) + '" placeholder="' + esc(pr) + '"' + (pr !== '回' ? ' class="pv"' : '') + ' aria-label="' + no + 'セット目の回数">' +
       '<span class="wk-rm num' + (rm ? '' : ' none') + '" aria-label="推定1RM">' + (rm ? wkKg(rm) : '—') + '</span>' +
       '<button type="button" class="wk-sdel" data-act="wk-set-del" data-c="' + ci + '" data-s="' + si + '" aria-label="' + no + 'セット目を消す">' + icon('trash') + '</button></li>';
   }
+  function wkPrevHtml(c, ci, p) {
+    if (!p) return '<div class="wk-prev" hidden></div>';
+    return '<div class="wk-prev"><span class="wk-pd">前回 ' + mdw(p.d) + '</span><b>' + esc(wkLinesText(p.its) || '種目だけ') + '</b>' +
+      (wkPrevSets(p).length ? '<button type="button" class="wk-puse" data-act="wk-prev-use" data-c="' + ci + '">前回と同じを入れる</button>' : '') + '</div>';
+  }
+  function wkCmpHtml(c, p) {
+    const x = wkCmp(c, p);
+    return '<p class="wk-cmp' + (x && x.up ? ' up' : '') + '"' + (x ? '' : ' hidden') + '>' + (x ? esc(x.t) : '') + '</p>';
+  }
   function wkCardHtml(c, ci, n) {
-    return '<li class="wk-ex" data-c="' + ci + '">' +
+    const p = c.n ? wkPrevOf(c.n, WK.d) : null, ps = wkPrevSets(p);
+    return '<li class="wk-ex" data-c="' + ci + '" data-pk="' + esc(c.n ? wkCanon(c.n) : '') + '">' +
       '<div class="wk-exh"><input type="text" class="wk-n" name="n" maxlength="40" list="wk-names" placeholder="種目（例：ベンチプレス）" value="' + esc(c.n || '') + '" aria-label="種目名">' +
       '<button type="button" class="wk-mv up" data-act="wk-ex-up" data-c="' + ci + '" aria-label="この種目を上へ"' + (ci === 0 ? ' disabled' : '') + '>' + icon('next') + '</button>' +
       '<button type="button" class="wk-mv dn" data-act="wk-ex-down" data-c="' + ci + '" aria-label="この種目を下へ"' + (ci === n - 1 ? ' disabled' : '') + '>' + icon('next') + '</button>' +
       '<button type="button" class="xbtn wk-del" data-act="wk-ex-del" data-c="' + ci + '" aria-label="この種目を消す">×</button></div>' +
+      wkPrevHtml(c, ci, p) +
       '<div class="wk-sh" aria-hidden="true"><span>セット</span><span>重さ（kg）</span><span>回数</span><span>推定1RM</span><span></span></div>' +
-      '<ol class="wk-sets">' + c.sets.map((x, si) => wkSetHtml(x, ci, si)).join('') + '</ol>' +
+      '<ol class="wk-sets">' + c.sets.map((x, si) => wkSetHtml(x, ci, si, ps)).join('') + '</ol>' + wkCmpHtml(c, p) +
       '<button type="button" class="wk-sadd" data-act="wk-set-add" data-c="' + ci + '">' + icon('plus') + 'セットを足す<small>（前のセットと同じ重さ・回数）</small></button></li>';
   }
   function wkTotHtml() {
@@ -291,7 +356,7 @@
       '<datalist id="wk-names">' + wkNames().map((n) => '<option value="' + esc(n) + '">').join('') + '</datalist>' +
       '<button type="button" class="btn small wk-add" data-act="wk-add"' + (WK.ex.length >= WK_MAX_EX || sc >= WK_MAX ? ' disabled' : '') + '>' + icon('plus') + '種目を足す</button>' +
       '<label>メモ（任意）<textarea name="note" rows="2" maxlength="300" placeholder="例：ベンチが軽く感じた／肩に違和感">' + esc(WK.note || '') + '</textarea></label>' +
-      '<p class="hint">重さ・回数は、わかるところだけで大丈夫です。重さや回数を入れると、その下の空いているセットにも同じ数が入ります。推定1RM は「重さ×(1＋回数÷40)」です。見られるのは自分と幹部（管理者・マネージャー・主将・副主将）だけです。</p>' +
+      '<p class="hint">重さ・回数は、わかるところだけで大丈夫です。重さや回数を入れると、その下の空いているセットにも同じ数が入ります。空いているセットのうすい数字は前回の分です（そのまま入れるときは「前回と同じを入れる」）。推定1RM は「重さ×(1＋回数÷40)」です。見られるのは自分と幹部（管理者・マネージャー・主将・副主将）だけです。</p>' +
       '<p class="form-err" role="alert" hidden></p>' +
       '<div class="actions">' + (WK.had ? '<button type="button" class="btn danger" data-act="wk-clear">この日の分を消す</button>' : '<button type="button" class="btn" data-act="sheet-close">やめる</button>') +
       '<button class="btn primary" type="submit">保存</button></div></form>';
@@ -313,7 +378,20 @@
     wkRead();
     $$('#sheet-root .wk-ex').forEach((li, ci) => {
       const c = WK.ex[ci];
-      if (c) li.querySelectorAll('.wk-set').forEach((row, si) => { const x = c.sets[si], el = row.querySelector('.wk-rm'); if (x && el) { const rm = wk1rm(x.w, x.r); el.textContent = rm ? wkKg(rm) : '—'; el.classList.toggle('none', !rm); } });
+      if (!c) return;
+      li.querySelectorAll('.wk-set').forEach((row, si) => { const x = c.sets[si], el = row.querySelector('.wk-rm'); if (x && el) { const rm = wk1rm(x.w, x.r); el.textContent = rm ? wkKg(rm) : '—'; el.classList.toggle('none', !rm); } });
+      // 種目名が変わったら、前回の行と、空いているセットのうすい数を作り直す（入力欄は作り直さない）
+      const pk = c.n ? wkCanon(c.n) : '', p = c.n ? wkPrevOf(c.n, WK.d) : null;
+      if (li.dataset.pk !== pk) {
+        li.dataset.pk = pk;
+        const old = li.querySelector('.wk-prev'), tmp = document.createElement('div');
+        tmp.innerHTML = wkPrevHtml(c, ci, p);
+        if (old && tmp.firstChild) old.replaceWith(tmp.firstChild);
+        const ps = wkPrevSets(p);
+        li.querySelectorAll('.wk-set').forEach((row, si) => ['w', 'r'].forEach((k) => { const inp = row.querySelector('input[name="' + k + '"]'); if (!inp) return; const ph = wkPh(ps, si, k); inp.placeholder = ph; inp.classList.toggle('pv', ph !== (k === 'w' ? 'kg' : '回')); }));
+      }
+      const cm = li.querySelector('.wk-cmp'), x = wkCmp(c, p);
+      if (cm) { cm.textContent = x ? x.t : ''; cm.hidden = !x; cm.classList.toggle('up', !!(x && x.up)); }
     });
     const t = $('#sheet-root .wk-tot');
     if (t) t.innerHTML = wkTotHtml();
@@ -342,6 +420,22 @@
     if (!c) return;
     if (c.sets.length > 1) c.sets.splice(si, 1); else c.sets = [{ w: null, r: null }];
     wkAfter();
+  }
+  /** 「前回と同じを入れる」：空いているセットに前回の数を入れ、前回のほうが多ければセットを足す（入れてあるセットはそのまま） */
+  function wkPrevUse(ci) {
+    wkRead();
+    const c = WK.ex[ci];
+    if (!c || !c.n) return;
+    const p = wkPrevOf(c.n, WK.d), ps = wkPrevSets(p);
+    if (!ps.length) { toast('前回は重さ・回数を入れていませんでした'); return; }
+    const n = Math.max(c.sets.length, ps.length), out = [];
+    for (let i = 0; i < n; i++) { const x = c.sets[i]; out.push(x && wkFilledSet(x) ? x : ps[i] ? { w: ps[i].w, r: ps[i].r } : x || { w: null, r: null }); }
+    while (out.length > ps.length && out.length > 1 && !wkFilledSet(out[out.length - 1])) out.pop();
+    if (wkSetCount() - c.sets.length + out.length > WK_MAX) { toast('セットは全部で' + WK_MAX + 'までです', 'err'); return; }
+    const same = JSON.stringify(out) === JSON.stringify(c.sets);
+    c.sets = out;
+    wkAfter();
+    toast(same ? '前回の分は、もう入っています' : '前回（' + mdw(p.d) + '）と同じ数を入れました。違うところは直してください');
   }
   function wkExDel(ci) { wkRead(); WK.ex.splice(ci, 1); if (!WK.ex.length) WK.ex.push(wkBlank()); wkAfter(); }
   function wkExMove(ci, dir) {
@@ -431,8 +525,8 @@
     if (S.wkPR === 'loading') return;
     const old = S.wkPR;
     S.wkPR = 'loading';
-    api('wkPRs', { days: 7 }, { bg: true }).then((r) => { S.wkPR = { at: Date.now(), list: r.prs || [] }; })
-      .catch((e) => { S.wkPR = { at: Date.now(), list: old && old.list ? old.list : [], err: e.message || 'error' }; })
+    api('wkPRs', { days: 7 }, { bg: true }).then((r) => { S.wkPR = { at: Date.now(), list: r.prs || [], goals: r.goals || [] }; })
+      .catch((e) => { S.wkPR = { at: Date.now(), list: old && old.list ? old.list : [], goals: old && old.goals ? old.goals : [], err: e.message || 'error' }; })
       .then(() => { if (S.route.name === 'home') render(); });
   }
   function homeWkPR() {
@@ -440,7 +534,24 @@
     if (!m || !loginAll() || m.perm === 'guest' || !can('anyStaff')) return '';
     if (!S.wkPR || (S.wkPR !== 'loading' && Date.now() - S.wkPR.at > 300000)) loadWkPR();
     const st = S.wkPR;
-    if (!st || st === 'loading' || !st.list.length) return '';
+    if (!st || st === 'loading') return '';
+    return homeWkGoals(st) + homeWkPRList(st);
+  }
+  /** 目安に届いた人（2.29.0 案2）：部の「重さの目安」（いまの体重×倍率）に、推定1RM がこの7日ではじめて届いた人（サーバーの wkPRs の goals） */
+  function homeWkGoals(st) {
+    const g = (st.goals || []).filter((x) => memberById(x.m));
+    if (!g.length) return '';
+    const by = new Map();
+    g.forEach((x) => { if (!by.has(x.m)) by.set(x.m, []); by.get(x.m).push(x); });
+    const ids = Array.from(by.keys());
+    return '<section class="block wk-goals"><div class="block-h"><h2>目安に届いた人</h2><span class="count">この7日・' + ids.length + '人</span></div><ul class="wk-prl">' +
+      ids.slice(0, 10).map((id) => { const l = by.get(id);
+        return '<li><button type="button" class="wk-prb" data-act="wk-goto" data-id="' + esc(id) + '" data-k="' + esc(L.exKey(l[0].en || l[0].n)) + '"><span class="wk-prn">' + esc(nameOf(id)) + '</span><span class="wk-prx">' +
+          l.slice(0, 3).map((x) => '<span><b>' + esc(x.n) + '</b> 推定1RM ' + wkKg(x.rm) + 'kg（目安 ' + x.t + 'kg）</span>').join('') + (l.length > 3 ? '<span>ほか' + (l.length - 3) + '種目</span>' : '') + '</span>' + icon('next') + '</button></li>'; }).join('') +
+      (ids.length > 10 ? '<li class="more-n">ほか' + (ids.length - 10) + '人</li>' : '') + '</ul><p class="note">部の「重さの目安」（いまの体重×倍率）に、推定1RM がはじめて届いた人です（幹部だけに見えています）。</p></section>';
+  }
+  function homeWkPRList(st) {
+    if (!st.list.length) return '';
     const by = new Map();
     st.list.forEach((x) => { if (!memberById(x.m)) return; if (!by.has(x.m)) by.set(x.m, []); const l = by.get(x.m); if (!l.some((y) => L.exKey(y.n) === L.exKey(x.n))) l.push(x); });
     const ids = Array.from(by.keys());
@@ -514,11 +625,23 @@
     const bwAt = (d) => { let v = null; bw.forEach((b) => { if (b[2] <= d) v = b[3]; }); return v || (bw.length ? bw[bw.length - 1][3] : null); };
     let h = head;
     if (ex.length) {
-      h += '<h3 class="sub3">自己ベスト</h3><ul class="lifts wk-best">' + ex.slice(0, 12).map((g) => {
+      // 部の「重さの目安」とくらべる（2.29.0 案2）：いまの体重×倍率（体重の「重さの目安」と同じ）と、推定1RM のいちばん高いセット
+      const bwNow = bw.length ? bw[bw.length - 1][3] : null;
+      const shown = ex.slice(0, 12), withLift = shown.filter((g) => wkLiftOf(g.name));
+      const goalHtml = (g) => {
+        const lift = wkLiftOf(g.name);
+        if (!lift || !bwNow || !g.rm) return '';
+        const t = wkTargetKg(bwNow, lift.ratio), v = Math.round(g.rm.v * 10) / 10, ok = v >= t, d = Math.round(Math.abs(v - t) * 10) / 10;
+        return '<span class="wk-goal' + (ok ? ' ok' : '') + '"><span class="wk-gbar"><i style="width:' + Math.min(100, Math.round(v / t * 100)) + '%"></i></span>' +
+          '<small>目安 ' + t + 'kg（体重×' + lift.ratio + '）</small><b>' + (ok ? '達成' + (d ? '（+' + d.toFixed(1) + 'kg）' : '') : 'あと ' + d.toFixed(1) + 'kg（' + Math.floor(v / t * 100) + '%）') + '</b></span>';
+      };
+      h += '<h3 class="sub3">自己ベスト</h3>' +
+        (withLift.length ? '<p class="wk-goal-note">' + (bwNow ? '推定1RM を、部の「重さの目安」（体重 ' + bwNow + 'kg × 倍率）とくらべます。' : '体重を入れると、部の「重さの目安」とくらべられます。') + '</p>' : '') +
+        '<ul class="lifts wk-best">' + shown.map((g) => {
         const b = g.best;
         return '<li class="' + (g === sel ? 'on' : '') + '"><button type="button" class="wk-exbtn" data-act="wk-ex" data-k="' + esc(L.exKey(g.name)) + '" aria-pressed="' + (g === sel) + '">' +
           '<span class="lf-n">' + esc(g.name) + '</span><span class="lf-v">' + (b.w !== null ? '<b class="num">' + b.w + '</b>kg' + (b.r ? '×' + b.r + '回' : '') : '<b class="num">' + b.r + '</b>回') + '</span>' +
-          '<small>' + md(b.d) + (g.rm ? '・推定1RM ' + wkKg(g.rm.v) + 'kg' : '') + (b.w && bwAt(b.d) ? '・体重の' + (b.w / bwAt(b.d)).toFixed(2) + '倍' : '') + '・' + g.days.size + '日</small></button></li>';
+          '<small>' + md(b.d) + (g.rm ? '・推定1RM ' + wkKg(g.rm.v) + 'kg' : '') + (b.w && bwAt(b.d) ? '・体重の' + (b.w / bwAt(b.d)).toFixed(2) + '倍' : '') + '・' + g.days.size + '日</small>' + goalHtml(g) + '</button></li>';
       }).join('') + '</ul>';
       if (sel) {
         const days = Object.keys(sel.pts).sort();
@@ -528,6 +651,7 @@
           (rows.length >= 2 ? bodyChart(rows, 3, useW ? 'kg' : '回', null) : '<p class="empty small">2日分以上残すと、推移のグラフが出ます。</p>');
       }
     }
+    h += wkPartsHtml(st);
     // 総負荷量の推移（2.29.0）：日ごと・週ごと
     const vm = S.wkVolMode === 'week' ? 'week' : 'day';
     h += '<div class="wk-volh"><h3 class="sub3">総負荷量の推移<small>重さ×回数の合計</small></h3><div class="seg small wk-volseg" role="group" aria-label="総負荷量のまとめ方">' +
@@ -539,6 +663,37 @@
       '<ul class="wk-items">' + wkItemsHtml(x.items, x.d, prs) + '</ul>' +
       (x.note ? '<p class="wk-note">' + esc(x.note) + '</p>' : '') + '</li>').join('') + '</ul></details>';
     return h + note + '</section>';
+  }
+  /** 部位ごとのセット数（2.29.0 案3）：この7日。種目の部位は「種目の動画」に登録した部位（1つの種目を、登録したすべての部位で数える） */
+  const WK_PARTS = ['胸', '肩', '背中', '腕', '腹', '脚', '尻', '首'];
+  function wkPartsHtml(list) {
+    const today = S.data.today, from = L.addDays(today, -6);
+    const cnt = {}, last = {}, unknown = [];
+    let any = 0;
+    list.forEach((x) => {
+      if (x.d > today) return;
+      const inWeek = x.d >= from;
+      x.items.forEach((it) => {
+        if (!it.n) return;
+        const n = wkN(it.s) || 1, def = wkExForParts(it.n), parts = def && Array.isArray(def.parts) ? def.parts : [];
+        if (inWeek) any += n;
+        if (!parts.length) { if (inWeek && unknown.indexOf(it.n) < 0) unknown.push(it.n); return; }
+        parts.forEach((p) => { if (inWeek) cnt[p] = (cnt[p] || 0) + n; if (!last[p] || x.d > last[p]) last[p] = x.d; });
+      });
+    });
+    const head = '<h3 class="sub3">部位ごとのセット数<small>この7日（' + md(from) + '〜' + md(today) + '）</small></h3>';
+    if (!any) return '<div class="wk-parts-box">' + head + '<p class="empty small">この7日は、まだ記録がありません。</p></div>';
+    const parts = WK_PARTS.concat(cnt['全身'] ? ['全身'] : []);
+    const max = Math.max(1, ...parts.map((p) => cnt[p] || 0));
+    const zero = WK_PARTS.filter((p) => !cnt[p]);
+    return '<div class="wk-parts-box">' + head + '<ul class="wk-parts">' + parts.map((p) => {
+      const c = cnt[p] || 0;
+      return '<li class="' + (c ? '' : 'zero') + '"><span class="pn">' + p + '</span><span class="pb"><i style="width:' + Math.round(c / max * 100) + '%"></i></span><b class="num">' + c + '</b>' +
+        '<small>' + (last[p] ? '最後 ' + wkAgoText(last[p]) : 'まだなし') + '</small></li>';
+    }).join('') + '</ul>' +
+      (zero.length && zero.length < WK_PARTS.length ? '<p class="wk-pwarn">' + zero.join('・') + ' は、この7日 0セットです</p>' : '') +
+      (unknown.length ? '<p class="note">部位がわからない種目：' + esc(unknown.slice(0, 6).join('・')) + (unknown.length > 6 ? 'ほか' + (unknown.length - 6) + '種目' : '') + '（「種目の動画」に登録されると数えられます）</p>' : '') +
+      '<p class="note">「種目の動画」に登録した部位で数えます。1つの種目を、登録したすべての部位で数えます。</p></div>';
   }
   function wkPick() {
     const today = S.data.today;

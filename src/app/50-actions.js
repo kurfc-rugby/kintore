@@ -133,6 +133,7 @@
     'wk-retry': (el) => { delete S.wkErr[el.dataset.id]; loadWk(el.dataset.id).then(() => render()); render(); },
     'wk-pick': () => wkPick(),
     'wk-vol': (el) => { S.wkVolMode = el.dataset.v === 'week' ? 'week' : 'day'; render(); },
+    'wk-prev-use': (el) => wkPrevUse(+el.dataset.c),
     'wk-more-ex': () => wkMoreEx(),
     'wk-draft-drop': () => wkDraftThrow(),
     'wk-skip': () => { store.set('wkSkip', S.data.today); render(); toast('今日はやめておきます。あとで入れたくなったら、ホームの「やったメニューを残す」から入れられます'); },
