@@ -233,14 +233,17 @@
       '<text x="' + (W - 2) + '" y="16" class="ax" text-anchor="end">' + cmax + '回</text></svg>' +
       '<p class="note">棒＝その月の実施回数、線＝その月に測った体重の平均。</p>';
   }
-  /** 種目ごとの重さの目安（最新の体重 × 倍率。2.5kg きざみ） */
+  /** 種目ごとの重さの目安（2.29.0）：ベンチプレス・スクワット・デッドリフトは ExRx の基準（18〜39歳の男性）で、最新の体重の 基本・目標・上級。
+   *  ほかの種目は部で決めた体重×倍率（2.5kg きざみ）。自己ベストのカード（16-workout.js）・サーバーの「目安に届いた人」と同じ */
   function liftBlock(w) {
-    const list = (S.data.liftRatios || []);
-    if (!w || !list.length) return '';
-    const kg = (r) => Math.round(w * r / 2.5) * 2.5;
-    return '<h3 class="sub3">重さの目安<small>体重 ' + w + 'kg × 倍率</small></h3><ul class="lifts">' + list.map((x) =>
-      '<li><span class="lf-n">' + esc(x.name) + '</span><span class="lf-v"><b class="num">' + kg(x.ratio) + '</b>kg</span><small>×' + x.ratio + '</small></li>').join('') + '</ul>' +
-      '<p class="note">部で決めた「体重に対する倍率」から出した目安です（1回を上げる重さ）。無理はせず、フォームを優先してください。</p>';
+    if (!w) return '';
+    const own = wkOwnLifts(), kg = (r) => Math.round(w * r / 2.5) * 2.5;
+    return '<h3 class="sub3">重さの目安<small>体重 ' + w + 'kg のとき・1回を上げる重さ</small></h3>' +
+      '<table class="lvtab"><thead><tr><th></th>' + L.EXRX_LV.map((x, i) => '<th' + (i === 1 ? ' class="mid"' : '') + '>' + x + '</th>').join('') + '</tr></thead><tbody>' +
+      L.EXRX_LIFTS.map((n) => '<tr><th>' + n + '</th>' + L.exrxLevels(n, w).map((v, i) => '<td' + (i === 1 ? ' class="mid"' : '') + '><b class="num">' + v + '</b>kg</td>').join('') + '</tr>').join('') + '</tbody></table>' +
+      (own.length ? '<ul class="lifts">' + own.map((x) =>
+        '<li><span class="lf-n">' + esc(x.name) + '</span><span class="lf-v"><b class="num">' + kg(x.ratio) + '</b>kg</span><small>体重×' + x.ratio + '</small></li>').join('') + '</ul>' : '') +
+      '<p class="note">ベンチプレス・スクワット・デッドリフトは、ExRx（18〜39歳の男性）の基準です（基本＝初心者・目標＝中級・上級＝上級）。' + (own.length ? 'ほかの種目は、部で決めた体重×倍率です。' : '') + '無理はせず、フォームを優先してください。</p>';
   }
   function bodyBlock(m) {
     const list = bodyOf(m.id), staff = can('body');

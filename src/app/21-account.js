@@ -31,13 +31,13 @@
     if (S.route.name === 'feedback') render();
   }
   function openLifts() {
-    const list = (S.data.liftRatios || []).slice();
+    const list = wkOwnLifts().slice();
     while (list.length < 5) list.push({ name: '', ratio: '' });
-    openSheet('重さの目安（体重×倍率）',
-      '<form data-form="lifts" class="form"><p class="lead-line small">部員ページの体重の下に「この種目は何kgが目安」と出ます。最新の体重 × 倍率を、2.5kg きざみで出します。</p>' +
-      '<div class="lift-rows">' + list.map((x, i) => '<div class="two"><label>種目' + (i + 1) + '<input type="text" name="ln" maxlength="20" value="' + esc(x.name) + '" placeholder="例：ベンチプレス"></label>' +
-        '<label>倍率<input type="text" inputmode="decimal" name="lr" value="' + esc(x.ratio) + '" placeholder="例：1.2"></label></div>').join('') + '</div>' +
-      '<p class="hint">空の行は保存しません（12種目まで）。倍率は部のS&Cの方針に合わせてください（例：ベンチプレス 1.0〜1.25、スクワット 1.5〜2.0）。</p><p class="form-err" hidden></p>' +
+    openSheet('重さの目安（ほかの種目）',
+      '<form data-form="lifts" class="form"><p class="lead-line small">ベンチプレス・スクワット・デッドリフトは、ExRx の基準（18〜39歳の男性）で 基本・目標・上級 を出します（ここでは変えません）。ほかの種目は、ここで 体重×倍率 を決めると、部員ページの体重の下に「何kgが目安」と出ます（2.5kg きざみ）。</p>' +
+      '<div class="lift-rows">' + list.map((x, i) => '<div class="two"><label>種目' + (i + 1) + '<input type="text" name="ln" maxlength="20" value="' + esc(x.name) + '" placeholder="例：パワークリーン"></label>' +
+        '<label>倍率<input type="text" inputmode="decimal" name="lr" value="' + esc(x.ratio) + '" placeholder="例：0.9"></label></div>').join('') + '</div>' +
+      '<p class="hint">空の行は保存しません（12種目まで）。倍率は部のS&Cの方針に合わせてください。</p><p class="form-err" hidden></p>' +
       '<div class="actions"><button type="button" class="btn" data-act="sheet-close">やめる</button><button class="btn primary" type="submit">保存</button></div></form>');
   }
 
