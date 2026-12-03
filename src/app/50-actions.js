@@ -334,6 +334,18 @@
       openExercise(el.dataset.id);
     },
     'ex-play': (el, ev) => { playForm(el.getAttribute('href'), el.dataset.name || '', ev); },
+    // 種目辞典（2.29.0）：記録の種目選び・辞典の種目のページ・探す・辞典にない種目
+    'exs-pick': (el) => exsPick(el.dataset.k),
+    'exs-part': (el) => { if (!EXS) return; EXS.part = EXS.part === el.dataset.v ? '' : el.dataset.v; EXS.sel = -1; exsRender(); EXS.input.focus({ preventScroll: true }); },
+    'exs-close': () => { const i = EXS && EXS.input; exsClose(); if (i) { exsQuiet = i; i.dispatchEvent(new Event('input', { bubbles: true })); exsQuiet = null; } },
+    'exe-open': async (el) => {
+      if (!CAT) await Promise.race([loadCat(), new Promise((r) => setTimeout(r, 1500))]);
+      openExEntry(el.dataset.k);
+    },
+    'exd-reg': (el) => exdRegister(el.dataset.k),
+    'exl-more': () => { EXL_N += 100; exlRender(); },
+    'exn-open': (el) => openExUnknown(el.dataset.v),
+    'exn-alias': (el) => exnAlias(el, el.dataset.k),
     'sv-open': (el) => openSavas(el.dataset.v),
     'sv-part': (el) => { SV.part = el.dataset.v; svRender(); const l = $('#sv-list'); if (l) l.scrollIntoView({ block: 'nearest' }); },
     'sv-all': () => { const list = svShown().filter((o) => !o.done); const allOn = list.every((o) => SV.sel.has(o.i)); list.forEach((o) => { if (allOn) SV.sel.delete(o.i); else SV.sel.add(o.i); }); svRender(); },
@@ -348,7 +360,7 @@
         } catch (e) { sheetError(e.message); }
       });
     },
-    'ex-part': (el) => { if (S.exPart === el.dataset.v) return; S.exPart = el.dataset.v; render(); },
+    'ex-part': (el) => { if (S.exPart === el.dataset.v) return; S.exPart = el.dataset.v; EXL_N = 60; render(); },
     'ex-del': async (el) => {
       const x = exList().find((e) => e.id === el.dataset.id);
       if (!x || !confirm('「' + x.name + '」の動画を削除しますか？\nメニューの「フォーム」ボタンも出なくなります。')) return;
@@ -735,13 +747,12 @@
     },
     exercise: async (f, btn) => {
       if (!f.name.value.trim()) return sheetError('種目名を入れてください。');
-      if (!f.video.value.trim()) return sheetError('動画のリンクを入れてください。');
       await busy(btn, async () => {
         try {
           const parts = $$('input[name="parts"]:checked', f).map((c) => c.value);
           const gear = $$('input[name="gear"]:checked', f).map((c) => c.value);
           const r = await api('saveExercise', { exercise: { id: f.id ? f.id.value : '', name: f.name.value, aliases: f.aliases.value, video: f.video.value.trim(), parts: parts, points: f.points.value, gear: gear } });
-          S.data.exercises = r.exercises; closeSheet(); render(); toast('「' + f.name.value.trim() + '」の動画を保存しました');
+          S.data.exercises = r.exercises; closeSheet(); render(); toast('「' + f.name.value.trim() + '」を保存しました');
         } catch (e) { sheetError(e.message); }
       });
     },
@@ -951,11 +962,13 @@
       updateTargetHint(); updateExHint();
     }
   });
-  let archTimer = 0;
+  let archTimer = 0, exqTimer = 0;
   document.addEventListener('input', (ev) => {
     const t = ev.target;
     if (t.name === 'content' && t.form && (t.form.dataset.form === 'menu' || t.form.dataset.form === 'template')) updateExHint();
     if (t.dataset && t.dataset.actInput === 'sv-q' && SV) { SV.q = t.value; svRender(); }
+    if (t.dataset && t.dataset.actInput === 'ex-q') { clearTimeout(exqTimer); exqTimer = setTimeout(() => { S.exQ = t.value; EXL_N = 60; exlRender(); }, 120); }
+    if (t.dataset && t.dataset.actInput === 'exn-q' && EXN) { EXN.q = t.value; exnRender(); }
     if (t.dataset && t.dataset.actInput === 'arch-q') {
       clearTimeout(archTimer);
       archTimer = setTimeout(() => { if (!S.archive || S.route.name !== 'archive') return; S.archive.q = t.value; render(); const el = $('.search'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 250);
