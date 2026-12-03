@@ -1761,15 +1761,41 @@ a.tap { display: inline-block; min-height: 24px; padding: 3px 1px; }
 .wk-chip b { font-size: 13px; color: var(--enji); overflow-wrap: anywhere; }
 .wk-chip small { font-size: 11px; color: var(--sub); }
 .wk-chip:active { background: var(--enji-tint); }
-.wk-rows { list-style: none; margin: 0 0 8px; padding: 0; }
-.wk-row { padding: 10px 0; border-bottom: 1px solid var(--line); }
-.wk-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
-.form .wk-top input[type="text"] { margin: 0; min-height: 42px; }
+/* 2.29.0：種目ごとのカードに、セットを1行ずつ（セット・重さ・回数・推定1RM） */
+.wk-exs { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 10px; }
+.wk-ex { padding: 10px 10px 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+.wk-exh { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 4px; align-items: center; }
+.form .wk-exh input[type="text"] { margin: 0; min-height: 42px; font-weight: 700; }
 .wk-del { width: 36px; height: 36px; border: 0; border-radius: 50%; background: var(--xbtn); color: var(--sub); font-size: 18px; line-height: 1; cursor: pointer; }
-.wk-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
-.form .wk-nums label { display: flex; align-items: center; gap: 3px; margin: 0; font-size: 12px; font-weight: 700; color: var(--sub); min-width: 0; }
-.form .wk-nums label span { white-space: nowrap; flex: none; }
-.form .wk-nums input[type="number"] { flex: 1 1 auto; min-width: 0; width: auto; margin: 0; min-height: 40px; padding: 6px 6px; font-size: 16px; text-align: right; }
+.wk-mv { width: 32px; height: 36px; padding: 0; border: 0; border-radius: 8px; background: var(--xbtn); color: var(--sub); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.wk-mv svg { width: 15px; height: 15px; }
+.wk-mv.up svg { transform: rotate(-90deg); }
+.wk-mv.dn svg { transform: rotate(90deg); }
+.wk-mv:disabled { opacity: .3; cursor: default; }
+.wk-sh, .wk-set { display: grid; grid-template-columns: 24px minmax(0, 1fr) minmax(0, .8fr) minmax(0, .9fr) 32px; gap: 6px; align-items: center; }
+.wk-sh { margin: 8px 0 2px; font-size: 10.5px; font-weight: 700; color: var(--sub); text-align: center; white-space: nowrap; }
+.wk-sets { list-style: none; margin: 0; padding: 0; }
+.wk-set { padding: 3px 0; }
+.wk-no { text-align: center; font-size: 13px; font-weight: 700; color: var(--sub); }
+.form .wk-set input[type="number"] { margin: 0; min-width: 0; width: 100%; min-height: 40px; padding: 6px 4px; font-size: 16px; text-align: center; }
+.wk-rm { text-align: center; font-size: 14px; font-weight: 700; color: var(--enji); white-space: nowrap; }
+.wk-rm.none { color: var(--muted); font-weight: 400; }
+.wk-sdel { width: 32px; height: 34px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--sub); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.wk-sdel svg { width: 16px; height: 16px; }
+.wk-sadd { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 2px 4px; width: 100%; min-height: 40px; margin: 6px 0 6px; padding: 6px 8px; border: 1.5px dashed var(--line); border-radius: 8px; background: transparent; font-size: 13px; font-weight: 700; color: var(--enji); text-decoration: none; cursor: pointer; }
+.wk-sadd:active { background: var(--enji-tint); }
+.wk-sadd small { font-weight: 400; color: var(--sub); font-size: 11px; }
+.wk-sadd svg { width: 13px; height: 13px; }
+.wk-tot { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 0 0 10px; padding: 8px 4px; border-radius: 10px; background: var(--enji-tint); text-align: center; }
+.wk-tot div { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.wk-tot small { font-size: 10.5px; font-weight: 700; color: var(--sub); }
+.wk-tot b { font-size: 17px; color: var(--ink); overflow-wrap: anywhere; }
+.wk-dt { margin: 2px 0 0; font-size: 11.5px; color: var(--sub); }
+.wk-volh { display: flex; align-items: flex-end; justify-content: space-between; gap: 4px 8px; flex-wrap: wrap; }
+.wk-volh .sub3 { margin-bottom: 4px; }
+.wk-volseg { margin-bottom: 4px; }
+.bchart.wk-vol rect { fill: var(--enji-tint); stroke: var(--enji); stroke-width: 1; }
+html[data-theme="dark"] .bchart.wk-vol rect { fill: #3a2025; }
 .wk-add { margin: 0 0 14px; }
 .wk-add svg { width: 14px; height: 14px; }
 .wk-best li { padding: 0; }
@@ -1794,10 +1820,6 @@ a.tap { display: inline-block; min-height: 24px; padding: 3px 1px; }
 .wk-sg { margin: 0 0 10px; }
 .wk-src-h small { margin-left: 6px; font-weight: 400; }
 .wk-chip.wk-more { justify-content: center; border-style: dashed; color: var(--enji); font-size: 12px; font-weight: 700; }
-.wk-row.wk-cont { padding-top: 4px; margin-left: 14px; border-left: 3px solid var(--enji-tint); padding-left: 8px; }
-.wk-row.wk-cont .wk-n { font-size: 13px; color: var(--sub); }
-.wk-split { display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; font-size: 12px; color: var(--enji); }
-.wk-split svg { width: 12px; height: 12px; }
 .wk-restored { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0 0 10px; padding: 8px 10px; border-radius: 8px; background: var(--enji-tint); font-size: 12.5px; }
 .wk-restored svg { width: 15px; height: 15px; flex: none; color: var(--enji); }
 .wk-restored span { flex: 1 1 160px; }

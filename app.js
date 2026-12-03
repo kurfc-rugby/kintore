@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.28.1';
+  const VERSION = '2.29.0';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -2470,7 +2470,7 @@
   }
   // ---------- 1週間まとめて記録・修正（表） ----------
   function weekGrid() {
-    const d = S.data, today = d.today, W = S.wk, ws = W.ws;
+    const d = S.data, today = d.today, W = S.weekEd, ws = W.ws;
     const days = [0, 1, 2, 3, 4, 5, 6].map((i) => L.addDays(ws, i));
     const recOf = (id, dt) => d.records.find((x) => x[0] === id && x[1] === dt);
     const members = sortMembers(d.members.filter((m) => m.player && days.some((dt) => L.inRoster(m, dt) || recOf(m.id, dt))))
@@ -2503,7 +2503,7 @@
     return h;
   }
   function openWeek(ws) {
-    S.wk = { ws: ws, edits: {} };
+    S.weekEd = { ws: ws, edits: {} };
     openSheet('1週間まとめて記録', '<div class="wkbox">' + weekGrid() + '</div>', { wide: true });
   }
   function refreshWeek() { const b = $('#sheet-root .wkbox'); if (b) b.innerHTML = weekGrid(); }
@@ -2684,13 +2684,16 @@
       '<p class="form-err" hidden></p><div class="actions"><button type="button" class="btn" data-act="' + (loginAll() ? 'sheet-close' : 'login') + '">戻る</button><button class="btn primary" type="submit">依頼を送る</button></div></form>');
   }
 
-  // ===== src/app/16-workout.js：やったメニュー（任意の種目・重さ・回数・セット・自己ベスト・履歴のワンタップ・下書き） =====
+  // ===== src/app/16-workout.js：やったメニュー（任意の種目・重さ・回数・セット・自己ベスト・履歴のワンタップ・下書き・セットごと・総負荷量） =====
   // ---------- やったメニュー（トレーニング内容。任意） ----------
   // 選手が自分で、その日にやった種目・重さ・回数・セットを残す（入れなくても「実施した」は動画だけで付く）。
   // 見られるのは本人と幹部（管理者・マネージャー・主将・副主将）だけ。サーバーの workouts／saveWorkout（1人1日1行・上書き）
+  // データの形（サーバーと同じ）：items＝[{n, w, r, s}] の「行」。2.29.0 からは1セット＝1行（s=1）で書く。
+  //   同じ種目が続く行を1つの種目として扱う（入力画面では種目のカードにまとめる）。前の版の「80kg×5回×3セット（s=3）」もそのまま読める
   S.wk = {}; // 部員ID → [{d, items:[{n,w,r,s}], note, at}]（新しい順）。'loading' は読み込み中
   S.wkErr = {};
-  const WK_PAST = 60, WK_MAX = 30;
+  S.wkVolMode = 'day'; // 総負荷量のグラフ：day（日ごと）／week（週ごと）
+  const WK_PAST = 60, WK_MAX = 100, WK_MAX_EX = 30, WK_SPLIT_MAX = 20; // 行（セット）は100まで・種目は30まで（サーバーと同じ）
   const wkCanSee = (mid) => { const m = me(); return !!m && m.perm !== 'guest' && (m.id === mid || can('anyStaff')); };
   async function loadWk(mid, force) {
     if (!force && Array.isArray(S.wk[mid])) return S.wk[mid];
@@ -2703,14 +2706,30 @@
   const wkList = (mid) => (Array.isArray(S.wk[mid]) ? S.wk[mid] : []);
   const wkOf = (mid, d) => wkList(mid).find((x) => x.d === d) || null;
   const wkNum = (v) => (v === null || v === undefined || v === '' ? '' : String(v));
-  /** 1種目の書き方（「80kg × 5回 × 3セット」。無いところは書かない） */
-  function wkSetText(it) {
-    const a = [];
-    if (it.w !== null && it.w !== undefined && it.w !== '') a.push(it.w + 'kg');
-    if (it.r) a.push(it.r + '回');
-    if (it.s) a.push(it.s + 'セット');
-    return a.join(' × ');
+  const wkN = (v) => (v === null || v === undefined || v === '' || !isFinite(+v) ? null : +v);
+  /** 推定1RM（2.29.0：重さ×(1＋回数÷40)。部員が使っている記録アプリと同じ式）。重さと回数がそろっているときだけ */
+  const wk1rm = (w, r) => { w = wkN(w); r = wkN(r); return w && r && r >= 1 ? w * (1 + r / 40) : null; };
+  /** kg の書き方：10未満は小数2けた（1.56）、それ以上は1けた（75.0） */
+  const wkKg = (v) => (v < 10 ? (Math.round(v * 100) / 100).toFixed(2) : (Math.round(v * 10) / 10).toFixed(1));
+  /** 同じ種目が続く行をまとめる → [{k, n, its}] */
+  function wkGroups(items) {
+    const g = [];
+    (items || []).forEach((it) => { const k = L.exKey(it.n), last = g[g.length - 1]; if (last && last.k === k) last.its.push(it); else g.push({ k: k, n: it.n, its: [it] }); });
+    return g;
   }
+  const wkExCount = (items) => wkGroups(items).filter((g) => g.n).length;
+  /** その日の合計（2.29.0）：種目数・セット数・レップ数・総負荷量（重さ×回数の合計。重さのない種目は0） */
+  function wkTotals(items) {
+    let sets = 0, reps = 0, vol = 0;
+    (items || []).forEach((it) => {
+      if (!it.n) return;
+      const n = wkN(it.s) || 1, w = wkN(it.w), r = wkN(it.r);
+      sets += n; if (r) reps += r * n; if (w && r) vol += w * r * n;
+    });
+    return { ex: wkExCount(items), sets: sets, reps: reps, vol: Math.round(vol * 10) / 10 };
+  }
+  const wkVolText = (v) => Math.round(v).toLocaleString('ja-JP') + 'kg';
+  const wkTotText = (t) => t.ex + '種目・' + t.sets + 'セット' + (t.reps ? '・' + t.reps + 'レップ' : '') + (t.vol ? '・総負荷量 ' + wkVolText(t.vol) : '');
 
   /** メニューの1行（「ベンチプレス 80kg 5回×3セット」「スクワット 5×5」）から、種目・重さ・回数・セットを取り出す。
    *  「5×3」のように単位がないときは「回×セット」と読む */
@@ -2737,8 +2756,15 @@
     }));
     return out.slice(0, WK_MAX);
   }
-  /** 1種目の「前のとき」の書き方（同じ種目が何行もあるときは「60kg × 10回 → 70kg × 8回」） */
-  const wkLinesText = (its) => its.map(wkSetText).filter(Boolean).join(' → ');
+  /** 1種目の書き方。同じ重さ・回数が続くセットはまとめる（「60kg × 10回 × 3セット → 70kg × 8回」） */
+  function wkLinesText(its) {
+    const runs = [];
+    its.forEach((it) => {
+      const w = wkN(it.w), r = wkN(it.r), n = wkN(it.s) || 1, last = runs[runs.length - 1];
+      if (last && last.w === w && last.r === r) last.n += n; else runs.push({ w: w, r: r, n: n });
+    });
+    return runs.map((x) => { const a = []; if (x.w !== null) a.push(x.w + 'kg'); if (x.r !== null) a.push(x.r + '回'); if (x.n > 1) a.push(x.n + 'セット'); return a.join(' × '); }).filter(Boolean).join(' → ');
+  }
   /** ワンタップで入れられるもの（2.28.1：履歴を「日ごと」と「種目ごと」の両方で）
    *  g='day'：前にやった日をまるごと（いちばん近い日は「前回と同じ」）・g='ex'：種目ごと（その種目を最後にやった日の分）・
    *  g='menu'：その日の部のメニュー（自分が対象のものが先）と自主トレのおすすめ */
@@ -2747,7 +2773,7 @@
     const hist = wkList(m.id).filter((x) => x.d !== d && x.items.length);
     const before = hist.filter((x) => x.d < d);
     const days = (before.length ? before : []).concat(hist.filter((x) => x.d > d)).slice(0, 5);
-    days.forEach((x, i) => out.push({ g: 'day', k: i === 0 && x.d < d ? 'prev' : 'd:' + x.d, label: i === 0 && x.d < d ? '前回と同じ' : mdw(x.d), sub: (i === 0 && x.d < d ? mdw(x.d) + '・' : '') + x.items.length + '種目', items: x.items.map((y) => Object.assign({}, y)) }));
+    days.forEach((x, i) => out.push({ g: 'day', k: i === 0 && x.d < d ? 'prev' : 'd:' + x.d, label: i === 0 && x.d < d ? '前回と同じ' : mdw(x.d), sub: (i === 0 && x.d < d ? mdw(x.d) + '・' : '') + wkExCount(x.items) + '種目', items: x.items.map((y) => Object.assign({}, y)) }));
     const seen = new Set();
     hist.forEach((x) => { // 新しい順。種目ごとに、最後にやった日の行（同じ種目が何行もあれば全部）
       const groups = new Map();
@@ -2759,8 +2785,8 @@
       });
     });
     const menus = ((S.idx && S.idx.menusByDate[d]) || []).slice().sort((a, b) => (b.targets.indexOf(m.id) >= 0) - (a.targets.indexOf(m.id) >= 0));
-    menus.forEach((w) => { const its = wkFromMenu(w.content, w.detail); out.push({ g: 'menu', k: 'm:' + w.id, label: w.title || 'メニュー', sub: (w.targets.indexOf(m.id) >= 0 ? 'この日のメニュー' : 'この日のメニュー（ほかの人向け）') + '・' + its.length + '種目', items: its }); });
-    (S.data.selfRecs || []).forEach((t) => { const its = wkFromMenu(t.content, t.detail); out.push({ g: 'menu', k: 't:' + t.id, label: t.title || 'おすすめ', sub: '自主トレのおすすめ・' + its.length + '種目', items: its }); });
+    menus.forEach((w) => { const its = wkFromMenu(w.content, w.detail); out.push({ g: 'menu', k: 'm:' + w.id, label: w.title || 'メニュー', sub: (w.targets.indexOf(m.id) >= 0 ? 'この日のメニュー' : 'この日のメニュー（ほかの人向け）') + '・' + wkExCount(its) + '種目', items: its }); });
+    (S.data.selfRecs || []).forEach((t) => { const its = wkFromMenu(t.content, t.detail); out.push({ g: 'menu', k: 't:' + t.id, label: t.title || 'おすすめ', sub: '自主トレのおすすめ・' + wkExCount(its) + '種目', items: its }); });
     return out.filter((x) => x.items.length);
   }
 
@@ -2807,34 +2833,75 @@
   }
   /** 種目の一覧（同じ種目が続く行は1つにまとめて「60kg × 10回 → 70kg × 8回」） */
   function wkItemsHtml(items, d, prs) {
-    const groups = [];
-    items.forEach((it) => { const k = L.exKey(it.n), g = groups[groups.length - 1]; if (g && g.k === k) g.its.push(it); else groups.push({ k: k, n: it.n, its: [it] }); });
-    return groups.map((g) => { const t = wkLinesText(g.its); return '<li><b>' + esc(g.n) + '</b>' + (prs && prs.has(d + '|' + g.k) ? '<em class="wk-pr">ベスト更新</em>' : '') + (t ? '<span>' + esc(t) + '</span>' : '') + '</li>'; }).join('');
+    return wkGroups(items).map((g) => { const t = wkLinesText(g.its); return '<li><b>' + esc(g.n) + '</b>' + (prs && prs.has(d + '|' + g.k) ? '<em class="wk-pr">ベスト更新</em>' : '') + (t ? '<span>' + esc(t) + '</span>' : '') + '</li>'; }).join('');
   }
 
-  // ---- 入れかけの下書き（2.28.1）：保存できなかったり閉じたりしても、このスマホに残しておく（14日・8件まで） ----
+  // ---- 入れかけの下書き（2.28.1）：保存できなかったり閉じたりしても、このスマホに残しておく（14日・8件まで）。2.29.0 から種目カードのまま（ex）しまう ----
   const wkDraftKey = (d) => (me() ? me().id : '') + '|' + d;
   const wkDraftAll = () => { const o = store.get('wkDraft', {}); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; };
-  function wkDraftGet(d) { const x = wkDraftAll()[wkDraftKey(d)]; return x && Array.isArray(x.items) && Date.now() - (+x.t || 0) < 14 * 864e5 ? x : null; }
+  function wkDraftGet(d) { const x = wkDraftAll()[wkDraftKey(d)]; return x && (Array.isArray(x.ex) || Array.isArray(x.items)) && Date.now() - (+x.t || 0) < 14 * 864e5 ? x : null; }
   function wkDraftSave() {
     if (!WK || !me()) return;
     const o = wkDraftAll();
-    o[wkDraftKey(WK.d)] = { items: WK.items, note: WK.note || '', t: Date.now() };
+    o[wkDraftKey(WK.d)] = { ex: WK.ex, note: WK.note || '', t: Date.now() };
     Object.keys(o).sort((a, b) => (+o[b].t || 0) - (+o[a].t || 0)).slice(8).forEach((k) => delete o[k]);
     store.set('wkDraft', o);
   }
   function wkDraftDrop(d) { const o = wkDraftAll(), k = wkDraftKey(d); if (o[k]) { delete o[k]; store.set('wkDraft', o); } }
-  const wkFilled = (items) => (items || []).filter((it) => it.n || (it.w !== null && it.w !== undefined) || (it.r !== null && it.r !== undefined) || (it.s !== null && it.s !== undefined));
-  const wkSig = (items, note) => JSON.stringify([wkFilled(items).map((it) => [it.n || '', wkNum(it.w), wkNum(it.r), wkNum(it.s)]), String(note || '').trim()]);
+  const wkSig = (ex, note) => JSON.stringify([wkFromEx(ex).map((it) => [it.n || '', wkNum(it.w), wkNum(it.r), wkNum(it.s)]), String(note || '').trim()]);
   let wkDraftTimer = 0;
+  // 重さか回数を入れ終えたら、その種目の下のセットで空いているところに同じ数を入れる（メニューから入れて重さが空のときに、1回で済むように）
+  document.addEventListener('change', (ev) => {
+    const el = ev.target;
+    if (!WK || !el || !el.closest || !el.closest('form[data-form="workout"]') || (el.name !== 'w' && el.name !== 'r') || String(el.value).trim() === '') return;
+    const row = el.closest('.wk-set'), card = el.closest('.wk-ex');
+    if (!row || !card) return;
+    let after = false, n = 0;
+    card.querySelectorAll('.wk-set').forEach((r) => {
+      if (r === row) { after = true; return; }
+      const x = after && r.querySelector('input[name="' + el.name + '"]');
+      if (x && String(x.value).trim() === '') { x.value = el.value; n++; }
+    });
+    if (n) { wkLive(); wkRead(); wkDraftSave(); }
+  });
   document.addEventListener('input', (ev) => {
     if (!WK || !ev.target || !ev.target.closest || !ev.target.closest('form[data-form="workout"]')) return;
+    wkLive(); // セットごとの推定1RMと、その日の合計をすぐ直す
     clearTimeout(wkDraftTimer);
     wkDraftTimer = setTimeout(() => { if (WK && $('#sheet-root form[data-form="workout"]')) { wkRead(); wkDraftSave(); } }, 300);
   });
 
-  // ---- 入力（シート） ----
-  let WK = null; // { d, items, note, had }
+  // ---- 入力（シート）。2.29.0：種目ごとのカードに、セットを1行ずつ（＋で前のセットと同じ重さ・回数を足す・↑↓で並べ替え） ----
+  let WK = null; // { d, ex:[{ n, sets:[{w, r}] }], note, had, moreEx, restored }
+  const wkBlank = () => ({ n: '', sets: [{ w: null, r: null }] });
+  const wkFilledSet = (x) => x.w !== null || x.r !== null;
+  /** 行（サーバーの形）→ 種目カード。s が2以上の行は、その数だけセットの行に分ける（20まで） */
+  function wkToEx(items) {
+    const ex = [];
+    (items || []).forEach((it) => {
+      const n = String(it.n || ''), last = ex[ex.length - 1];
+      let c = last && n && last.n && L.exKey(last.n) === L.exKey(n) ? last : null;
+      if (!c) { c = { n: n, sets: [] }; ex.push(c); }
+      const w = wkN(it.w), r = wkN(it.r), k = Math.min(Math.max(1, Math.round(wkN(it.s) || 1)), WK_SPLIT_MAX);
+      for (let i = 0; i < k; i++) c.sets.push({ w: w, r: r });
+    });
+    ex.forEach((c) => { if (!c.sets.length) c.sets.push({ w: null, r: null }); });
+    return ex;
+  }
+  /** 種目カード → 行（保存する形）。空のセットは捨てる。数のないカードは「種目名（＋セット数）」の1行。空のカードは捨てる */
+  function wkFromEx(ex) {
+    const out = [];
+    (ex || []).forEach((c) => {
+      const n = String(c.n || '').trim(), filled = (c.sets || []).filter(wkFilledSet);
+      if (!n && !filled.length) return;
+      if (!filled.length) { out.push({ n: n, w: null, r: null, s: c.sets.length > 1 ? c.sets.length : null }); return; }
+      const z = (v) => (v === 0 ? null : v), before = out.length; // 0kg・0回は「なし」（自重の種目など）
+      filled.forEach((x) => { if (z(x.w) !== null || z(x.r) !== null) out.push({ n: n, w: z(x.w), r: z(x.r), s: 1 }); });
+      if (out.length === before) out.push({ n: n, w: null, r: null, s: filled.length > 1 ? filled.length : null });
+    });
+    return out;
+  }
+  const wkSetCount = () => WK.ex.reduce((a, c) => a + c.sets.length, 0);
   async function openWorkout(d) {
     const m = me();
     if (!m || !mePlayer()) return;
@@ -2844,27 +2911,39 @@
     if (!$('#sheet-root .sheet')) return;
     if (!list) { $('#sheet-root .sheet-b').innerHTML = '<p class="form-err">読み込めませんでした。' + esc(S.wkErr[m.id] || '') + '</p><div class="actions"><button type="button" class="btn" data-act="sheet-close">閉じる</button><button type="button" class="btn primary" data-act="wk-open" data-d="' + d + '">もう一度</button></div>'; return; }
     const cur = wkOf(m.id, d);
-    WK = { d: d, items: cur ? cur.items.map((x) => Object.assign({}, x)) : [], note: cur ? cur.note : '', had: !!cur, moreEx: false, restored: false };
-    // 入れかけの下書きがあり、保存した中身と違えば、それを戻す
+    WK = { d: d, ex: cur ? wkToEx(cur.items) : [], note: cur ? cur.note : '', had: !!cur, moreEx: false, restored: false };
+    // 入れかけの下書きがあり、保存した中身と違えば、それを戻す（2.28.1 の下書き＝行の形も読める）
     const dr = wkDraftGet(d);
-    if (dr && wkSig(dr.items, dr.note) !== wkSig(WK.items, WK.note) && wkFilled(dr.items).length + (String(dr.note || '').trim() ? 1 : 0) > 0) {
-      WK.items = dr.items.map((x) => ({ n: x.n || '', w: x.w === undefined ? null : x.w, r: x.r === undefined ? null : x.r, s: x.s === undefined ? null : x.s }));
-      WK.note = dr.note || ''; WK.restored = true;
-    } else if (dr) wkDraftDrop(d);
-    if (!WK.items.length) WK.items.push({ n: '', w: null, r: null, s: null });
+    if (dr) {
+      const dex = Array.isArray(dr.ex) ? dr.ex.map((c) => ({ n: String(c.n || ''), sets: (Array.isArray(c.sets) && c.sets.length ? c.sets : [{}]).map((x) => ({ w: wkN(x.w), r: wkN(x.r) })) })) : wkToEx(dr.items);
+      if (wkSig(dex, dr.note) !== wkSig(WK.ex, WK.note) && wkFromEx(dex).length + (String(dr.note || '').trim() ? 1 : 0) > 0) { WK.ex = dex; WK.note = dr.note || ''; WK.restored = true; }
+      else wkDraftDrop(d);
+    }
+    if (!WK.ex.length) WK.ex.push(wkBlank());
     wkRender();
   }
-  function wkRowHtml(it, i, arr) {
-    const v = (x) => esc(wkNum(x));
-    const cont = i > 0 && it.n && arr && L.exKey(arr[i - 1].n) === L.exKey(it.n); // すぐ上と同じ種目（重さを変えたセット）
-    return '<li class="wk-row' + (cont ? ' wk-cont' : '') + '" data-i="' + i + '">' +
-      '<div class="wk-top"><input type="text" class="wk-n" name="n" maxlength="40" list="wk-names" placeholder="種目（例：ベンチプレス）" value="' + esc(it.n || '') + '" aria-label="種目名">' +
-      '<button type="button" class="xbtn wk-del" data-act="wk-del" data-i="' + i + '" aria-label="この種目を消す">×</button></div>' +
-      '<div class="wk-nums">' +
-      '<label><input type="number" name="w" inputmode="decimal" step="0.5" min="0" max="1000" value="' + v(it.w) + '" aria-label="重さ（kg）"><span>kg</span></label>' +
-      '<label><input type="number" name="r" inputmode="numeric" step="1" min="0" max="1000" value="' + v(it.r) + '" aria-label="回数"><span>回</span></label>' +
-      '<label><input type="number" name="s" inputmode="numeric" step="1" min="0" max="100" value="' + v(it.s) + '" aria-label="セット数"><span>セット</span></label></div>' +
-      '<button type="button" class="textbtn wk-split" data-act="wk-split" data-i="' + i + '">' + icon('plus') + '重さを変えたセットを足す</button></li>';
+  function wkSetHtml(x, ci, si) {
+    const no = si + 1, rm = wk1rm(x.w, x.r);
+    return '<li class="wk-set" data-s="' + si + '"><span class="wk-no num">' + no + '</span>' +
+      '<input type="number" name="w" inputmode="decimal" step="any" min="0" max="1000" value="' + esc(wkNum(x.w)) + '" placeholder="kg" aria-label="' + no + 'セット目の重さ（kg）">' +
+      '<input type="number" name="r" inputmode="numeric" step="1" min="0" max="1000" value="' + esc(wkNum(x.r)) + '" placeholder="回" aria-label="' + no + 'セット目の回数">' +
+      '<span class="wk-rm num' + (rm ? '' : ' none') + '" aria-label="推定1RM">' + (rm ? wkKg(rm) : '—') + '</span>' +
+      '<button type="button" class="wk-sdel" data-act="wk-set-del" data-c="' + ci + '" data-s="' + si + '" aria-label="' + no + 'セット目を消す">' + icon('trash') + '</button></li>';
+  }
+  function wkCardHtml(c, ci, n) {
+    return '<li class="wk-ex" data-c="' + ci + '">' +
+      '<div class="wk-exh"><input type="text" class="wk-n" name="n" maxlength="40" list="wk-names" placeholder="種目（例：ベンチプレス）" value="' + esc(c.n || '') + '" aria-label="種目名">' +
+      '<button type="button" class="wk-mv up" data-act="wk-ex-up" data-c="' + ci + '" aria-label="この種目を上へ"' + (ci === 0 ? ' disabled' : '') + '>' + icon('next') + '</button>' +
+      '<button type="button" class="wk-mv dn" data-act="wk-ex-down" data-c="' + ci + '" aria-label="この種目を下へ"' + (ci === n - 1 ? ' disabled' : '') + '>' + icon('next') + '</button>' +
+      '<button type="button" class="xbtn wk-del" data-act="wk-ex-del" data-c="' + ci + '" aria-label="この種目を消す">×</button></div>' +
+      '<div class="wk-sh" aria-hidden="true"><span>セット</span><span>重さ（kg）</span><span>回数</span><span>推定1RM</span><span></span></div>' +
+      '<ol class="wk-sets">' + c.sets.map((x, si) => wkSetHtml(x, ci, si)).join('') + '</ol>' +
+      '<button type="button" class="wk-sadd" data-act="wk-set-add" data-c="' + ci + '">' + icon('plus') + 'セットを足す<small>（前のセットと同じ重さ・回数）</small></button></li>';
+  }
+  function wkTotHtml() {
+    const t = wkTotals(wkFromEx(WK.ex));
+    const box = (l, v) => '<div><small>' + l + '</small><b class="num">' + v + '</b></div>';
+    return box('種目', t.ex) + box('セット', t.sets) + box('レップ', t.reps) + box('総負荷量', wkVolText(t.vol));
   }
   function wkNames() {
     const seen = new Set(), out = [];
@@ -2886,73 +2965,110 @@
       return '<div class="wk-sg"><p class="wk-src-h">' + h + (note ? '<small>' + note + '</small>' : '') + '</p><div class="wk-chips">' + l.map(chip).join('') +
         (more ? '<button type="button" class="wk-chip wk-more" data-act="wk-more-ex">' + (WK.moreEx ? '少なくする' : 'もっと見る（あと' + more + '）') + '</button>' : '') + '</div></div>';
     };
+    const sc = wkSetCount();
     $('#sheet-root .sheet-b').innerHTML =
       '<form data-form="workout" class="form wk-form">' +
       '<p class="lead-line small">やった種目を残しておくと、部員のページの「やった種目」に重さの推移と自己ベストが出ます。入れるかどうかは自由です（「実施した」は動画で付きます）。</p>' +
       (WK.restored ? '<p class="wk-restored" role="status">' + icon('alert') + '<span>前に入れかけた内容を戻しました（まだ保存していません）</span><button type="button" class="textbtn" data-act="wk-draft-drop">捨てる</button></p>' : '') +
       (src.length ? '<div class="wk-src"><p class="wk-src-t">ワンタップで入れる</p>' +
         grp('day', '日ごと', '前にやった日の種目をまるごと') + grp('ex', '種目ごと', '前回の重さ・回数で1種目') + grp('menu', '部のメニュー') + '</div>' : '') +
-      '<ul class="wk-rows">' + WK.items.map(wkRowHtml).join('') + '</ul>' +
+      '<div class="wk-tot" aria-live="polite" aria-label="この日の合計">' + wkTotHtml() + '</div>' +
+      '<ul class="wk-exs">' + WK.ex.map((c, ci) => wkCardHtml(c, ci, WK.ex.length)).join('') + '</ul>' +
       '<datalist id="wk-names">' + wkNames().map((n) => '<option value="' + esc(n) + '">').join('') + '</datalist>' +
-      '<button type="button" class="btn small wk-add" data-act="wk-add"' + (WK.items.length >= WK_MAX ? ' disabled' : '') + '>' + icon('plus') + '種目を足す</button>' +
+      '<button type="button" class="btn small wk-add" data-act="wk-add"' + (WK.ex.length >= WK_MAX_EX || sc >= WK_MAX ? ' disabled' : '') + '>' + icon('plus') + '種目を足す</button>' +
       '<label>メモ（任意）<textarea name="note" rows="2" maxlength="300" placeholder="例：ベンチが軽く感じた／肩に違和感">' + esc(WK.note || '') + '</textarea></label>' +
-      '<p class="hint">重さ・回数・セットは、わかるところだけで大丈夫です。見られるのは自分と幹部（管理者・マネージャー・主将・副主将）だけです。</p>' +
+      '<p class="hint">重さ・回数は、わかるところだけで大丈夫です。重さや回数を入れると、その下の空いているセットにも同じ数が入ります。推定1RM は「重さ×(1＋回数÷40)」です。見られるのは自分と幹部（管理者・マネージャー・主将・副主将）だけです。</p>' +
       '<p class="form-err" role="alert" hidden></p>' +
       '<div class="actions">' + (WK.had ? '<button type="button" class="btn danger" data-act="wk-clear">この日の分を消す</button>' : '<button type="button" class="btn" data-act="sheet-close">やめる</button>') +
       '<button class="btn primary" type="submit">保存</button></div></form>';
   }
-  /** 画面の入力を WK に写す（行を足す・消す・ワンタップの前に、打ちかけの分を消さないように） */
+  /** 画面の入力を WK に写す（足す・消す・並べ替え・ワンタップの前に、打ちかけの分を消さないように） */
   function wkRead() {
     if (!WK) return;
-    const rows = $$('#sheet-root .wk-row');
-    if (!rows.length) return;
-    WK.items = rows.map((li) => {
-      const g = (n) => { const el = li.querySelector('[name="' + n + '"]'); return el ? el.value.trim() : ''; };
-      const num = (x) => (x === '' ? null : Number(x.normalize('NFKC')));
-      return { n: g('n'), w: num(g('w')), r: num(g('r')), s: num(g('s')) };
-    });
+    const cards = $$('#sheet-root .wk-ex');
+    if (!cards.length) return;
+    const num = (x) => { x = String(x || '').trim(); return x === '' ? null : Number(x.normalize('NFKC')); };
+    const val = (el, n) => { const x = el.querySelector('[name="' + n + '"]'); return x ? x.value : ''; };
+    WK.ex = cards.map((li) => ({ n: val(li, 'n').trim(), sets: Array.from(li.querySelectorAll('.wk-set')).map((row) => ({ w: num(val(row, 'w')), r: num(val(row, 'r')) })) }));
     const nt = $('#sheet-root textarea[name="note"]');
     if (nt) WK.note = nt.value;
   }
-  function wkAdd() { wkRead(); if (WK.items.length < WK_MAX) WK.items.push({ n: '', w: null, r: null, s: null }); wkRender(); wkDraftSave(); const l = $$('#sheet-root .wk-n'); if (l.length) l[l.length - 1].focus(); }
-  function wkDel(i) { wkRead(); WK.items.splice(i, 1); if (!WK.items.length) WK.items.push({ n: '', w: null, r: null, s: null }); wkRender(); wkDraftSave(); }
-  /** 重さを変えたセットを足す（2.28.1）：すぐ下に同じ種目の行を足す。重さは空・回数は同じ・セットは1 */
-  function wkSplit(i) {
+  /** 打っている間：セットごとの推定1RMと、その日の合計だけ書き直す（入力欄は作り直さない） */
+  function wkLive() {
+    if (!WK || !$('#sheet-root .wk-ex')) return;
     wkRead();
-    const it = WK.items[i];
-    if (!it || WK.items.length >= WK_MAX) { if (it) toast('種目は' + WK_MAX + '行までです', 'err'); return; }
-    if (!it.n) { sheetError('先に種目名を入れてください。'); return; }
-    if (it.s === null || it.s === undefined) it.s = 1;
-    WK.items.splice(i + 1, 0, { n: it.n, w: null, r: it.r, s: 1 });
-    wkRender(); wkDraftSave();
-    const el = $$('#sheet-root .wk-row')[i + 1];
-    if (el) { const w = el.querySelector('input[name="w"]'); if (w) w.focus(); }
+    $$('#sheet-root .wk-ex').forEach((li, ci) => {
+      const c = WK.ex[ci];
+      if (c) li.querySelectorAll('.wk-set').forEach((row, si) => { const x = c.sets[si], el = row.querySelector('.wk-rm'); if (x && el) { const rm = wk1rm(x.w, x.r); el.textContent = rm ? wkKg(rm) : '—'; el.classList.toggle('none', !rm); } });
+    });
+    const t = $('#sheet-root .wk-tot');
+    if (t) t.innerHTML = wkTotHtml();
+  }
+  const wkAfter = () => { wkRender(); wkDraftSave(); };
+  function wkAdd() {
+    wkRead();
+    if (WK.ex.length >= WK_MAX_EX) { toast('種目は' + WK_MAX_EX + 'までです', 'err'); return; }
+    if (wkSetCount() >= WK_MAX) { toast('セットは全部で' + WK_MAX + 'までです', 'err'); return; }
+    WK.ex.push(wkBlank()); wkAfter();
+    const l = $$('#sheet-root .wk-n'); if (l.length) l[l.length - 1].focus();
+  }
+  /** セットを足す：前のセットと同じ重さ・回数で（違うときは数字を直す） */
+  function wkSetAdd(ci) {
+    wkRead();
+    const c = WK.ex[ci];
+    if (!c) return;
+    if (wkSetCount() >= WK_MAX) { toast('セットは全部で' + WK_MAX + 'までです', 'err'); return; }
+    const last = c.sets[c.sets.length - 1] || { w: null, r: null };
+    c.sets.push({ w: last.w, r: last.r });
+    wkAfter();
+  }
+  function wkSetDel(ci, si) {
+    wkRead();
+    const c = WK.ex[ci];
+    if (!c) return;
+    if (c.sets.length > 1) c.sets.splice(si, 1); else c.sets = [{ w: null, r: null }];
+    wkAfter();
+  }
+  function wkExDel(ci) { wkRead(); WK.ex.splice(ci, 1); if (!WK.ex.length) WK.ex.push(wkBlank()); wkAfter(); }
+  function wkExMove(ci, dir) {
+    wkRead();
+    const j = ci + dir;
+    if (j < 0 || j >= WK.ex.length) return;
+    const t = WK.ex[ci]; WK.ex[ci] = WK.ex[j]; WK.ex[j] = t;
+    wkAfter();
+    const b = $('#sheet-root .wk-ex[data-c="' + j + '"] .wk-mv.' + (dir < 0 ? 'up' : 'dn'));
+    if (b && !b.disabled) b.focus(); // 続けて押せるように
   }
   function wkMoreEx() { wkRead(); WK.moreEx = !WK.moreEx; wkRender(); }
   function wkDraftThrow() {
     wkDraftDrop(WK.d);
     const cur = wkOf(me().id, WK.d);
-    WK.items = cur ? cur.items.map((x) => Object.assign({}, x)) : [{ n: '', w: null, r: null, s: null }];
+    WK.ex = cur ? wkToEx(cur.items) : [wkBlank()];
     WK.note = cur ? cur.note : ''; WK.restored = false;
     wkRender(); toast('入れかけの内容を捨てました');
   }
-  /** ワンタップ：中身の種目を足す（空の行は置きかえる）。同じものを2回押しても、同じ種目は足さない */
+  /** ワンタップ：中身の種目をカードで足す（空のカードは置きかえる）。もう入っている種目は足さない（数のないカードなら数を入れる） */
   function wkUseSource(k) {
     wkRead();
-    const x = wkSources(WK.d).find((s) => s.k === k);
+    const x = wkSources(WK.d).find((y) => y.k === k);
     if (!x) return;
-    const keep = WK.items.filter((it) => it.n || it.w !== null || it.r !== null || it.s !== null);
-    const have = new Set(keep.map((it) => L.exKey(it.n) + '|' + it.w + '|' + it.r + '|' + it.s));
-    x.items.forEach((it) => { const key = L.exKey(it.n) + '|' + it.w + '|' + it.r + '|' + it.s; if (!have.has(key)) { have.add(key); keep.push(Object.assign({}, it)); } });
-    WK.items = keep.slice(0, WK_MAX);
-    wkRender(); wkDraftSave();
-    toast('「' + x.label + '」を入れました。重さや回数を直せます');
+    const keep = WK.ex.filter((c) => c.n || c.sets.some(wkFilledSet));
+    let added = 0;
+    wkToEx(x.items).forEach((c) => {
+      const same = keep.find((e) => e.n && L.exKey(e.n) === L.exKey(c.n));
+      if (same) { if (!same.sets.some(wkFilledSet) && c.sets.some(wkFilledSet)) { same.sets = c.sets; added++; } return; }
+      if (keep.length < WK_MAX_EX && keep.reduce((a, e) => a + e.sets.length, 0) + c.sets.length <= WK_MAX) { keep.push(c); added++; }
+    });
+    WK.ex = keep.length ? keep : [wkBlank()];
+    wkAfter();
+    toast(added ? '「' + x.label + '」を入れました。重さや回数を直せます' : '「' + x.label + '」の種目は、もう入っています');
   }
   async function wkSave(btn, clear) {
     wkRead();
-    const items = clear ? [] : WK.items.filter((it) => it.n || it.w !== null || it.r !== null || it.s !== null);
-    if (items.some((it) => !it.n)) { sheetError('種目名が空の行があります。種目名を入れるか、×で消してください。'); return; }
-    if (items.some((it) => [it.w, it.r, it.s].some((v) => v !== null && (!isFinite(v) || v < 0)))) { sheetError('重さ・回数・セットは数で入れてください。'); return; }
+    const items = clear ? [] : wkFromEx(WK.ex);
+    if (items.some((it) => !it.n)) { sheetError('種目名が空のカードがあります。種目名を入れるか、×で消してください。'); return; }
+    if (items.some((it) => [it.w, it.r, it.s].some((v) => v !== null && (!isFinite(v) || v < 0)))) { sheetError('重さ・回数は数で入れてください。'); return; }
+    if (items.length > WK_MAX || wkExCount(items) > WK_MAX_EX) { sheetError('セットは全部で' + WK_MAX + '、種目は' + WK_MAX_EX + 'までです。'); return; }
     const note = clear ? '' : (WK.note || '').trim();
     if (!clear && !items.length && !note) { sheetError(WK.had ? '空にするときは「この日の分を消す」を押してください。' : '種目を1つ以上入れてください（ワンタップでも入れられます）。'); return; }
     const m = me(), d = WK.d;
@@ -2968,7 +3084,7 @@
         S.wkPR = null; // 幹部の「ベストを更新した人」を読み直す
         WK = null; closeSheet(); render();
         if (prs.length) wkCelebrate(prs);
-        else toast(clear ? mdw(d) + 'のやったメニューを消しました' : 'やったメニューを残しました（' + items.length + '種目）');
+        else toast(clear ? mdw(d) + 'のやったメニューを消しました' : 'やったメニューを残しました（' + wkTotText(wkTotals(items)) + '）');
       } catch (e) { sheetError(e.message + (clear ? '' : '（入れた内容はこのスマホに残してあります）')); }
     });
   }
@@ -2989,7 +3105,7 @@
     if (st === 'loading') return '';
     const cur = wkOf(m.id, today);
     const btn = (t) => '<button type="button" class="textbtn wk-cta" data-act="wk-open" data-d="' + today + '">' + icon('plus') + t + '</button>';
-    if (cur) return btn('今日のやったメニュー（' + cur.items.length + '種目）を見る・直す');
+    if (cur) return btn('今日のやったメニュー（' + wkExCount(cur.items) + '種目）を見る・直す');
     if (store.get('wkSkip', '') === today) return btn('やったメニューを残す（任意）');
     return '<div class="wk-ask" role="group" aria-label="やったメニューの記録"><p><b>今日の1本、おつかれさまでした！</b>今日やったメニューも記録しますか？<small>種目・重さ・回数を残すと、自己ベストと重さの推移が見られます（任意）</small></p>' +
       '<div class="wk-ask-b"><button type="button" class="btn small" data-act="wk-skip">今日はしない</button><button type="button" class="btn primary small" data-act="wk-open" data-d="' + today + '">' + icon('plus') + '記録する</button></div></div>';
@@ -3021,27 +3137,52 @@
       (ids.length > 10 ? '<li class="more-n">ほか' + (ids.length - 10) + '人</li>' : '') + '</ul><p class="note">やったメニューを残した人の分だけです（幹部だけに見えています）。</p></section>';
   }
 
-  // ---- 部員のページ：やった種目（重さの推移・自己ベスト・これまで） ----
-  /** 種目ごとにまとめる。自己ベスト＝いちばん重い重さ（同じ重さなら回数の多い方）。重さのない種目は回数 */
+  // ---- 部員のページ：やった種目（重さの推移・自己ベスト・総負荷量・これまで） ----
+  /** 種目ごとにまとめる。自己ベスト＝いちばん重い重さ（同じ重さなら回数の多い方）。重さのない種目は回数。推定1RM はいちばん高いセット */
   function wkByEx(list) {
     const map = new Map();
     list.slice().sort((a, b) => (a.d < b.d ? -1 : 1)).forEach((x) => x.items.forEach((it) => {
       if (!it.n) return;
       const k = L.exKey(it.n);
       let g = map.get(k);
-      if (!g) { g = { name: it.n, n: 0, days: new Set(), pts: {}, best: null }; map.set(k, g); }
+      if (!g) { g = { name: it.n, n: 0, days: new Set(), pts: {}, best: null, rm: null }; map.set(k, g); }
       g.name = it.n; g.n++; g.days.add(x.d);
-      const w = it.w === null || it.w === undefined || it.w === '' ? null : +it.w, r = it.r ? +it.r : null;
+      const w = wkN(it.w), r = wkN(it.r);
       const p = g.pts[x.d];
       if (w !== null) { if (!p || p.w === null || w > p.w) g.pts[x.d] = { w: w, r: r }; }
       else if (r !== null && (!p || (p.w === null && r > (p.r || 0)))) g.pts[x.d] = { w: null, r: r };
       const b = g.best, cand = { w: w, r: r, d: x.d };
       if (w !== null ? (!b || b.w === null || w > b.w || (w === b.w && (r || 0) > (b.r || 0))) : (r !== null && (!b || (b.w === null && r > (b.r || 0))))) g.best = cand;
+      const rm = wk1rm(w, r);
+      if (rm && (!g.rm || rm > g.rm.v)) g.rm = { v: rm, d: x.d };
     }));
     return Array.from(map.values()).filter((g) => g.best).sort((a, b) => b.days.size - a.days.size || (a.name < b.name ? -1 : 1));
   }
-  /** 推定1RM（Epley：重さ×(1＋回数÷30)。12回以下のときだけ） */
-  const wk1rm = (w, r) => (w && r && r <= 12 ? Math.round(w * (1 + (r === 1 ? 0 : r / 30)) * 2) / 2 : null);
+  /** 総負荷量（重さ×回数の合計）の棒グラフ。日ごと＝記録した日（新しい14日分）・週ごと＝この週までの10週 */
+  function wkVolChart(list, mode) {
+    const byD = {};
+    list.forEach((x) => { const v = wkTotals(x.items).vol; if (v > 0) byD[x.d] = (byD[x.d] || 0) + v; });
+    let bars;
+    if (mode === 'week') {
+      const ws0 = L.weekStart(S.data.today);
+      bars = [];
+      for (let i = 9; i >= 0; i--) {
+        const ws = L.addDays(ws0, -7 * i);
+        let v = 0;
+        for (let k = 0; k < 7; k++) v += byD[L.addDays(ws, k)] || 0;
+        bars.push({ lab: md(ws) + '〜', v: v, t: md(ws) + '〜の週' });
+      }
+    } else bars = Object.keys(byD).sort().slice(-14).map((d) => ({ lab: md(d), v: byD[d], t: mdw(d) }));
+    if (!bars.some((b) => b.v > 0)) return '<p class="empty small">重さと回数を入れた日の分が、ここに出ます。</p>';
+    const W = 320, H = 136, P = 6, top = 18, bot = 22, bw = (W - P * 2) / bars.length, barW = Math.min(bw * 0.66, 24);
+    const max = Math.max(...bars.map((b) => b.v)), step = Math.ceil(bars.length / 7);
+    const x = (i) => P + bw * i + bw / 2;
+    return '<svg class="bchart wk-vol" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="総負荷量の' + (mode === 'week' ? '週ごと' : '日ごと') + 'の推移">' +
+      bars.map((b, i) => { const bh = b.v / max * (H - top - bot);
+        return '<rect x="' + (x(i) - barW / 2).toFixed(1) + '" y="' + (H - bot - bh).toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + Math.max(bh, b.v ? 1 : 0).toFixed(1) + '" rx="2"><title>' + b.t + ' ' + wkVolText(b.v) + '</title></rect>' +
+          ((bars.length - 1 - i) % step === 0 ? '<text x="' + x(i).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="middle">' + b.lab + '</text>' : ''); }).join('') +
+      '<text x="2" y="12" class="ax">' + wkVolText(max) + '</text></svg>';
+  }
   function wkBlock(m) {
     if (!wkCanSee(m.id)) return '';
     const st = S.wk[m.id], mine = me().id === m.id;
@@ -3049,7 +3190,7 @@
     const head = '<section class="block wk-block"><div class="block-h"><h2>やった種目</h2>' + (mine && mePlayer() ? '<span class="bh-a"><button class="btn small" data-act="wk-open" data-d="' + S.data.today + '">' + icon('plus') + '今日の分</button><button class="btn small" data-act="wk-pick">日付を選ぶ</button></span>' : '') + '</div>';
     if (S.wkErr[m.id]) return head + '<p class="empty small clip-err" role="alert">読み込めませんでした。<button type="button" class="btn small" data-act="wk-retry" data-id="' + m.id + '">もう一度</button></p></section>';
     if (!Array.isArray(st)) return head + '<p class="empty small loading">読み込んでいます…</p></section>';
-    const note = '<p class="note">' + (mine ? '自分と幹部（管理者・マネージャー・主将・副主将）だけが見られます。' : '本人と幹部だけが見られます。') + '</p>';
+    const note = '<p class="note">' + (mine ? '自分と幹部（管理者・マネージャー・主将・副主将）だけが見られます。' : '本人と幹部だけが見られます。') + '推定1RM は「重さ×(1＋回数÷40)」です。</p>';
     if (!st.length) return head + '<p class="empty small">' + (mine ? 'まだ残していません。やった日に「今日の分」から種目・重さ・回数を入れると、ここに重さの推移と自己ベストが出ます。' : 'まだ残していません。') + '</p>' + note + '</section>';
     const ex = wkByEx(st);
     const sel = ex.find((g) => L.exKey(g.name) === S.wkEx) || ex[0];
@@ -3060,10 +3201,10 @@
     let h = head;
     if (ex.length) {
       h += '<h3 class="sub3">自己ベスト</h3><ul class="lifts wk-best">' + ex.slice(0, 12).map((g) => {
-        const b = g.best, rm = wk1rm(b.w, b.r);
+        const b = g.best;
         return '<li class="' + (g === sel ? 'on' : '') + '"><button type="button" class="wk-exbtn" data-act="wk-ex" data-k="' + esc(L.exKey(g.name)) + '" aria-pressed="' + (g === sel) + '">' +
           '<span class="lf-n">' + esc(g.name) + '</span><span class="lf-v">' + (b.w !== null ? '<b class="num">' + b.w + '</b>kg' + (b.r ? '×' + b.r + '回' : '') : '<b class="num">' + b.r + '</b>回') + '</span>' +
-          '<small>' + md(b.d) + (rm && b.r > 1 ? '・推定1RM ' + rm + 'kg' : '') + (b.w && bwAt(b.d) ? '・体重の' + (b.w / bwAt(b.d)).toFixed(2) + '倍' : '') + '・' + g.days.size + '日</small></button></li>';
+          '<small>' + md(b.d) + (g.rm ? '・推定1RM ' + wkKg(g.rm.v) + 'kg' : '') + (b.w && bwAt(b.d) ? '・体重の' + (b.w / bwAt(b.d)).toFixed(2) + '倍' : '') + '・' + g.days.size + '日</small></button></li>';
       }).join('') + '</ul>';
       if (sel) {
         const days = Object.keys(sel.pts).sort();
@@ -3073,8 +3214,14 @@
           (rows.length >= 2 ? bodyChart(rows, 3, useW ? 'kg' : '回', null) : '<p class="empty small">2日分以上残すと、推移のグラフが出ます。</p>');
       }
     }
+    // 総負荷量の推移（2.29.0）：日ごと・週ごと
+    const vm = S.wkVolMode === 'week' ? 'week' : 'day';
+    h += '<div class="wk-volh"><h3 class="sub3">総負荷量の推移<small>重さ×回数の合計</small></h3><div class="seg small wk-volseg" role="group" aria-label="総負荷量のまとめ方">' +
+      [['day', '日ごと'], ['week', '週ごと']].map((x) => '<button type="button" data-act="wk-vol" data-v="' + x[0] + '" aria-pressed="' + (vm === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div>' +
+      wkVolChart(st, vm);
     h += '<details class="goal-more"><summary>これまでのやったメニュー（' + st.length + '日）</summary><ul class="wk-hist">' + st.map((x) =>
       '<li><div class="wk-hd"><span class="ex-d">' + mdw(x.d) + '</span>' + (mine && x.d >= L.addDays(S.data.today, -WK_PAST) ? '<button type="button" class="textbtn" data-act="wk-open" data-d="' + x.d + '">直す</button>' : '') + '</div>' +
+      '<p class="wk-dt">' + esc(wkTotText(wkTotals(x.items))) + '</p>' +
       '<ul class="wk-items">' + wkItemsHtml(x.items, x.d, prs) + '</ul>' +
       (x.note ? '<p class="wk-note">' + esc(x.note) + '</p>' : '') + '</li>').join('') + '</ul></details>';
     return h + note + '</section>';
@@ -3715,7 +3862,7 @@
     }
     tip.style.left = tx / k + 'px'; tip.style.top = ty / k + 'px';
   }
-  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__tourEl = () => TOUR && TOUR.el; window.__clipCacheClear = () => { S.clipCache = {}; S.clipErr = {}; }; window.__guideOpen = (i, fakePush) => { if (fakePush && !PUSH.endpoint) PUSH.endpoint = 'https://example.invalid/dev'; openGuide(i); return guideList().length; }; window.__setupOpen = (i) => { openSetup(() => {}); if (SETUP && i) setupGo(i); return SETUP ? SETUP.list.length : 0; }; window.__clipThumbReset = () => { S.clipThumb = {}; THUMB.asked = {}; }; window.__api = (op, payload, opt) => api(op, payload, opt); window.__net = () => ({ n: NET.n, bg: NET.bg, q: NET.q.length }); window.__render = () => { const t = performance.now(); render(); return performance.now() - t; }; window.__reload = async () => { await loadState(); render(); }; window.__wkFromMenu = (t, d) => wkFromMenu(t, d); window.__lastLoadAgo = (ms) => { S.lastLoad = Date.now() - ms; }; window.__camState = () => ({ stream: !!CAM.stream, live: !!(CAM.stream && CAM.stream.getTracks().some((t) => t.readyState === 'live')), paused: !!document.querySelector('[data-act="cam-resume"]') }); } // 開発時のテスト用
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__tourEl = () => TOUR && TOUR.el; window.__clipCacheClear = () => { S.clipCache = {}; S.clipErr = {}; }; window.__guideOpen = (i, fakePush) => { if (fakePush && !PUSH.endpoint) PUSH.endpoint = 'https://example.invalid/dev'; openGuide(i); return guideList().length; }; window.__setupOpen = (i) => { openSetup(() => {}); if (SETUP && i) setupGo(i); return SETUP ? SETUP.list.length : 0; }; window.__clipThumbReset = () => { S.clipThumb = {}; THUMB.asked = {}; }; window.__api = (op, payload, opt) => api(op, payload, opt); window.__net = () => ({ n: NET.n, bg: NET.bg, q: NET.q.length }); window.__render = () => { const t = performance.now(); render(); return performance.now() - t; }; window.__reload = async () => { await loadState(); render(); }; window.__wkFromMenu = (t, d) => wkFromMenu(t, d); window.__wkToEx = (x) => wkToEx(x); window.__wkFromEx = (x) => wkFromEx(x); window.__wk1rm = (w, r) => { const v = wk1rm(w, r); return v ? wkKg(v) : null; }; window.__wkTotals = (x) => wkTotals(x); window.__wkLines = (x) => wkLinesText(x); window.__lastLoadAgo = (ms) => { S.lastLoad = Date.now() - ms; }; window.__camState = () => ({ stream: !!CAM.stream, live: !!(CAM.stream && CAM.stream.getTracks().some((t) => t.readyState === 'live')), paused: !!document.querySelector('[data-act="cam-resume"]') }); } // 開発時のテスト用
   function endTour(done) {
     if (!TOUR) return;
     const t = TOUR; TOUR = null;
@@ -5590,13 +5737,17 @@
     // やったメニュー（任意）
     'wk-open': (el) => openWorkout(el.dataset.d),
     'wk-add': () => wkAdd(),
-    'wk-del': (el) => wkDel(+el.dataset.i),
+    'wk-ex-del': (el) => wkExDel(+el.dataset.c),
+    'wk-ex-up': (el) => wkExMove(+el.dataset.c, -1),
+    'wk-ex-down': (el) => wkExMove(+el.dataset.c, 1),
+    'wk-set-add': (el) => wkSetAdd(+el.dataset.c),
+    'wk-set-del': (el) => wkSetDel(+el.dataset.c, +el.dataset.s),
     'wk-src': (el) => wkUseSource(el.dataset.k),
     'wk-clear': (el) => { if (!el.dataset.sure) { el.dataset.sure = '1'; el.textContent = 'もう一度押すと消します'; return; } wkSave(el, true); },
     'wk-ex': (el) => { S.wkEx = el.dataset.k; render(); },
     'wk-retry': (el) => { delete S.wkErr[el.dataset.id]; loadWk(el.dataset.id).then(() => render()); render(); },
     'wk-pick': () => wkPick(),
-    'wk-split': (el) => wkSplit(+el.dataset.i),
+    'wk-vol': (el) => { S.wkVolMode = el.dataset.v === 'week' ? 'week' : 'day'; render(); },
     'wk-more-ex': () => wkMoreEx(),
     'wk-draft-drop': () => wkDraftThrow(),
     'wk-skip': () => { store.set('wkSkip', S.data.today); render(); toast('今日はやめておきます。あとで入れたくなったら、ホームの「やったメニューを残す」から入れられます'); },
@@ -5725,19 +5876,19 @@
     'badge-open': (el) => openBadge(el.dataset.id, el.dataset.k),
     'week-open': () => { if (recDirty() && !confirm('この日の保存していない記録は消えます。続けますか？')) return; S.rec.edits = {}; saveRecDraft(); openWeek(L.weekStart(S.rec.date || S.data.today)); },
     'week-move': (el) => {
-      const n = Object.keys(S.wk.edits).length;
+      const n = Object.keys(S.weekEd.edits).length;
       if (n && !confirm('この週の保存していない変更（' + n + '件）は消えます。続けますか？')) return;
-      const ws = L.addDays(S.wk.ws, +el.dataset.v * 7);
+      const ws = L.addDays(S.weekEd.ws, +el.dataset.v * 7);
       if (ws > S.data.today) return;
-      S.wk = { ws: ws, edits: {} };
+      S.weekEd = { ws: ws, edits: {} };
       ensureRange(ws, L.addDays(ws, 6)).then(refreshWeek);
       refreshWeek();
     },
     'week-cell': (el) => {
       const k = el.dataset.k, id = k.split('|')[0], dt = k.split('|')[1];
       const r = S.data.records.find((x) => x[0] === id && x[1] === dt), saved = !!(r && +r[2] === 1);
-      const cur = S.wk.edits[k] !== undefined ? S.wk.edits[k] : saved;
-      if (!cur === saved) delete S.wk.edits[k]; else S.wk.edits[k] = !cur;
+      const cur = S.weekEd.edits[k] !== undefined ? S.weekEd.edits[k] : saved;
+      if (!cur === saved) delete S.weekEd.edits[k]; else S.weekEd.edits[k] = !cur;
       tick(!cur ? 10 : 5);
       refreshWeek();
       const b = $('#sheet-root .wk-c[data-k="' + k.replace(/"/g, '') + '"]');
@@ -5745,7 +5896,7 @@
     },
     'week-save': async (el) => {
       const by = {};
-      Object.keys(S.wk.edits).forEach((k) => { const a = k.split('|'); (by[a[1]] = by[a[1]] || []).push({ memberId: a[0], done: S.wk.edits[k] }); });
+      Object.keys(S.weekEd.edits).forEach((k) => { const a = k.split('|'); (by[a[1]] = by[a[1]] || []).push({ memberId: a[0], done: S.weekEd.edits[k] }); });
       const days = Object.keys(by).sort().map((dt) => ({ date: dt, items: by[dt] }));
       const before = S.idx;
       await busy(el, async () => {
@@ -5753,7 +5904,7 @@
           const r = await api('saveRecordsWeek', { days: days });
           r.days.forEach((dt) => replaceDay(dt, r.records.filter((x) => x[1] === dt)));
           setData(S.data); S.hist = {};
-          const hit = goalHitters(before, S.idx, [S.wk.ws]);
+          const hit = goalHitters(before, S.idx, [S.weekEd.ws]);
           closeSheet(); render();
           if (r.rejected.length) toast('保存できなかった記録があります：' + r.rejected.map((x) => (x.name || '') + ' ' + md(x.date) + '（' + x.message + '）').join('、'), 'err');
           else toast('保存しました（実施 ' + r.saved + '件' + (r.removed ? '・取り消し ' + r.removed + '件' : '') + '）' + (hit.length ? '　' + hit.slice(0, 3).join('・') + (hit.length > 3 ? 'ほか' : '') + 'が週' + goal() + '回を達成！' : ''));
