@@ -927,11 +927,11 @@ async function guideOverflow(pg) {
     ok(/目標 達成/.test(sqG) && /上級 155kg まで あと 42\.5kg/.test(sqG) && await P.locator('.wk-best .wk-goal.wk-lv.ok').count() >= 2, 'ちょうど届いたときもその段階は「達成」（スクワット 推定1RM 112.5kg ＝ 目標 112.5kg）（' + sqG + '）');
     const gnote = await P.locator('.wk-goal-note').innerText().catch(() => '');
     ok(!/達成|まで あと/.test(gb.find((t) => /^懸垂/.test(t)) || '') && /体重 74\.4kg での重さの目安/.test(gnote) && /ExRx の基準の 基本・目標・上級/.test(gnote), '目安のない種目（懸垂）には出ない。上に「体重 74.4kg での重さの目安（ExRx の基準の 基本・目標・上級）とくらべます」（' + gnote + '）');
-    // 2.29.0 案3：部位ごとのセット数（この7日。ベンチプレス＝胸・腕、スクワット＝脚・尻、懸垂は種目に登録なし）
+    // 2.29.0 案3：部位ごとのセット数（この7日。ベンチプレス＝胸・腕、スクワット＝脚・尻、懸垂＝背中・腕：部で登録していない種目は種目辞典の部位）
     const pt = await P.evaluate(() => Object.fromEntries(Array.from(document.querySelectorAll('.wk-parts li')).map((li) => [li.querySelector('.pn').textContent, +li.querySelector('b').textContent])));
-    ok(pt['胸'] === 7 && pt['腕'] === 7 && pt['脚'] === 3 && pt['尻'] === 3 && pt['首'] === 0 && pt['背中'] === 0, '部位ごとのセット数（この7日）：胸7・腕7・脚3・尻3・首0（' + JSON.stringify(pt) + '）');
+    ok(pt['胸'] === 7 && pt['腕'] === 10 && pt['背中'] === 3 && pt['脚'] === 3 && pt['尻'] === 3 && pt['首'] === 0, '部位ごとのセット数（この7日）：胸7・腕10・背中3・脚3・尻3・首0（懸垂は種目辞典の部位で数える）（' + JSON.stringify(pt) + '）');
     const pw = await P.locator('.wk-pwarn').innerText().catch(() => ''), pn = await P.locator('.wk-parts-box').innerText().catch(() => '');
-    ok(/肩・背中・腹・首 は、この7日 0セットです/.test(pw) && /部位がわからない種目：懸垂/.test(pn) && /最後 今日/.test(pn), '0セットの部位の注意・部位がわからない種目・「最後 今日」');
+    ok(/肩・腹・首 は、この7日 0セットです/.test(pw) && !/部位がわからない種目/.test(pn) && /最後 今日/.test(pn), '0セットの部位の注意（肩・腹・首）。辞典にある種目は「部位がわからない種目」に出ない。「最後 今日」');
     await P.evaluate(() => { const b = document.querySelector('.wk-parts-box'); if (b) b.scrollIntoView({ block: 'start' }); window.scrollBy(0, -70); }); await shot(P, '49-workout-parts');
     await P.evaluate(() => { const b = document.querySelector('.wk-goal-note'); if (b) b.scrollIntoView({ block: 'start' }); window.scrollBy(0, -110); });
     await shot(P, '41-workout-member');
@@ -968,6 +968,58 @@ async function guideOverflow(pg) {
     ok(/▲ 推定1RM 90\.0 → 93\.0（前回より \+3\.0kg）/.test(cmpT) && await nb2.locator('.wk-cmp.up').count() === 1, '前回より重くすると「▲ 推定1RM 90.0 → 93.0（前回より +3.0kg）」（' + cmpT + '）');
     await P.evaluate(() => { const b = document.querySelectorAll('.sheet .wk-ex'); const l = b[b.length - 1]; if (l) l.scrollIntoView({ block: 'start' }); document.querySelector('.sheet-b').scrollTop -= 10; document.querySelectorAll('.toast').forEach((t) => t.remove()); });
     await shot(P, '50-workout-prev');
+    // 2.29.0 種目辞典：種目の欄は辞典から選ぶ（途中の文字・略語・別の言い方でも出る。辞典にないときだけ、打った名前のまま）
+    {
+      await P.click('.sheet [data-act="wk-add"]'); await P.waitForTimeout(150);
+      const dc = P.locator('.sheet .wk-ex').last(), dIn = dc.locator('input[name="n"]');
+      const names = async () => (await dc.locator('.exs-i .exs-n').allInnerTexts()).map((t) => t.replace(/部$/, '').trim());
+      await dIn.click(); await P.waitForTimeout(250);
+      const t0 = await dc.locator('.exs').innerText().catch(() => '');
+      ok(await dc.locator('.exs:not([hidden])').count() === 1 && /前にやった種目/.test(t0) && /ベンチプレス/.test(t0) && /約980種目の辞典から探せます/.test(t0) && await dIn.getAttribute('aria-expanded') === 'true',
+        '種目の欄を押すと候補が出る：前にやった種目（ベンチプレスなど）と「約980種目の辞典から探せます」（' + t0.replace(/\s+/g, ' ').slice(0, 90) + '）');
+      await dIn.fill('ベンチ'); await P.waitForTimeout(200);
+      let dn = await names();
+      ok(dn[0] === 'ベンチプレス' && dn.indexOf('インクラインベンチプレス') > 0, '「ベンチ」と打つと、いちばん上にベンチプレス（' + dn.slice(0, 4).join('・') + '）');
+      await dIn.fill('スクワット'); await P.waitForTimeout(200);
+      dn = await names();
+      ok(dn[0] === 'スクワット' && dn.indexOf('ワイドスクワット') > 0 && dn.indexOf('ブルガリアンスクワット') > 0, '「スクワット」で、途中に入っている ワイドスクワット・ブルガリアンスクワット も出る（' + dn.slice(0, 10).join('・') + '）');
+      await dIn.fill('rdl'); await P.waitForTimeout(200);
+      dn = await names();
+      ok(dn[0] === 'ルーマニアンデッドリフト', '略語（rdl）でも出る：' + dn.slice(0, 2).join('・'));
+      await dIn.fill('ハイクリーン'); await P.waitForTimeout(200);
+      dn = await names();
+      ok(dn[0] === 'パワークリーン', '別の言い方（ハイクリーン）でも出る：' + dn.slice(0, 2).join('・'));
+      await dIn.fill(''); await P.waitForTimeout(150);
+      await dc.locator('.exs [data-act="exs-part"][data-v="首"]').click(); await P.waitForTimeout(200);
+      const neck = await dc.locator('.exs-i small').allInnerTexts();
+      ok(neck.length >= 5 && neck.every((t) => /首/.test(t)) && await dc.locator('.exs [data-act="exs-part"][data-v="首"][aria-pressed="true"]').count() === 1 && await P.evaluate(() => document.activeElement && document.activeElement.name === 'n'),
+        '部位（首）を押すと、首の種目だけ（' + neck.length + '）。入力欄から外れない');
+      await dc.locator('.exs [data-act="exs-part"][data-v="首"]').click(); await P.waitForTimeout(150);
+      await dIn.fill('ハイクリーン'); await P.waitForTimeout(200);
+      await dc.locator('.exs-i').first().click(); await P.waitForTimeout(250);
+      ok(await dIn.inputValue() === 'パワークリーン' && await dc.locator('.exs:not([hidden])').count() === 0 && await dc.locator('.wk-nfree:not([hidden])').count() === 0,
+        '候補を押すと、辞典の名前（パワークリーン）が入って一覧が閉じる');
+      await dIn.click(); await P.waitForTimeout(150);
+      await dIn.fill('懸垂'); await P.waitForTimeout(150);
+      await dIn.press('ArrowDown'); await dIn.press('Enter'); await P.waitForTimeout(250);
+      ok(await dIn.inputValue() === '懸垂' && await P.locator('form[data-form="workout"]').count() === 1, '矢印キーと Enter でも選べる（記録は送らない）');
+      await dIn.click(); await P.waitForTimeout(150);
+      await dIn.fill('謎トレーニング'); await P.waitForTimeout(200);
+      const t1 = await dc.locator('.exs').innerText().catch(() => '');
+      ok(/辞典に見つかりません/.test(t1) && /「謎トレーニング」のまま入れる/.test(t1), '辞典にない名前は「「謎トレーニング」のまま入れる」');
+      await shot(P, '53-workout-dict-free');
+      await dc.locator('.exs .exs-free').click(); await P.waitForTimeout(250);
+      ok(await dIn.inputValue() === '謎トレーニング' && await dc.locator('.exs:not([hidden])').count() === 0 && /辞典にない種目です（このまま保存できます）/.test(await dc.innerText()),
+        '「のまま入れる」で一覧を閉じて、打った名前のまま。カードに「辞典にない種目です（このまま保存できます）」');
+      await dIn.click(); await P.waitForTimeout(150);
+      await dIn.press('Escape'); await P.waitForTimeout(200);
+      ok(await dc.locator('.exs:not([hidden])').count() === 0 && await P.locator('form[data-form="workout"]').count() === 1, 'Esc は一覧だけ閉じる（記録の画面は閉じない）');
+      await dIn.fill('スクワット'); await dIn.click(); await P.waitForTimeout(200);
+      await P.evaluate(() => { const b = document.querySelectorAll('.sheet .wk-ex'); const l = b[b.length - 1]; if (l) l.scrollIntoView({ block: 'start' }); document.querySelector('.sheet-b').scrollTop -= 10; document.querySelectorAll('.toast').forEach((t) => t.remove()); });
+      await shot(P, '52-workout-dict-pick');
+      await dIn.press('Escape'); await P.waitForTimeout(150);
+      await dc.locator('[data-act="wk-ex-del"]').click(); await P.waitForTimeout(150);
+    }
     await nb2.locator('[data-act="wk-ex-del"]').click(); await P.waitForTimeout(150);
     await chip.click(); await P.waitForTimeout(200);
     cv = await cardVals();
@@ -1008,6 +1060,30 @@ async function guideOverflow(pg) {
     await shot(ad.p, '43-home-prs');
     await ad.p.click('.wk-prs [data-act="wk-goto"]'); await ad.p.waitForTimeout(1200);
     ok(/#member\//.test(await ad.p.evaluate(() => location.hash)) && await ad.p.locator('[data-act="member-tab"][data-v="wk"][aria-pressed="true"]').count() === 1, '押すと、その人のページの「やった種目」が開く');
+    // 2.29.0 種目辞典：記録に出てくるのに辞典にも登録にもない種目（幹部だけ・画面に一覧）。押すと「新しい種目として登録」か「別の書き方にする」
+    {
+      await ad.p.route('**/exec', async (r) => {
+        let op = ''; try { op = JSON.parse(r.request().postData() || '{}').op; } catch (e) { /* noop */ }
+        if (op === 'wkNames') await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, names: [{ n: '謎トレーニング', c: 3, m: 2, d: '2026-11-18' }, { n: 'ベンチ', c: 5, m: 3, d: '2026-11-19' }, { n: 'ベントオーバーロー', c: 2, m: 1, d: '2026-11-17' }] }) });
+        else await r.fallback();
+      });
+      await ad.p.evaluate(() => { location.hash = '#menus'; }); await ad.p.waitForTimeout(600);
+      await ad.p.click('[data-act="menu-tab"][data-v="exercises"]');
+      await ad.p.waitForSelector('.exunk', { timeout: 8000 }).catch(() => {});
+      await ad.p.click('.exunk > summary').catch(() => {}); await ad.p.waitForTimeout(200);
+      const unk = await ad.p.locator('.exunk').innerText().catch(() => '');
+      ok(/記録に出てくる、辞典にない種目/.test(unk) && /謎トレーニング/.test(unk) && /3回・2人/.test(unk) && !/ベンチ/.test(unk) && !/ベントオーバー/.test(unk),
+        '幹部には「記録に出てくる、辞典にない種目」（回数・人数つき）。辞典にある書き方（ベンチ・ベントオーバーロー）は出ない（' + unk.replace(/\s+/g, ' ').slice(0, 90) + '）');
+      await shot(ad.p, '54-exdict-unknown');
+      await ad.p.click('.exunk [data-act="exn-open"]'); await ad.p.waitForSelector('#exn-l .exs-i', { timeout: 4000 }).catch(() => {});
+      const exn = await ad.p.locator('.sheet').innerText().catch(() => '');
+      ok(/「謎トレーニング」/.test(exn) && /新しい種目として登録/.test(exn) && /ある種目の「別の書き方」にする/.test(exn), '押すと「新しい種目として登録」か「ある種目の別の書き方にする」を選べる');
+      await ad.p.fill('.sheet .exn-q', 'ベンチ'); await ad.p.waitForTimeout(300);
+      const exnL = (await ad.p.locator('#exn-l .exs-n').allInnerTexts()).map((t) => t.replace(/部$/, '').trim());
+      ok(exnL[0] === 'ベンチプレス' && await ad.p.locator('#exn-l .exs-i').first().locator('.exs-club').count() === 1, '「別の書き方」は種目を探して選ぶ（部で登録した種目には「部」の印）（' + exnL.slice(0, 3).join('・') + '）');
+      await ad.p.click('.sheet .xbtn'); await ad.p.waitForTimeout(300);
+      await ad.p.unroute('**/exec');
+    }
     const ot = await loginAs('石川 大地', 'ishi-pin-1');
     await ot.p.evaluate((id) => { location.hash = '#member/' + id; }, MO); await ot.p.waitForTimeout(800);
     ok(await ot.p.locator('[data-act="member-tab"][data-v="wk"]').count() === 0 && await ot.p.locator('[data-act="member-tab"]').count() === 3, 'ほかの選手には、森さんの「やった種目」のタブは出ない');

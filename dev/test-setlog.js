@@ -22,7 +22,7 @@ let tcChecks = 0;
 const tcBad = [];
 // now（サーバーの今の時刻：D-013）は読むたびに変わるので、いちばん外側の now だけ比べない
 const tcStrip = (s) => JSON.stringify(s, function (k, v) { return k === '_t' || (k === 'now' && this === s) ? undefined : v; });
-const NO_AFTER_T = { wkPRs: 1, workouts: 1, ping: 1, state: 1, login: 1, logout: 1, register: 1, viewLogin: 1, changePin: 1, clipStart: 1, clipDraft: 1, clipDraftDrop: 1, clipUpload: 1, clipVideo: 1, clips: 1, clipThumbs: 1, icons: 1, logs: 1, sessions: 1, trash: 1, feedbackList: 1, memberHistory: 1, menuArchive: 1, pushInbox: 1, pushMove: 1, clientError: 1 };
+const NO_AFTER_T = { wkPRs: 1, wkNames: 1, workouts: 1, ping: 1, state: 1, login: 1, logout: 1, register: 1, viewLogin: 1, changePin: 1, clipStart: 1, clipDraft: 1, clipDraftDrop: 1, clipUpload: 1, clipVideo: 1, clips: 1, clipThumbs: 1, icons: 1, logs: 1, sessions: 1, trash: 1, feedbackList: 1, memberHistory: 1, menuArchive: 1, pushInbox: 1, pushMove: 1, clientError: 1 };
 let afChecks = 0;
 const afBad = [];
 const api = (req) => {
@@ -1166,6 +1166,17 @@ section('やったメニュー（トレーニング内容・任意）：本人�
   api({ op: 'saveWorkout', token: MR, date: L.addDays(today, -1), items: [{ n: 'パワークリーン', w: 60, r: 3, s: 1 }] });
   const gP = (api({ op: 'wkPRs', token: MGt }).goals || []).find((x) => x.m === id['森 健太'] && x.n === 'パワークリーン');
   ok(gP && gP.t === 57.5 && !('lv' in gP) && gP.rm === 64.5, 'ほかの種目は部で決めた体重×倍率（65kg×0.9＝57.5kg）に届いた人。段階はない（' + JSON.stringify(gP) + '）');
+  // 2.29.0 種目辞典：登録していなくても、ExRx の3種目の別の書き方（logic.js の EXRX_ALIASES＝辞典の別名）は同じ種目
+  api({ op: 'saveWorkout', token: MR, date: L.addDays(today, -2), items: [{ n: 'SQ', w: 100, r: 1, s: 1 }] });
+  const gS = (api({ op: 'wkPRs', token: MGt }).goals || []).find((x) => x.m === id['森 健太'] && x.n === 'スクワット');
+  ok(gS && gS.en === 'SQ' && gS.lv === 1 && gS.t === 102.5, '「SQ」と書いてもスクワット（体重 65kg の目標 102.5kg に 100kg×1回＝102.5 で届いた）（' + JSON.stringify(gS) + '）');
+  // 2.29.0：やったメニューに出てくる種目名（幹部の「種目の動画」で、辞典にない名前を出すため）
+  const wn = api({ op: 'wkNames', token: MGt });
+  const wb = (wn.names || []).find((x) => L.exFold(x.n) === L.exFold('ベンチプレス'));
+  ok(wn.ok && wb && wb.c >= 2 && wb.m === 1 && (wn.names || []).some((x) => x.n === 'SQ') && (wn.names || []).some((x) => x.n === 'パワークリーン'),
+    '幹部は、記録に出てくる種目名と回数・人数を見られる（半角カナ・全角の書き方のゆれは1つ）（' + JSON.stringify((wn.names || []).slice(0, 6)) + '）');
+  ok(api({ op: 'wkNames', token: MR }).error === 'forbidden' && api({ op: 'wkNames', token: GU }).error === 'forbidden' && api({ op: 'wkNames' }).error === 'auth', '選手・見るだけの人・ログインしていない人は見られない');
+  api({ op: 'saveWorkout', token: MR, date: L.addDays(today, -2), items: [], note: '' });
   api({ op: 'saveSettings', token: AD, liftRatios: [] });
   api({ op: 'saveWorkout', token: MR, date: L.addDays(today, -1), items: [], note: '' });
   api({ op: 'saveBody', token: AD, rows: [{ memberId: id['森 健太'], date: today, weight: 76 }] });
@@ -1200,7 +1211,7 @@ section('書く操作の印（rid）：時間切れで送り直しても二重�
   const kc = onceKeys(fsx.readFileSync(pathx.join(__dirname, '../src/app/00-core.js'), 'utf8')), ks = onceKeys(fsx.readFileSync(pathx.join(__dirname, '../gas/Code.gs'), 'utf8'));
   ok(kc && kc === ks && kc.split(',').length >= 40, '印を付ける操作の一覧が、画面とサーバーで同じ（' + kc.split(',').length + '個）');
   const allOps = fsx.readFileSync(pathx.join(__dirname, '../gas/Code.gs'), 'utf8').match(/case '([A-Za-z]+)': return op/g).map((x) => x.slice(6, x.indexOf("'", 6)));
-  const READS = 'ping,state,viewLogin,logout,clips,clipThumbs,clipVideo,icons,logs,memberHistory,menuArchive,trash,sessions,feedbackList,workouts,wkPRs,pushInbox,pushMove,pushRegister,pushUnregister,pushTest,clientError,clipStart,clipDraft,clipDraftDrop,clipUpload,saveRecords,saveRecordsWeek,saveWorkout'.split(',');
+  const READS = 'ping,state,viewLogin,logout,clips,clipThumbs,clipVideo,icons,logs,memberHistory,menuArchive,trash,sessions,feedbackList,workouts,wkPRs,wkNames,pushInbox,pushMove,pushRegister,pushUnregister,pushTest,clientError,clipStart,clipDraft,clipDraftDrop,clipUpload,saveRecords,saveRecordsWeek,saveWorkout'.split(',');
   const miss = allOps.filter((o) => kc.split(',').indexOf(o) < 0 && READS.indexOf(o) < 0);
   ok(!miss.length, '書く操作で印のないものがない（読むだけ・別の仕組みで二重を防ぐもの以外）' + (miss.length ? '：' + miss.join('、') : ''));
 }

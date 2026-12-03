@@ -905,8 +905,9 @@ section('v2.9：エラーの記録・要望・目標体重・重さの目安・�
   let st = api({ op: 'state' });
   eq(st.liftRatios, [], '重さの目安（体重×倍率）は最初は空（2.29.0：ベンチプレス・スクワット・デッドリフトは ExRx の基準で出す）');
   ok(api({ op: 'saveSettings', token: LD, liftRatios: [] }).error === 'forbidden', '重さの目安を変えられるのは管理者だけ');
-  ok(api({ op: 'saveSettings', token: A, liftRatios: [{ name: 'ベンチ', ratio: 9 }] }).error === 'bad_number', '倍率は0.1〜5');
-  ok(api({ op: 'saveSettings', token: A, liftRatios: [{ name: 'ベンチ', ratio: 1 }, { name: 'ベンチ', ratio: 1.2 }] }).error === 'dup', '同じ種目は2つ入れられない');
+  ok(api({ op: 'saveSettings', token: A, liftRatios: [{ name: 'パワークリーン', ratio: 9 }] }).error === 'bad_number', '倍率は0.1〜5');
+  ok(api({ op: 'saveSettings', token: A, liftRatios: [{ name: 'パワークリーン', ratio: 1 }, { name: 'パワークリーン', ratio: 1.2 }] }).error === 'dup', '同じ種目は2つ入れられない');
+  ok(api({ op: 'saveSettings', token: A, liftRatios: [{ name: 'ベンチ', ratio: 1 }] }).error === 'exrx', '「ベンチ」（ベンチプレスの別の書き方）も ExRx の基準の種目なので入れられない');
   r = api({ op: 'saveSettings', token: A, liftRatios: [{ name: 'パワークリーン', ratio: 0.9 }, { name: 'ベンチプレス', ratio: '1.25' }] });
   ok(r.error === 'exrx' && /ExRx/.test(r.message), 'ベンチプレス・スクワット・デッドリフトは ExRx の基準で出すので、体重×倍率には入れられない（' + r.message + '）');
   r = api({ op: 'saveSettings', token: A, liftRatios: [{ name: 'パワークリーン', ratio: '０．９' }, { name: 'ハングクリーン', ratio: 0.8 }] });
@@ -972,7 +973,9 @@ section('種目の動画');
   const ad = api({ op: 'saveExercise', token: LD9, exercise: { name: 'スクワット', aliases: 'BSQ、ﾊﾞｯｸｽｸﾜｯﾄ', video: 'https://youtu.be/sq' } });
   ok(ad.ok && ad.exercises.length === 1 && ad.exercises[0].aliases.length === 2, 'FWリーダーは種目の動画を登録できる（別の書き方つき）');
   ok(api({ op: 'saveExercise', token: LD9, exercise: { name: 'ｂｓｑ', video: 'https://youtu.be/x' } }).error === 'dup_exercise', '登録ずみの名前（別の書き方も）は二重に登録できない');
-  ok(api({ op: 'saveExercise', token: LD9, exercise: { name: 'デッドリフト', video: '' } }).error === 'need_video', '動画リンクは必須');
+  const nv = api({ op: 'saveExercise', token: LD9, exercise: { name: 'ノルディックハム', video: '', parts: ['脚'] } });
+  ok(nv.ok && nv.exercises.some((x) => x.name === 'ノルディックハム' && x.video === ''), '動画リンクなしでも登録できる（2.29.0：名前・部位だけ先に。動画はあとで）');
+  if (nv.ok) api({ op: 'deleteExercise', token: LD9, id: nv.exercises.find((x) => x.name === 'ノルディックハム').id });
   ok(api({ op: 'saveExercise', token: LD9, exercise: { name: 'デッドリフト', video: 'javascript:alert(1)' } }).error === 'bad_url', 'https のリンクだけ');
   ok(api({ op: 'saveExercise', exercise: { name: 'デッドリフト', video: 'https://youtu.be/d' } }).ok === false, 'ログインしていない人は登録できない');
   ok(api({ op: 'saveExercise', token: MG9, exercise: { name: 'デッドリフト', video: 'https://youtu.be/d' } }).error === 'forbidden', 'マネージャーは登録できない（FWリーダーと管理者だけ）');
@@ -1572,6 +1575,46 @@ section('版の数字がそろっている（F-024）');
   ok(vs.filter((x) => x[0] === 'index.html').length === 4, 'index.html の版の数字は4か所（style.css・config.js・logic.js・app.js）');
   ok(v0 && !bad.length, '版の数字がすべて ' + v0 + ' でそろっている' + (bad.length ? '：違う所 ' + bad.map((x) => x[0] + '=' + x[1]).join('・') : ''));
   ok(api({ op: 'ping' }).version === v0, 'サーバーが返す版も同じ');
+}
+section('種目辞典（2.29.0）：部の独自の約1000種目・名前のゆれ・メニューの種目');
+{
+  const fs = require('fs'), path = require('path'), cp = require('child_process');
+  const file = path.join(__dirname, '..', 'media', 'exdict.json'), before = fs.readFileSync(file, 'utf8');
+  cp.execFileSync(process.execPath, [path.join(__dirname, 'exdict-build.js')], { stdio: 'pipe' });
+  ok(fs.readFileSync(file, 'utf8') === before, 'media/exdict.json は dev/exdict/*.txt から作ったものと同じ（直すときは txt を直して node dev/exdict-build.js）');
+  const dict = JSON.parse(before), items = dict.items;
+  ok(items.length >= 950 && items.length === dict.n, '種目辞典は約1000種目（' + items.length + '種目・動画あり ' + items.filter((x) => x.v).length + '）');
+  const seen = new Map(), dup = [];
+  items.forEach((x) => [x.n].concat(x.a || []).forEach((n) => { const k = L.exFold(n); if (seen.has(k) && seen.get(k) !== x.id) dup.push(n); seen.set(k, x.id); }));
+  ok(!dup.length, '名前・別名は、書き方のゆれをそろえても重ならない' + (dup.length ? '：' + dup.slice(0, 5).join('、') : ''));
+  ok(items.every((x) => x.p && x.p.length && x.p.every((p) => ['胸', '肩', '背中', '腕', '腹', '脚', '尻', '首', '全身'].indexOf(p) >= 0)), 'どの種目にも部位がある（決まった言葉）');
+  L.EXRX_LIFTS.forEach((n) => { const x = items.find((y) => y.n === n); eq(x && x.a, L.EXRX_ALIASES[n], '「' + n + '」の別名は logic.js の EXRX_ALIASES と同じ（サーバーの「目安に届いた人」と同じ種目）'); });
+  const gearOf = (f, re) => { const m = fs.readFileSync(path.join(__dirname, '..', f), 'utf8').match(re); return m ? m[1].replace(/\s+/g, '').split(',').map((g) => g.replace(/'/g, '')).filter(Boolean) : null; };
+  const g1 = gearOf('src/app/13-menus.js', /const EX_GEAR = \[([^\]]+)\]/), g2 = gearOf('gas/Code.gs', /const EX_GEAR = \[([^\]]+)\]/), g3 = gearOf('dev/exdict-build.js', /const GEAR = \[([^\]]+)\]/);
+  ok(g1 && g1.length >= 20 && JSON.stringify(g1) === JSON.stringify(g2) && JSON.stringify(g1) === JSON.stringify(g3), '器具の言葉は、画面・サーバー・辞典で同じ（' + (g1 || []).length + '）');
+  eq(['ベントオーバーロー', 'ベントオーバーロウ', 'べんとおーばーろう', 'ﾍﾞﾝﾄｵｰﾊﾞｰﾛｳ', 'ベントオーバー・ロウ'].map(L.exFold).filter((k, i, a) => a.indexOf(k) === i).length, 1, '書き方のゆれ（ロー／ロウ・ひらがな・半角・中黒）は同じ名前');
+  eq([L.exFold('シーティッドラテラルレイズ') === L.exFold('シーテッドラテラルレイズ'), L.exFold('45°スカルクラッシャー') === L.exFold('45度スカルクラッシャー'), L.exFold('デッドリフト②') === L.exFold('デッドリフト2')], [true, true, false], 'ティ／テ・°／度は同じ。②は数字の2とは別（「デッドリフト 2セット」）');
+  eq(L.exMatch([{ id: 'a', name: 'スクワット' }, { id: 'b', name: 'ブルガリアンスクワット' }], 'すくわっと 5×5').id, 'a', 'メニューの「すくわっと 5×5」もスクワット（前から合う・ひらがなでも）');
+  // 部のメニューの型に出てくる書き方が、辞典のどの種目になるか（ネットで確かめたもの：ハイクリーン＝パワークリーン、ピンスクワット＝セーフティバーで止めるスクワット）
+  const find = (n) => items.find((x) => [x.n].concat(x.a || []).some((y) => L.exFold(y) === L.exFold(n)));
+  [['ベンチ', 'ベンチプレス'], ['ミリタリープレス', 'ミリタリープレス'], ['サイドレイズ', 'サイドレイズ'], ['プルオーバー', 'ダンベルプルオーバー（背中）'], ['ハイクリーン', 'パワークリーン'],
+    ['バーベルカール', 'バーベルカール'], ['アームカール', 'バーベルカール'], ['懸垂', '懸垂'], ['チンニング', '懸垂'], ['ピンスクワット', 'ピンスクワット'], ['Tバーロー', 'Tバーロウ'], ['ベントオーバーロー', 'ベントオーバーロウ'],
+    ['RDL', 'ルーマニアンデッドリフト'], ['インクラインダンベルプレス', 'インクラインダンベルプレス'], ['シュラッグ', 'シュラッグ'], ['カーフレイズ', 'カーフレイズ']].forEach((t) => {
+    const x = find(t[0]);
+    ok(x && x.n === t[1], '「' + t[0] + '」→ 辞典の「' + t[1] + '」' + (x ? '' : '（見つからない）'));
+  });
+  const noVid = ['インクラインダンベルプレス', 'ミリタリープレス', 'サイドレイズ', 'ダンベルプルオーバー（背中）', 'シュラッグ', 'カーフレイズ', 'ルーマニアンデッドリフト'].filter((n) => !(find(n) || {}).v);
+  ok(!noVid.length, 'メニューに出てくるのに部で登録していなかった7種目は、辞典で SAVAS の動画が付く' + (noVid.length ? '（ない：' + noVid.join('、') + '）' : ''));
+  // 語の終わりの「ロー」は「ロウ」にそろえる（row のゆれ）。ローバー・ロープ・ロシアン は「ロウ」で探しても出ない
+  eq([L.exFold('ロウ'), L.exFold('ロー'), L.exFold('Tバーロー') === L.exFold('Tバーロウ'), L.exFold('ベントオーバーロー 10回×3').indexOf(L.exFold('ベントオーバーロウ')) === 0,
+    ['ローバースクワット', 'ロープクライム', 'ロシアンツイスト', 'ログプレス', 'ローイングマシン'].every((n) => L.exFold(n).indexOf(L.exFold('ロウ')) < 0)],
+  ['ロウ', 'ロウ', true, true, true], '語の終わりの「ロー」は「ロウ」（Tバーロー＝Tバーロウ、「ベントオーバーロー 10回」も）。ローバースクワット・ロープ・ロシアンツイスト は「ロウ」に合わない');
+  // SmartWorkout のページ：検索で確かめて付けたもの。1つのページは1つの種目だけ。ページの名前の形
+  const sws = items.filter((x) => x.sw);
+  ok(sws.length >= 200 && new Set(sws.map((x) => x.sw)).size === sws.length && sws.every((x) => /^[a-z]+\/[a-z0-9()'-]+$/.test(x.sw)), 'SmartWorkout のページが付いた種目 ' + sws.length + '（同じページを2つの種目に付けていない）');
+  const swOf = (n) => (items.find((x) => x.n === n) || {}).sw;
+  eq(['ベンチプレス', 'スクワット', 'デッドリフト', '懸垂', 'ラットプルダウン', 'サイドレイズ', 'ヒップスラスト', 'プランク'].map(swOf),
+    ['chest/barbell-bench-press', 'legs/barbell-squat', 'legs/deadlift', 'back/pull-up', 'back/cable-lat-pulldown', 'shoulders/dumbbell-lateral-raise', 'gluteus/hip-thrust', 'abs/plank'], 'よく使う種目の SmartWorkout のページ');
 }
 section('画面とサーバーで同じ集計・app.js の作り方（F-012）');
 {
