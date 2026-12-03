@@ -3205,30 +3205,41 @@ function opWkPRs_(ctx) {
     });
   });
   out.sort(function (a, b) { return a.d < b.d ? 1 : a.d > b.d ? -1 : 0; });
-  // 目安に届いた人（2.29.0）：部の「重さの目安」（いちばん新しい体重×倍率を2.5kg単位。画面の liftBlock・wkBlock と同じ）に、
-  // 推定1RM（重さ×(1＋回数÷40)）がはじめて届いた日が、この期間にある人。種目は名前か「種目の動画」の別の書き方で同じとみなす
-  const lifts = liftRatios_(), goals = [];
-  if (lifts.length) {
-    const canon = exCanonMap_(), bw = {};
+  // 目安に届いた人（2.29.0）：重さの目安に、推定1RM（重さ×(1＋回数÷40)）がこの期間にはじめて届いた人。
+  // ベンチプレス・スクワット・デッドリフトは ExRx の基準（18〜39歳の男性。logic.js の exrxLevels）で、いちばん新しい体重の 基本・目標・上級。
+  // この期間にはじめて届いた段階のうち、いちばん上を1つ出す（lv：0＝基本・1＝目標・2＝上級）。ほかの種目は部で決めた体重×倍率（2.5kg単位。lv なし）。
+  // 種目は名前か「種目の動画」の別の書き方で同じとみなす（画面の wkBlock・liftBlock と同じ）
+  const goals = [];
+  {
+    const canon = exCanonMap_(), bw = {}, seen = {};
+    const lifts = KLogic.EXRX_LIFTS.map(function (n) { return { name: n, ex: true }; }).concat(liftRatios_()).filter(function (x) {
+      const k = exCanon_(canon, x.name);
+      if (seen[k]) return false;
+      seen[k] = 1; x.key = k; return true;
+    });
     table_('body').rows.forEach(function (b) { const w = +b.weight; if (b.deletedAt || !(w > 0)) return; if (!bw[b.memberId] || b.date >= bw[b.memberId].d) bw[b.memberId] = { d: b.date, w: w }; });
-    const keys = lifts.map(function (x) { return exCanon_(canon, x.name); });
     Object.keys(by).forEach(function (mid) {
       const m = memberById_(mid);
       if (!m || m.gone || !bw[mid]) return;
       const days = by[mid].slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }).map(function (r) { return { d: r.date, items: wkWire_(r).items }; });
-      lifts.forEach(function (lift, i) {
-        const t = Math.round(bw[mid].w * (+lift.ratio || 0) / 2.5) * 2.5;
-        if (!(t > 0)) return;
-        let first = '', best = 0, en = '';
+      lifts.forEach(function (lift) {
+        const ts = lift.ex ? KLogic.exrxLevels(lift.name, bw[mid].w) : [Math.round(bw[mid].w * (+lift.ratio || 0) / 2.5) * 2.5];
+        if (!ts || !(ts[0] > 0)) return;
+        const first = ts.map(function () { return ''; });
+        let best = 0, en = '';
         days.forEach(function (x) {
           x.items.forEach(function (it) {
-            if (!it || !it.n || exCanon_(canon, it.n) !== keys[i]) return;
-            const v = wk1rm_(it.w, it.r);
+            if (!it || !it.n || exCanon_(canon, it.n) !== lift.key) return;
+            const v = wk1rm_(it.w, it.r), v1 = Math.round(v * 10) / 10;
             if (v > best) { best = v; en = it.n; }
-            if (!first && Math.round(v * 10) / 10 >= t) first = x.d;
+            ts.forEach(function (t, k) { if (!first[k] && v1 >= t) first[k] = x.d; });
           });
         });
-        if (first && first >= from) goals.push({ m: mid, n: lift.name, en: en, d: first, rm: Math.round(best * 10) / 10, t: t });
+        for (let k = ts.length - 1; k >= 0; k--) {
+          if (!first[k]) continue; // まだ届いていない段階
+          if (first[k] >= from) { const g = { m: mid, n: lift.name, en: en, d: first[k], rm: Math.round(best * 10) / 10, t: ts[k] }; if (lift.ex) g.lv = k; goals.push(g); }
+          break; // 届いているいちばん上の段階が、この期間より前なら、新しく届いたものはない
+        }
       });
     });
     goals.sort(function (a, b) { return a.d < b.d ? 1 : a.d > b.d ? -1 : 0; });
@@ -4194,13 +4205,18 @@ function opSaveBodyGoal_(ctx) {
     return { ok: true, memberId: m.id, goalW: w ? Number(w) : null, goalD: date };
   });
 }
-const DEFAULT_LIFT_RATIOS = [{ name: 'ベンチプレス', ratio: 1.0 }, { name: 'スクワット', ratio: 1.5 }, { name: 'デッドリフト', ratio: 1.8 }];
+// 重さの目安（2.29.0）：ベンチプレス・スクワット・デッドリフトは ExRx の基準（logic.js の exrxLevels）で出すので、ここで決めるのは「ほかの種目」の体重×倍率だけ。
+// 2.28 までの既定（ベンチ×1.0・スクワット×1.5・デッド×1.8）はなくした。前に保存した3種目の倍率は使わない
+function exrxKeys_() { const o = {}; KLogic.EXRX_LIFTS.forEach(function (n) { o[exKey_(n)] = 1; }); return o; }
 function cleanLiftRatios_(v) {
   const list = Array.isArray(v) ? v : [];
   if (list.length > 12) throw err_('too_many', '種目は12個までです。');
-  const seen = {};
+  const seen = {}, canon = exCanonMap_(), ex = {};
+  KLogic.EXRX_LIFTS.forEach(function (n) { ex[exCanon_(canon, n)] = n; });
   return list.map(function (x) {
     const name = text_(x && x.name, 20, '種目名', true);
+    const exn = ex[exCanon_(canon, name)];
+    if (exn) throw err_('exrx', exn + 'は ExRx の基準（基本・目標・上級）で出すので、ここには入れなくて大丈夫です。');
     const r = Number(String(x && x.ratio).replace(/[０-９．]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xfee0); }));
     if (!isFinite(r) || r < 0.1 || r > 5) throw err_('bad_number', name + 'の倍率は 0.1〜5 の数で入れてください。');
     if (seen[name]) throw err_('dup', '同じ種目が2つあります：' + name);
@@ -4210,8 +4226,10 @@ function cleanLiftRatios_(v) {
 }
 function liftRatios_() {
   const v = setting_('liftRatios');
-  if (!v) return DEFAULT_LIFT_RATIOS;
-  try { const a = JSON.parse(v); return Array.isArray(a) ? a : DEFAULT_LIFT_RATIOS; } catch (x) { return DEFAULT_LIFT_RATIOS; }
+  let a = [];
+  if (v) { try { a = JSON.parse(v); } catch (x) { a = []; } }
+  const ex = exrxKeys_();
+  return (Array.isArray(a) ? a : []).filter(function (x) { return x && x.name && !ex[exKey_(x.name)]; });
 }
 
 // ---------------------------------------------------------------------------
