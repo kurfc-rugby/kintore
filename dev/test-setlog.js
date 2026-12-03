@@ -1140,6 +1140,20 @@ section('やったメニュー（トレーニング内容・任意）：本人�
   ok(api({ op: 'wkPRs', token: AD }).ok, '管理者も見られる');
   ok(api({ op: 'wkPRs', token: IH }).error === 'forbidden' && api({ op: 'wkPRs', token: GU }).error === 'forbidden' && api({ op: 'wkPRs' }).error === 'auth', '選手・見るだけの人・ログインしていない人は見られない');
   ok(api({ op: 'wkPRs', token: MGt, days: 31 }).prs.some((x) => x.d === L.addDays(today, -10) && x.w === 70 && x.pw === 60), '日数を変えられる（31日：60→70kg も出る）');
+
+  // 2.29.0：目安に届いた人（部の「重さの目安」＝いちばん新しい体重×倍率を2.5kg単位。既定はベンチ×1.0・スクワット×1.5・デッド×1.8）
+  ok(api({ op: 'saveExercise', token: AD, exercise: { name: 'ベンチプレス', aliases: 'ベンチ', video: 'https://www.youtube.com/watch?v=bench-example', parts: ['胸', '腕'] } }).ok, '（種目「ベンチプレス」・別の書き方「ベンチ」を登録）');
+  ok(api({ op: 'saveBody', token: AD, rows: [{ memberId: id['森 健太'], date: L.addDays(today, -30), weight: 70 }, { memberId: id['森 健太'], date: today, weight: 80 }] }).ok, '（森さんの体重：いちばん新しいのは 80kg → ベンチの目安 80kg）');
+  api({ op: 'saveWorkout', token: MR, date: L.addDays(today, -3), items: [{ n: 'ベンチ', w: 77.5, r: 2, s: 1 }] });
+  let gl = api({ op: 'wkPRs', token: MGt });
+  let glM = (gl.goals || []).filter((x) => x.m === id['森 健太']);
+  ok(glM.length === 1 && glM[0].n === 'ベンチプレス' && glM[0].t === 80 && glM[0].d === L.addDays(today, -3) && glM[0].rm === 90 && glM[0].en === 'ベンチプレス',
+    '推定1RM が目安にはじめて届いた日がこの7日なら「目安に届いた人」に出る（3日前の「ベンチ」77.5kg×2回＝81.4 が最初。別の書き方も同じ種目。推定1RM はいちばん高い 90.0）（' + JSON.stringify(glM) + '）');
+  ok(!glM.some((x) => x.n === 'デッドリフト'), '届いていない種目は出ない（デッドリフト 推定 129 ＜ 目安 145kg）');
+  api({ op: 'saveBody', token: AD, rows: [{ memberId: id['森 健太'], date: today, weight: 76 }] });
+  glM = (api({ op: 'wkPRs', token: MGt }).goals || []).filter((x) => x.m === id['森 健太']);
+  ok(!glM.length, '7日より前にもう届いていれば出ない（体重 76kg → 目安 75kg。10日前の 70kg×5回＝78.8 で届いていた）');
+  ok(api({ op: 'saveWorkout', token: MR, date: L.addDays(today, -3), items: [], note: '' }).removed, '（確かめに使った分を消す）');
 }
 
 section('書く操作の印（rid）：時間切れで送り直しても二重にならない（2.28.1：対策③）／登録した直後に「未登録」と出ない');

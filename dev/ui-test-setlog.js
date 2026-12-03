@@ -917,6 +917,19 @@ async function guideOverflow(pg) {
     ok(await P.locator('.wk-hist > li').count() === 2 && /75kg × 8回 × 3セット/.test(hist), 'これまでのやったメニューに、日ごとの種目と「75kg × 8回 × 3セット」');
     ok(/80kg × 5回 × 3セット → 85kg × 2回/.test(hist) && /ベスト更新/.test(hist), '同じ重さ・回数のセットはまとめて「80kg × 5回 × 3セット → 85kg × 2回」。その時点のベスト更新に印（' + hist.replace(/\s+/g, ' ').slice(0, 140) + '）');
     ok(/3種目・10セット・62レップ・総負荷量 2,870kg/.test(hist) && /1種目・3セット・24レップ・総負荷量 1,800kg/.test(hist), '日ごとに、その日の合計（種目・セット・レップ・総負荷量）');
+    // 2.29.0 案2：部の「重さの目安」（体重×倍率）と推定1RM（森さんの体重 74.4kg → ベンチ 75kg・スクワット 112.5kg）
+    const gb = await P.evaluate(() => Array.from(document.querySelectorAll('.wk-best li')).map((li) => li.textContent.replace(/\s+/g, ' ').trim()));
+    const benchG = gb.find((t) => /^ベンチプレス/.test(t)) || '', sqG = gb.find((t) => /^スクワット/.test(t)) || '';
+    ok(/目安 75kg（体重×1）/.test(benchG) && /達成（\+15\.0kg）/.test(benchG) && await P.locator('.wk-best .wk-goal.ok').count() >= 2, '自己ベストのカードに、部の目安までの棒と「達成（+15.0kg）」（' + benchG + '）');
+    ok(/目安 112\.5kg（体重×1\.5）/.test(sqG) && /達成/.test(sqG) && !/\+0\.0/.test(sqG), 'ちょうど届いたときは「達成」だけ（スクワット 112.5kg）');
+    ok(!/目安/.test(gb.find((t) => /^懸垂/.test(t)) || '') && /体重 74\.4kg × 倍率/.test(await P.locator('.wk-goal-note').innerText().catch(() => '')), '目安のない種目（懸垂）には出ない。上に「体重 74.4kg × 倍率とくらべます」');
+    // 2.29.0 案3：部位ごとのセット数（この7日。ベンチプレス＝胸・腕、スクワット＝脚・尻、懸垂は種目に登録なし）
+    const pt = await P.evaluate(() => Object.fromEntries(Array.from(document.querySelectorAll('.wk-parts li')).map((li) => [li.querySelector('.pn').textContent, +li.querySelector('b').textContent])));
+    ok(pt['胸'] === 7 && pt['腕'] === 7 && pt['脚'] === 3 && pt['尻'] === 3 && pt['首'] === 0 && pt['背中'] === 0, '部位ごとのセット数（この7日）：胸7・腕7・脚3・尻3・首0（' + JSON.stringify(pt) + '）');
+    const pw = await P.locator('.wk-pwarn').innerText().catch(() => ''), pn = await P.locator('.wk-parts-box').innerText().catch(() => '');
+    ok(/肩・背中・腹・首 は、この7日 0セットです/.test(pw) && /部位がわからない種目：懸垂/.test(pn) && /最後 今日/.test(pn), '0セットの部位の注意・部位がわからない種目・「最後 今日」');
+    await P.evaluate(() => { const b = document.querySelector('.wk-parts-box'); if (b) b.scrollIntoView({ block: 'start' }); window.scrollBy(0, -70); }); await shot(P, '49-workout-parts');
+    await P.evaluate(() => { const b = document.querySelector('.wk-goal-note'); if (b) b.scrollIntoView({ block: 'start' }); window.scrollBy(0, -110); });
     await shot(P, '41-workout-member');
     await P.click('.wk-block [data-act="wk-vol"][data-v="week"]'); await P.waitForTimeout(200);
     ok(await P.locator('.wk-block [data-act="wk-vol"][data-v="week"][aria-pressed="true"]').count() === 1 && await P.locator('.wk-block svg.wk-vol rect').count() === 10, '「週ごと」に切りかえると、10週分の棒');
@@ -933,6 +946,25 @@ async function guideOverflow(pg) {
     await P.locator('.sheet [data-act="wk-src"][data-k^="e:"]').first().click(); await P.waitForTimeout(200);
     ok(await P.locator('.sheet .wk-ex').count() === 3 && (await toastsP()).some((t) => /もう入っています/.test(t)), 'もう入っている種目のボタンを押しても、同じ種目のカードは増えない');
     await card(0).locator('[data-act="wk-ex-del"]').click(); await P.waitForTimeout(150);
+    // 2.29.0 案1：前回の数字をカードに（別の書き方「ベンチ」でもベンチプレスの前回が出る）
+    await P.click('.sheet [data-act="wk-add"]'); await P.waitForTimeout(150);
+    const nb = P.locator('.sheet .wk-ex').last();
+    await nb.locator('input[name="n"]').fill('ベンチ'); await P.waitForTimeout(150);
+    const prevT = await nb.locator('.wk-prev').innerText().catch(() => '');
+    const ph = await nb.locator('.wk-set').first().evaluate((r) => [r.querySelector('input[name="w"]').placeholder, r.querySelector('input[name="r"]').placeholder, r.querySelector('input[name="w"]').classList.contains('pv')]);
+    ok(/前回 11\/16\(月\)/.test(prevT) && /75kg × 8回 × 3セット/.test(prevT) && /前回と同じを入れる/.test(prevT), '種目名を入れると、カードに前回の日と重さ・回数（「ベンチ」でもベンチプレスの前回）（' + prevT.replace(/\s+/g, ' ') + '）');
+    ok(ph[0] === '75' && ph[1] === '8' && ph[2], '空いているセットに、前回の数がうすく出る（75・8）');
+    await nb.locator('[data-act="wk-prev-use"]').click(); await P.waitForTimeout(200);
+    cv = await cardVals();
+    ok(JSON.stringify(cv[cv.length - 1]) === JSON.stringify(['ベンチ', '75/8/90.0', '75/8/90.0', '75/8/90.0']), '「前回と同じを入れる」で、前回の3セットが入る（' + JSON.stringify(cv[cv.length - 1]) + '）');
+    const nb2 = P.locator('.sheet .wk-ex').last();
+    ok(/推定1RM は前回と同じ（90\.0）/.test(await nb2.locator('.wk-cmp').innerText().catch(() => '')), '前回とくらべた一言（同じとき）');
+    await nb2.locator('.wk-set').first().locator('input[name="w"]').fill('77.5'); await P.waitForTimeout(150);
+    const cmpT = await nb2.locator('.wk-cmp').innerText().catch(() => '');
+    ok(/▲ 推定1RM 90\.0 → 93\.0（前回より \+3\.0kg）/.test(cmpT) && await nb2.locator('.wk-cmp.up').count() === 1, '前回より重くすると「▲ 推定1RM 90.0 → 93.0（前回より +3.0kg）」（' + cmpT + '）');
+    await P.evaluate(() => { const b = document.querySelectorAll('.sheet .wk-ex'); const l = b[b.length - 1]; if (l) l.scrollIntoView({ block: 'start' }); document.querySelector('.sheet-b').scrollTop -= 10; document.querySelectorAll('.toast').forEach((t) => t.remove()); });
+    await shot(P, '50-workout-prev');
+    await nb2.locator('[data-act="wk-ex-del"]').click(); await P.waitForTimeout(150);
     await chip.click(); await P.waitForTimeout(200);
     cv = await cardVals();
     ok(cv.length === 3 && cv[2][0] === 'ベンチプレス' && cv[2].length === 4 && cv[2].slice(1).every((x) => x === '75/8/90.0'), '「前回と同じ」を押すと、前回の種目がセットごとに入る（今の分は残る）（' + JSON.stringify(cv) + '）');
@@ -967,6 +999,8 @@ async function guideOverflow(pg) {
     await ad.p.evaluate(() => { location.hash = '#home'; }); await ad.p.waitForSelector('.wk-prs', { timeout: 6000 }).catch(() => {});
     const prs = await ad.p.locator('.wk-prs').innerText().catch(() => '');
     ok(/自己ベストを更新した人/.test(prs) && /森 健太/.test(prs) && /ベンチプレス/.test(prs) && /87.5kg/.test(prs), '管理者（幹部）のホームに「自己ベストを更新した人（この7日）」（' + prs.replace(/\s+/g, ' ').slice(0, 100) + '）');
+    const gls = await ad.p.locator('.wk-goals').innerText().catch(() => '');
+    ok(/目安に届いた人/.test(gls) && /森 健太/.test(gls) && /ベンチプレス 推定1RM [\d.]+kg（目安 75kg）/.test(gls) && /スクワット 推定1RM 112\.5kg（目安 112\.5kg）/.test(gls), '管理者（幹部）のホームに「目安に届いた人（この7日）」（' + gls.replace(/\s+/g, ' ').slice(0, 120) + '）');
     await shot(ad.p, '43-home-prs');
     await ad.p.click('.wk-prs [data-act="wk-goto"]'); await ad.p.waitForTimeout(1200);
     ok(/#member\//.test(await ad.p.evaluate(() => location.hash)) && await ad.p.locator('[data-act="member-tab"][data-v="wk"][aria-pressed="true"]').count() === 1, '押すと、その人のページの「やった種目」が開く');
