@@ -551,12 +551,27 @@
       return { line: line, parts: parts };
     });
   }
-  /** その書き方で始まる種目のうち、いちばん長い名前で合うもの（「スクワット 5×5」→スクワット。「ブルガリアンスクワット」にスクワットは合わない） */
+  /**
+   * 種目名をくらべる・探すときの形（2.29.0 種目辞典）：exKey に加えて、ひらがな→カタカナ、記号・かっこ・中黒をはずし、
+   * 書き方のゆれ（ヴ→ブ、ティ→テ、ディ→デ、語の終わりのロー→ロウ）をそろえ、長音「ー」と小さい「ッ」をはずす。
+   * 例：「ベントオーバーロー」「ベントオーバーロウ」「べんとおーばーろう」はどれも同じ。辞典の名前・別名どうしは、この形で重ならないようにしてある（dev/exdict-build.js）
+   * ロー→ロウ は語の終わり（後ろにカタカナが続かない）だけ：「ロウ」（row）で探したときに ローバースクワット・ロープ・ロシアンツイスト まで出ないように
+   */
+  function exFold(s) {
+    var t = String(s || '').replace(/[①-⑳]/g, function (c) { return '#' + (c.charCodeAt(0) - 0x245F); }).normalize('NFKC').toLowerCase();
+    t = t.replace(/[\u3041-\u3096]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) + 0x60); });
+    t = t.replace(/ロー(?![ァ-ヶー])/g, 'ロウ'); // 記号・空白をはずす前に（「ベントオーバーロー 10回」「Tバーロー(…)」も語の終わり）
+    t = t.replace(/°/g, '度').replace(/[\s・･\-‐－―−_()（）\[\]［］「」『』【】\/／.,，、。'"’”&＆~〜～:：;；!！?？*＊]/g, '');
+    t = t.replace(/ヴァ/g, 'バ').replace(/ヴィ/g, 'ビ').replace(/ヴェ/g, 'ベ').replace(/ヴォ/g, 'ボ').replace(/ヴ/g, 'ブ');
+    t = t.replace(/ティ/g, 'テ').replace(/ディ/g, 'デ');
+    return t.replace(/[ーッ]/g, '');
+  }
+  /** その書き方で始まる種目のうち、いちばん長い名前で合うもの（「スクワット 5×5」→スクワット。「ブルガリアンスクワット」にスクワットは合わない）。くらべ方は exFold */
   function exMatch(exercises, token) {
-    var k = exKey(token), best = null, bl = 0;
+    var k = exFold(token), best = null, bl = 0;
     (exercises || []).forEach(function (x) {
       [x.name].concat(x.aliases || []).forEach(function (n) {
-        var nk = exKey(n);
+        var nk = exFold(n);
         if (nk && k.indexOf(nk) === 0 && nk.length > bl) { best = x; bl = nk.length; }
       });
     });
@@ -591,6 +606,12 @@
     'デッドリフト': { rows: [[82.5, 92.5, 135], [87.5, 100, 145], [95, 110, 155], [107.5, 122.5, 172.5], [115, 135, 185], [125, 142.5, 200], [132.5, 152.5, 207.5], [137.5, 160, 217.5], [145, 165, 222.5], [147.5, 170, 227.5], [152.5, 172.5, 230]], over: [155, 177.5, 232.5] }
   };
   var EXRX_LIFTS = ['ベンチプレス', 'スクワット', 'デッドリフト'];
+  // 3種目の別の書き方（種目辞典 media/exdict.json の別名と同じ。dev/test-setlog.js で確かめる）。サーバーは辞典を持たないので、ここで同じ種目とみなす
+  var EXRX_ALIASES = {
+    'ベンチプレス': ['ベンチ', 'BP', 'バーベルベンチプレス', 'フラットベンチプレス', 'フラットベンチ'],
+    'スクワット': ['バックスクワット', 'バーベルスクワット', 'ハイバースクワット', 'SQ'],
+    'デッドリフト': ['デッド', 'DL', 'コンベンショナルデッドリフト', 'バーベルデッドリフト']
+  };
   var EXRX_LV = ['基本', '目標', '上級'];
   /** その体重の 基本・目標・上級（kg、2.5kg 単位）。種目が表にない・体重がないときは null */
   function exrxLevels(lift, bw) {
@@ -618,6 +639,6 @@
     DEFAULT_GOAL: DEFAULT_GOAL, goalOf: goalOf, goalAt: goalAt, weekCount: weekCount, weekNeed: weekNeed, exemptOn: exemptOn, goalWeeks: goalWeeks, goalSummary: goalSummary, streakWeeks: streakWeeks, pct: pct,
     personal: personal, streakAt: streakAt, firstMonday: firstMonday, badgeList: badgeList, pinchList: pinchList, slipList: slipList, TOTAL_MARKS: TOTAL_MARKS, feedEvents: feedEvents, doneDates: doneDates,
     exKey: exKey, exLines: exLines, exMatch: exMatch, exInText: exInText,
-    EXRX_LIFTS: EXRX_LIFTS, EXRX_LV: EXRX_LV, exrxLevels: exrxLevels
+    EXRX_LIFTS: EXRX_LIFTS, EXRX_LV: EXRX_LV, EXRX_ALIASES: EXRX_ALIASES, exrxLevels: exrxLevels, exFold: exFold
   };
 });
