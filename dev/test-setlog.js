@@ -1106,6 +1106,19 @@ section('やったメニュー（トレーニング内容・任意）：本人�
   ok(api({ op: 'saveWorkout', token: MR, date: today, items: [{ n: '', w: 50 }] }).error === 'required', '重さだけで種目名がない行はエラー');
   ok(api({ op: 'saveWorkout', token: MR, date: today, items: [{ n: 'ベンチ', w: -5 }] }).error === 'bad_number', 'マイナスの重さはエラー');
   ok(api({ op: 'saveWorkout', token: MR, date: today, items: Array.from({ length: 31 }, (_, i) => ({ n: '種目' + i })) }).error === 'too_many', '種目は30個まで');
+  // 2.29.0：画面は1セット＝1行で送る。行は100まで・種目（同じ種目が続く行のまとまり）は30まで
+  {
+    const sets = (n, k, wt, rp) => Array.from({ length: k }, () => ({ n: n, w: wt, r: rp, s: 1 }));
+    const y = L.addDays(today, -1);
+    const w100 = api({ op: 'saveWorkout', token: MR, date: y, items: sets('ベンチプレス', 25, 60, 10).concat(sets('スクワット', 25, 80, 8), sets('デッドリフト', 25, 100, 5), sets('懸垂', 25, null, 10)) });
+    ok(w100.ok && w100.workout.items.length === 100 && w100.workout.items[99].w === null && w100.workout.items[99].s === 1, 'セットごとに1行ずつ、全部で100行まで残せる（4種目×25セット）');
+    ok(gas.sheet('操作履歴').data.some((row) => row.join('|').includes('：4種目・100セット（ベンチプレス、スクワット、デッドリフトほか）')), '操作履歴は、続く行を1つの種目として数える（4種目・100セット）');
+    ok(api({ op: 'saveWorkout', token: MR, date: y, items: sets('ベンチプレス', 101, 60, 10) }).error === 'too_many', '101行はエラー');
+    ok(api({ op: 'saveWorkout', token: MR, date: y, items: Array.from({ length: 30 }, (_, i) => ({ n: '種目' + i, w: 10, r: 10, s: 1 })) }).ok, '種目は30個までなら残せる');
+    ok(api({ op: 'saveWorkout', token: MR, date: y, items: sets('ベンチプレス', 2, 60, 10).concat(sets('懸垂', 1, null, 8), sets('ベンチプレス', 1, 40, 12)) }).ok &&
+      gas.sheet('操作履歴').data.some((row) => row.join('|').includes('：3種目・4セット（ベンチプレス、懸垂、ベンチプレス）')), '同じ種目でも、間にほかの種目があれば別に数える（画面のカードと同じ）');
+    ok(api({ op: 'saveWorkout', token: MR, date: y, items: [], note: '' }).removed, '（確かめに使った分を消す）');
+  }
   ok(api({ op: 'saveWorkout', token: MGt, date: today, items: items }).error === 'not_player', '選手でない人（マネージャー）は残せない');
   ok(api({ op: 'saveWorkout', token: GU, date: today, items: items }).error === 'forbidden', '見るだけの人は残せない');
   w = api({ op: 'saveWorkout', token: MR, date: today, items: [], note: '' });

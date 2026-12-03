@@ -805,35 +805,89 @@ async function guideOverflow(pg) {
     ok(await P.locator('.home-clips .wk-ask [data-act="wk-open"]').count() === 1, '今日の動画を出した選手のホームに「記録しますか？」の［記録する］');
     await P.click('.home-clips .wk-ask [data-act="wk-open"]'); await P.waitForSelector('form[data-form="workout"]');
     ok(/実施した」は動画で付きます/.test(await P.locator('.sheet').innerText()) && /自分と幹部/.test(await P.locator('.sheet').innerText()), '入れるかは自由・見られるのは自分と幹部だけ、と書いてある');
-    const fillRow = async (i, n, w, r, s) => {
-      const row = P.locator('.sheet .wk-row').nth(i);
-      await row.locator('input[name="n"]').fill(n);
-      if (w !== '') await row.locator('input[name="w"]').fill(String(w));
-      if (r !== '') await row.locator('input[name="r"]').fill(String(r));
-      if (s !== '') await row.locator('input[name="s"]').fill(String(s));
-    };
-    await fillRow(0, 'ベンチプレス', 80, 5, 3);
+    // 2.29.0：計算（推定1RM＝重さ×(1＋回数÷40)・その日の合計・前の版の行の読みかえ・まとめ方）
+    const calc = await P.evaluate(() => ({
+      rm: [window.__wk1rm(50, 8), window.__wk1rm(60, 10), window.__wk1rm(60, 9), window.__wk1rm(1.25, 10), window.__wk1rm(80, 5), window.__wk1rm('', 5), window.__wk1rm(80, null)],
+      tot: window.__wkTotals([{ n: 'ベンチ', w: 60, r: 10, s: 1 }, { n: 'ベンチ', w: 60, r: 9, s: 1 }, { n: '懸垂', w: null, r: 10, s: 3 }, { n: 'スクワット', w: 100, r: 5, s: 2 }]),
+      ex: window.__wkToEx([{ n: 'ベンチプレス', w: 80, r: 5, s: 3 }, { n: 'ベンチプレス', w: 85, r: 2, s: 1 }, { n: 'プランク', w: null, r: null, s: null }, { n: '懸垂', w: null, r: 10, s: 2 }]),
+      back: window.__wkFromEx([{ n: 'ベンチプレス', sets: [{ w: 80, r: 5 }, { w: 80, r: 5 }, { w: null, r: null }] }, { n: 'プランク', sets: [{ w: null, r: null }, { w: null, r: null }] }, { n: '腕立て', sets: [{ w: 0, r: 20 }] }, { n: '', sets: [{ w: null, r: null }] }]),
+      lines: window.__wkLines([{ n: 'a', w: 80, r: 5, s: 1 }, { n: 'a', w: 80, r: 5, s: 1 }, { n: 'a', w: 85, r: 2, s: 1 }, { n: 'a', w: 80, r: 5, s: 2 }])
+    }));
+    ok(JSON.stringify(calc.rm) === JSON.stringify(['60.0', '75.0', '73.5', '1.56', '90.0', null, null]), '推定1RM は「重さ×(1＋回数÷40)」（50kg×8回→60.0・60×10→75.0・60×9→73.5・1.25×10→1.56。重さか回数がないときは出さない）（' + JSON.stringify(calc.rm) + '）');
+    ok(calc.tot.ex === 3 && calc.tot.sets === 7 && calc.tot.reps === 59 && calc.tot.vol === 2140, 'その日の合計：種目3・セット7・レップ59・総負荷量2140kg（重さ×回数の合計。重さのない種目は0）（' + JSON.stringify(calc.tot) + '）');
+    ok(calc.ex.length === 3 && calc.ex[0].sets.length === 4 && calc.ex[0].sets[3].w === 85 && calc.ex[1].sets.length === 1 && calc.ex[2].sets.length === 2 && calc.ex[2].sets[1].r === 10, '前の版の「80kg×5回×3セット」の行は、開くと3つのセットの行になる（続く同じ種目は1つのカード）');
+    ok(calc.back.length === 4 && calc.back[0].w === 80 && calc.back[1].s === 1 && calc.back[2].n === 'プランク' && calc.back[2].s === 2 && calc.back[2].w === null && calc.back[3].w === null && calc.back[3].r === 20,
+      '保存する形：1セット＝1行・空のセットは捨てる・数のない種目は種目名とセット数だけ・0kg は「重さなし」・空のカードは捨てる（' + JSON.stringify(calc.back) + '）');
+    ok(calc.lines === '80kg × 5回 × 2セット → 85kg × 2回 → 80kg × 5回 × 2セット', '同じ重さ・回数が続くセットはまとめて書く（' + calc.lines + '）');
+    // 種目のカードに、セットを1行ずつ（2.29.0）
+    const card = (i) => P.locator('.sheet .wk-ex').nth(i);
+    const set = (i, j) => card(i).locator('.wk-set').nth(j);
+    const cardVals = () => P.evaluate(() => Array.from(document.querySelectorAll('.sheet .wk-ex')).map((c) => [c.querySelector('input[name="n"]').value].concat(Array.from(c.querySelectorAll('.wk-set')).map((r) => r.querySelector('input[name="w"]').value + '/' + r.querySelector('input[name="r"]').value + '/' + r.querySelector('.wk-rm').textContent))));
+    const toastsP = () => P.evaluate(() => Array.from(document.querySelectorAll('#toast-root .toast:not(.out)')).map((x) => x.textContent));
+    const sh = await card(0).locator('.wk-sh').innerText().catch(() => '');
+    ok(await P.locator('.sheet .wk-ex').count() === 1 && await card(0).locator('.wk-set').count() === 1 && /セット/.test(sh) && /重さ/.test(sh) && /回数/.test(sh) && /推定1RM/.test(sh), 'はじめは種目のカードが1つ・セットが1行（見出し：セット・重さ・回数・推定1RM）');
+    await card(0).locator('input[name="n"]').fill('ベンチプレス');
+    await set(0, 0).locator('input[name="w"]').fill('80');
+    await set(0, 0).locator('input[name="r"]').fill('5');
+    ok(await set(0, 0).locator('.wk-rm').innerText() === '90.0', '打つとすぐ、そのセットの推定1RM が出る（80kg×5回→90.0）');
+    await card(0).locator('[data-act="wk-set-add"]').click(); await P.waitForTimeout(120);
+    await card(0).locator('[data-act="wk-set-add"]').click(); await P.waitForTimeout(120);
+    let cv = await cardVals();
+    ok(cv.length === 1 && cv[0].length === 4 && cv[0].slice(1).every((x) => x === '80/5/90.0'), '「セットを足す」で、前のセットと同じ重さ・回数のセットが1タップで増える（' + JSON.stringify(cv) + '）');
+    let tot = (await P.locator('.sheet .wk-tot').innerText()).replace(/\s+/g, ' ');
+    ok(/種目 1/.test(tot) && /セット 3/.test(tot) && /レップ 15/.test(tot) && /総負荷量 1,200kg/.test(tot), '上に、その日の合計（種目・セット・レップ・総負荷量）（' + tot + '）');
     await P.click('.sheet [data-act="wk-add"]'); await P.waitForTimeout(150);
-    ok(await P.locator('.sheet .wk-row').count() === 2 && await P.locator('.sheet .wk-row').first().locator('input[name="w"]').inputValue() === '80', '「種目を足す」で行が増える（入れかけの分は消えない）');
-    await fillRow(1, '懸垂', '', 10, 3);
+    ok(await P.locator('.sheet .wk-ex').count() === 2 && await set(0, 2).locator('input[name="w"]').inputValue() === '80', '「種目を足す」でカードが増える（入れかけの分は消えない）');
+    await card(1).locator('input[name="n"]').fill('懸垂');
+    await set(1, 0).locator('input[name="r"]').fill('10');
+    await card(1).locator('[data-act="wk-set-add"]').click(); await P.waitForTimeout(120);
+    await card(1).locator('[data-act="wk-set-add"]').click(); await P.waitForTimeout(120);
+    ok(await set(1, 0).locator('.wk-rm').innerText() === '—', '重さのないセットは推定1RM を出さない');
     await P.fill('.sheet textarea[name="note"]', 'ベンチが軽い');
-    // 入れかけの下書き：閉じても、開き直すと戻る（2.28.1）
+    // 入れかけの下書き：閉じても、開き直すと戻る（2.28.1。2.29.0 はカードとセットのまま）
     await P.waitForTimeout(500);
     await P.click('.sheet .xbtn'); await P.waitForTimeout(300);
     await P.click('.home-clips .wk-ask [data-act="wk-open"]'); await P.waitForSelector('form[data-form="workout"]');
-    ok(/前に入れかけた内容を戻しました/.test(await P.locator('.sheet').innerText()) && await P.locator('.sheet .wk-row').count() === 2 && await P.locator('.sheet .wk-row').nth(1).locator('input[name="n"]').inputValue() === '懸垂' && await P.locator('.sheet textarea[name="note"]').inputValue() === 'ベンチが軽い', '保存せずに閉じても、開き直すと入れかけの内容が戻る（下書き）');
-    // 重さを変えたセットを足す（2.28.1）
-    await P.locator('.sheet .wk-row').first().locator('[data-act="wk-split"]').click(); await P.waitForTimeout(150);
-    const sp = await P.evaluate(() => Array.from(document.querySelectorAll('.sheet .wk-row')).map((r) => [r.querySelector('input[name="n"]').value, r.querySelector('input[name="w"]').value, r.querySelector('input[name="r"]').value, r.querySelector('input[name="s"]').value, r.classList.contains('wk-cont')]));
-    ok(sp.length === 3 && sp[1][0] === 'ベンチプレス' && sp[1][1] === '' && sp[1][2] === '5' && sp[1][3] === '1' && sp[1][4], '「重さを変えたセットを足す」で、すぐ下に同じ種目の行が増える（重さは空・回数は同じ・セットは1）（' + JSON.stringify(sp) + '）');
-    await P.locator('.sheet .wk-row').nth(1).locator('input[name="w"]').fill('85');
-    await P.locator('.sheet .wk-row').nth(1).locator('input[name="r"]').fill('2');
-    await P.evaluate(() => document.querySelectorAll('.toast').forEach((t) => t.remove())); await shot(P, '40-workout-form');
-    await P.click('form[data-form="workout"] button[type="submit"]'); await P.waitForTimeout(1500);
-    ok(await P.locator('.sheet').count() === 0 && /今日のやったメニュー（3種目）/.test(await P.locator('.home-clips .wk-cta').innerText().catch(() => '')), '保存すると閉じて、ホームが「今日のやったメニュー（3種目）を見る・直す」になる');
+    cv = await cardVals();
+    ok(/前に入れかけた内容を戻しました/.test(await P.locator('.sheet').innerText()) && cv.length === 2 && cv[1][0] === '懸垂' && cv[1].length === 4 && cv[0].length === 4 && await P.locator('.sheet textarea[name="note"]').inputValue() === 'ベンチが軽い', '保存せずに閉じても、開き直すと入れかけの内容が戻る（下書き）（' + JSON.stringify(cv) + '）');
+    // 重さを変えたセット：足してから数字を直す
+    await card(0).locator('[data-act="wk-set-add"]').click(); await P.waitForTimeout(120);
+    await set(0, 3).locator('input[name="w"]').fill('85');
+    await set(0, 3).locator('input[name="r"]').fill('2');
+    ok(await set(0, 3).locator('.wk-rm').innerText() === '89.3', '重さを変えたセットにも推定1RM（85kg×2回→89.3）');
+    // 3つ目の種目：先にセットを足しておき、1セット目に数を入れると、下の空いているセットにも入る
+    await P.click('.sheet [data-act="wk-add"]'); await P.waitForTimeout(150);
+    await card(2).locator('input[name="n"]').fill('スクワット');
+    await card(2).locator('[data-act="wk-set-add"]').click(); await P.waitForTimeout(120);
+    await card(2).locator('[data-act="wk-set-add"]').click(); await P.waitForTimeout(120);
+    await set(2, 0).locator('input[name="w"]').fill('100');
+    await set(2, 0).locator('input[name="r"]').fill('5');
+    await set(2, 0).locator('input[name="r"]').blur(); await P.waitForTimeout(150);
+    cv = await cardVals();
+    ok(JSON.stringify(cv[2]) === JSON.stringify(['スクワット', '100/5/112.5', '100/5/112.5', '100/5/112.5']), '重さ・回数を入れ終えると、その下の空いているセットにも同じ数が入る（' + JSON.stringify(cv[2]) + '）');
+    // 並べ替え（↑↓）
+    ok(await card(0).locator('[data-act="wk-ex-up"]').isDisabled() && await card(2).locator('[data-act="wk-ex-down"]').isDisabled(), 'いちばん上の↑と、いちばん下の↓は押せない');
+    await card(0).locator('[data-act="wk-ex-down"]').click(); await P.waitForTimeout(150);
+    cv = await cardVals();
+    ok(cv.map((c) => c[0]).join() === '懸垂,ベンチプレス,スクワット' && cv[1].length === 5, '↓で種目の順番を入れかえられる（セットもいっしょに動く）（' + cv.map((c) => c[0] + '×' + (c.length - 1)).join(' ') + '）');
+    await card(1).locator('[data-act="wk-ex-up"]').click(); await P.waitForTimeout(150);
+    ok((await cardVals()).map((c) => c[0]).join() === 'ベンチプレス,懸垂,スクワット', '↑で元に戻せる');
+    // セットを消す
+    await card(1).locator('[data-act="wk-set-add"]').click(); await P.waitForTimeout(120);
+    await set(1, 3).locator('[data-act="wk-set-del"]').click(); await P.waitForTimeout(120);
+    ok(await card(1).locator('.wk-set').count() === 3, 'ごみ箱で、そのセットだけ消せる');
+    tot = (await P.locator('.sheet .wk-tot').innerText()).replace(/\s+/g, ' ');
+    ok(/種目 3/.test(tot) && /セット 10/.test(tot) && /レップ 62/.test(tot) && /総負荷量 2,870kg/.test(tot), '合計は入れるたびに変わる（3種目・10セット・62レップ・2,870kg）（' + tot + '）');
+    await P.evaluate(() => { document.querySelectorAll('.toast').forEach((t) => t.remove()); const t = document.querySelector('.sheet .wk-tot'); if (t) t.scrollIntoView({ block: 'start' }); }); await shot(P, '40-workout-form');
+    await P.click('form[data-form="workout"] button[type="submit"]');
+    await P.waitForFunction(() => !document.querySelector('.sheet') && /今日のやったメニュー/.test((document.querySelector('.home-clips .wk-cta') || {}).textContent || ''), null, { timeout: 5000 }).catch(() => {});
+    const svT = await toastsP();
+    ok(await P.locator('.sheet').count() === 0 && /今日のやったメニュー（3種目）/.test(await P.locator('.home-clips .wk-cta').innerText().catch(() => '')), '保存すると閉じて、ホームが「今日のやったメニュー（3種目）を見る・直す」になる（種目はカードの数）');
+    ok(svT.some((t) => /3種目・10セット・62レップ・総負荷量 2,870kg/.test(t)), '保存したときの知らせに、その日の合計（' + svT.join('／') + '）');
     ok(await P.evaluate(() => !Object.keys(JSON.parse(localStorage.getItem('kintoreTest.wkDraft') || '{}')).length), '保存できたら下書きは消える');
     await P.click('.home-clips .wk-cta'); await P.waitForSelector('form[data-form="workout"]');
-    ok(await P.locator('.sheet .wk-row').count() === 3 && await P.locator('.sheet .wk-row').nth(2).locator('input[name="n"]').inputValue() === '懸垂' && await P.locator('.sheet textarea[name="note"]').inputValue() === 'ベンチが軽い' && !/入れかけた/.test(await P.locator('.sheet').innerText()), '開き直すと、入れた分が出る（直せる）');
+    cv = await cardVals();
+    ok(cv.length === 3 && cv[0].length === 5 && cv[0][4] === '85/2/89.3' && cv[1][0] === '懸垂' && cv[2][3] === '100/5/112.5' && await P.locator('.sheet textarea[name="note"]').inputValue() === 'ベンチが軽い' && !/入れかけた/.test(await P.locator('.sheet').innerText()), '開き直すと、入れた分がカードとセットのまま出る（直せる）（' + JSON.stringify(cv) + '）');
     await P.click('.sheet .xbtn'); await P.waitForTimeout(300);
     // 自分のページ：やった種目のタブ・日付を選んで前の日の分
     const MO = await P.evaluate(() => JSON.parse(localStorage.getItem('kintoreTest.state2') || '{}').me.id);
@@ -841,23 +895,32 @@ async function guideOverflow(pg) {
     ok(await P.locator('[data-act="member-tab"][data-v="wk"]').count() === 1, '自分のページに「やった種目」のタブ');
     await P.click('[data-act="member-tab"][data-v="wk"]'); await P.waitForTimeout(800);
     let wt = await P.locator('.wk-block').innerText().catch(() => '');
-    ok(/ベンチプレス/.test(wt) && /85\s*kg×2回/.test(wt.replace(/\n/g, '')) && /推定1RM 90.5kg/.test(wt), '自己ベスト：ベンチプレス 85kg×2回（推定1RM 90.5kg）（' + wt.replace(/\s+/g, ' ').slice(0, 120) + '）');
+    ok(/ベンチプレス/.test(wt) && /85\s*kg×2回/.test(wt.replace(/\n/g, '')) && /推定1RM 90.0kg/.test(wt), '自己ベスト：ベンチプレス 85kg×2回。推定1RM はいちばん高いセット（80kg×5回の 90.0kg）（' + wt.replace(/\s+/g, ' ').slice(0, 120) + '）');
     ok(/2日分以上残すと/.test(wt), '1日分だけのときは、推移のグラフの代わりに案内');
     const d3 = await P.evaluate(() => { const t = JSON.parse(localStorage.getItem('kintoreTest.state2') || '{}').today; const d = new Date(t + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - 3); return d.toISOString().slice(0, 10); });
     await P.click('.wk-block [data-act="wk-pick"]'); await P.waitForSelector('form[data-form="wkpick"]');
     await P.fill('form[data-form="wkpick"] input[name="d"]', d3);
     await P.click('form[data-form="wkpick"] button[type="submit"]'); await P.waitForSelector('form[data-form="workout"]');
-    await fillRow(0, 'ベンチプレス', 75, 8, 3);
+    await card(0).locator('input[name="n"]').fill('ベンチプレス');
+    await set(0, 0).locator('input[name="w"]').fill('75');
+    await set(0, 0).locator('input[name="r"]').fill('8');
+    await card(0).locator('[data-act="wk-set-add"]').click(); await P.waitForTimeout(120);
+    await card(0).locator('[data-act="wk-set-add"]').click(); await P.waitForTimeout(120);
     await P.click('form[data-form="workout"] button[type="submit"]'); await P.waitForTimeout(1500);
     ok(await P.locator('.sheet .wk-cele').count() === 0, '前の日に入れた分は、あとの日のベストより軽いので「自己ベスト更新」は出ない');
     await P.click('.sheet .xbtn').catch(() => {}); await P.waitForTimeout(200);
     wt = await P.locator('.wk-block').innerText().catch(() => '');
-    ok(await P.locator('.wk-block svg.bchart').count() === 1 && /ベンチプレスの重さの推移/.test(wt) && /2日/.test(wt), '2日分になると、ベンチプレスの重さの推移のグラフが出る');
+    ok(await P.locator('.wk-block svg.bchart:not(.wk-vol)').count() === 1 && /ベンチプレスの重さの推移/.test(wt) && /2日/.test(wt), '2日分になると、ベンチプレスの重さの推移のグラフが出る');
+    ok(await P.locator('.wk-block svg.wk-vol rect').count() === 2 && /総負荷量の推移/.test(wt) && await P.locator('.wk-block [data-act="wk-vol"][data-v="day"][aria-pressed="true"]').count() === 1, '総負荷量の推移（日ごと）：記録した日ごとの棒（2.29.0）');
     await P.click('.wk-block .goal-more summary'); await P.waitForTimeout(200);
     const hist = await P.locator('.wk-hist').innerText();
     ok(await P.locator('.wk-hist > li').count() === 2 && /75kg × 8回 × 3セット/.test(hist), 'これまでのやったメニューに、日ごとの種目と「75kg × 8回 × 3セット」');
-    ok(/80kg × 5回 × 3セット → 85kg × 2回 × 1セット/.test(hist) && /ベスト更新/.test(hist), '重さを変えたセットは1つにまとめて「80kg × 5回 × 3セット → 85kg × 2回 × 1セット」。その時点のベスト更新に印（' + hist.replace(/\s+/g, ' ').slice(0, 140) + '）');
+    ok(/80kg × 5回 × 3セット → 85kg × 2回/.test(hist) && /ベスト更新/.test(hist), '同じ重さ・回数のセットはまとめて「80kg × 5回 × 3セット → 85kg × 2回」。その時点のベスト更新に印（' + hist.replace(/\s+/g, ' ').slice(0, 140) + '）');
+    ok(/3種目・10セット・62レップ・総負荷量 2,870kg/.test(hist) && /1種目・3セット・24レップ・総負荷量 1,800kg/.test(hist), '日ごとに、その日の合計（種目・セット・レップ・総負荷量）');
     await shot(P, '41-workout-member');
+    await P.click('.wk-block [data-act="wk-vol"][data-v="week"]'); await P.waitForTimeout(200);
+    ok(await P.locator('.wk-block [data-act="wk-vol"][data-v="week"][aria-pressed="true"]').count() === 1 && await P.locator('.wk-block svg.wk-vol rect').count() === 10, '「週ごと」に切りかえると、10週分の棒');
+    await P.evaluate(() => { const v = document.querySelector('.wk-block .wk-volh'); if (v) v.scrollIntoView({ block: 'start' }); }); await shot(P, '48-workout-volume');
     // ワンタップ：前回と同じ
     await P.click('.wk-block [data-act="wk-open"][data-d]'); await P.waitForSelector('form[data-form="workout"]');
     const chip = P.locator('.sheet [data-act="wk-src"][data-k="prev"]');
@@ -867,19 +930,24 @@ async function guideOverflow(pg) {
     const exChip = await P.locator('.sheet [data-act="wk-src"][data-k^="e:"]').first().innerText();
     ok(/ベンチプレス/.test(exChip) && /75kg × 8回 × 3セット/.test(exChip), '種目ごとのボタンに、前回の重さ・回数・セットが書いてある（' + exChip.replace(/\s+/g, ' ') + '）');
     await P.evaluate(() => document.querySelectorAll('.toast').forEach((t) => t.remove())); await shot(P, '44-workout-history');
+    await P.locator('.sheet [data-act="wk-src"][data-k^="e:"]').first().click(); await P.waitForTimeout(200);
+    ok(await P.locator('.sheet .wk-ex').count() === 3 && (await toastsP()).some((t) => /もう入っています/.test(t)), 'もう入っている種目のボタンを押しても、同じ種目のカードは増えない');
+    await card(0).locator('[data-act="wk-ex-del"]').click(); await P.waitForTimeout(150);
     await chip.click(); await P.waitForTimeout(200);
-    ok(await P.locator('.sheet .wk-row').count() === 4, '「前回と同じ」を押すと、前回の種目が足される（今の分は残る）');
+    cv = await cardVals();
+    ok(cv.length === 3 && cv[2][0] === 'ベンチプレス' && cv[2].length === 4 && cv[2].slice(1).every((x) => x === '75/8/90.0'), '「前回と同じ」を押すと、前回の種目がセットごとに入る（今の分は残る）（' + JSON.stringify(cv) + '）');
     await P.click('.sheet .xbtn'); await P.waitForTimeout(300);
     // 下書きを捨てる
     await P.click('.wk-block [data-act="wk-open"][data-d]'); await P.waitForSelector('form[data-form="workout"]');
     ok(/前に入れかけた内容を戻しました/.test(await P.locator('.sheet').innerText()), 'ワンタップで入れて閉じた分も、下書きとして戻る');
     await P.click('.sheet [data-act="wk-draft-drop"]'); await P.waitForTimeout(200);
-    ok(!/前に入れかけた/.test(await P.locator('.sheet').innerText()) && await P.locator('.sheet .wk-row').count() === 3, '「捨てる」で保存した中身に戻る');
-    // 自己ベスト更新のお祝い：種目ごとのボタンで今日の分を開き、重さを上げて保存
+    cv = await cardVals();
+    ok(!/前に入れかけた/.test(await P.locator('.sheet').innerText()) && cv.length === 3 && cv[0][0] === 'ベンチプレス' && cv[0].length === 5, '「捨てる」で保存した中身に戻る');
+    // 自己ベスト更新のお祝い：今日の分を開き、重さを上げて保存
     await P.click('.sheet .xbtn'); await P.waitForTimeout(300);
     await P.evaluate(() => { location.hash = '#home'; }); await P.waitForTimeout(500);
     await P.click('.home-clips .wk-cta'); await P.waitForSelector('form[data-form="workout"]');
-    await P.locator('.sheet .wk-row').nth(1).locator('input[name="w"]').fill('87.5');
+    await set(0, 3).locator('input[name="w"]').fill('87.5');
     await P.click('form[data-form="workout"] button[type="submit"]'); await P.waitForSelector('.sheet .wk-cele', { timeout: 4000 }).catch(() => {});
     const cele = await P.locator('.sheet').innerText().catch(() => '');
     ok(/自己ベスト更新/.test(cele) && /ベンチプレス/.test(cele) && /75→87.5kg/.test(cele), '前の日のベストを超えて保存すると「自己ベスト更新！ ベンチプレス 75→87.5kg」（' + cele.replace(/\s+/g, ' ').slice(0, 80) + '）');
