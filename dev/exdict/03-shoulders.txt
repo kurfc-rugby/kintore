@@ -3,7 +3,7 @@
 # ---- プレス ----
 ミリタリープレス | Barbell Overhead Press | オーバーヘッドプレス,OHP,スタンディングショルダープレス,ミリタリー,ミリタリープレス（スタンディング） | 肩,腕 | バーベル | sv:ミリタリープレス(スタンディング) | shoulders/barbell-overhead-press
 シーテッドバーベルショルダープレス | Seated Barbell Shoulder Press | バーベルショルダープレス,シーテッドショルダープレス,ショルダープレス（シーテッド） | 肩,腕 | バーベル,ベンチ | sv:ショルダープレス(シーテッド) | shoulders/seated-barbell-shoulder-press
-ビハインドネックプレス | Behind-the-Neck Press | ショルダープレス（ビハインドネック）,バックプレス | 肩 | バーベル,ベンチ | sv:ショルダープレス(ビハインドネック)
+ビハインドネックプレス | Behind-the-Neck Press | ショルダープレス（ビハインドネック）,バックプレス | 肩 | バーベル,ベンチ | sv:ショルダープレス(ビハインドネック) | shoulders/barbell-behind-neck-shoulder-press
 ダンベルショルダープレス | Dumbbell Shoulder Press | DBショルダープレス,シーテッドダンベルショルダープレス | 肩,腕 | ダンベル,ベンチ | sv:ダンベルショルダープレス | shoulders/seated-dumbbell-shoulder-press
 スタンディングダンベルショルダープレス | Standing Dumbbell Shoulder Press |  | 肩,腕 | ダンベル |  | shoulders/standing-dumbbell-shoulder-press
 オルタネイトダンベルショルダープレス | Alternating Dumbbell Shoulder Press | ショルダープレス（オルタネイト） | 肩 | ダンベル,ベンチ | sv:ショルダープレス(オルタネイト)
@@ -15,15 +15,15 @@
 ワンアームケトルベルプレス | Single-Arm Kettlebell Press | KBショルダープレス（1アーム）,KBワンアームプレス | 肩 | ケトルベル | sv:KBショルダープレス(1アーム) | shoulders/one-arm-kettlebell-overhead-press
 ケトルベルボトムアッププレス | Kettlebell Bottoms-Up Press | ボトムアッププレス | 肩 | ケトルベル |
 ランドマインプレス | Landmine Press |  | 肩,胸 | ランドマイン |  | shoulders/landmine-press
-ハーフニーリングランドマインプレス | Half-Kneeling Landmine Press | 片膝ランドマインプレス | 肩,腹 | ランドマイン |
+ハーフニーリングランドマインプレス | Half-Kneeling Landmine Press | 片膝ランドマインプレス | 肩,腹 | ランドマイン |  | shoulders/one-arm-landmine-half-kneeling-shoulder-press
 Zプレス | Z Press |  | 肩,腹 | バーベル |  | shoulders/barbell-z-press
 ブラッドフォードプレス | Bradford Press | | 肩 | バーベル |
-チューブショルダープレス | Band Shoulder Press | | 肩 | チューブ |
+チューブショルダープレス | Band Shoulder Press |  | 肩 | チューブ |  | shoulders/band-shoulder-press
 カール&プレス | Curl to Press | | 肩,腕 | ダンベル,ベンチ | sv:カール&プレス
-パイクプッシュアップ | Pike Push-Up | | 肩,腕 | 椅子 | sv:パイクプッシュアップ
+パイクプッシュアップ | Pike Push-Up |  | 肩,腕 | 椅子 | sv:パイクプッシュアップ | shoulders/pike-push-up-on-bench
 ハンドスタンドプッシュアップ | Handstand Push-Up | 逆立ち腕立て,HSPU | 肩,腕 |  |  | shoulders/handstand-push-up
 フロアスライドプッシュアップ | Floor Slide Push-Up | | 肩,胸 | | sv:フロアスライドプッシュアップ
-ハンドスタンドホールド | Handstand Hold | 逆立ち,倒立 | 肩,腹 | |
+ハンドスタンドホールド | Handstand Hold | 逆立ち,倒立 | 肩,腹 |  |  | shoulders/handstand-hold
 ウォールウォーク | Wall Walk | | 肩,腹 | |
 # ---- サイドレイズ ----
 サイドレイズ | Dumbbell Lateral Raise | ラテラルレイズ,ダンベルサイドレイズ,ダンベルラテラルレイズ | 肩 | ダンベル | sv:ラテラルレイズ | shoulders/dumbbell-lateral-raise
@@ -37,13 +37,13 @@ Zプレス | Z Press |  | 肩,腹 | バーベル |  | shoulders/barbell-z-press
 ケーブルサイドレイズ | Cable Lateral Raise | ケーブルラテラルレイズ | 肩 | ケーブル |  | shoulders/cable-lateral-raise
 マシンサイドレイズ | Machine Lateral Raise | ラテラルレイズ（マシン） | 肩 | マシン | lf:ラテラルレイズ（マシン） | shoulders/machine-lateral-raise
 # ---- フロントレイズ ----
-フロントレイズ | Barbell Front Raise | バーベルフロントレイズ | 肩 | バーベル | sv:フロントレイズ
+フロントレイズ | Barbell Front Raise | バーベルフロントレイズ | 肩 | バーベル | sv:フロントレイズ | shoulders/barbell-front-raise
 ダンベルフロントレイズ | Dumbbell Front Raise |  | 肩 | ダンベル | sv:フロントレイズ② | shoulders/front-raises-dumbbell
-オルタネイトフロントレイズ | Alternating Dumbbell Front Raise | | 肩 | ダンベル | sv:オルタネイトフロントレイズ
+オルタネイトフロントレイズ | Alternating Dumbbell Front Raise |  | 肩 | ダンベル | sv:オルタネイトフロントレイズ | shoulders/dumbbell-alternate-front-raise
 オルタネイトフロントレイズ（キープ） | Alternating Front Raise with Hold | オルタネイトフロントレイズ（ストップ・アバーブ） | 肩 | ダンベル | sv:オルタネイトフロントレイズ(ストップ・アバーブ)
 シーテッドフロントレイズ | Seated Front Raise | シーティッドフロントレイズ | 肩 | ダンベル,ベンチ | sv:シーティッドフロントレイズ
 インクラインフロントレイズ | Incline Front Raise | | 肩 | ダンベル,ベンチ | sv:インクラインフロントレイズ
-プレートフロントレイズ | Plate Front Raise | | 肩 | プレート |
+プレートフロントレイズ | Plate Front Raise |  | 肩 | プレート |  | shoulders/plate-front-raise
 ケーブルフロントレイズ | Cable Front Raise |  | 肩 | ケーブル |  | shoulders/cable-front-raise
 プレートローテーション | Plate Rotation | | 肩 | プレート | sv:プレートローテーション
 デルトイド&バイセップス | Deltoid and Biceps Press-Out | | 肩,腕 | ダンベル | sv:デルトイド&バイセップス
@@ -57,13 +57,13 @@ Zプレス | Z Press |  | 肩,腹 | バーベル |  | shoulders/barbell-z-press
 マシンリアデルトフライ | Machine Rear Delt Fly | リアデルト,リバースペックフライ,マシンリバースフライ | 肩,背中 | マシン | lf:リアデルト | shoulders/machine-reverse-flyes
 ケーブルリアデルトフライ | Cable Rear Delt Fly | ケーブルリアレイズ,ケーブルリバースフライ | 肩 | ケーブル |  | shoulders/cable-rear-delt-fly-(reverse-fly)
 フェイスプル | Cable Face Pull | ケーブルフェイスプル,ロープフェイスプル | 肩,背中 | ケーブル |  | shoulders/cable-face-pull
-チューブフェイスプル | Band Face Pull | | 肩,背中 | チューブ | sv:フェイスプル
+チューブフェイスプル | Band Face Pull |  | 肩,背中 | チューブ | sv:フェイスプル | shoulders/banded-face-pull
 # ---- アップライトロウ ----
-アップライトロウ | Barbell Upright Row | アップライトロー,バーベルアップライトロウ | 肩 | バーベル | sv:アップライトロウ
+アップライトロウ | Barbell Upright Row | アップライトロー,バーベルアップライトロウ | 肩 | バーベル | sv:アップライトロウ | shoulders/barbell-shoulder-grip-upright-row
 ダンベルアップライトロウ | Dumbbell Upright Row |  | 肩 | ダンベル | sv:ダンベルアップライトロウ | shoulders/dumbbell-upright-row
 ケトルベルアップライトロウ | Kettlebell Upright Row | KBアップライトロウ | 肩 | ケトルベル | sv:KBアップライトロウ
 ケーブルアップライトロウ | Cable Upright Row |  | 肩 | ケーブル |  | shoulders/cable-upright-row
-スミスマシンアップライトロウ | Smith Machine Upright Row | | 肩 | スミスマシン |
+スミスマシンアップライトロウ | Smith Machine Upright Row |  | 肩 | スミスマシン |  | shoulders/smith-machine-upright-row
 # ---- そのほか ----
 キューバンプレス | Cuban Press |  | 肩 | ダンベル |  | shoulders/standing-cuban-press
 ケトルベルハロ | Kettlebell Halo | ハロ | 肩 | ケトルベル |  | shoulders/kettlebell-around-the-head-rotation
@@ -81,11 +81,11 @@ Zプレス | Z Press |  | 肩,腹 | バーベル |  | shoulders/barbell-z-press
 フルカン | Band Full Can Raise | フルカンエクササイズ | 肩 | チューブ | sv:フルカンエクササイズ
 セラタスパンチ | Band Serratus Punch | セラタスアンテリア | 胸,肩 | チューブ | sv:セラタスアンテリア
 # ---- 追加：バリエーション ----
-ニュートラルグリップダンベルショルダープレス | Neutral-Grip Dumbbell Shoulder Press | | 肩,腕 | ダンベル,ベンチ |
+ニュートラルグリップダンベルショルダープレス | Neutral-Grip Dumbbell Shoulder Press |  | 肩,腕 | ダンベル,ベンチ |  | shoulders/seated-shoulder-press-neutral-grip
 ケトルベルプッシュプレス | Kettlebell Push Press | | 肩,脚 | ケトルベル |
 ダンベルZプレス | Dumbbell Z Press | | 肩,腹 | ダンベル |
 マシンショルダープレス（アイソラテラル） | Iso-Lateral Shoulder Press | | 肩,腕 | マシン |
-ケーブルYレイズ | Cable Y Raise | | 肩 | ケーブル |
+ケーブルYレイズ | Cable Y Raise |  | 肩 | ケーブル |  | shoulders/cable-y-raise
 インクラインYレイズ | Incline Dumbbell Y Raise | | 肩,背中 | ダンベル,ベンチ |
 ビハインドバックケーブルサイドレイズ | Behind-the-Back Cable Lateral Raise | | 肩 | ケーブル |
 6ウェイレイズ | 6-Way Shoulder Raise | | 肩 | ダンベル |
@@ -96,7 +96,7 @@ Zプレス | Z Press |  | 肩,腹 | バーベル |  | shoulders/barbell-z-press
 ケーブルショルダープレス | Cable Shoulder Press | | 肩,腕 | ケーブル |
 ダンベルオーバーヘッドキャリー | Dumbbell Overhead Carry | | 肩,腹 | ダンベル |
 ケトルベルフィギュアエイト | Kettlebell Figure Eight | | 全身 | ケトルベル |
-ハーフニーリングダンベルプレス | Half-Kneeling Dumbbell Press | | 肩,腹 | ダンベル |
+ハーフニーリングダンベルプレス | Half-Kneeling Dumbbell Press |  | 肩,腹 | ダンベル |  | shoulders/dumbbell-half-kneeling-shoulder-press
 スカプションレイズ | Dumbbell Scaption Raise | | 肩 | ダンベル |
 プレートハロ | Plate Halo | | 肩 | プレート |
 ケトルベルシーソープレス | Kettlebell See-Saw Press | | 肩 | ケトルベル |

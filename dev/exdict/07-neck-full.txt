@@ -1,7 +1,7 @@
 # 種目辞典：首・全身（ウエイトリフティング・パワー・キャリー・ストロングマン・コンディショニング）
 
 # ---- 首 ----
-ネックフレクション | Plate Neck Flexion | ネックフレクション（プレート）,首の前屈 | 首 | プレート,ベンチ |
+ネックフレクション | Plate Neck Flexion | ネックフレクション（プレート）,首の前屈 | 首 | プレート,ベンチ |  | back/neck-curl
 ネックエクステンション | Plate Neck Extension | ネックエクステンション（プレート） | 首 | プレート,ベンチ |
 サイドネックフレクション | Lying Lateral Neck Flexion | ネックラテラルフレクション | 首 | プレート,ベンチ |
 ネックハーネスエクステンション | Neck Harness Extension | ネックハーネス | 首 | プレート |
@@ -18,7 +18,7 @@
 # ---- ウエイトリフティング ----
 パワークリーン | Power Clean | ハイクリーン,クリーン | 全身 | バーベル |  | legs/power-clean
 ハングパワークリーン | Hang Power Clean | ハングクリーン,ハングハイクリーン | 全身 | バーベル |  | legs/hang-power-clean
-スクワットクリーン | Squat Clean | フルクリーン | 全身 | バーベル |
+スクワットクリーン | Squat Clean | フルクリーン | 全身 | バーベル |  | legs/clean-squat
 クリーンプル | Clean Pull | | 全身 | バーベル |
 ハイプル | Clean High Pull | クリーンハイプル | 全身 | バーベル |
 マッスルクリーン | Muscle Clean | | 全身 | バーベル |
@@ -35,14 +35,14 @@
 ダンベルスラスター | Dumbbell Thruster | ダンベルスクワットプッシュプレス | 全身 | ダンベル | sv:スクワットプッシュプレス
 ダンベルスナッチ | Dumbbell Snatch | ワンアームダンベルスナッチ | 全身 | ダンベル |  | shoulders/dumbbell-snatch
 ダンベルクリーン | Dumbbell Clean | ダンベルハングクリーン | 全身 | ダンベル |
-ダンベルクリーン&プレス | Dumbbell Clean and Press | | 全身 | ダンベル |
+ダンベルクリーン&プレス | Dumbbell Clean and Press |  | 全身 | ダンベル |  | shoulders/dumbbell-clean-and-press
 ダンベルプッシュプレス | Dumbbell Push Press |  | 肩,脚 | ダンベル |  | shoulders/dumbbell-push-press
 ケトルベルクリーン | Single-Arm Kettlebell Clean | KBワンアームクリーン,KBクリーン | 全身 | ケトルベル | sv:KBワンアームクリーン | legs/kettelbell-clean
 ケトルベルクリーン&プレス | Kettlebell Clean and Press | KBクリーン&プレス | 全身 | ケトルベル | sv:KBクリーン&プレス
 ケトルベルスナッチ | Single-Arm Kettlebell Snatch | KBワンアームスナッチ,KBスナッチ | 全身 | ケトルベル | sv:KBワンアームスナッチ
 ケトルベルワンアームスラスター | Single-Arm Kettlebell Thruster | KBワンアームスラスター | 全身 | ケトルベル | sv:KBワンアームスラスター
 ケトルベルスクワットトゥアップライトロウ | Kettlebell Squat to Upright Row | KBスクワットtoアップライトロウ | 全身 | ケトルベル | sv:KBスクワットtoアップライトロウ
-ターキッシュゲットアップ | Turkish Get-Up | TGU | 全身 | ケトルベル |
+ターキッシュゲットアップ | Turkish Get-Up | TGU | 全身 | ケトルベル |  | shoulders/turkish-get-up
 ランドマインスラスター | Landmine Thruster | | 全身 | ランドマイン |
 ランドマインクリーン&プレス | Landmine Clean and Press | | 全身 | ランドマイン |
 # ---- 自重・コンディショニング ----
@@ -74,13 +74,13 @@
 スレッジハンマー | Sledgehammer Tire Slam | ハンマースラム | 全身 | タイヤ |
 スクラムマシン | Scrum Machine Push | スクラムマシンプッシュ | 全身 | マシン |
 # ---- 有酸素マシン ----
-トレッドミル | Treadmill | ランニングマシン | 全身 | マシン | lf:トレッドミル
+トレッドミル | Treadmill | ランニングマシン | 全身 | マシン | lf:トレッドミル | legs/treadmill-run
 アップライトバイク | Upright Bike | エアロバイク,バイク | 全身 | マシン | lf:アップライトバイク | legs/stationary-bike
 リカンベントバイク | Recumbent Bike | | 全身 | マシン | lf:リカンベントバイク
 クロストレーナー | Cross Trainer | エリプティカル | 全身 | マシン | lf:クロストレーナー | legs/elliptical-trainer
 ローイングマシン | Rowing Machine | ローイングエルゴ,エルゴ | 全身 | マシン |  | back/rowing-machine
 エアバイク | Assault Air Bike | アサルトバイク | 全身 | マシン |  | abs/air-bike
-スキーエルゴ | Ski Ergometer | | 全身 | マシン |
+スキーエルゴ | Ski Ergometer |  | 全身 | マシン |  | back/ski-ergometer
 # ---- 追加：首 ----
 タオルネックレジスタンス | Towel Neck Resistance | | 首 | タオル |
 チューブネックローテーション | Band Neck Rotation | | 首 | チューブ |
@@ -104,13 +104,13 @@
 階段ダッシュ | Stair Sprint | | 脚,全身 | |
 坂道ダッシュ | Hill Sprint | | 脚,全身 | |
 スタージャンプ | Star Jump |  | 全身 |  |  | legs/star-jump
-フロッグジャンプ | Frog Jump | | 脚,尻 | |
+フロッグジャンプ | Frog Jump |  | 脚,尻 |  |  | legs/frog-jump
 バーピープルアップ | Burpee Pull-Up | | 全身 | 鉄棒 |
 バーピーボックスジャンプ | Burpee Box Jump | | 全身 | 台 |
 メディシンボールスクープトス | Medicine Ball Scoop Toss | | 全身 | メディシンボール |
 メディシンボールショットプット | Medicine Ball Shot Put Throw | | 全身 | メディシンボール |
 スレッドロウ | Sled Row | | 背中,全身 | スレッド,ロープ |
-サンドバッグベアハグキャリー | Sandbag Bear Hug Carry | | 全身 | サンドバッグ |
+サンドバッグベアハグキャリー | Sandbag Bear Hug Carry |  | 全身 | サンドバッグ |  | abs/sandbag-bear-hug-carry
 バトルロープスラム | Battle Rope Slam | | 全身 | ロープ |
 オルタネイトバトルロープ | Alternating Battle Rope Waves | | 全身 | ロープ |
 バーベルクリーン&プレス | Barbell Clean and Press | | 全身 | バーベル |
