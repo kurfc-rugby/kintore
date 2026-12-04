@@ -63,8 +63,8 @@ function seed() {
       mk({ group: 'FW', title: 'FW 下半身', content: 'スクワット\nデッドリフト\nブルガリアンスクワット', detail: 'スクワット 5回×5セット（MAXの80%）\nデッドリフト 3回×5セット', note: '腰に違和感がある人は重量を落とす' });
       mk({ group: 'BK', title: 'BK 上半身', content: 'ベンチプレス\n懸垂\nショルダープレス', detail: 'ベンチ 8回×4セット' });
     }
-    if (w === 2) mk({ group: 'ALL', title: '全体 体幹・首', content: 'プランク\nネックブリッジ\nメディシンボール', detail: 'プランク 60秒×3' });
-    if (w === 3) mk({ positions: ['PR', 'HO'], title: 'フロントロー 首・体幹', content: 'ネックブリッジ\nシュラッグ', detail: '3セット' });
+    if (w === 2) mk({ group: 'ALL', title: '全体 体幹・首', content: 'プランク\nスクラムマシン\nメディシンボール', detail: 'プランク 60秒×3' });
+    if (w === 3) mk({ positions: ['PR', 'HO'], title: 'フロントロー 首・体幹', content: 'スクラムマシン\nシュラッグ', detail: '3セット' });
     if (w === 4) {
       mk({ group: 'FW', title: 'FW 上半身', content: 'ベンチプレス\nベントオーバーロー', detail: '5回×5セット' });
       mk({ positions: ['SH', 'SO', 'CTB', 'WTB', 'FB'], title: 'BK スピード', content: 'ハイクリーン\nボックスジャンプ', detail: '5回×4セット' });

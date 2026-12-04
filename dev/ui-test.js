@@ -288,10 +288,25 @@ async function guideOverflow(pg) {
   ok(await page.getAttribute('.sheet .exsw', 'href') === 'https://smartworkout.app/ja/exercise-library/legs/power-clean' && await count('.sheet .exsw.exgo') === 1 && await count('.sheet .exyt') === 0 && /部の種目として登録/.test(await text('.sheet')),
     '部の動画も辞典の動画もない種目で SmartWorkout の解説があれば「SmartWorkout で見る」（YouTube の検索は出さない）。幹部には「部の種目として登録」');
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  // YouTube のやり方の動画（2.29.0-t8・第6弾）：動画も SmartWorkout もない種目。日本語を優先、なければ英語（「（英語）」と出す）。アプリの中では流さず YouTube で開く
   await page.fill('.exq', 'ネックハーネス'); await page.waitForTimeout(500);
+  ok(/YouTube の動画（英語）/.test(await page.locator('#exl .exlib li').first().innerText()) && await count('#exl .exlib li:first-child .exlib-play.yt') === 1, '一覧の行：YouTube の動画だけの種目は「YouTube の動画（英語）」');
   await page.locator('#exl [data-act="exe-open"]').first().click(); await page.waitForSelector('.sheet .exbtns');
-  ok(/^https:\/\/www\.youtube\.com\/results\?search_query=/.test(await page.getAttribute('.sheet .exyt', 'href') || '') && decodeURIComponent((await page.getAttribute('.sheet .exyt', 'href')).split('=')[1]) === 'ネックハーネスエクステンション やり方' && await count('.sheet .exsw') === 0,
-    'どちらもない種目は「YouTube で探す」（「ネックハーネスエクステンション やり方」で検索）');
+  ok(await page.getAttribute('.sheet .exytv.exgo', 'href') === 'https://www.youtube.com/watch?v=7GVI8iYUQNY' && await page.getAttribute('.sheet .exytv', 'target') === '_blank' && /YouTube で見る（英語）/.test(await text('.sheet .exytv')) &&
+    await count('.sheet .exyt') === 0 && await count('.sheet .exsw') === 0 && /英語/.test(await text('.sheet .exythint')),
+    '辞典に YouTube の動画があれば「YouTube で見る（英語）」（YouTube で開く。検索は出さない）');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  await page.fill('.exq', 'ネックブリッジ'); await page.waitForTimeout(500);
+  const nbRow = await page.locator('#exl .exlib li').first().innerText();
+  ok(/YouTube の動画/.test(nbRow) && !/英語/.test(nbRow), '日本語の動画は「YouTube の動画」だけ（' + nbRow.replace(/\s+/g, ' ') + '）');
+  await page.locator('#exl [data-act="exe-open"]').first().click(); await page.waitForSelector('.sheet .exbtns');
+  ok(await page.getAttribute('.sheet .exytv.exgo', 'href') === 'https://www.youtube.com/watch?v=snxnhmVj9Fc' && (await text('.sheet .exytv')).trim() === 'YouTube で見る' && /日本語/.test(await text('.sheet .exythint')),
+    '日本語の動画は「YouTube で見る」（ネックブリッジ）');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  await page.fill('.exq', 'スクラムマシン'); await page.waitForTimeout(500);
+  await page.locator('#exl [data-act="exe-open"]').first().click(); await page.waitForSelector('.sheet .exbtns');
+  ok(/^https:\/\/www\.youtube\.com\/results\?search_query=/.test(await page.getAttribute('.sheet .exyt', 'href') || '') && decodeURIComponent((await page.getAttribute('.sheet .exyt', 'href')).split('=')[1]) === 'スクラムマシン やり方' && await count('.sheet .exsw') === 0 && await count('.sheet .exytv') === 0,
+    'どれもない種目は「YouTube で探す」（「スクラムマシン やり方」で検索）');
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
   await page.fill('.exq', '自重スクワット'); await page.waitForTimeout(500);
   await page.locator('#exl [data-act="exe-open"]').first().click(); await page.waitForSelector('.sheet .exbtns');
@@ -305,12 +320,12 @@ async function guideOverflow(pg) {
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
   await page.click('.exmiss > summary'); await page.waitForTimeout(200);
   const missL = await page.evaluate(() => [...document.querySelectorAll('.exmiss:not(.exunk) .chip-btn')].map((x) => x.textContent.trim()));
-  ok(missL.indexOf('ネックブリッジ') >= 0 && ['スクワット', 'ブルガリアンスクワット', 'ハイクリーン', '懸垂', 'ショルダープレス'].every((n) => missL.indexOf(n) < 0), 'メニューに出てくるのに動画がない種目が候補に出る（辞典に動画・解説がある ブルガリアンスクワット・ハイクリーン・懸垂 などは出ない）（' + missL.join('・') + '）');
-  await page.locator('.exmiss .chip-btn', { hasText: 'ネックブリッジ' }).click(); await page.waitForSelector('form[data-form="exercise"]');
-  ok(await page.inputValue('form[data-form="exercise"] input[name="name"]') === 'ネックブリッジ' && await page.isChecked('form[data-form="exercise"] input[name="parts"][value="首"]') && /任意/.test(await text('form[data-form="exercise"]')),
-    '候補を押すと種目名が入った登録画面が開く（部位は辞典から：首）。動画のリンクは任意');
-  await page.fill('form[data-form="exercise"] input[name="video"]', 'https://youtu.be/neckbridge'); await page.click('form[data-form="exercise"] button[type="submit"]'); await page.waitForTimeout(900);
-  ok(await count('.exlib li') === 4 && !(await text('.exmiss')).includes('ネックブリッジ'), '登録すると一覧に入り、候補から消える');
+  ok(missL.indexOf('スクラムマシン') >= 0 && ['スクワット', 'ブルガリアンスクワット', 'ハイクリーン', '懸垂', 'ショルダープレス'].every((n) => missL.indexOf(n) < 0), 'メニューに出てくるのに動画がない種目が候補に出る（辞典に動画・解説・YouTube の動画がある ブルガリアンスクワット・ハイクリーン・懸垂 などは出ない）（' + missL.join('・') + '）');
+  await page.locator('.exmiss .chip-btn', { hasText: 'スクラムマシン' }).click(); await page.waitForSelector('form[data-form="exercise"]');
+  ok(await page.inputValue('form[data-form="exercise"] input[name="name"]') === 'スクラムマシン' && await page.isChecked('form[data-form="exercise"] input[name="parts"][value="全身"]') && /任意/.test(await text('form[data-form="exercise"]')),
+    '候補を押すと種目名が入った登録画面が開く（部位は辞典から：全身）。動画のリンクは任意');
+  await page.fill('form[data-form="exercise"] input[name="video"]', 'https://youtu.be/scrummachine'); await page.click('form[data-form="exercise"] button[type="submit"]'); await page.waitForTimeout(900);
+  ok(await count('.exlib li') === 4 && !(await text('.exmiss')).includes('スクラムマシン'), '登録すると一覧に入り、候補から消える');
   // 動画なしでも登録できる（2.29.0）
   await page.click('[data-act="ex-new"]'); await page.waitForSelector('form[data-form="exercise"]');
   await page.fill('form[data-form="exercise"] input[name="name"]', 'テスト体幹'); await page.check('form[data-form="exercise"] input[name="parts"][value="腹"]', { force: true });
@@ -329,7 +344,7 @@ async function guideOverflow(pg) {
   ok(/前腕/.test(await text('.sheet .expoints')) && /SAVAS/.test(await text('.sheet .exsrc')), 'ポイントが空でも、SAVASの動画なら「やり方とポイント」に動画元の説明の要約が出る（出どころも表示）');
   await page.click('.sheet [data-act="ex-edit"]'); await page.waitForSelector('[data-act="ex-del"]');
   await page.click('[data-act="ex-del"]'); await page.waitForTimeout(900);
-  await page.locator('[data-act="ex-open"]', { hasText: 'ネックブリッジ' }).click(); await page.waitForSelector('.sheet [data-act="ex-edit"]');
+  await page.locator('[data-act="ex-open"]', { hasText: 'スクラムマシン' }).click(); await page.waitForSelector('.sheet [data-act="ex-edit"]');
   await page.click('.sheet [data-act="ex-edit"]'); await page.waitForSelector('[data-act="ex-del"]');
   await page.click('[data-act="ex-del"]'); await page.waitForTimeout(900);
   ok(await count('.exlib li') === 3, '消せる');

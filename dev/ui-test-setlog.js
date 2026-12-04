@@ -975,8 +975,8 @@ async function guideOverflow(pg) {
       const names = async () => (await dc.locator('.exs-i .exs-n').allInnerTexts()).map((t) => t.replace(/部$/, '').trim());
       await dIn.click(); await P.waitForTimeout(250);
       const t0 = await dc.locator('.exs').innerText().catch(() => '');
-      ok(await dc.locator('.exs:not([hidden])').count() === 1 && /前にやった種目/.test(t0) && /ベンチプレス/.test(t0) && /約980種目の辞典から探せます/.test(t0) && await dIn.getAttribute('aria-expanded') === 'true',
-        '種目の欄を押すと候補が出る：前にやった種目（ベンチプレスなど）と「約980種目の辞典から探せます」（' + t0.replace(/\s+/g, ' ').slice(0, 90) + '）');
+      ok(await dc.locator('.exs:not([hidden])').count() === 1 && /前にやった種目/.test(t0) && /ベンチプレス/.test(t0) && /約970種目の辞典から探せます/.test(t0) && await dIn.getAttribute('aria-expanded') === 'true',
+        '種目の欄を押すと候補が出る：前にやった種目（ベンチプレスなど）と「約970種目の辞典から探せます」（' + t0.replace(/\s+/g, ' ').slice(0, 90) + '）');
       await dIn.fill('ベンチ'); await P.waitForTimeout(200);
       let dn = await names();
       ok(dn[0] === 'ベンチプレス' && dn.indexOf('インクラインベンチプレス') > 0, '「ベンチ」と打つと、いちばん上にベンチプレス（' + dn.slice(0, 4).join('・') + '）');
@@ -1097,7 +1097,7 @@ async function guideOverflow(pg) {
       const rows = async () => (await P.locator('#exl2 .exlib-t > b').allInnerTexts()).map((t) => t.trim());
       const cnt = async () => +((await P.locator('#exl2 .exl-count').innerText().catch(() => '')).match(/^(\d+)種目/) || [0, 0])[1];
       const n0 = await cnt();
-      ok(await P.evaluate(() => location.hash) === '#exlist' && /種目一覧/.test(await P.locator('.sub-h h1').innerText()) && n0 >= 975 && await P.locator('#exl2 .exlib li').count() === 100,
+      ok(await P.evaluate(() => location.hash) === '#exlist' && /種目一覧/.test(await P.locator('.sub-h h1').innerText()) && n0 >= 970 && await P.locator('#exl2 .exlib li').count() === 100, // 2.29.0-t8：第6弾で6種目をまとめた・消した（974）
         '種目一覧が開く（' + n0 + '種目。はじめは100まで）');
       const heads = await P.locator('#exl2 .exl-row').allInnerTexts();
       ok(heads[0] === 'ア行' && heads.length >= 2, '名前順は「ア行」から行ごとの見出し（' + heads.slice(0, 3).join('・') + '）');

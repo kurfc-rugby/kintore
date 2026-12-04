@@ -1615,6 +1615,18 @@ section('種目辞典（2.29.0）：部の独自の約1000種目・名前のゆ�
   const swOf = (n) => (items.find((x) => x.n === n) || {}).sw;
   eq(['ベンチプレス', 'スクワット', 'デッドリフト', '懸垂', 'ラットプルダウン', 'サイドレイズ', 'ヒップスラスト', 'プランク'].map(swOf),
     ['chest/barbell-bench-press', 'legs/barbell-squat', 'legs/deadlift', 'back/pull-up', 'back/cable-lat-pulldown', 'shoulders/dumbbell-lateral-raise', 'gluteus/hip-thrust', 'abs/plank'], 'よく使う種目の SmartWorkout のページ');
+  // YouTube のやり方の動画（2.29.0-t8・第6弾）：SAVAS・LIFE FIT・SmartWorkout のどれもない種目に、題と説明で同じ種目と確かめて付けた。日本語を優先。1つの動画は1つの種目だけ
+  const yts = items.filter((x) => x.yt);
+  ok(yts.length >= 300 && new Set(yts.map((x) => x.yt.replace(/^shorts\//, ''))).size === yts.length && yts.every((x) => /^(shorts\/)?[A-Za-z0-9_-]{11}$/.test(x.yt) && (!x.yl || x.yl === 'en') && !x.v && !x.sw),
+    'YouTube の動画が付いた種目 ' + yts.length + '（日本語 ' + yts.filter((x) => !x.yl).length + '。動画・SmartWorkout のない種目だけ・同じ動画を2つの種目に付けていない）');
+  eq(items.filter((x) => !x.v && !x.sw && !x.yt).map((x) => x.n), ['スクラムマシン'], '動画も解説もない種目はスクラムマシンだけ（部で教わる種目。ほかの見つからなかった種目は、まとめるか消した）');
+  // 第6弾で、動画が見つからなかった種目をまとめた：前の名前は、まとめ先の別名で引ける。ハーフスクワットは消した（スクワットにまとめると、浅いぶん重い記録が混ざる）
+  [['サスペンションクロスオーバー', 'サスペンションチェストフライ'], ['ファットグリップホールド', 'ファーマーズホールド'], ['ダブルバイセップスケーブルカール', 'オーバーヘッドケーブルカール'],
+    ['ヒールエレベーテッドスクワット', 'サイクリストスクワット'], ['かかと上げスクワット', 'サイクリストスクワット'], ['タオルネックレジスタンス', 'パートナーネック']].forEach((t) => {
+    const x = find(t[0]);
+    ok(x && x.n === t[1], '「' + t[0] + '」→ まとめ先の「' + t[1] + '」');
+  });
+  ok(!find('ハーフスクワット'), 'ハーフスクワットは辞典から消した');
 }
 section('画面とサーバーで同じ集計・app.js の作り方（F-012）');
 {
