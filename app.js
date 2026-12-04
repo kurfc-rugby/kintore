@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.29.0';
+  const VERSION = '2.29.1';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -952,7 +952,7 @@
     if (isNow) h += feedBlock();
     if (S.kind === 'month') h += awardsBlock(cur.rows, pre.rows, p, isNow);
     h += '<a class="to-stats" href="#rank" data-act="to-stats">' + icon('rank') + '<span><b>くわしい分析</b><small>FW対BK・ポジション別・達成率の分布' + (S.kind === 'month' ? '・週ごとの達成' : '') + '</small></span>' + icon('next') + '</a>';
-    h += '<a class="to-stats exl-link" href="#exlist">' + icon('menu') + '<span><b>種目一覧</b><small>約980種目のフォームの動画・やり方を、部位・器具で探す</small></span>' + icon('next') + '</a>';
+    h += '<a class="to-stats exl-link" href="#exlist">' + icon('menu') + '<span><b>種目一覧</b><small>約970種目のフォームの動画・やり方を、部位・器具で探す</small></span>' + icon('next') + '</a>';
     return h;
   }
 
@@ -2001,7 +2001,7 @@
     parts.forEach((p) => { out.push(p); (p.match(/[（(]([^）)]+)[）)]/g) || []).forEach((m) => out.push(m.slice(1, -1).trim())); });
     return out;
   }
-  /** 「トレーニング内容」を1行ずつ。動画（SAVAS・LIFE FIT・部で登録）か SmartWorkout の解説がある種目には、その行に「フォーム」ボタン（2.29.0：種目辞典も使う） */
+  /** 「トレーニング内容」を1行ずつ。動画（SAVAS・LIFE FIT・部で登録）か SmartWorkout の解説か YouTube の動画がある種目には、その行に「フォーム」ボタン（2.29.0：種目辞典も使う。YouTube は 2.29.0-t8） */
   function contentHtml(text) {
     const ex = exMenuList();
     const lines = L.exLines(text).filter((l) => l.line.trim());
@@ -2013,7 +2013,8 @@
       return '<li><span>' + esc(l.line.trim()) + (gs.length ? ' ' + gearTag(gs) : '') + '</span>' + hit.map((x) => {
         const label = hit.length > 1 ? esc(x.name) : 'フォーム';
         return x.video ? '<a class="exbtn" href="' + esc(x.video) + '" target="_blank" rel="noopener noreferrer" data-act="ex-play" data-name="' + esc(x.name) + '" aria-label="' + esc(x.name) + 'のフォーム動画を見る">' + icon('play') + label + '</a>' :
-          '<a class="exbtn sw" href="' + esc(x.sw) + '" target="_blank" rel="noopener noreferrer" aria-label="' + esc(x.name) + 'の解説（SmartWorkout）を開く">' + icon('link') + label + '</a>';
+          x.sw ? '<a class="exbtn sw" href="' + esc(x.sw) + '" target="_blank" rel="noopener noreferrer" aria-label="' + esc(x.name) + 'の解説（SmartWorkout）を開く">' + icon('link') + label + '</a>' :
+          '<a class="exbtn yt" href="' + esc(x.yt) + '" target="_blank" rel="noopener noreferrer" aria-label="' + esc(x.name) + 'のやり方の動画（YouTube' + (x.ytEn ? '・英語' : '') + '）を開く">' + icon('link') + label + '</a>';
       }).join('') + '</li>';
     }).join('') + '</ul>';
   }
@@ -2049,7 +2050,7 @@
     }
     return /首/.test(name) ? ['首'] : [];
   }
-  /** 種目の動画（2.29.0）：部で登録した種目＋種目辞典の約980種目を、だれでも探して見られる。幹部は登録・まとめて登録・辞典にない種目の整理 */
+  /** 種目の動画（2.29.0）：部で登録した種目＋種目辞典の約970種目を、だれでも探して見られる。幹部は登録・まとめて登録・辞典にない種目の整理 */
   function vExercises() {
     if (!CAT) loadCat();
     if (!DICT) loadDict();
@@ -2061,7 +2062,7 @@
         miss.map((n) => '<button class="chip-btn" data-act="ex-new" data-v="' + esc(n) + '">' + icon('plus') + esc(n) + '</button>').join('') + '</div></details>';
       h += exUnknownHtml();
     }
-    h += '<a class="to-stats exl-link" href="#exlist">' + icon('menu') + '<span><b>種目一覧</b><small>約' + (DICT ? Math.floor(DICT.length / 10) * 10 : 980) + '種目を部位・器具で絞って、並べ替えて見る</small></span>' + icon('next') + '</a>';
+    h += '<a class="to-stats exl-link" href="#exlist">' + icon('menu') + '<span><b>種目一覧</b><small>約' + (DICT ? Math.floor(DICT.length / 10) * 10 : 970) + '種目を部位・器具で絞って、並べ替えて見る</small></span>' + icon('next') + '</a>';
     // 探す・部位で絞る（部位の数は、部で登録した種目＋辞典）
     const ex = DICT ? exEntries() : exList().map((x) => exEntry(x, null));
     const count = {}; ex.forEach((x) => x.parts.forEach((p) => { count[p] = (count[p] || 0) + 1; }));
@@ -2073,7 +2074,7 @@
       parts.map((p) => '<button data-act="ex-part" data-v="' + p + '" aria-pressed="' + (S.exPart === p) + '">' + p + '<small>' + count[p] + '</small></button>').join('') + '</div></div>';
     if (!ex.length && !DICT) return h + emptyState('play', '種目を読み込んでいます', '');
     return h + '<div id="exl">' + exlHtml() + '</div>' +
-      '<p class="note exdict-note">種目辞典は部で作った約' + (DICT ? Math.floor(DICT.length / 10) * 10 : 980) + '種目の一覧です。動画は SAVAS「筋トレ辞典」と LIFE FIT「マシンの使い方」、ほかに SmartWorkout の解説ページ（外のサイト）があるものはリンク、どちらもない種目は YouTube の検索を開きます。' +
+      '<p class="note exdict-note">種目辞典は部で作った約' + (DICT ? Math.floor(DICT.length / 10) * 10 : 970) + '種目の一覧です。動画は SAVAS「筋トレ辞典」と LIFE FIT「マシンの使い方」。ほかに SmartWorkout の解説ページか、YouTube にあるやり方の動画（できるだけ日本語）があるものは、そのページを開きます。どれもない種目は YouTube の検索を開きます。' +
       (staff ? '部で動画ややり方を決めたい種目は「部の種目として登録」してください（動画は任意）。' : '') + '</p>';
   }
   // ---------- まとめて登録：SAVAS「筋トレ辞典」（自重・ダンベルなど）と LIFE FIT「マシンの使い方」 ----------
@@ -3401,15 +3402,17 @@
       '<p class="hint">' + WK_PAST + '日前の分まで入れられます。</p><p class="form-err" hidden></p>' +
       '<div class="actions"><button type="button" class="btn" data-act="sheet-close">やめる</button><button class="btn primary" type="submit">次へ</button></div></form>');
   }
-  // ===== src/app/17-exdict.js：種目辞典（約980種目・探す・記録の種目選び・種目のページ・辞典にない種目） =====
-  // ---------- 種目辞典（2.29.0）：部の独自の約980種目（media/exdict.json。作り方は dev/exdict-build.js） ----------
-  // 1種目＝日本語名・英語名・別名（略語）・部位・器具・動画（SAVAS・LIFE FIT）・SmartWorkout のページ。
+  // ===== src/app/17-exdict.js：種目辞典（約970種目・探す・記録の種目選び・種目のページ・辞典にない種目） =====
+  // ---------- 種目辞典（2.29.0）：部の独自の約970種目（media/exdict.json。作り方は dev/exdict-build.js） ----------
+  // 1種目＝日本語名・英語名・別名（略語）・部位・器具・動画（SAVAS・LIFE FIT）・SmartWorkout のページ・YouTube のやり方の動画（2.29.0-t8。どれもない種目に。リンクで開くだけ）。
   // 使う所：記録の種目選び（探して選ぶ。なければ自由に入れる）・「種目の動画」（全員が全部見られる）・メニューの「フォーム」・部位ごとのセット数・前回の数字・重さの目安。
   // 「種目の動画」に部で登録した種目（S.data.exercises）があれば、そちらが先（名前→別の書き方→動画の順で、同じ辞典の種目につなぐ）
   let DICT = null, dictLoading = null;
   const EXD_SW = 'https://smartworkout.app/ja/exercise-library/';
   const exdVideoUrl = (k) => (k.slice(0, 3) === 'lf:' ? 'https://www.youtube.com/watch?v=' + k.slice(3) : 'https://www.instagram.com/reel/' + k.slice(3) + '/');
-  /** どちらの動画もない種目：YouTube の検索結果を開くだけ（「種目名 やり方」） */
+  /** 辞典の YouTube の動画（yt＝ID、ショートは shorts/ID）。アプリの中では流さず、YouTube で開く */
+  const exdYtUrl = (y) => 'https://www.youtube.com/' + (y.indexOf('shorts/') === 0 ? y : 'watch?v=' + y);
+  /** 動画も解説もない種目：YouTube の検索結果を開くだけ（「種目名 やり方」） */
   const exdYouTube = (name) => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(name + ' やり方');
   function loadDict() {
     if (DICT) return Promise.resolve(DICT);
@@ -3417,7 +3420,8 @@
       dictLoading = fetch('media/exdict.json?v=' + VERSION).then((r) => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
         .then((d) => {
           DICT = d.items.map((o) => ({ id: o.id, name: o.n, en: o.e || '', aliases: o.a || [], parts: o.p || [], gear: o.g || [],
-            videos: (o.v || []).map((k) => ({ key: k, vid: k.slice(3), url: exdVideoUrl(k) })), sw: o.sw ? EXD_SW + o.sw : '' }));
+            videos: (o.v || []).map((k) => ({ key: k, vid: k.slice(3), url: exdVideoUrl(k) })), sw: o.sw ? EXD_SW + o.sw : '',
+            yt: o.yt ? exdYtUrl(o.yt) : '', ytEn: o.yl === 'en' }));
           exdAfterLoad();
           return DICT;
         })
@@ -3476,7 +3480,7 @@
     return {
       key: d ? 'd:' + d.id : 'x:' + r.id, reg: r, dict: d, name: name, en: d ? d.en : '', aliases: aliases,
       parts: r && r.parts && r.parts.length ? r.parts : d ? d.parts : [], gear: r && r.gear && r.gear.length ? r.gear : d ? d.gear : [],
-      videos: videos, sw: d ? d.sw : '', points: (r && r.points) || '', psrc: (r && r.points && r.autoSrc) || '', // psrc：ポイントを動画元の説明で補ったときの出どころ
+      videos: videos, sw: d ? d.sw : '', yt: d ? d.yt : '', ytEn: !!(d && d.ytEn), points: (r && r.points) || '', psrc: (r && r.points && r.autoSrc) || '', // psrc：ポイントを動画元の説明で補ったときの出どころ
       fk: fk, ak: aliases.map(L.exFold), ek: d ? L.exFold(d.en) : ''
     };
   }
@@ -3500,10 +3504,10 @@
     const m = L.exMatch(ix.match, n);
     return m ? m.e : null;
   }
-  /** メニューの「フォーム」に使う種目（動画か SmartWorkout のページがあるもの）。L.exMatch・exInText の形 */
+  /** メニューの「フォーム」に使う種目（動画か SmartWorkout のページか YouTube の動画があるもの）。L.exMatch・exInText の形 */
   function exMenuList() {
     const ix = exIndex();
-    if (!ix.menu) ix.menu = exEntries().filter((e) => e.videos.length || e.sw).map((e) => ({ id: e.key, name: e.name, aliases: e.aliases, video: e.videos.length ? e.videos[0].url : '', sw: e.sw, gear: e.gear, parts: e.parts }));
+    if (!ix.menu) ix.menu = exEntries().filter((e) => e.videos.length || e.sw || e.yt).map((e) => ({ id: e.key, name: e.name, aliases: e.aliases, video: e.videos.length ? e.videos[0].url : '', sw: e.sw, yt: e.yt, ytEn: e.ytEn, gear: e.gear, parts: e.parts }));
     return ix.menu;
   }
 
@@ -3590,7 +3594,7 @@
         (e.videos.length ? '<span class="exs-v" aria-label="動画あり">' + icon('play') + '</span>' : '') + '</button></li>').join('') + '</ul>' :
         '<p class="exs-none">' + (DICT ? (q ? '辞典に見つかりません。' : '') : '辞典を読み込んでいます…') + '</p>') +
       (q && !exact ? '<button type="button" class="exs-free" data-act="exs-close">「' + esc(q) + '」のまま入れる<small>辞典にない種目として残します</small></button>' : '') +
-      (!q && !EXS.part ? '<p class="exs-hint">名前・略語（ベンチ、RDL など）を打つか、部位を選ぶと、約' + (DICT ? Math.floor(DICT.length / 10) * 10 : 980) + '種目の辞典から探せます。</p>' : '');
+      (!q && !EXS.part ? '<p class="exs-hint">名前・略語（ベンチ、RDL など）を打つか、部位を選ぶと、約' + (DICT ? Math.floor(DICT.length / 10) * 10 : 970) + '種目の辞典から探せます。</p>' : '');
     EXS.box.hidden = false;
     EXS.input.setAttribute('aria-expanded', 'true');
   }
@@ -3631,8 +3635,11 @@
     const vs = e.videos;
     return (vs.length ? vs.map((v, i) => '<a class="btn ' + (i ? 'small' : 'primary exgo') + '" href="' + esc(v.url) + '" target="_blank" rel="noopener noreferrer" data-act="ex-play" data-name="' + esc(e.name) + '">' + icon('play') + (i ? '別の動画' + (vs.length > 2 ? i : '') : 'フォームの動画を見る') + '</a>').join('') : '') +
       (e.sw ? '<a class="btn' + (vs.length ? ' small' : ' primary exgo') + ' exsw" href="' + esc(e.sw) + '" target="_blank" rel="noopener noreferrer">' + icon('link') + 'SmartWorkout で見る</a>' : '') +
-      (!vs.length && !e.sw ? '<a class="btn exyt" href="' + esc(exdYouTube(e.name)) + '" target="_blank" rel="noopener noreferrer">' + icon('link') + 'YouTube で探す</a>' : '');
+      (e.yt ? '<a class="btn' + (vs.length || e.sw ? ' small' : ' primary exgo') + ' exytv" href="' + esc(e.yt) + '" target="_blank" rel="noopener noreferrer">' + icon('link') + 'YouTube で見る' + (e.ytEn ? '（英語）' : '') + '</a>' : '') +
+      (!vs.length && !e.sw && !e.yt ? '<a class="btn exyt" href="' + esc(exdYouTube(e.name)) + '" target="_blank" rel="noopener noreferrer">' + icon('link') + 'YouTube で探す</a>' : '');
   }
+  /** 一覧の行の小さい字（動画のない種目）：SmartWorkout の解説／YouTube の動画／動画なし */
+  const exNoVidLabel = (e) => (e.sw ? 'SmartWorkout の解説' : e.yt ? 'YouTube の動画' + (e.ytEn ? '（英語）' : '') : '動画なし（YouTube で探す）');
   function openExEntry(key) {
     const e = exEntryByKey(key);
     if (!e) return;
@@ -3645,7 +3652,8 @@
       (e.reg ? '<i class="exs-club">部で登録</i>' : '') + '</p>' +
       (e.en ? '<p class="exen">' + esc(e.en) + '</p>' : '') +
       '<div class="exbtns">' + exVideoButtons(e) + '</div>' +
-      (!e.videos.length && !e.sw ? '<p class="hint">この種目はまだ部の動画がないので、YouTube の検索を開きます。</p>' : '') +
+      (!e.videos.length && !e.sw && e.yt ? '<p class="hint exythint">YouTube にある、この種目のやり方の動画です（' + (e.ytEn ? '英語。日本語の動画は見つかりませんでした' : '日本語') + '）。部で作った動画ではありません。</p>' :
+        !e.videos.length && !e.sw ? '<p class="hint">この種目はまだ部の動画がないので、YouTube の検索を開きます。</p>' : '') +
       (points ? '<h3>やり方とポイント</h3><ul class="dots expoints">' + points.split('\n').filter((t) => t.trim()).map((t) => '<li>' + esc(t.trim()) + '</li>').join('') + '</ul>' +
         (psrc ? '<p class="hint exsrc">' + esc(psrc) + 'の説明を短くまとめたものです。</p>' : '') : '') +
       exlMineHtml(e) +
@@ -3669,9 +3677,9 @@
   function exlRow(e) {
     const c = !e.points && CAT && e.videos.length ? CAT.get(e.videos[0].vid) : null;
     const pts = (e.points || (c ? c.t : '')).split('\n')[0];
-    return '<li><button class="exlib-v" ' + (e.reg ? 'data-act="ex-open" data-id="' + esc(e.reg.id) + '"' : 'data-act="exe-open" data-k="' + esc(e.key) + '"') + '><span class="exlib-play' + (e.videos.length ? '' : e.sw ? ' sw' : ' none') + '">' + icon(e.videos.length ? 'play' : 'link') + '</span><span class="exlib-t"><b>' + esc(e.name) + '</b>' +
+    return '<li><button class="exlib-v" ' + (e.reg ? 'data-act="ex-open" data-id="' + esc(e.reg.id) + '"' : 'data-act="exe-open" data-k="' + esc(e.key) + '"') + '><span class="exlib-play' + (e.videos.length ? '' : e.sw ? ' sw' : e.yt ? ' yt' : ' none') + '">' + icon(e.videos.length ? 'play' : 'link') + '</span><span class="exlib-t"><b>' + esc(e.name) + '</b>' +
       '<span class="exparts">' + e.parts.map((p) => '<i>' + p + '</i>').join('') + gearTag(e.gear) + (e.reg ? '<i class="exs-club">部</i>' : '') + '</span>' +
-      (pts ? '<small>' + esc(pts) + '</small>' : !e.videos.length ? '<small>' + (e.sw ? 'SmartWorkout の解説' : '動画なし（YouTube で探す）') + '</small>' : '') + '</span>' + icon('next') + '</button></li>';
+      (pts ? '<small>' + esc(pts) + '</small>' : !e.videos.length ? '<small>' + exNoVidLabel(e) + '</small>' : '') + '</span>' + icon('next') + '</button></li>';
   }
   function exlHtml() {
     const q = (S.exQ || '').trim(), part = S.exPart || '';
@@ -3737,7 +3745,7 @@
       } catch (err) { sheetError(err.message); }
     });
   }
-  // ===== src/app/18-exlist.js：種目一覧（2.29.0）。種目辞典の約980種目＋部で登録した種目を、探す・部位・器具で絞る・並べ替える。自分がやった種目に印 =====
+  // ===== src/app/18-exlist.js：種目一覧（2.29.0）。種目辞典の約970種目＋部で登録した種目を、探す・部位・器具で絞る・並べ替える。自分がやった種目に印 =====
   // 開く所：ホームのいちばん下・メニューの「種目の動画」の上。種目を押すと、種目のページ（17-exdict.js の openExEntry）
   // 並べ替え：名前順（行ごとの見出し）・部のメニューによく出る順（S.data.menus）・自分がよくやる順（自分のやったメニュー。本人と幹部だけが見られるので、自分のだけ）
   S.exl = { q: '', part: '', gear: '', sort: store.get('exlSort', 'name'), n: 100, from: '#home' };
@@ -3839,10 +3847,10 @@
     const pts = (e.points || (c ? c.t : '')).split('\n')[0];
     const my = mine && mine.get(e.key), mc = menu ? menu.get(e.key) || 0 : 0;
     return '<li' + (my ? ' class="exl-did"' : '') + '><button class="exlib-v" ' + (e.reg ? 'data-act="ex-open" data-id="' + esc(e.reg.id) + '"' : 'data-act="exe-open" data-k="' + esc(e.key) + '"') + '>' +
-      '<span class="exlib-play' + (e.videos.length ? '' : e.sw ? ' sw' : ' none') + '">' + icon(e.videos.length ? 'play' : 'link') + '</span><span class="exlib-t"><b>' + esc(e.name) + '</b>' +
+      '<span class="exlib-play' + (e.videos.length ? '' : e.sw ? ' sw' : e.yt ? ' yt' : ' none') + '">' + icon(e.videos.length ? 'play' : 'link') + '</span><span class="exlib-t"><b>' + esc(e.name) + '</b>' +
       '<span class="exparts">' + e.parts.map((p) => '<i>' + p + '</i>').join('') + gearTag(e.gear) + (e.reg ? '<i class="exs-club">部</i>' : '') +
       (my ? '<i class="exl-mine" title="自分が記録した日数">' + icon('check') + my.days + '日</i>' : '') + (mc ? '<i class="exl-menu">メニュー' + mc + '回</i>' : '') + '</span>' +
-      (pts ? '<small>' + esc(pts) + '</small>' : !e.videos.length ? '<small>' + (e.sw ? 'SmartWorkout の解説' : '動画なし（YouTube で探す）') + '</small>' : '') + '</span>' + icon('next') + '</button></li>';
+      (pts ? '<small>' + esc(pts) + '</small>' : !e.videos.length ? '<small>' + exNoVidLabel(e) + '</small>' : '') + '</span>' + icon('next') + '</button></li>';
   }
   function exlListHtml() {
     if (!DICT) return '<p class="empty small">種目辞典を読み込んでいます…</p>';
@@ -3889,7 +3897,7 @@
     h += '<div class="fbar"><div class="seg small exl-sort" role="group" aria-label="並べ替え">' +
       EXL_SORT.filter((s) => s[0] !== 'mine' || exlMineOn()).map((s) => '<button data-act="exl2-sort" data-v="' + s[0] + '" aria-pressed="' + (x.sort === s[0]) + '">' + s[1] + '</button>').join('') + '</div></div>';
     return h + '<div id="exl2">' + exlListHtml() + '</div>' +
-      '<p class="note exdict-note">動画は SAVAS「筋トレ辞典」と LIFE FIT「マシンの使い方」、ほかに SmartWorkout の解説ページ（外のサイト）があるものはリンク、どちらもない種目は YouTube の検索を開きます。「メニューによく出る順」は、アプリに入っている部のメニューで数えます。</p>';
+      '<p class="note exdict-note">動画は SAVAS「筋トレ辞典」と LIFE FIT「マシンの使い方」。ほかに SmartWorkout の解説ページか、YouTube にあるやり方の動画（できるだけ日本語）があるものは、そのページを開きます。どれもない種目は YouTube の検索を開きます。「メニューによく出る順」は、アプリに入っている部のメニューで数えます。</p>';
   }
   /** 種目のページの「自分の記録」（本人だけ。記録がなければ出さない） */
   function exlMineHtml(e) {
@@ -4099,7 +4107,7 @@
         '<ul class="dots"><li>メニューを開くと、動画のある種目の行に <b>' + icon('play') + 'フォーム</b> ボタンがあります。押すと<b>アプリの中で</b>動画が流れます（Instagram・YouTube。ほかのサイトの動画はそのサイトで開きます）</li>' +
         '<li>器具（ダンベル・バーベル・ケトルベル・チューブ・ベンチ・椅子など）を使う種目には <span class="gear">' + icon('menu') + 'ダンベル</span> のような目印が付きます。目印がなければ自重でできます</li>' +
         '<li>「メニュー」→ <b>「種目の動画」</b>で、<b>部位別</b>（胸・肩・背中・腕・腹・脚・尻・首・全身）に探せます。種目を押すと、動画・<b>やり方とポイント</b>・その種目が入っている今後のメニューが見られます。SAVAS・マシンの動画から登録した種目には、動画元の説明を短くまとめたものが最初から入っています</li>' +
-        '<li><b>「種目一覧」</b>（ホームのいちばん下・「種目の動画」の上）：種目辞典の約980種目を、<b>部位・器具</b>で絞ったり、<b>名前順・メニューによく出る順・自分がよくやる順</b>に並べたりできます。自分が記録したことのある種目には、記録した日数の印が付きます。種目のページには<b>自分の記録</b>（日数・最後の日・いちばん重い回）も出ます</li></ul>' +
+        '<li><b>「種目一覧」</b>（ホームのいちばん下・「種目の動画」の上）：種目辞典の約970種目を、<b>部位・器具</b>で絞ったり、<b>名前順・メニューによく出る順・自分がよくやる順</b>に並べたりできます。自分が記録したことのある種目には、記録した日数の印が付きます。種目のページには<b>自分の記録</b>（日数・最後の日・いちばん重い回）も出ます</li></ul>' +
         '<h4>登録する（主将・副主将・管理者）</h4>' +
         steps(['「メニュー」→ <b>「種目の動画」</b>→ <b>「SAVASの動画から選ぶ」</b>で、明治 SAVAS「筋トレ辞典」の動画（365本）からまとめて登録できます。同じ名前で別の動画があるものは「②」「③」が付いています。部のメニューに出てくる種目は最初から選んであります', 'ジムのマシン（チェストプレス・ラットプルダウン・レッグプレス・ハックスクワットなど37台）は <b>「マシンの動画から選ぶ」</b>で、LIFE FIT「マシンの使い方」の動画と、やり方とポイントをまとめて登録できます', '1つずつ入れるときは <b>「種目の動画を登録」</b>（「動画がまだない種目」を押すと名前が入ります）', '種目名・動画のURL・<b>部位</b>・<b>器具</b>・<b>やり方とポイント</b>（1行に1つ）を入れて保存。「SQ」などの <b>別の書き方</b> も入れておくと、その書き方のメニューにも出ます']) +
         tip('1回登録すれば、その種目が入っているメニュー（これまで・これからの全部、型も）に出ます。メニューの「トレーニング内容」で、行の頭が種目名になっていれば合います（「スクワット 5×5」もOK）。')],
@@ -4642,7 +4650,7 @@
       { who: 'player', i: 'check', t: '1セットずつ記録・前回の数字・推定1RM', p: 'やったメニューは<b>1セットずつ</b>重さと回数を入れられます。<b>前回の数字</b>がうすく出て、「前回と同じを入れる」でまとめて入ります。<b>推定1RM</b>・合計・総負荷量も出ます。' },
       { who: 'player', i: 'rank', t: '重さの目安', p: 'ベンチプレス・スクワット・デッドリフトなどは、体重から<b>基本・目標・上級</b>の目安（ExRx の基準）が出ます。' },
       { who: 'player', i: 'cal', t: '部位ごとのセット数', p: '自分のページで、<b>この7日</b>に胸・背中・脚などを何セットやったかが見られます。' },
-      { who: 'all', i: 'menu', t: '種目辞典と「種目一覧」', p: '記録の種目は約980種目の<b>辞典から選べます</b>（「ベンチ」「RDL」などの略し方でも出ます）。ホームのいちばん下の<b>「種目一覧」</b>で、部位・器具で絞ったり、自分がよくやる順に並べたりできます。' },
+      { who: 'all', i: 'menu', t: '種目辞典と「種目一覧」', p: '記録の種目は約970種目の<b>辞典から選べます</b>（「ベンチ」「RDL」などの略し方でも出ます）。ホームのいちばん下の<b>「種目一覧」</b>で、部位・器具で絞ったり、自分がよくやる順に並べたりできます。' },
       { who: 'staff', i: 'users', t: '目安に届いた人・辞典にない種目', p: 'ホームに<b>「目安に届いた人」</b>が出ます。メニューの「種目の動画」に、記録に出てくる<b>辞典にない種目</b>が出て、新しい種目として登録するか「別の書き方」にできます。' }
     ] },
     { rev: 1, date: '2026-12', title: 'やったメニューを残せるようになりました', items: [
