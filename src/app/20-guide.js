@@ -114,7 +114,7 @@
         '<li>上に<b>今週・今月</b>の回数と、週' + g + '回の連続達成。その下を3つに分けています</li>' +
         '<li><b>記録</b>：月ごとのカレンダーと履歴、免除</li>' +
         '<li><b>実績</b>：自己ベスト（通算・いちばん長い連続・いちばん多い月／週）、<b>称号のメダル</b>（全20種。押すと取った日と応援）、届いた応援</li>' +
-        '<li><b>体重</b>：体重のグラフ、目標体重、重さの目安（入力は幹部）</li></ul>'],
+        '<li><b>体重</b>（入力は幹部）：体重のグラフ、目標体重、重さの目安（ベンチプレス・スクワット・デッドリフトは ExRx の基準の 基本・目標・上級）</li></ul>'],
       ['cheer', 'all', '応援スタンプを送る', loginAll() ? '「＋」から9種類' : '「＋」から9種類。ログインなしでOK',
         steps(['ホームの<b>「最近の達成」</b>の「＋応援」、または部員ページの<b>称号</b>の下のスタンプを押す', '数字が増えれば送れています。<b>もう一度押すと取り消し</b>', '相手が通知をオンにしていれば、すぐに「応援が届きました」が届きます']) +
         tip((loginAll() ? 'ログインした人の名前で「○○さんから」と伝わります（見るだけの人は名前なし）。' : '自分の名前を選んでおくと「○○さんから」と伝わります。') + '自分あてのスタンプは押せません。')],
@@ -129,7 +129,7 @@
         '<li>フォームの動画・やり方とポイント・応援スタンプ・画面の案内は、これまでどおり使えます</li></ul>'] :
       ['new', 'all', '新しくなったところ', '画面の案内・フォーム動画・やり方とポイント',
         '<ul class="dots"><li><b>画面で案内</b>：実際の画面の上で、場所を光らせて使い方を案内します。この「使い方ガイド」の上の<b>「画面で案内を見る」</b>から、立場ごとに見られます</li>' +
-        '<li><b>フォームの動画</b>：メニューの種目の横の<b>「フォーム」</b>で、アプリの中で動画が流れます。「メニュー」→<b>「種目の動画」</b>で部位別にも探せます</li>' +
+        '<li><b>フォームの動画</b>：メニューの種目の横の<b>「フォーム」</b>で、アプリの中で動画が流れます。「メニュー」→<b>「種目の動画」</b>で部位別にも探せます。ホームのいちばん下の<b>「種目一覧」</b>なら、器具でも絞れます</li>' +
         '<li><b>やり方とポイント</b>：種目を押すと、動画と一緒に短い説明が出ます（SAVAS・LIFE FIT の説明をまとめたもの）</li>' +
         '<li><b>マシンの動画</b>：ジムのマシン37台の使い方の動画を登録できるようになりました（主将・副主将）</li>' +
         '<li><b>器具の目印</b>：ダンベル・ベンチなどを使う種目に目印。目印がなければ自重でできます</li>' +
@@ -199,7 +199,8 @@
       ['exvideo', 'all', '種目のフォーム動画', '部位別に探す・やり方とポイント・登録（主将・副主将）',
         '<ul class="dots"><li>メニューを開くと、動画のある種目の行に <b>' + icon('play') + 'フォーム</b> ボタンがあります。押すと<b>アプリの中で</b>動画が流れます（Instagram・YouTube。ほかのサイトの動画はそのサイトで開きます）</li>' +
         '<li>器具（ダンベル・バーベル・ケトルベル・チューブ・ベンチ・椅子など）を使う種目には <span class="gear">' + icon('menu') + 'ダンベル</span> のような目印が付きます。目印がなければ自重でできます</li>' +
-        '<li>「メニュー」→ <b>「種目の動画」</b>で、<b>部位別</b>（胸・肩・背中・腕・腹・脚・尻・首・全身）に探せます。種目を押すと、動画・<b>やり方とポイント</b>・その種目が入っている今後のメニューが見られます。SAVAS・マシンの動画から登録した種目には、動画元の説明を短くまとめたものが最初から入っています</li></ul>' +
+        '<li>「メニュー」→ <b>「種目の動画」</b>で、<b>部位別</b>（胸・肩・背中・腕・腹・脚・尻・首・全身）に探せます。種目を押すと、動画・<b>やり方とポイント</b>・その種目が入っている今後のメニューが見られます。SAVAS・マシンの動画から登録した種目には、動画元の説明を短くまとめたものが最初から入っています</li>' +
+        '<li><b>「種目一覧」</b>（ホームのいちばん下・「種目の動画」の上）：種目辞典の約980種目を、<b>部位・器具</b>で絞ったり、<b>名前順・メニューによく出る順・自分がよくやる順</b>に並べたりできます。自分が記録したことのある種目には、記録した日数の印が付きます。種目のページには<b>自分の記録</b>（日数・最後の日・いちばん重い回）も出ます</li></ul>' +
         '<h4>登録する（主将・副主将・管理者）</h4>' +
         steps(['「メニュー」→ <b>「種目の動画」</b>→ <b>「SAVASの動画から選ぶ」</b>で、明治 SAVAS「筋トレ辞典」の動画（365本）からまとめて登録できます。同じ名前で別の動画があるものは「②」「③」が付いています。部のメニューに出てくる種目は最初から選んであります', 'ジムのマシン（チェストプレス・ラットプルダウン・レッグプレス・ハックスクワットなど37台）は <b>「マシンの動画から選ぶ」</b>で、LIFE FIT「マシンの使い方」の動画と、やり方とポイントをまとめて登録できます', '1つずつ入れるときは <b>「種目の動画を登録」</b>（「動画がまだない種目」を押すと名前が入ります）', '種目名・動画のURL・<b>部位</b>・<b>器具</b>・<b>やり方とポイント</b>（1行に1つ）を入れて保存。「SQ」などの <b>別の書き方</b> も入れておくと、その書き方のメニューにも出ます']) +
         tip('1回登録すれば、その種目が入っているメニュー（これまで・これからの全部、型も）に出ます。メニューの「トレーニング内容」で、行の頭が種目名になっていれば合います（「スクワット 5×5」もOK）。')],
@@ -628,7 +629,7 @@
     }
     tip.style.left = tx / k + 'px'; tip.style.top = ty / k + 'px';
   }
-  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__tourEl = () => TOUR && TOUR.el; window.__clipCacheClear = () => { S.clipCache = {}; S.clipErr = {}; }; window.__guideOpen = (i, fakePush) => { if (fakePush && !PUSH.endpoint) PUSH.endpoint = 'https://example.invalid/dev'; openGuide(i); return guideList().length; }; window.__setupOpen = (i) => { openSetup(() => {}); if (SETUP && i) setupGo(i); return SETUP ? SETUP.list.length : 0; }; window.__clipThumbReset = () => { S.clipThumb = {}; THUMB.asked = {}; }; window.__api = (op, payload, opt) => api(op, payload, opt); window.__net = () => ({ n: NET.n, bg: NET.bg, q: NET.q.length }); window.__render = () => { const t = performance.now(); render(); return performance.now() - t; }; window.__reload = async () => { await loadState(); render(); }; window.__wkFromMenu = (t, d) => wkFromMenu(t, d); window.__lastLoadAgo = (ms) => { S.lastLoad = Date.now() - ms; }; window.__camState = () => ({ stream: !!CAM.stream, live: !!(CAM.stream && CAM.stream.getTracks().some((t) => t.readyState === 'live')), paused: !!document.querySelector('[data-act="cam-resume"]') }); } // 開発時のテスト用
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__tourEl = () => TOUR && TOUR.el; window.__clipCacheClear = () => { S.clipCache = {}; S.clipErr = {}; }; window.__guideOpen = (i, fakePush) => { if (fakePush && !PUSH.endpoint) PUSH.endpoint = 'https://example.invalid/dev'; openGuide(i); return guideList().length; }; window.__setupOpen = (i) => { openSetup(() => {}); if (SETUP && i) setupGo(i); return SETUP ? SETUP.list.length : 0; }; window.__clipThumbReset = () => { S.clipThumb = {}; THUMB.asked = {}; }; window.__api = (op, payload, opt) => api(op, payload, opt); window.__net = () => ({ n: NET.n, bg: NET.bg, q: NET.q.length }); window.__render = () => { const t = performance.now(); render(); return performance.now() - t; }; window.__reload = async () => { await loadState(); render(); }; window.__wkFromMenu = (t, d) => wkFromMenu(t, d); window.__wkToEx = (x) => wkToEx(x); window.__wkFromEx = (x) => wkFromEx(x); window.__wk1rm = (w, r) => { const v = wk1rm(w, r); return v ? wkKg(v) : null; }; window.__wkTotals = (x) => wkTotals(x); window.__wkLines = (x) => wkLinesText(x); window.__lastLoadAgo = (ms) => { S.lastLoad = Date.now() - ms; }; window.__camState = () => ({ stream: !!CAM.stream, live: !!(CAM.stream && CAM.stream.getTracks().some((t) => t.readyState === 'live')), paused: !!document.querySelector('[data-act="cam-resume"]') }); } // 開発時のテスト用
   function endTour(done) {
     if (!TOUR) return;
     const t = TOUR; TOUR = null;
@@ -736,8 +737,15 @@
   // ---------- 新しくなったこと（2.28.1）：本番に新しい機能を出したとき、前から使っている人に1回だけ知らせる ----------
   // 新しい機能を出すたびに NEWS の先頭に1つ足して NEWS_REV を上げる。はじめて使う人（紹介を見る人）には出さない
   // who：'player'＝選手だけ・'staff'＝幹部だけ・'all'＝全員（見るだけの人を除く）
-  const NEWS_REV = 1;
+  const NEWS_REV = 2;
   const NEWS = [
+    { rev: 2, date: '2026-12', title: 'やったメニューと種目辞典が新しくなりました', items: [
+      { who: 'player', i: 'check', t: '1セットずつ記録・前回の数字・推定1RM', p: 'やったメニューは<b>1セットずつ</b>重さと回数を入れられます。<b>前回の数字</b>がうすく出て、「前回と同じを入れる」でまとめて入ります。<b>推定1RM</b>・合計・総負荷量も出ます。' },
+      { who: 'player', i: 'rank', t: '重さの目安', p: 'ベンチプレス・スクワット・デッドリフトなどは、体重から<b>基本・目標・上級</b>の目安（ExRx の基準）が出ます。' },
+      { who: 'player', i: 'cal', t: '部位ごとのセット数', p: '自分のページで、<b>この7日</b>に胸・背中・脚などを何セットやったかが見られます。' },
+      { who: 'all', i: 'menu', t: '種目辞典と「種目一覧」', p: '記録の種目は約980種目の<b>辞典から選べます</b>（「ベンチ」「RDL」などの略し方でも出ます）。ホームのいちばん下の<b>「種目一覧」</b>で、部位・器具で絞ったり、自分がよくやる順に並べたりできます。' },
+      { who: 'staff', i: 'users', t: '目安に届いた人・辞典にない種目', p: 'ホームに<b>「目安に届いた人」</b>が出ます。メニューの「種目の動画」に、記録に出てくる<b>辞典にない種目</b>が出て、新しい種目として登録するか「別の書き方」にできます。' }
+    ] },
     { rev: 1, date: '2026-12', title: 'やったメニューを残せるようになりました', items: [
       { who: 'player', i: 'plus', t: 'やったメニューを残せます（任意）', p: '今日の動画を出したあと、ホームに<b>「今日やったメニューも記録しますか？」</b>が出ます。種目・重さ・回数・セットを入れられます。入れなくても「実施した」は動画で付きます。見られるのは<b>自分と幹部だけ</b>です。' }
     ] }

@@ -1,0 +1,102 @@
+# 種目辞典：肩（プレス・レイズ・リアデルト・アップライトロウ・ローテーターカフ）
+
+# ---- プレス ----
+ミリタリープレス | Barbell Overhead Press | オーバーヘッドプレス,OHP,スタンディングショルダープレス,ミリタリー,ミリタリープレス（スタンディング） | 肩,腕 | バーベル | sv:ミリタリープレス(スタンディング) | shoulders/barbell-overhead-press
+シーテッドバーベルショルダープレス | Seated Barbell Shoulder Press | バーベルショルダープレス,シーテッドショルダープレス,ショルダープレス（シーテッド） | 肩,腕 | バーベル,ベンチ | sv:ショルダープレス(シーテッド) | shoulders/seated-barbell-shoulder-press
+ビハインドネックプレス | Behind-the-Neck Press | ショルダープレス（ビハインドネック）,バックプレス | 肩 | バーベル,ベンチ | sv:ショルダープレス(ビハインドネック) | shoulders/barbell-behind-neck-shoulder-press
+ダンベルショルダープレス | Dumbbell Shoulder Press | DBショルダープレス,シーテッドダンベルショルダープレス | 肩,腕 | ダンベル,ベンチ | sv:ダンベルショルダープレス | shoulders/seated-dumbbell-shoulder-press
+スタンディングダンベルショルダープレス | Standing Dumbbell Shoulder Press |  | 肩,腕 | ダンベル |  | shoulders/standing-dumbbell-shoulder-press
+オルタネイトダンベルショルダープレス | Alternating Dumbbell Shoulder Press | ショルダープレス（オルタネイト） | 肩 | ダンベル,ベンチ | sv:ショルダープレス(オルタネイト)
+ワンアームダンベルショルダープレス | Single-Arm Dumbbell Shoulder Press | ショルダープレス（1アーム）,片手ショルダープレス | 肩,腕 | ダンベル | sv:ショルダープレス(1アーム) | shoulders/one-arm-shoulder-press-dumbbell
+アーノルドプレス | Arnold Press |  | 肩 | ダンベル,ベンチ | sv:アーノルドプレス | shoulders/seated-arnold-dumbbell-press
+マシンショルダープレス | Machine Shoulder Press | ショルダープレス,ショルダープレス（マシン） | 肩,腕 | マシン | lf:ショルダープレス | shoulders/machine-shoulder-press
+スミスマシンショルダープレス | Smith Machine Shoulder Press | スミスショルダープレス | 肩,腕 | スミスマシン,ベンチ |  | shoulders/smith-shoulder-press
+ケトルベルショルダープレス | Kettlebell Shoulder Press | KBショルダープレス,KBショルダープレス（2アーム） | 肩 | ケトルベル | sv:KBショルダープレス(2アーム)
+ワンアームケトルベルプレス | Single-Arm Kettlebell Press | KBショルダープレス（1アーム）,KBワンアームプレス | 肩 | ケトルベル | sv:KBショルダープレス(1アーム) | shoulders/one-arm-kettlebell-overhead-press
+ケトルベルボトムアッププレス | Kettlebell Bottoms-Up Press | ボトムアッププレス | 肩 | ケトルベル |
+ランドマインプレス | Landmine Press |  | 肩,胸 | ランドマイン |  | shoulders/landmine-press
+ハーフニーリングランドマインプレス | Half-Kneeling Landmine Press | 片膝ランドマインプレス | 肩,腹 | ランドマイン |  | shoulders/one-arm-landmine-half-kneeling-shoulder-press
+Zプレス | Z Press |  | 肩,腹 | バーベル |  | shoulders/barbell-z-press
+ブラッドフォードプレス | Bradford Press | | 肩 | バーベル |
+チューブショルダープレス | Band Shoulder Press |  | 肩 | チューブ |  | shoulders/band-shoulder-press
+カール&プレス | Curl to Press | | 肩,腕 | ダンベル,ベンチ | sv:カール&プレス
+パイクプッシュアップ | Pike Push-Up |  | 肩,腕 | 椅子 | sv:パイクプッシュアップ | shoulders/pike-push-up-on-bench
+ハンドスタンドプッシュアップ | Handstand Push-Up | 逆立ち腕立て,HSPU | 肩,腕 |  |  | shoulders/handstand-push-up
+フロアスライドプッシュアップ | Floor Slide Push-Up | | 肩,胸 | | sv:フロアスライドプッシュアップ
+ハンドスタンドホールド | Handstand Hold | 逆立ち,倒立 | 肩,腹 |  |  | shoulders/handstand-hold
+ウォールウォーク | Wall Walk | | 肩,腹 | |
+# ---- サイドレイズ ----
+サイドレイズ | Dumbbell Lateral Raise | ラテラルレイズ,ダンベルサイドレイズ,ダンベルラテラルレイズ | 肩 | ダンベル | sv:ラテラルレイズ | shoulders/dumbbell-lateral-raise
+ワンアームサイドレイズ | Single-Arm Lateral Raise | ラテラルレイズ（1アーム）,片手サイドレイズ | 肩 | ダンベル | sv:ラテラルレイズ(1アーム) | shoulders/one-arm-dumbbell-lateral-raise
+オルタネイトサイドレイズ | Alternating Lateral Raise | ラテラルレイズ（オルタネイト） | 肩 | ダンベル | sv:ラテラルレイズ(オルタネイト)
+シーテッドサイドレイズ | Seated Lateral Raise | シーティッドラテラルレイズ | 肩 | ダンベル,ベンチ | sv:シーティッドラテラルレイズ | shoulders/dumbbell-seated-lateral-raise
+インクラインサイドレイズ | Incline Lateral Raise | インクラインラテラルレイズ,ライイングサイドレイズ | 肩 | ダンベル,ベンチ | sv:インクラインラテラルレイズ | shoulders/one-arm-dumbbell-incline-lateral-raise
+プローンサイドレイズ | Prone Lateral Raise | プローンラテラルレイズ | 肩 | ダンベル,ベンチ | sv:プローンラテラルレイズ
+リーニングサイドレイズ | Leaning Lateral Raise |  | 肩 | ダンベル |  | shoulders/dumbbell-lean-away-lateral-raise
+チューブサイドレイズ | Band Lateral Raise | チューブラテラルレイズ | 肩 | チューブ | sv:チューブラテラルレイズ | shoulders/band-lateral-raise
+ケーブルサイドレイズ | Cable Lateral Raise | ケーブルラテラルレイズ | 肩 | ケーブル |  | shoulders/cable-lateral-raise
+マシンサイドレイズ | Machine Lateral Raise | ラテラルレイズ（マシン） | 肩 | マシン | lf:ラテラルレイズ（マシン） | shoulders/machine-lateral-raise
+# ---- フロントレイズ ----
+フロントレイズ | Barbell Front Raise | バーベルフロントレイズ | 肩 | バーベル | sv:フロントレイズ | shoulders/barbell-front-raise
+ダンベルフロントレイズ | Dumbbell Front Raise |  | 肩 | ダンベル | sv:フロントレイズ② | shoulders/front-raises-dumbbell
+オルタネイトフロントレイズ | Alternating Dumbbell Front Raise |  | 肩 | ダンベル | sv:オルタネイトフロントレイズ | shoulders/dumbbell-alternate-front-raise
+オルタネイトフロントレイズ（キープ） | Alternating Front Raise with Hold | オルタネイトフロントレイズ（ストップ・アバーブ） | 肩 | ダンベル | sv:オルタネイトフロントレイズ(ストップ・アバーブ)
+シーテッドフロントレイズ | Seated Front Raise | シーティッドフロントレイズ | 肩 | ダンベル,ベンチ | sv:シーティッドフロントレイズ
+インクラインフロントレイズ | Incline Front Raise | | 肩 | ダンベル,ベンチ | sv:インクラインフロントレイズ
+プレートフロントレイズ | Plate Front Raise |  | 肩 | プレート |  | shoulders/plate-front-raise
+ケーブルフロントレイズ | Cable Front Raise |  | 肩 | ケーブル |  | shoulders/cable-front-raise
+プレートローテーション | Plate Rotation | | 肩 | プレート | sv:プレートローテーション
+デルトイド&バイセップス | Deltoid and Biceps Press-Out | | 肩,腕 | ダンベル | sv:デルトイド&バイセップス
+ピークコントラクトショルダー | Isometric Shoulder Raise | ピークコントラクト・ショルダー | 肩 | | sv:ピークコントラクト・ショルダー
+# ---- リアデルト ----
+リアレイズ | Bent-Over Rear Delt Raise | リアデルトレイズ,ベントオーバーリアレイズ,リアラテラルレイズ | 肩,背中 | ダンベル | sv:リアレイズ | shoulders/bent-over-dumbbell-lateral-raise
+シーテッドリアレイズ | Seated Rear Delt Raise | シーティッドリアレイズ | 肩 | ダンベル,ベンチ | sv:シーティッドリアレイズ | shoulders/seated-bent-over-dumbbell-lateral-raise
+インクラインリアレイズ | Incline Rear Delt Raise | | 肩 | ダンベル,ベンチ | sv:インクラインリアレイズ
+ライイングリアレイズ | Side-Lying Rear Delt Raise | ライイングリアレイズ（側臥位） | 肩 | ダンベル,ベンチ | sv:ライイングリアレイズ(側臥位)
+リバースフライ | Bent-Over Reverse Fly | ダンベルリバースフライ | 肩,背中 | ダンベル | sv:リバースフライ
+マシンリアデルトフライ | Machine Rear Delt Fly | リアデルト,リバースペックフライ,マシンリバースフライ | 肩,背中 | マシン | lf:リアデルト | shoulders/machine-reverse-flyes
+ケーブルリアデルトフライ | Cable Rear Delt Fly | ケーブルリアレイズ,ケーブルリバースフライ | 肩 | ケーブル |  | shoulders/cable-rear-delt-fly-(reverse-fly)
+フェイスプル | Cable Face Pull | ケーブルフェイスプル,ロープフェイスプル | 肩,背中 | ケーブル |  | shoulders/cable-face-pull
+チューブフェイスプル | Band Face Pull |  | 肩,背中 | チューブ | sv:フェイスプル | shoulders/banded-face-pull
+# ---- アップライトロウ ----
+アップライトロウ | Barbell Upright Row | アップライトロー,バーベルアップライトロウ | 肩 | バーベル | sv:アップライトロウ | shoulders/barbell-shoulder-grip-upright-row
+ダンベルアップライトロウ | Dumbbell Upright Row |  | 肩 | ダンベル | sv:ダンベルアップライトロウ | shoulders/dumbbell-upright-row
+ケトルベルアップライトロウ | Kettlebell Upright Row | KBアップライトロウ | 肩 | ケトルベル | sv:KBアップライトロウ
+ケーブルアップライトロウ | Cable Upright Row |  | 肩 | ケーブル |  | shoulders/cable-upright-row
+スミスマシンアップライトロウ | Smith Machine Upright Row |  | 肩 | スミスマシン |  | shoulders/smith-machine-upright-row
+# ---- そのほか ----
+キューバンプレス | Cuban Press |  | 肩 | ダンベル |  | shoulders/standing-cuban-press
+ケトルベルハロ | Kettlebell Halo | ハロ | 肩 | ケトルベル |  | shoulders/kettlebell-around-the-head-rotation
+オーバーヘッドキャリー | Overhead Carry | ウェイターウォーク | 肩,腹 | ケトルベル |
+# ---- ローテーターカフ ----
+エクスターナルローテーション | Side-Lying Dumbbell External Rotation | ダンベルエクスターナルローテーション,外旋 | 肩 | ダンベル,ベンチ | sv:エクスターナルローテーション
+チューブエクスターナルローテーション | Band External Rotation | チューブ外旋 | 肩 | チューブ | sv:エクスターナルローテーション②
+チューブエクスターナルローテーション（2nd） | Band External Rotation at 90 Degrees | エクスターナルローテーション（2ndポジション） | 肩 | チューブ | sv:エクスターナルローテーション(2ndポジション)
+ダンベルエクスターナルローテーション（2nd） | Dumbbell External Rotation at 90 Degrees | | 肩 | ダンベル | sv:エクスターナルローテーション(2ndポジション)②
+ケーブルエクスターナルローテーション | Cable External Rotation | ケーブル外旋 | 肩 | ケーブル |  | back/cable-external-rotation
+チューブインターナルローテーション | Band Internal Rotation | インターナルローテーション,内旋 | 肩 | チューブ | sv:インターナルローテーション
+ダンベルインターナルローテーション | Side-Lying Dumbbell Internal Rotation | | 肩 | ダンベル,ベンチ | sv:インターナルローテーション②
+スケアクロウ（4モーション） | Scarecrow Four Motions | | 肩,背中 | | sv:スケアクロウ(4モーション)
+スケアクロウ（6モーション） | Scarecrow Six Motions | | 肩,背中 | | sv:スケアクロウ(6モーション)
+フルカン | Band Full Can Raise | フルカンエクササイズ | 肩 | チューブ | sv:フルカンエクササイズ
+セラタスパンチ | Band Serratus Punch | セラタスアンテリア | 胸,肩 | チューブ | sv:セラタスアンテリア
+# ---- 追加：バリエーション ----
+ニュートラルグリップダンベルショルダープレス | Neutral-Grip Dumbbell Shoulder Press |  | 肩,腕 | ダンベル,ベンチ |  | shoulders/seated-shoulder-press-neutral-grip
+ケトルベルプッシュプレス | Kettlebell Push Press | | 肩,脚 | ケトルベル |
+ダンベルZプレス | Dumbbell Z Press | | 肩,腹 | ダンベル |
+マシンショルダープレス（アイソラテラル） | Iso-Lateral Shoulder Press | | 肩,腕 | マシン |
+ケーブルYレイズ | Cable Y Raise |  | 肩 | ケーブル |  | shoulders/cable-y-raise
+インクラインYレイズ | Incline Dumbbell Y Raise | | 肩,背中 | ダンベル,ベンチ |
+ビハインドバックケーブルサイドレイズ | Behind-the-Back Cable Lateral Raise | | 肩 | ケーブル |
+6ウェイレイズ | 6-Way Shoulder Raise | | 肩 | ダンベル |
+ハンマーグリップフロントレイズ | Hammer-Grip Front Raise | | 肩 | ダンベル |
+チューブフロントレイズ | Band Front Raise | | 肩 | チューブ |
+ハンドスタンドウォーク | Handstand Walk | 逆立ち歩き | 肩,腹 | |
+ケトルベルアーノルドプレス | Kettlebell Arnold Press | | 肩 | ケトルベル |
+ケーブルショルダープレス | Cable Shoulder Press | | 肩,腕 | ケーブル |
+ダンベルオーバーヘッドキャリー | Dumbbell Overhead Carry | | 肩,腹 | ダンベル |
+ケトルベルフィギュアエイト | Kettlebell Figure Eight | | 全身 | ケトルベル |
+ハーフニーリングダンベルプレス | Half-Kneeling Dumbbell Press |  | 肩,腹 | ダンベル |  | shoulders/dumbbell-half-kneeling-shoulder-press
+スカプションレイズ | Dumbbell Scaption Raise | | 肩 | ダンベル |
+プレートハロ | Plate Halo | | 肩 | プレート |
+ケトルベルシーソープレス | Kettlebell See-Saw Press | | 肩 | ケトルベル |

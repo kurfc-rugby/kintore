@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.28.1';
+  const VERSION = '2.29.0';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -952,6 +952,7 @@
     if (isNow) h += feedBlock();
     if (S.kind === 'month') h += awardsBlock(cur.rows, pre.rows, p, isNow);
     h += '<a class="to-stats" href="#rank" data-act="to-stats">' + icon('rank') + '<span><b>くわしい分析</b><small>FW対BK・ポジション別・達成率の分布' + (S.kind === 'month' ? '・週ごとの達成' : '') + '</small></span>' + icon('next') + '</a>';
+    h += '<a class="to-stats exl-link" href="#exlist">' + icon('menu') + '<span><b>種目一覧</b><small>約980種目のフォームの動画・やり方を、部位・器具で探す</small></span>' + icon('next') + '</a>';
     return h;
   }
 
@@ -1700,14 +1701,17 @@
       '<text x="' + (W - 2) + '" y="16" class="ax" text-anchor="end">' + cmax + '回</text></svg>' +
       '<p class="note">棒＝その月の実施回数、線＝その月に測った体重の平均。</p>';
   }
-  /** 種目ごとの重さの目安（最新の体重 × 倍率。2.5kg きざみ） */
+  /** 種目ごとの重さの目安（2.29.0）：ベンチプレス・スクワット・デッドリフトは ExRx の基準（18〜39歳の男性）で、最新の体重の 基本・目標・上級。
+   *  ほかの種目は部で決めた体重×倍率（2.5kg きざみ）。自己ベストのカード（16-workout.js）・サーバーの「目安に届いた人」と同じ */
   function liftBlock(w) {
-    const list = (S.data.liftRatios || []);
-    if (!w || !list.length) return '';
-    const kg = (r) => Math.round(w * r / 2.5) * 2.5;
-    return '<h3 class="sub3">重さの目安<small>体重 ' + w + 'kg × 倍率</small></h3><ul class="lifts">' + list.map((x) =>
-      '<li><span class="lf-n">' + esc(x.name) + '</span><span class="lf-v"><b class="num">' + kg(x.ratio) + '</b>kg</span><small>×' + x.ratio + '</small></li>').join('') + '</ul>' +
-      '<p class="note">部で決めた「体重に対する倍率」から出した目安です（1回を上げる重さ）。無理はせず、フォームを優先してください。</p>';
+    if (!w) return '';
+    const own = wkOwnLifts(), kg = (r) => Math.round(w * r / 2.5) * 2.5;
+    return '<h3 class="sub3">重さの目安<small>体重 ' + w + 'kg のとき・1回を上げる重さ</small></h3>' +
+      '<table class="lvtab"><thead><tr><th></th>' + L.EXRX_LV.map((x, i) => '<th' + (i === 1 ? ' class="mid"' : '') + '>' + x + '</th>').join('') + '</tr></thead><tbody>' +
+      L.EXRX_LIFTS.map((n) => '<tr><th>' + n + '</th>' + L.exrxLevels(n, w).map((v, i) => '<td' + (i === 1 ? ' class="mid"' : '') + '><b class="num">' + v + '</b>kg</td>').join('') + '</tr>').join('') + '</tbody></table>' +
+      (own.length ? '<ul class="lifts">' + own.map((x) =>
+        '<li><span class="lf-n">' + esc(x.name) + '</span><span class="lf-v"><b class="num">' + kg(x.ratio) + '</b>kg</span><small>体重×' + x.ratio + '</small></li>').join('') + '</ul>' : '') +
+      '<p class="note">ベンチプレス・スクワット・デッドリフトは、ExRx（18〜39歳の男性）の基準です（基本＝初心者・目標＝中級・上級＝上級）。' + (own.length ? 'ほかの種目は、部で決めた体重×倍率です。' : '') + '無理はせず、フォームを優先してください。</p>';
   }
   function bodyBlock(m) {
     const list = bodyOf(m.id), staff = can('body');
@@ -1989,28 +1993,38 @@
     return exCache.out;
   }
   /** メニューに動画があるか（メニューそのものの動画か、内容に動画のある種目が入っている） */
-  function hasVideo(w) { return !!(w.video || L.exInText(exList(), w.content).length); }
+  function hasVideo(w) { return !!(w.video || L.exInText(exMenuList(), w.content).length); }
   function vtagHtml(w) { return hasVideo(w) ? '<span class="vtag">' + icon('play') + '動画</span>' : ''; }
-  /** 「トレーニング内容」を1行ずつ。動画のある種目には、その行に「フォーム」ボタン */
+  /** 1行の中の種目の書き方：「/」「、」区切りに加えて、かっこの中も（「Tバーロー(ベントオーバーロー)」→ Tバーロー・ベントオーバーロー） */
+  function exTokens(parts) {
+    const out = [];
+    parts.forEach((p) => { out.push(p); (p.match(/[（(]([^）)]+)[）)]/g) || []).forEach((m) => out.push(m.slice(1, -1).trim())); });
+    return out;
+  }
+  /** 「トレーニング内容」を1行ずつ。動画（SAVAS・LIFE FIT・部で登録）か SmartWorkout の解説がある種目には、その行に「フォーム」ボタン（2.29.0：種目辞典も使う） */
   function contentHtml(text) {
-    const ex = exList();
+    const ex = exMenuList();
     const lines = L.exLines(text).filter((l) => l.line.trim());
-    if (!ex.length || !lines.some((l) => l.parts.some((p) => L.exMatch(ex, p)))) return '<p class="pre">' + nl2br(text) + '</p>';
+    if (!ex.length || !lines.some((l) => exTokens(l.parts).some((p) => L.exMatch(ex, p)))) return '<p class="pre">' + nl2br(text) + '</p>';
     return '<ul class="exlines">' + lines.map((l) => {
       const hit = [];
-      l.parts.forEach((p) => { const x = L.exMatch(ex, p); if (x && hit.indexOf(x) < 0) hit.push(x); });
+      exTokens(l.parts).forEach((p) => { const x = L.exMatch(ex, p); if (x && hit.indexOf(x) < 0) hit.push(x); });
       const gs = []; hit.forEach((x) => (x.gear || []).forEach((g) => { if (gs.indexOf(g) < 0) gs.push(g); }));
-      return '<li><span>' + esc(l.line.trim()) + (gs.length ? ' ' + gearTag(gs) : '') + '</span>' + hit.map((x) => '<a class="exbtn" href="' + esc(x.video) + '" target="_blank" rel="noopener noreferrer" data-act="ex-play" data-name="' + esc(x.name) + '" aria-label="' + esc(x.name) + 'のフォーム動画を見る">' + icon('play') + (hit.length > 1 ? esc(x.name) : 'フォーム') + '</a>').join('') + '</li>';
+      return '<li><span>' + esc(l.line.trim()) + (gs.length ? ' ' + gearTag(gs) : '') + '</span>' + hit.map((x) => {
+        const label = hit.length > 1 ? esc(x.name) : 'フォーム';
+        return x.video ? '<a class="exbtn" href="' + esc(x.video) + '" target="_blank" rel="noopener noreferrer" data-act="ex-play" data-name="' + esc(x.name) + '" aria-label="' + esc(x.name) + 'のフォーム動画を見る">' + icon('play') + label + '</a>' :
+          '<a class="exbtn sw" href="' + esc(x.sw) + '" target="_blank" rel="noopener noreferrer" aria-label="' + esc(x.name) + 'の解説（SmartWorkout）を開く">' + icon('link') + label + '</a>';
+      }).join('') + '</li>';
     }).join('') + '</ul>';
   }
   /** メニューや型に出てくるのに、まだ動画が登録されていない種目（登録の候補） */
   function exMissing() {
-    const d = S.data, ex = exList(), seen = {}, out = [];
+    const d = S.data, ex = exMenuList(), seen = {}, out = [];
     d.menus.filter((w) => w.date >= L.addDays(d.today, -28)).concat(d.templates || [], d.selfRecs || []).forEach((w) => {
       L.exLines(w.content).forEach((l) => l.parts.forEach((p) => {
         const name = p.replace(/[\s　]*[\d０-９].*$/, '').replace(/[（(].*$/, '').trim();
         const k = L.exKey(name);
-        if (!name || name.length > 20 || seen[k] || L.exMatch(ex, name)) return;
+        if (!name || name.length > 20 || seen[k] || L.exMatch(ex, p) || L.exMatch(ex, name)) return;
         seen[k] = 1; out.push(name);
       }));
     });
@@ -2019,7 +2033,8 @@
   // 部位（筋トレ辞典の部位別にならう。ラグビー部なので「首」も）
   const EX_PARTS = ['胸', '肩', '背中', '腕', '腹', '脚', '尻', '首', '全身'];
   // 器具（空なら自重）。器具を使う種目には目印を付ける
-  const EX_GEAR = ['ダンベル', 'バーベル', 'ケトルベル', 'バランスボール', 'チューブ', 'メディシンボール', 'マシン', '鉄棒', 'ベンチ', '椅子', 'プレート', '台', 'テーブル', 'タオル', 'ロープ'];
+  const EX_GEAR = ['ダンベル', 'バーベル', 'ケトルベル', 'バランスボール', 'チューブ', 'メディシンボール', 'マシン', '鉄棒', 'ベンチ', '椅子', 'プレート', '台', 'テーブル', 'タオル', 'ロープ',
+    'ケーブル', 'スミスマシン', 'EZバー', 'ランドマイン', 'トラップバー', 'サスペンション', 'アブローラー', 'ディップスタンド', 'スレッド', 'サンドバッグ', 'タイヤ']; // 2.29.0：種目辞典の器具（Code.gs・dev/exdict-build.js と同じ）
   function gearTag(g) { return g && g.length ? '<span class="gear" title="器具を使う">' + icon('menu') + g.map(esc).join('・') + '</span>' : ''; }
   /** 種目のライブラリの分け方から、部位の見当をつける（登録画面の最初の値） */
   function guessParts(name) {
@@ -2034,33 +2049,32 @@
     }
     return /首/.test(name) ? ['首'] : [];
   }
-  function exLibRow(x) {
-    const pts = (x.points || '').split('\n')[0];
-    return '<li><button class="exlib-v" data-act="ex-open" data-id="' + x.id + '"><span class="exlib-play">' + icon('play') + '</span><span class="exlib-t"><b>' + esc(x.name) + '</b>' +
-      (x.parts.length || (x.gear || []).length ? '<span class="exparts">' + x.parts.map((p) => '<i>' + p + '</i>').join('') + gearTag(x.gear) + '</span>' : '') +
-      (pts ? '<small>' + esc(pts) + '</small>' : '') + '</span>' + icon('next') + '</button></li>';
-  }
+  /** 種目の動画（2.29.0）：部で登録した種目＋種目辞典の約980種目を、だれでも探して見られる。幹部は登録・まとめて登録・辞典にない種目の整理 */
   function vExercises() {
     if (!CAT) loadCat();
-    const ex = exList(), staff = can('menu');
-    let h = staff ? '<div class="toolbar"><button class="btn primary" data-act="ex-new">' + icon('plus') + '種目の動画を登録</button><button class="btn" data-act="sv-open" data-v="savas">' + icon('play') + 'SAVASの動画から選ぶ</button><button class="btn" data-act="sv-open" data-v="lifefit">' + icon('play') + 'マシンの動画から選ぶ</button></div>' : '';
+    if (!DICT) loadDict();
+    const staff = can('menu');
+    let h = staff ? '<div class="toolbar"><button class="btn primary" data-act="ex-new">' + icon('plus') + '種目を登録</button><button class="btn" data-act="sv-open" data-v="savas">' + icon('play') + 'SAVASの動画から選ぶ</button><button class="btn" data-act="sv-open" data-v="lifefit">' + icon('play') + 'マシンの動画から選ぶ</button></div>' : '';
     if (staff) {
       const miss = exMissing();
-      if (miss.length) h += '<details class="block exmiss"><summary class="block-h"><h2>動画がまだない種目</h2><span class="count">' + miss.length + '</span></summary><div class="chips wrap">' +
+      if (miss.length) h += '<details class="block exmiss"><summary class="block-h"><h2>動画がまだない種目</h2><span class="count">' + miss.length + '</span></summary><p class="note">メニューに出てくるのに、部の動画も辞典の動画もない種目です。</p><div class="chips wrap">' +
         miss.map((n) => '<button class="chip-btn" data-act="ex-new" data-v="' + esc(n) + '">' + icon('plus') + esc(n) + '</button>').join('') + '</div></details>';
+      h += exUnknownHtml();
     }
-    if (!ex.length) return h + emptyState('play', 'まだ種目の動画がありません', staff ? '種目ごとにフォームの見本の動画を1回登録すると、その種目が入っているメニューすべてに「フォーム」ボタンが出ます。「SAVASの動画から選ぶ」「マシンの動画から選ぶ」でまとめて登録できます。' : '主将・副主将が登録すると、ここと各メニューに出ます。');
-    // 部位別：使われている部位だけチップに出す
+    h += '<a class="to-stats exl-link" href="#exlist">' + icon('menu') + '<span><b>種目一覧</b><small>約' + (DICT ? Math.floor(DICT.length / 10) * 10 : 980) + '種目を部位・器具で絞って、並べ替えて見る</small></span>' + icon('next') + '</a>';
+    // 探す・部位で絞る（部位の数は、部で登録した種目＋辞典）
+    const ex = DICT ? exEntries() : exList().map((x) => exEntry(x, null));
     const count = {}; ex.forEach((x) => x.parts.forEach((p) => { count[p] = (count[p] || 0) + 1; }));
     const parts = EX_PARTS.filter((p) => count[p]);
     if (S.exPart && !count[S.exPart]) S.exPart = '';
+    h += '<div class="fbar exq-bar"><input type="search" class="search exq" data-act-input="ex-q" value="' + esc(S.exQ || '') + '" placeholder="種目名・略語で探す（例：ベンチ、RDL、懸垂）" aria-label="種目を探す"></div>';
     if (parts.length) h += '<div class="fbar"><div class="seg small exparts-bar" role="group" aria-label="部位別">' +
       '<button data-act="ex-part" data-v="" aria-pressed="' + !S.exPart + '">すべて</button>' +
       parts.map((p) => '<button data-act="ex-part" data-v="' + p + '" aria-pressed="' + (S.exPart === p) + '">' + p + '<small>' + count[p] + '</small></button>').join('') + '</div></div>';
-    if (S.exPart) return h + '<ul class="exlib">' + ex.filter((x) => x.parts.indexOf(S.exPart) >= 0).map(exLibRow).join('') + '</ul>';
-    // すべて：いちばん初めの部位ごとに見出し（部位なしは最後）
-    const groups = EX_PARTS.map((p) => [p, ex.filter((x) => x.parts[0] === p)]).concat([['そのほか', ex.filter((x) => !x.parts.length)]]).filter((g) => g[1].length);
-    return h + groups.map((g) => (groups.length > 1 ? '<h2 class="dayhead">' + g[0] + '</h2>' : '') + '<ul class="exlib">' + g[1].map(exLibRow).join('') + '</ul>').join('');
+    if (!ex.length && !DICT) return h + emptyState('play', '種目を読み込んでいます', '');
+    return h + '<div id="exl">' + exlHtml() + '</div>' +
+      '<p class="note exdict-note">種目辞典は部で作った約' + (DICT ? Math.floor(DICT.length / 10) * 10 : 980) + '種目の一覧です。動画は SAVAS「筋トレ辞典」と LIFE FIT「マシンの使い方」、ほかに SmartWorkout の解説ページ（外のサイト）があるものはリンク、どちらもない種目は YouTube の検索を開きます。' +
+      (staff ? '部で動画ややり方を決めたい種目は「部の種目として登録」してください（動画は任意）。' : '') + '</p>';
   }
   // ---------- まとめて登録：SAVAS「筋トレ辞典」（自重・ダンベルなど）と LIFE FIT「マシンの使い方」 ----------
   const SV_SRC = {
@@ -2116,29 +2130,21 @@
     const n = SV.sel.size, b = $('#sheet-root [data-act="sv-save"]');
     if (b) { b.textContent = n ? '選んだ ' + n + ' 件を登録' : '種目を選んでください'; b.disabled = !n; }
   }
-  /** 種目のページ：動画・ポイント・この種目が入っている、これからのメニュー */
+  /** 種目のページ（部で登録した種目）：17-exdict.js の openExEntry（辞典の動画・SmartWorkout も出す） */
   function openExercise(id) {
-    const x = exList().find((e) => e.id === id);
-    if (!x) return;
-    const d = S.data;
-    const menus = d.menus.filter((w) => w.date >= d.today && L.exInText([x], w.content).length).sort((a, b) => (a.date < b.date ? -1 : 1)).slice(0, 5);
-    openSheet(x.name,
-      '<div class="detail"><p class="detail-meta exparts">' + x.parts.map((p) => '<i>' + p + '</i>').join('') + ((x.gear || []).length ? gearTag(x.gear) : '<span class="nogear">器具なし（自重）</span>') + '</p>' +
-      '<a class="btn primary exgo" href="' + esc(x.video) + '" target="_blank" rel="noopener noreferrer" data-act="ex-play" data-name="' + esc(x.name) + '">' + icon('play') + 'フォームの動画を見る</a>' +
-      (() => { const alt = exList().filter((e) => e.id !== x.id && e.name.replace(/[②-⑤]$/, '') === x.name.replace(/[②-⑤]$/, '')); return alt.length ? '<p class="exalt">別の動画：' + alt.map((e) => '<a class="btn small" href="' + esc(e.video) + '" target="_blank" rel="noopener noreferrer" data-act="ex-play" data-name="' + esc(e.name) + '">' + icon('play') + esc(e.name.slice(-1).match(/[②-⑤]/) ? e.name.slice(-1) : '①') + '</a>').join('') + '</p>' : ''; })() +
-      (x.points ? '<h3>やり方とポイント</h3><ul class="dots expoints">' + x.points.split('\n').filter((t) => t.trim()).map((t) => '<li>' + esc(t.trim()) + '</li>').join('') + '</ul>' +
-        (x.autoSrc ? '<p class="hint exsrc">' + esc(x.autoSrc) + 'の説明を短くまとめたものです。' + (can('menu') ? '「編集」で書きかえられます。' : '') + '</p>' : '') : '') +
-      (x.aliases.length ? '<h3>別の書き方</h3><p>' + x.aliases.map(esc).join('、') + '</p>' : '') +
-      (menus.length ? '<h3>この種目が入っているメニュー</h3><ul class="exmenus">' + menus.map((w) => '<li><button data-act="menu-open" data-id="' + w.id + '">' + mdw(w.date) + '<b>' + esc(w.title) + '</b></button></li>').join('') + '</ul>' : '') +
-      (can('menu') ? '<div class="actions"><button class="btn" data-act="ex-edit" data-id="' + x.id + '">編集</button></div>' : '') + '</div>');
+    const e = exEntries().find((x) => x.reg && x.reg.id === id);
+    if (e) openExEntry(e.key);
   }
-  function openExerciseForm(id, name) {
+  function openExerciseForm(id, name, preset) {
     const x = id ? exList().find((e) => e.id === id) : null;
-    const v = x || { name: name || '', aliases: [], video: '', parts: guessParts(name || ''), points: '', gear: [] };
-    openSheet(x ? '種目の動画を編集' : '種目の動画を登録',
+    const pd = !x && !preset && name ? exResolve(name) : null; // 辞典にある名前なら、部位・器具・動画を入れておく
+    const pe = pd && pd.dict ? exEntryByKey('d:' + pd.dict.id) : null;
+    const v = x || Object.assign({ name: name || '', aliases: [], video: '', parts: guessParts(name || ''), points: '', gear: [] },
+      pe ? { parts: pe.parts, gear: pe.gear, video: pe.videos.length ? pe.videos[0].url : '' } : {}, preset || {});
+    openSheet(x ? '種目を編集' : '種目を登録',
       '<form data-form="exercise" class="form" novalidate>' + (x ? '<input type="hidden" name="id" value="' + x.id + '">' : '') +
       '<label>種目名<input type="text" name="name" maxlength="40" value="' + esc(v.name) + '" placeholder="例：スクワット" required' + (v.name ? '' : ' autofocus') + '></label>' +
-      '<label>フォームの見本の動画<input type="url" name="video" maxlength="500" value="' + esc(v.video) + '" placeholder="https://youtu.be/..." inputmode="url" autocomplete="off" required' + (v.name && !v.video ? ' autofocus' : '') + '></label>' +
+      '<label>フォームの見本の動画<span class="opt">任意・あとで足せます</span><input type="url" name="video" maxlength="500" value="' + esc(v.video) + '" placeholder="https://youtu.be/..." inputmode="url" autocomplete="off"></label>' +
       '<fieldset><legend>部位<span class="opt">複数可</span></legend><div class="radios">' +
       EX_PARTS.map((p) => '<label><input type="checkbox" name="parts" value="' + p + '"' + (v.parts.indexOf(p) >= 0 ? ' checked' : '') + '><span>' + p + '</span></label>').join('') + '</div></fieldset>' +
       '<fieldset><legend>器具<span class="opt">使うものを選ぶ・なければ自重</span></legend><div class="radios small">' +
@@ -2155,8 +2161,8 @@
     const f = $('#sheet-root form[data-form="menu"]') || $('#sheet-root form[data-form="template"]');
     const el = f && $('#ex-hint', f);
     if (!el) return;
-    const ex = exList(), yes = [], no = [];
-    L.exLines(f.content.value).forEach((l) => l.parts.forEach((p) => { const x = L.exMatch(ex, p); if (x) { if (yes.indexOf(x.name) < 0) yes.push(x.name); } else if (no.indexOf(p) < 0) no.push(p); }));
+    const ex = exMenuList(), yes = [], no = [];
+    L.exLines(f.content.value).forEach((l) => l.parts.forEach((p) => { const x = L.exMatch(ex, p) || exTokens([p]).slice(1).map((t) => L.exMatch(ex, t)).find(Boolean); if (x) { if (yes.indexOf(x.name) < 0) yes.push(x.name); } else if (no.indexOf(p) < 0) no.push(p); }));
     el.innerHTML = yes.length || no.length ? (yes.length ? '<span class="ex-yes">' + icon('play') + '動画あり：' + yes.map(esc).join('、') + '</span>' : '') +
       (no.length && can('menu') ? '<span class="ex-no">動画なし：' + no.slice(0, 8).map(esc).join('、') + (no.length > 8 ? ' ほか' : '') + '（メニューの「種目の動画」で登録できます）</span>' : '') : '';
   }
@@ -2470,7 +2476,7 @@
   }
   // ---------- 1週間まとめて記録・修正（表） ----------
   function weekGrid() {
-    const d = S.data, today = d.today, W = S.wk, ws = W.ws;
+    const d = S.data, today = d.today, W = S.weekEd, ws = W.ws;
     const days = [0, 1, 2, 3, 4, 5, 6].map((i) => L.addDays(ws, i));
     const recOf = (id, dt) => d.records.find((x) => x[0] === id && x[1] === dt);
     const members = sortMembers(d.members.filter((m) => m.player && days.some((dt) => L.inRoster(m, dt) || recOf(m.id, dt))))
@@ -2503,7 +2509,7 @@
     return h;
   }
   function openWeek(ws) {
-    S.wk = { ws: ws, edits: {} };
+    S.weekEd = { ws: ws, edits: {} };
     openSheet('1週間まとめて記録', '<div class="wkbox">' + weekGrid() + '</div>', { wide: true });
   }
   function refreshWeek() { const b = $('#sheet-root .wkbox'); if (b) b.innerHTML = weekGrid(); }
@@ -2611,14 +2617,14 @@
         '<li><button data-act="goal-open">週の目標回数（マスト）<small>いまは週' + goal() + '回以上' + goalPlans().map((x) => '・' + mdw(x.from) + 'の週から週' + x.goal + '回（予定）').join('') + '</small></button></li>' +
         (can('admin') ? '<li><button data-act="countfrom-open">集計を始める日<small>' + (S.data.countFrom ? mdw(S.data.countFrom) + 'から数えています' : 'はじめの記録から数えています') + '</small></button></li>' : '') +
         '<li><button data-act="offs-open">部全体のオフ期間<small>試験期間・合宿など、全員の目標をなしにする期間</small></button></li>' +
-        '<li><button data-act="lifts-open">重さの目安（体重×倍率）<small>' + esc((S.data.liftRatios || []).map((x) => x.name + '×' + x.ratio).join('・') || '未設定') + '</small></button></li>' +
+        '<li><button data-act="lifts-open">重さの目安<small>ベンチプレス・スクワット・デッドリフトは ExRx の基準。ほかの種目：' + esc(wkOwnLifts().map((x) => x.name + '×' + x.ratio).join('・') || 'なし') + '</small></button></li>' +
 (loginAll() ? '' :         '<li><button data-act="viewlock">閲覧の合言葉<small>' + (S.data.viewLock ? '設定中：合言葉を知っている人だけ見られます' : '未設定：URLを知っていればだれでも見られます') + '</small></button></li>') +
         '</ul></section>';
     }
     // 5. サポート
     h += '<section class="block" id="feedback"><div class="block-h"><h2>サポート</h2></div><ul class="links">' +
       '<li><a href="#help">' + icon('help') + '使い方ガイド<small>' + howtoLen() + 'の動画と、立場ごとの使い方</small></a></li>' +
-      (newsAny() ? '<li><button data-act="news-open">' + icon('star') + '新しくなったこと<small>やったメニューを残せるようになりました（2026年12月）</small></button></li>' : '') +
+      (newsAny() ? '<li><button data-act="news-open">' + icon('star') + '新しくなったこと<small>' + esc(NEWS[0].title) + '（' + esc(NEWS[0].date.replace('-', '年').replace(/^(\d+年)0?/, '$1')) + '月）</small></button></li>' : '') +
       '<li><button data-act="guide">' + icon('play') + '使い方の案内をもう一度<small>はじめて開いたときの紹介と、実際の画面を見ながらの案内（1分）</small></button></li>' +
       '<li><button data-act="fb-open">' + icon('send') + '要望・不具合を送る<small>「こうしてほしい」「ここがおかしい」を管理者に' + (loginAll() ? '' : '。ログインはいりません') + '</small></button></li></ul></section>';
     h +=
@@ -2684,13 +2690,16 @@
       '<p class="form-err" hidden></p><div class="actions"><button type="button" class="btn" data-act="' + (loginAll() ? 'sheet-close' : 'login') + '">戻る</button><button class="btn primary" type="submit">依頼を送る</button></div></form>');
   }
 
-  // ===== src/app/16-workout.js：やったメニュー（任意の種目・重さ・回数・セット・自己ベスト・履歴のワンタップ・下書き） =====
+  // ===== src/app/16-workout.js：やったメニュー（任意の種目・重さ・回数・セット・自己ベスト・履歴のワンタップ・下書き・セットごと・総負荷量） =====
   // ---------- やったメニュー（トレーニング内容。任意） ----------
   // 選手が自分で、その日にやった種目・重さ・回数・セットを残す（入れなくても「実施した」は動画だけで付く）。
   // 見られるのは本人と幹部（管理者・マネージャー・主将・副主将）だけ。サーバーの workouts／saveWorkout（1人1日1行・上書き）
+  // データの形（サーバーと同じ）：items＝[{n, w, r, s}] の「行」。2.29.0 からは1セット＝1行（s=1）で書く。
+  //   同じ種目が続く行を1つの種目として扱う（入力画面では種目のカードにまとめる）。前の版の「80kg×5回×3セット（s=3）」もそのまま読める
   S.wk = {}; // 部員ID → [{d, items:[{n,w,r,s}], note, at}]（新しい順）。'loading' は読み込み中
   S.wkErr = {};
-  const WK_PAST = 60, WK_MAX = 30;
+  S.wkVolMode = 'day'; // 総負荷量のグラフ：day（日ごと）／week（週ごと）
+  const WK_PAST = 60, WK_MAX = 100, WK_MAX_EX = 30, WK_SPLIT_MAX = 20; // 行（セット）は100まで・種目は30まで（サーバーと同じ）
   const wkCanSee = (mid) => { const m = me(); return !!m && m.perm !== 'guest' && (m.id === mid || can('anyStaff')); };
   async function loadWk(mid, force) {
     if (!force && Array.isArray(S.wk[mid])) return S.wk[mid];
@@ -2703,14 +2712,76 @@
   const wkList = (mid) => (Array.isArray(S.wk[mid]) ? S.wk[mid] : []);
   const wkOf = (mid, d) => wkList(mid).find((x) => x.d === d) || null;
   const wkNum = (v) => (v === null || v === undefined || v === '' ? '' : String(v));
-  /** 1種目の書き方（「80kg × 5回 × 3セット」。無いところは書かない） */
-  function wkSetText(it) {
-    const a = [];
-    if (it.w !== null && it.w !== undefined && it.w !== '') a.push(it.w + 'kg');
-    if (it.r) a.push(it.r + '回');
-    if (it.s) a.push(it.s + 'セット');
-    return a.join(' × ');
+  const wkN = (v) => (v === null || v === undefined || v === '' || !isFinite(+v) ? null : +v);
+  /** 推定1RM（2.29.0：重さ×(1＋回数÷40)。部員が使っている記録アプリと同じ式）。重さと回数がそろっているときだけ */
+  const wk1rm = (w, r) => { w = wkN(w); r = wkN(r); return w && r && r >= 1 ? w * (1 + r / 40) : null; };
+  /** kg の書き方：10未満は小数2けた（1.56）、それ以上は1けた（75.0） */
+  const wkKg = (v) => (v < 10 ? (Math.round(v * 100) / 100).toFixed(2) : (Math.round(v * 10) / 10).toFixed(1));
+  /** 同じ種目が続く行をまとめる → [{k, n, its}] */
+  function wkGroups(items) {
+    const g = [];
+    (items || []).forEach((it) => { const k = L.exKey(it.n), last = g[g.length - 1]; if (last && last.k === k) last.its.push(it); else g.push({ k: k, n: it.n, its: [it] }); });
+    return g;
   }
+  const wkExCount = (items) => wkGroups(items).filter((g) => g.n).length;
+  /** その日の合計（2.29.0）：種目数・セット数・レップ数・総負荷量（重さ×回数の合計。重さのない種目は0） */
+  function wkTotals(items) {
+    let sets = 0, reps = 0, vol = 0;
+    (items || []).forEach((it) => {
+      if (!it.n) return;
+      const n = wkN(it.s) || 1, w = wkN(it.w), r = wkN(it.r);
+      sets += n; if (r) reps += r * n; if (w && r) vol += w * r * n;
+    });
+    return { ex: wkExCount(items), sets: sets, reps: reps, vol: Math.round(vol * 10) / 10 };
+  }
+  const wkVolText = (v) => Math.round(v).toLocaleString('ja-JP') + 'kg';
+  const wkTotText = (t) => t.ex + '種目・' + t.sets + 'セット' + (t.reps ? '・' + t.reps + 'レップ' : '') + (t.vol ? '・総負荷量 ' + wkVolText(t.vol) : '');
+  // ---- 種目の同じさ（2.29.0）：種目辞典（17-exdict.js）と「種目の動画」に名前・別の書き方・略語があれば、その種目として扱う（名前のゆれは L.exFold でそろえる） ----
+  const wkCanon = (n) => exCanonKey(n);
+  /** 部位を数えるときの種目（辞典か登録の種目。なければ前から合う種目） */
+  const wkExForParts = (n) => exPartsDef(n);
+  const wkAgo = (d) => Math.round((Date.parse(S.data.today + 'T00:00:00Z') - Date.parse(d + 'T00:00:00Z')) / 864e5);
+  const wkAgoText = (d) => { const a = wkAgo(d); return a <= 0 ? '今日' : a === 1 ? '昨日' : a + '日前'; };
+  // ---- 前回の数字（2.29.0 案1）：その日より前で、いちばん近い日のその種目 ----
+  function wkPrevOf(n, d) {
+    if (!n || !me()) return null;
+    const k = wkCanon(n);
+    const x = wkList(me().id).find((y) => y.d < d && y.items.some((it) => it.n && wkCanon(it.n) === k)); // 新しい順
+    return x ? { d: x.d, its: x.items.filter((it) => it.n && wkCanon(it.n) === k) } : null;
+  }
+  /** 前回のセット（数の入っているものだけ。前の版の s=3 は3つに分ける） */
+  function wkPrevSets(p) {
+    const out = [];
+    if (p) wkToEx(p.its).forEach((c) => c.sets.forEach((x) => { if (x.w !== null || x.r !== null) out.push({ w: x.w, r: x.r }); }));
+    return out;
+  }
+  /** 前回とくらべた一言：推定1RM（いちばん高いセット）。重さのない種目はいちばん多い回数 */
+  function wkCmp(c, p) {
+    if (!p) return null;
+    const now = (c.sets || []).filter((x) => x.w !== null || x.r !== null), ps = wkPrevSets(p);
+    if (!now.length || !ps.length) return null;
+    const best = (l) => Math.max(0, ...l.map((x) => wk1rm(x.w, x.r) || 0));
+    const a = best(ps), b = best(now);
+    if (a && b) {
+      const d = Math.round((b - a) * 10) / 10;
+      return d > 0 ? { up: true, t: '▲ 推定1RM ' + wkKg(a) + ' → ' + wkKg(b) + '（前回より +' + d.toFixed(1) + 'kg）' } : { up: false, t: d === 0 ? '推定1RM は前回と同じ（' + wkKg(b) + '）' : '推定1RM 前回 ' + wkKg(a) + ' → 今回 ' + wkKg(b) };
+    }
+    if (ps.some((x) => wkN(x.w)) || now.some((x) => wkN(x.w))) return null;
+    const ra = Math.max(0, ...ps.map((x) => wkN(x.r) || 0)), rb = Math.max(0, ...now.map((x) => wkN(x.r) || 0));
+    if (!ra || !rb) return null;
+    return rb > ra ? { up: true, t: '▲ 回数 ' + ra + '回 → ' + rb + '回（前回より +' + (rb - ra) + '回）' } : { up: false, t: rb === ra ? '回数は前回と同じ（' + rb + '回）' : '回数 前回 ' + ra + '回 → 今回 ' + rb + '回' };
+  }
+  // ---- 重さの目安（2.29.0 案2）：ベンチプレス・スクワット・デッドリフトは ExRx の基準（18〜39歳の男性。logic.js の exrxLevels）で
+  // 基本・目標・上級（初心者・中級・上級）。ほかの種目は部で決めた体重×倍率（2.5kg 単位）。12-members.js の liftBlock・サーバーの wkPRs と同じ。
+  // 種目は名前か「種目の動画」の別の書き方で同じとみなす ----
+  const wkLiftOf = (n) => {
+    const k = wkCanon(n), x = L.EXRX_LIFTS.find((l) => wkCanon(l) === k);
+    return x ? { name: x, ex: true } : ((S.data.liftRatios || []).find((y) => wkCanon(y.name) === k) || null);
+  };
+  /** その体重での目安（kg）：ExRx の種目は [基本, 目標, 上級]、ほかの種目は [体重×倍率] */
+  const wkTargets = (lift, bw) => !lift || !(bw > 0) ? null : lift.ex ? L.exrxLevels(lift.name, bw) : [Math.round(bw * lift.ratio / 2.5) * 2.5];
+  /** 体重の「重さの目安」に出す、部で決めたほかの種目（ExRx の3種目と同じ種目は出さない） */
+  const wkOwnLifts = () => (S.data.liftRatios || []).filter((x) => { const l = wkLiftOf(x.name); return !(l && l.ex); });
 
   /** メニューの1行（「ベンチプレス 80kg 5回×3セット」「スクワット 5×5」）から、種目・重さ・回数・セットを取り出す。
    *  「5×3」のように単位がないときは「回×セット」と読む */
@@ -2737,8 +2808,15 @@
     }));
     return out.slice(0, WK_MAX);
   }
-  /** 1種目の「前のとき」の書き方（同じ種目が何行もあるときは「60kg × 10回 → 70kg × 8回」） */
-  const wkLinesText = (its) => its.map(wkSetText).filter(Boolean).join(' → ');
+  /** 1種目の書き方。同じ重さ・回数が続くセットはまとめる（「60kg × 10回 × 3セット → 70kg × 8回」） */
+  function wkLinesText(its) {
+    const runs = [];
+    its.forEach((it) => {
+      const w = wkN(it.w), r = wkN(it.r), n = wkN(it.s) || 1, last = runs[runs.length - 1];
+      if (last && last.w === w && last.r === r) last.n += n; else runs.push({ w: w, r: r, n: n });
+    });
+    return runs.map((x) => { const a = []; if (x.w !== null) a.push(x.w + 'kg'); if (x.r !== null) a.push(x.r + '回'); if (x.n > 1) a.push(x.n + 'セット'); return a.join(' × '); }).filter(Boolean).join(' → ');
+  }
   /** ワンタップで入れられるもの（2.28.1：履歴を「日ごと」と「種目ごと」の両方で）
    *  g='day'：前にやった日をまるごと（いちばん近い日は「前回と同じ」）・g='ex'：種目ごと（その種目を最後にやった日の分）・
    *  g='menu'：その日の部のメニュー（自分が対象のものが先）と自主トレのおすすめ */
@@ -2747,7 +2825,7 @@
     const hist = wkList(m.id).filter((x) => x.d !== d && x.items.length);
     const before = hist.filter((x) => x.d < d);
     const days = (before.length ? before : []).concat(hist.filter((x) => x.d > d)).slice(0, 5);
-    days.forEach((x, i) => out.push({ g: 'day', k: i === 0 && x.d < d ? 'prev' : 'd:' + x.d, label: i === 0 && x.d < d ? '前回と同じ' : mdw(x.d), sub: (i === 0 && x.d < d ? mdw(x.d) + '・' : '') + x.items.length + '種目', items: x.items.map((y) => Object.assign({}, y)) }));
+    days.forEach((x, i) => out.push({ g: 'day', k: i === 0 && x.d < d ? 'prev' : 'd:' + x.d, label: i === 0 && x.d < d ? '前回と同じ' : mdw(x.d), sub: (i === 0 && x.d < d ? mdw(x.d) + '・' : '') + wkExCount(x.items) + '種目', items: x.items.map((y) => Object.assign({}, y)) }));
     const seen = new Set();
     hist.forEach((x) => { // 新しい順。種目ごとに、最後にやった日の行（同じ種目が何行もあれば全部）
       const groups = new Map();
@@ -2759,8 +2837,8 @@
       });
     });
     const menus = ((S.idx && S.idx.menusByDate[d]) || []).slice().sort((a, b) => (b.targets.indexOf(m.id) >= 0) - (a.targets.indexOf(m.id) >= 0));
-    menus.forEach((w) => { const its = wkFromMenu(w.content, w.detail); out.push({ g: 'menu', k: 'm:' + w.id, label: w.title || 'メニュー', sub: (w.targets.indexOf(m.id) >= 0 ? 'この日のメニュー' : 'この日のメニュー（ほかの人向け）') + '・' + its.length + '種目', items: its }); });
-    (S.data.selfRecs || []).forEach((t) => { const its = wkFromMenu(t.content, t.detail); out.push({ g: 'menu', k: 't:' + t.id, label: t.title || 'おすすめ', sub: '自主トレのおすすめ・' + its.length + '種目', items: its }); });
+    menus.forEach((w) => { const its = wkFromMenu(w.content, w.detail); out.push({ g: 'menu', k: 'm:' + w.id, label: w.title || 'メニュー', sub: (w.targets.indexOf(m.id) >= 0 ? 'この日のメニュー' : 'この日のメニュー（ほかの人向け）') + '・' + wkExCount(its) + '種目', items: its }); });
+    (S.data.selfRecs || []).forEach((t) => { const its = wkFromMenu(t.content, t.detail); out.push({ g: 'menu', k: 't:' + t.id, label: t.title || 'おすすめ', sub: '自主トレのおすすめ・' + wkExCount(its) + '種目', items: its }); });
     return out.filter((x) => x.items.length);
   }
 
@@ -2807,72 +2885,137 @@
   }
   /** 種目の一覧（同じ種目が続く行は1つにまとめて「60kg × 10回 → 70kg × 8回」） */
   function wkItemsHtml(items, d, prs) {
-    const groups = [];
-    items.forEach((it) => { const k = L.exKey(it.n), g = groups[groups.length - 1]; if (g && g.k === k) g.its.push(it); else groups.push({ k: k, n: it.n, its: [it] }); });
-    return groups.map((g) => { const t = wkLinesText(g.its); return '<li><b>' + esc(g.n) + '</b>' + (prs && prs.has(d + '|' + g.k) ? '<em class="wk-pr">ベスト更新</em>' : '') + (t ? '<span>' + esc(t) + '</span>' : '') + '</li>'; }).join('');
+    return wkGroups(items).map((g) => { const t = wkLinesText(g.its); return '<li><b>' + esc(g.n) + '</b>' + (prs && prs.has(d + '|' + g.k) ? '<em class="wk-pr">ベスト更新</em>' : '') + (t ? '<span>' + esc(t) + '</span>' : '') + '</li>'; }).join('');
   }
 
-  // ---- 入れかけの下書き（2.28.1）：保存できなかったり閉じたりしても、このスマホに残しておく（14日・8件まで） ----
+  // ---- 入れかけの下書き（2.28.1）：保存できなかったり閉じたりしても、このスマホに残しておく（14日・8件まで）。2.29.0 から種目カードのまま（ex）しまう ----
   const wkDraftKey = (d) => (me() ? me().id : '') + '|' + d;
   const wkDraftAll = () => { const o = store.get('wkDraft', {}); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; };
-  function wkDraftGet(d) { const x = wkDraftAll()[wkDraftKey(d)]; return x && Array.isArray(x.items) && Date.now() - (+x.t || 0) < 14 * 864e5 ? x : null; }
+  function wkDraftGet(d) { const x = wkDraftAll()[wkDraftKey(d)]; return x && (Array.isArray(x.ex) || Array.isArray(x.items)) && Date.now() - (+x.t || 0) < 14 * 864e5 ? x : null; }
   function wkDraftSave() {
     if (!WK || !me()) return;
     const o = wkDraftAll();
-    o[wkDraftKey(WK.d)] = { items: WK.items, note: WK.note || '', t: Date.now() };
+    o[wkDraftKey(WK.d)] = { ex: WK.ex, note: WK.note || '', t: Date.now() };
     Object.keys(o).sort((a, b) => (+o[b].t || 0) - (+o[a].t || 0)).slice(8).forEach((k) => delete o[k]);
     store.set('wkDraft', o);
   }
   function wkDraftDrop(d) { const o = wkDraftAll(), k = wkDraftKey(d); if (o[k]) { delete o[k]; store.set('wkDraft', o); } }
-  const wkFilled = (items) => (items || []).filter((it) => it.n || (it.w !== null && it.w !== undefined) || (it.r !== null && it.r !== undefined) || (it.s !== null && it.s !== undefined));
-  const wkSig = (items, note) => JSON.stringify([wkFilled(items).map((it) => [it.n || '', wkNum(it.w), wkNum(it.r), wkNum(it.s)]), String(note || '').trim()]);
+  const wkSig = (ex, note) => JSON.stringify([wkFromEx(ex).map((it) => [it.n || '', wkNum(it.w), wkNum(it.r), wkNum(it.s)]), String(note || '').trim()]);
   let wkDraftTimer = 0;
+  // 重さか回数を入れ終えたら、その種目の下のセットで空いているところに同じ数を入れる（メニューから入れて重さが空のときに、1回で済むように）
+  document.addEventListener('change', (ev) => {
+    const el = ev.target;
+    if (!WK || !el || !el.closest || !el.closest('form[data-form="workout"]') || (el.name !== 'w' && el.name !== 'r') || String(el.value).trim() === '') return;
+    const row = el.closest('.wk-set'), card = el.closest('.wk-ex');
+    if (!row || !card) return;
+    let after = false, n = 0;
+    card.querySelectorAll('.wk-set').forEach((r) => {
+      if (r === row) { after = true; return; }
+      const x = after && r.querySelector('input[name="' + el.name + '"]');
+      if (x && String(x.value).trim() === '') { x.value = el.value; n++; }
+    });
+    if (n) { wkLive(); wkRead(); wkDraftSave(); }
+  });
   document.addEventListener('input', (ev) => {
     if (!WK || !ev.target || !ev.target.closest || !ev.target.closest('form[data-form="workout"]')) return;
+    wkLive(); // セットごとの推定1RMと、その日の合計をすぐ直す
     clearTimeout(wkDraftTimer);
     wkDraftTimer = setTimeout(() => { if (WK && $('#sheet-root form[data-form="workout"]')) { wkRead(); wkDraftSave(); } }, 300);
   });
 
-  // ---- 入力（シート） ----
-  let WK = null; // { d, items, note, had }
+  // ---- 入力（シート）。2.29.0：種目ごとのカードに、セットを1行ずつ（＋で前のセットと同じ重さ・回数を足す・↑↓で並べ替え） ----
+  let WK = null; // { d, ex:[{ n, sets:[{w, r}] }], note, had, moreEx, restored }
+  const wkBlank = () => ({ n: '', sets: [{ w: null, r: null }] });
+  const wkFilledSet = (x) => x.w !== null || x.r !== null;
+  /** 行（サーバーの形）→ 種目カード。s が2以上の行は、その数だけセットの行に分ける（20まで） */
+  function wkToEx(items) {
+    const ex = [];
+    (items || []).forEach((it) => {
+      const n = String(it.n || ''), last = ex[ex.length - 1];
+      let c = last && n && last.n && L.exKey(last.n) === L.exKey(n) ? last : null;
+      if (!c) { c = { n: n, sets: [] }; ex.push(c); }
+      const w = wkN(it.w), r = wkN(it.r), k = Math.min(Math.max(1, Math.round(wkN(it.s) || 1)), WK_SPLIT_MAX);
+      for (let i = 0; i < k; i++) c.sets.push({ w: w, r: r });
+    });
+    ex.forEach((c) => { if (!c.sets.length) c.sets.push({ w: null, r: null }); });
+    return ex;
+  }
+  /** 種目カード → 行（保存する形）。空のセットは捨てる。数のないカードは「種目名（＋セット数）」の1行。空のカードは捨てる */
+  function wkFromEx(ex) {
+    const out = [];
+    (ex || []).forEach((c) => {
+      const n = String(c.n || '').trim(), filled = (c.sets || []).filter(wkFilledSet);
+      if (!n && !filled.length) return;
+      if (!filled.length) { out.push({ n: n, w: null, r: null, s: c.sets.length > 1 ? c.sets.length : null }); return; }
+      const z = (v) => (v === 0 ? null : v), before = out.length; // 0kg・0回は「なし」（自重の種目など）
+      filled.forEach((x) => { if (z(x.w) !== null || z(x.r) !== null) out.push({ n: n, w: z(x.w), r: z(x.r), s: 1 }); });
+      if (out.length === before) out.push({ n: n, w: null, r: null, s: filled.length > 1 ? filled.length : null });
+    });
+    return out;
+  }
+  const wkSetCount = () => WK.ex.reduce((a, c) => a + c.sets.length, 0);
   async function openWorkout(d) {
     const m = me();
     if (!m || !mePlayer()) return;
     d = d || S.data.today;
     openSheet('やったメニュー・' + mdw(d), '<p class="empty small loading">読み込んでいます…</p>', { wide: true });
+    if (!DICT) loadDict(); // 種目を辞典から探す
     const list = await loadWk(m.id);
     if (!$('#sheet-root .sheet')) return;
     if (!list) { $('#sheet-root .sheet-b').innerHTML = '<p class="form-err">読み込めませんでした。' + esc(S.wkErr[m.id] || '') + '</p><div class="actions"><button type="button" class="btn" data-act="sheet-close">閉じる</button><button type="button" class="btn primary" data-act="wk-open" data-d="' + d + '">もう一度</button></div>'; return; }
     const cur = wkOf(m.id, d);
-    WK = { d: d, items: cur ? cur.items.map((x) => Object.assign({}, x)) : [], note: cur ? cur.note : '', had: !!cur, moreEx: false, restored: false };
-    // 入れかけの下書きがあり、保存した中身と違えば、それを戻す
+    WK = { d: d, ex: cur ? wkToEx(cur.items) : [], note: cur ? cur.note : '', had: !!cur, moreEx: false, restored: false };
+    // 入れかけの下書きがあり、保存した中身と違えば、それを戻す（2.28.1 の下書き＝行の形も読める）
     const dr = wkDraftGet(d);
-    if (dr && wkSig(dr.items, dr.note) !== wkSig(WK.items, WK.note) && wkFilled(dr.items).length + (String(dr.note || '').trim() ? 1 : 0) > 0) {
-      WK.items = dr.items.map((x) => ({ n: x.n || '', w: x.w === undefined ? null : x.w, r: x.r === undefined ? null : x.r, s: x.s === undefined ? null : x.s }));
-      WK.note = dr.note || ''; WK.restored = true;
-    } else if (dr) wkDraftDrop(d);
-    if (!WK.items.length) WK.items.push({ n: '', w: null, r: null, s: null });
+    if (dr) {
+      const dex = Array.isArray(dr.ex) ? dr.ex.map((c) => ({ n: String(c.n || ''), sets: (Array.isArray(c.sets) && c.sets.length ? c.sets : [{}]).map((x) => ({ w: wkN(x.w), r: wkN(x.r) })) })) : wkToEx(dr.items);
+      if (wkSig(dex, dr.note) !== wkSig(WK.ex, WK.note) && wkFromEx(dex).length + (String(dr.note || '').trim() ? 1 : 0) > 0) { WK.ex = dex; WK.note = dr.note || ''; WK.restored = true; }
+      else wkDraftDrop(d);
+    }
+    if (!WK.ex.length) WK.ex.push(wkBlank());
     wkRender();
   }
-  function wkRowHtml(it, i, arr) {
-    const v = (x) => esc(wkNum(x));
-    const cont = i > 0 && it.n && arr && L.exKey(arr[i - 1].n) === L.exKey(it.n); // すぐ上と同じ種目（重さを変えたセット）
-    return '<li class="wk-row' + (cont ? ' wk-cont' : '') + '" data-i="' + i + '">' +
-      '<div class="wk-top"><input type="text" class="wk-n" name="n" maxlength="40" list="wk-names" placeholder="種目（例：ベンチプレス）" value="' + esc(it.n || '') + '" aria-label="種目名">' +
-      '<button type="button" class="xbtn wk-del" data-act="wk-del" data-i="' + i + '" aria-label="この種目を消す">×</button></div>' +
-      '<div class="wk-nums">' +
-      '<label><input type="number" name="w" inputmode="decimal" step="0.5" min="0" max="1000" value="' + v(it.w) + '" aria-label="重さ（kg）"><span>kg</span></label>' +
-      '<label><input type="number" name="r" inputmode="numeric" step="1" min="0" max="1000" value="' + v(it.r) + '" aria-label="回数"><span>回</span></label>' +
-      '<label><input type="number" name="s" inputmode="numeric" step="1" min="0" max="100" value="' + v(it.s) + '" aria-label="セット数"><span>セット</span></label></div>' +
-      '<button type="button" class="textbtn wk-split" data-act="wk-split" data-i="' + i + '">' + icon('plus') + '重さを変えたセットを足す</button></li>';
+  /** 空いているセットのうすい数（前回の同じ番号のセット。足りなければ前回の最後のセット） */
+  const wkPh = (ps, si, k) => { const v = ps.length ? (ps[si] || ps[ps.length - 1])[k] : null; return v !== null && v !== undefined ? String(v) : (k === 'w' ? 'kg' : '回'); };
+  function wkSetHtml(x, ci, si, ps) {
+    const no = si + 1, rm = wk1rm(x.w, x.r);
+    ps = ps || [];
+    const pw = wkPh(ps, si, 'w'), pr = wkPh(ps, si, 'r');
+    return '<li class="wk-set" data-s="' + si + '"><span class="wk-no num">' + no + '</span>' +
+      '<input type="number" name="w" inputmode="decimal" step="any" min="0" max="1000" value="' + esc(wkNum(x.w)) + '" placeholder="' + esc(pw) + '"' + (pw !== 'kg' ? ' class="pv"' : '') + ' aria-label="' + no + 'セット目の重さ（kg）">' +
+      '<input type="number" name="r" inputmode="numeric" step="1" min="0" max="1000" value="' + esc(wkNum(x.r)) + '" placeholder="' + esc(pr) + '"' + (pr !== '回' ? ' class="pv"' : '') + ' aria-label="' + no + 'セット目の回数">' +
+      '<span class="wk-rm num' + (rm ? '' : ' none') + '" aria-label="推定1RM">' + (rm ? wkKg(rm) : '—') + '</span>' +
+      '<button type="button" class="wk-sdel" data-act="wk-set-del" data-c="' + ci + '" data-s="' + si + '" aria-label="' + no + 'セット目を消す">' + icon('trash') + '</button></li>';
   }
-  function wkNames() {
-    const seen = new Set(), out = [];
-    const add = (n) => { const k = L.exKey(n); if (n && !seen.has(k)) { seen.add(k); out.push(n); } };
-    wkList(me().id).forEach((x) => x.items.forEach((it) => add(it.n)));
-    exList().forEach((x) => add(x.name));
-    return out.slice(0, 300);
+  function wkPrevHtml(c, ci, p) {
+    if (!p) return '<div class="wk-prev" hidden></div>';
+    return '<div class="wk-prev"><span class="wk-pd">前回 ' + mdw(p.d) + '</span><b>' + esc(wkLinesText(p.its) || '種目だけ') + '</b>' +
+      (wkPrevSets(p).length ? '<button type="button" class="wk-puse" data-act="wk-prev-use" data-c="' + ci + '">前回と同じを入れる</button>' : '') + '</div>';
   }
+  function wkCmpHtml(c, p) {
+    const x = wkCmp(c, p);
+    return '<p class="wk-cmp' + (x && x.up ? ' up' : '') + '"' + (x ? '' : ' hidden') + '>' + (x ? esc(x.t) : '') + '</p>';
+  }
+  function wkCardHtml(c, ci, n) {
+    const p = c.n ? wkPrevOf(c.n, WK.d) : null, ps = wkPrevSets(p);
+    return '<li class="wk-ex" data-c="' + ci + '" data-pk="' + esc(c.n ? wkCanon(c.n) : '') + '">' +
+      '<div class="wk-exh"><input type="text" class="wk-n" name="n" maxlength="40" placeholder="種目（例：ベンチ・スクワット）" value="' + esc(c.n || '') + '" aria-label="種目名（辞典から探せます）" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false">' +
+      '<button type="button" class="wk-mv up" data-act="wk-ex-up" data-c="' + ci + '" aria-label="この種目を上へ"' + (ci === 0 ? ' disabled' : '') + '>' + icon('next') + '</button>' +
+      '<button type="button" class="wk-mv dn" data-act="wk-ex-down" data-c="' + ci + '" aria-label="この種目を下へ"' + (ci === n - 1 ? ' disabled' : '') + '>' + icon('next') + '</button>' +
+      '<button type="button" class="xbtn wk-del" data-act="wk-ex-del" data-c="' + ci + '" aria-label="この種目を消す">×</button></div>' +
+      '<div class="exs" hidden></div>' + wkFreeHtml(c) +
+      wkPrevHtml(c, ci, p) +
+      '<div class="wk-sh" aria-hidden="true"><span>セット</span><span>重さ（kg）</span><span>回数</span><span>推定1RM</span><span></span></div>' +
+      '<ol class="wk-sets">' + c.sets.map((x, si) => wkSetHtml(x, ci, si, ps)).join('') + '</ol>' + wkCmpHtml(c, p) +
+      '<button type="button" class="wk-sadd" data-act="wk-set-add" data-c="' + ci + '">' + icon('plus') + 'セットを足す<small>（前のセットと同じ重さ・回数）</small></button></li>';
+  }
+  function wkTotHtml() {
+    const t = wkTotals(wkFromEx(WK.ex));
+    const box = (l, v) => '<div><small>' + l + '</small><b class="num">' + v + '</b></div>';
+    return box('種目', t.ex) + box('セット', t.sets) + box('レップ', t.reps) + box('総負荷量', wkVolText(t.vol));
+  }
+  /** 辞典にも登録にもない種目名のとき、名前の下に一言（そのまま保存できる） */
+  const wkFreeHtml = (c) => '<p class="wk-nfree"' + (c.n && DICT && !exResolve(c.n) ? '' : ' hidden') + '>辞典にない種目です（このまま保存できます）</p>';
   function wkRender() {
     if (!WK || !$('#sheet-root .sheet')) return;
     const src = wkSources(WK.d);
@@ -2886,73 +3029,140 @@
       return '<div class="wk-sg"><p class="wk-src-h">' + h + (note ? '<small>' + note + '</small>' : '') + '</p><div class="wk-chips">' + l.map(chip).join('') +
         (more ? '<button type="button" class="wk-chip wk-more" data-act="wk-more-ex">' + (WK.moreEx ? '少なくする' : 'もっと見る（あと' + more + '）') + '</button>' : '') + '</div></div>';
     };
+    const sc = wkSetCount();
     $('#sheet-root .sheet-b').innerHTML =
       '<form data-form="workout" class="form wk-form">' +
       '<p class="lead-line small">やった種目を残しておくと、部員のページの「やった種目」に重さの推移と自己ベストが出ます。入れるかどうかは自由です（「実施した」は動画で付きます）。</p>' +
       (WK.restored ? '<p class="wk-restored" role="status">' + icon('alert') + '<span>前に入れかけた内容を戻しました（まだ保存していません）</span><button type="button" class="textbtn" data-act="wk-draft-drop">捨てる</button></p>' : '') +
       (src.length ? '<div class="wk-src"><p class="wk-src-t">ワンタップで入れる</p>' +
         grp('day', '日ごと', '前にやった日の種目をまるごと') + grp('ex', '種目ごと', '前回の重さ・回数で1種目') + grp('menu', '部のメニュー') + '</div>' : '') +
-      '<ul class="wk-rows">' + WK.items.map(wkRowHtml).join('') + '</ul>' +
-      '<datalist id="wk-names">' + wkNames().map((n) => '<option value="' + esc(n) + '">').join('') + '</datalist>' +
-      '<button type="button" class="btn small wk-add" data-act="wk-add"' + (WK.items.length >= WK_MAX ? ' disabled' : '') + '>' + icon('plus') + '種目を足す</button>' +
+      '<div class="wk-tot" aria-live="polite" aria-label="この日の合計">' + wkTotHtml() + '</div>' +
+      '<ul class="wk-exs">' + WK.ex.map((c, ci) => wkCardHtml(c, ci, WK.ex.length)).join('') + '</ul>' +
+      '<button type="button" class="btn small wk-add" data-act="wk-add"' + (WK.ex.length >= WK_MAX_EX || sc >= WK_MAX ? ' disabled' : '') + '>' + icon('plus') + '種目を足す</button>' +
       '<label>メモ（任意）<textarea name="note" rows="2" maxlength="300" placeholder="例：ベンチが軽く感じた／肩に違和感">' + esc(WK.note || '') + '</textarea></label>' +
-      '<p class="hint">重さ・回数・セットは、わかるところだけで大丈夫です。見られるのは自分と幹部（管理者・マネージャー・主将・副主将）だけです。</p>' +
+      '<p class="hint">重さ・回数は、わかるところだけで大丈夫です。重さや回数を入れると、その下の空いているセットにも同じ数が入ります。空いているセットのうすい数字は前回の分です（そのまま入れるときは「前回と同じを入れる」）。推定1RM は「重さ×(1＋回数÷40)」です。見られるのは自分と幹部（管理者・マネージャー・主将・副主将）だけです。</p>' +
       '<p class="form-err" role="alert" hidden></p>' +
       '<div class="actions">' + (WK.had ? '<button type="button" class="btn danger" data-act="wk-clear">この日の分を消す</button>' : '<button type="button" class="btn" data-act="sheet-close">やめる</button>') +
       '<button class="btn primary" type="submit">保存</button></div></form>';
   }
-  /** 画面の入力を WK に写す（行を足す・消す・ワンタップの前に、打ちかけの分を消さないように） */
+  /** 画面の入力を WK に写す（足す・消す・並べ替え・ワンタップの前に、打ちかけの分を消さないように） */
   function wkRead() {
     if (!WK) return;
-    const rows = $$('#sheet-root .wk-row');
-    if (!rows.length) return;
-    WK.items = rows.map((li) => {
-      const g = (n) => { const el = li.querySelector('[name="' + n + '"]'); return el ? el.value.trim() : ''; };
-      const num = (x) => (x === '' ? null : Number(x.normalize('NFKC')));
-      return { n: g('n'), w: num(g('w')), r: num(g('r')), s: num(g('s')) };
-    });
+    const cards = $$('#sheet-root .wk-ex');
+    if (!cards.length) return;
+    const num = (x) => { x = String(x || '').trim(); return x === '' ? null : Number(x.normalize('NFKC')); };
+    const val = (el, n) => { const x = el.querySelector('[name="' + n + '"]'); return x ? x.value : ''; };
+    WK.ex = cards.map((li) => ({ n: val(li, 'n').trim(), sets: Array.from(li.querySelectorAll('.wk-set')).map((row) => ({ w: num(val(row, 'w')), r: num(val(row, 'r')) })) }));
     const nt = $('#sheet-root textarea[name="note"]');
     if (nt) WK.note = nt.value;
   }
-  function wkAdd() { wkRead(); if (WK.items.length < WK_MAX) WK.items.push({ n: '', w: null, r: null, s: null }); wkRender(); wkDraftSave(); const l = $$('#sheet-root .wk-n'); if (l.length) l[l.length - 1].focus(); }
-  function wkDel(i) { wkRead(); WK.items.splice(i, 1); if (!WK.items.length) WK.items.push({ n: '', w: null, r: null, s: null }); wkRender(); wkDraftSave(); }
-  /** 重さを変えたセットを足す（2.28.1）：すぐ下に同じ種目の行を足す。重さは空・回数は同じ・セットは1 */
-  function wkSplit(i) {
+  /** 打っている間：セットごとの推定1RMと、その日の合計だけ書き直す（入力欄は作り直さない） */
+  function wkLive() {
+    if (!WK || !$('#sheet-root .wk-ex')) return;
     wkRead();
-    const it = WK.items[i];
-    if (!it || WK.items.length >= WK_MAX) { if (it) toast('種目は' + WK_MAX + '行までです', 'err'); return; }
-    if (!it.n) { sheetError('先に種目名を入れてください。'); return; }
-    if (it.s === null || it.s === undefined) it.s = 1;
-    WK.items.splice(i + 1, 0, { n: it.n, w: null, r: it.r, s: 1 });
-    wkRender(); wkDraftSave();
-    const el = $$('#sheet-root .wk-row')[i + 1];
-    if (el) { const w = el.querySelector('input[name="w"]'); if (w) w.focus(); }
+    $$('#sheet-root .wk-ex').forEach((li, ci) => {
+      const c = WK.ex[ci];
+      if (!c) return;
+      li.querySelectorAll('.wk-set').forEach((row, si) => { const x = c.sets[si], el = row.querySelector('.wk-rm'); if (x && el) { const rm = wk1rm(x.w, x.r); el.textContent = rm ? wkKg(rm) : '—'; el.classList.toggle('none', !rm); } });
+      // 種目名が変わったら、前回の行と、空いているセットのうすい数を作り直す（入力欄は作り直さない）
+      const pk = c.n ? wkCanon(c.n) : '', p = c.n ? wkPrevOf(c.n, WK.d) : null;
+      if (li.dataset.pk !== pk) {
+        li.dataset.pk = pk;
+        const old = li.querySelector('.wk-prev'), tmp = document.createElement('div');
+        tmp.innerHTML = wkPrevHtml(c, ci, p);
+        if (old && tmp.firstChild) old.replaceWith(tmp.firstChild);
+        const ps = wkPrevSets(p);
+        li.querySelectorAll('.wk-set').forEach((row, si) => ['w', 'r'].forEach((k) => { const inp = row.querySelector('input[name="' + k + '"]'); if (!inp) return; const ph = wkPh(ps, si, k); inp.placeholder = ph; inp.classList.toggle('pv', ph !== (k === 'w' ? 'kg' : '回')); }));
+      }
+      const nf = li.querySelector('.wk-nfree');
+      if (nf) nf.hidden = !(c.n && DICT && !exResolve(c.n) && !(EXS && EXS.input === li.querySelector('.wk-n')));
+      const cm = li.querySelector('.wk-cmp'), x = wkCmp(c, p);
+      if (cm) { cm.textContent = x ? x.t : ''; cm.hidden = !x; cm.classList.toggle('up', !!(x && x.up)); }
+    });
+    const t = $('#sheet-root .wk-tot');
+    if (t) t.innerHTML = wkTotHtml();
+  }
+  const wkAfter = () => { wkRender(); wkDraftSave(); };
+  function wkAdd() {
+    wkRead();
+    if (WK.ex.length >= WK_MAX_EX) { toast('種目は' + WK_MAX_EX + 'までです', 'err'); return; }
+    if (wkSetCount() >= WK_MAX) { toast('セットは全部で' + WK_MAX + 'までです', 'err'); return; }
+    WK.ex.push(wkBlank()); wkAfter();
+    const l = $$('#sheet-root .wk-n'); if (l.length) l[l.length - 1].focus();
+  }
+  /** セットを足す：前のセットと同じ重さ・回数で（違うときは数字を直す） */
+  function wkSetAdd(ci) {
+    wkRead();
+    const c = WK.ex[ci];
+    if (!c) return;
+    if (wkSetCount() >= WK_MAX) { toast('セットは全部で' + WK_MAX + 'までです', 'err'); return; }
+    const last = c.sets[c.sets.length - 1] || { w: null, r: null };
+    c.sets.push({ w: last.w, r: last.r });
+    wkAfter();
+  }
+  function wkSetDel(ci, si) {
+    wkRead();
+    const c = WK.ex[ci];
+    if (!c) return;
+    if (c.sets.length > 1) c.sets.splice(si, 1); else c.sets = [{ w: null, r: null }];
+    wkAfter();
+  }
+  /** 「前回と同じを入れる」：空いているセットに前回の数を入れ、前回のほうが多ければセットを足す（入れてあるセットはそのまま） */
+  function wkPrevUse(ci) {
+    wkRead();
+    const c = WK.ex[ci];
+    if (!c || !c.n) return;
+    const p = wkPrevOf(c.n, WK.d), ps = wkPrevSets(p);
+    if (!ps.length) { toast('前回は重さ・回数を入れていませんでした'); return; }
+    const n = Math.max(c.sets.length, ps.length), out = [];
+    for (let i = 0; i < n; i++) { const x = c.sets[i]; out.push(x && wkFilledSet(x) ? x : ps[i] ? { w: ps[i].w, r: ps[i].r } : x || { w: null, r: null }); }
+    while (out.length > ps.length && out.length > 1 && !wkFilledSet(out[out.length - 1])) out.pop();
+    if (wkSetCount() - c.sets.length + out.length > WK_MAX) { toast('セットは全部で' + WK_MAX + 'までです', 'err'); return; }
+    const same = JSON.stringify(out) === JSON.stringify(c.sets);
+    c.sets = out;
+    wkAfter();
+    toast(same ? '前回の分は、もう入っています' : '前回（' + mdw(p.d) + '）と同じ数を入れました。違うところは直してください');
+  }
+  function wkExDel(ci) { wkRead(); WK.ex.splice(ci, 1); if (!WK.ex.length) WK.ex.push(wkBlank()); wkAfter(); }
+  function wkExMove(ci, dir) {
+    wkRead();
+    const j = ci + dir;
+    if (j < 0 || j >= WK.ex.length) return;
+    const t = WK.ex[ci]; WK.ex[ci] = WK.ex[j]; WK.ex[j] = t;
+    wkAfter();
+    const b = $('#sheet-root .wk-ex[data-c="' + j + '"] .wk-mv.' + (dir < 0 ? 'up' : 'dn'));
+    if (b && !b.disabled) b.focus(); // 続けて押せるように
   }
   function wkMoreEx() { wkRead(); WK.moreEx = !WK.moreEx; wkRender(); }
   function wkDraftThrow() {
     wkDraftDrop(WK.d);
     const cur = wkOf(me().id, WK.d);
-    WK.items = cur ? cur.items.map((x) => Object.assign({}, x)) : [{ n: '', w: null, r: null, s: null }];
+    WK.ex = cur ? wkToEx(cur.items) : [wkBlank()];
     WK.note = cur ? cur.note : ''; WK.restored = false;
     wkRender(); toast('入れかけの内容を捨てました');
   }
-  /** ワンタップ：中身の種目を足す（空の行は置きかえる）。同じものを2回押しても、同じ種目は足さない */
+  /** ワンタップ：中身の種目をカードで足す（空のカードは置きかえる）。もう入っている種目は足さない（数のないカードなら数を入れる） */
   function wkUseSource(k) {
     wkRead();
-    const x = wkSources(WK.d).find((s) => s.k === k);
+    const x = wkSources(WK.d).find((y) => y.k === k);
     if (!x) return;
-    const keep = WK.items.filter((it) => it.n || it.w !== null || it.r !== null || it.s !== null);
-    const have = new Set(keep.map((it) => L.exKey(it.n) + '|' + it.w + '|' + it.r + '|' + it.s));
-    x.items.forEach((it) => { const key = L.exKey(it.n) + '|' + it.w + '|' + it.r + '|' + it.s; if (!have.has(key)) { have.add(key); keep.push(Object.assign({}, it)); } });
-    WK.items = keep.slice(0, WK_MAX);
-    wkRender(); wkDraftSave();
-    toast('「' + x.label + '」を入れました。重さや回数を直せます');
+    const keep = WK.ex.filter((c) => c.n || c.sets.some(wkFilledSet));
+    let added = 0;
+    wkToEx(x.items).forEach((c) => {
+      const same = keep.find((e) => e.n && L.exKey(e.n) === L.exKey(c.n));
+      if (same) { if (!same.sets.some(wkFilledSet) && c.sets.some(wkFilledSet)) { same.sets = c.sets; added++; } return; }
+      if (keep.length < WK_MAX_EX && keep.reduce((a, e) => a + e.sets.length, 0) + c.sets.length <= WK_MAX) { keep.push(c); added++; }
+    });
+    WK.ex = keep.length ? keep : [wkBlank()];
+    wkAfter();
+    toast(added ? '「' + x.label + '」を入れました。重さや回数を直せます' : '「' + x.label + '」の種目は、もう入っています');
   }
   async function wkSave(btn, clear) {
     wkRead();
-    const items = clear ? [] : WK.items.filter((it) => it.n || it.w !== null || it.r !== null || it.s !== null);
-    if (items.some((it) => !it.n)) { sheetError('種目名が空の行があります。種目名を入れるか、×で消してください。'); return; }
-    if (items.some((it) => [it.w, it.r, it.s].some((v) => v !== null && (!isFinite(v) || v < 0)))) { sheetError('重さ・回数・セットは数で入れてください。'); return; }
+    const items = clear ? [] : wkFromEx(WK.ex);
+    if (items.some((it) => !it.n)) { sheetError('種目名が空のカードがあります。種目名を入れるか、×で消してください。'); return; }
+    if (items.some((it) => [it.w, it.r, it.s].some((v) => v !== null && (!isFinite(v) || v < 0)))) { sheetError('重さ・回数は数で入れてください。'); return; }
+    if (items.length > WK_MAX || wkExCount(items) > WK_MAX_EX) { sheetError('セットは全部で' + WK_MAX + '、種目は' + WK_MAX_EX + 'までです。'); return; }
     const note = clear ? '' : (WK.note || '').trim();
     if (!clear && !items.length && !note) { sheetError(WK.had ? '空にするときは「この日の分を消す」を押してください。' : '種目を1つ以上入れてください（ワンタップでも入れられます）。'); return; }
     const m = me(), d = WK.d;
@@ -2968,7 +3178,7 @@
         S.wkPR = null; // 幹部の「ベストを更新した人」を読み直す
         WK = null; closeSheet(); render();
         if (prs.length) wkCelebrate(prs);
-        else toast(clear ? mdw(d) + 'のやったメニューを消しました' : 'やったメニューを残しました（' + items.length + '種目）');
+        else toast(clear ? mdw(d) + 'のやったメニューを消しました' : 'やったメニューを残しました（' + wkTotText(wkTotals(items)) + '）');
       } catch (e) { sheetError(e.message + (clear ? '' : '（入れた内容はこのスマホに残してあります）')); }
     });
   }
@@ -2989,7 +3199,7 @@
     if (st === 'loading') return '';
     const cur = wkOf(m.id, today);
     const btn = (t) => '<button type="button" class="textbtn wk-cta" data-act="wk-open" data-d="' + today + '">' + icon('plus') + t + '</button>';
-    if (cur) return btn('今日のやったメニュー（' + cur.items.length + '種目）を見る・直す');
+    if (cur) return btn('今日のやったメニュー（' + wkExCount(cur.items) + '種目）を見る・直す');
     if (store.get('wkSkip', '') === today) return btn('やったメニューを残す（任意）');
     return '<div class="wk-ask" role="group" aria-label="やったメニューの記録"><p><b>今日の1本、おつかれさまでした！</b>今日やったメニューも記録しますか？<small>種目・重さ・回数を残すと、自己ベストと重さの推移が見られます（任意）</small></p>' +
       '<div class="wk-ask-b"><button type="button" class="btn small" data-act="wk-skip">今日はしない</button><button type="button" class="btn primary small" data-act="wk-open" data-d="' + today + '">' + icon('plus') + '記録する</button></div></div>';
@@ -3001,8 +3211,8 @@
     if (S.wkPR === 'loading') return;
     const old = S.wkPR;
     S.wkPR = 'loading';
-    api('wkPRs', { days: 7 }, { bg: true }).then((r) => { S.wkPR = { at: Date.now(), list: r.prs || [] }; })
-      .catch((e) => { S.wkPR = { at: Date.now(), list: old && old.list ? old.list : [], err: e.message || 'error' }; })
+    api('wkPRs', { days: 7 }, { bg: true }).then((r) => { S.wkPR = { at: Date.now(), list: r.prs || [], goals: r.goals || [] }; })
+      .catch((e) => { S.wkPR = { at: Date.now(), list: old && old.list ? old.list : [], goals: old && old.goals ? old.goals : [], err: e.message || 'error' }; })
       .then(() => { if (S.route.name === 'home') render(); });
   }
   function homeWkPR() {
@@ -3010,7 +3220,24 @@
     if (!m || !loginAll() || m.perm === 'guest' || !can('anyStaff')) return '';
     if (!S.wkPR || (S.wkPR !== 'loading' && Date.now() - S.wkPR.at > 300000)) loadWkPR();
     const st = S.wkPR;
-    if (!st || st === 'loading' || !st.list.length) return '';
+    if (!st || st === 'loading') return '';
+    return homeWkGoals(st) + homeWkPRList(st);
+  }
+  /** 目安に届いた人（2.29.0 案2）：重さの目安（ExRx の3種目は 基本・目標・上級、ほかは部で決めた体重×倍率）に、推定1RM がこの7日ではじめて届いた人（サーバーの wkPRs の goals） */
+  function homeWkGoals(st) {
+    const g = (st.goals || []).filter((x) => memberById(x.m));
+    if (!g.length) return '';
+    const by = new Map();
+    g.forEach((x) => { if (!by.has(x.m)) by.set(x.m, []); by.get(x.m).push(x); });
+    const ids = Array.from(by.keys());
+    return '<section class="block wk-goals"><div class="block-h"><h2>目安に届いた人</h2><span class="count">この7日・' + ids.length + '人</span></div><ul class="wk-prl">' +
+      ids.slice(0, 10).map((id) => { const l = by.get(id);
+        return '<li><button type="button" class="wk-prb" data-act="wk-goto" data-id="' + esc(id) + '" data-k="' + esc(L.exKey(l[0].en || l[0].n)) + '"><span class="wk-prn">' + esc(nameOf(id)) + '</span><span class="wk-prx">' +
+          l.slice(0, 3).map((x) => '<span><b>' + esc(x.n) + '</b> 推定1RM ' + wkKg(x.rm) + 'kg（' + (x.lv >= 0 && L.EXRX_LV[x.lv] ? L.EXRX_LV[x.lv] : '目安') + ' ' + x.t + 'kg）</span>').join('') + (l.length > 3 ? '<span>ほか' + (l.length - 3) + '種目</span>' : '') + '</span>' + icon('next') + '</button></li>'; }).join('') +
+      (ids.length > 10 ? '<li class="more-n">ほか' + (ids.length - 10) + '人</li>' : '') + '</ul><p class="note">推定1RM が、重さの目安にはじめて届いた人です（ベンチプレス・スクワット・デッドリフトは ExRx の基準の 基本・目標・上級。いまの体重で出します）。幹部だけに見えています。</p></section>';
+  }
+  function homeWkPRList(st) {
+    if (!st.list.length) return '';
     const by = new Map();
     st.list.forEach((x) => { if (!memberById(x.m)) return; if (!by.has(x.m)) by.set(x.m, []); const l = by.get(x.m); if (!l.some((y) => L.exKey(y.n) === L.exKey(x.n))) l.push(x); });
     const ids = Array.from(by.keys());
@@ -3021,35 +3248,61 @@
       (ids.length > 10 ? '<li class="more-n">ほか' + (ids.length - 10) + '人</li>' : '') + '</ul><p class="note">やったメニューを残した人の分だけです（幹部だけに見えています）。</p></section>';
   }
 
-  // ---- 部員のページ：やった種目（重さの推移・自己ベスト・これまで） ----
-  /** 種目ごとにまとめる。自己ベスト＝いちばん重い重さ（同じ重さなら回数の多い方）。重さのない種目は回数 */
+  // ---- 部員のページ：やった種目（重さの推移・自己ベスト・総負荷量・これまで） ----
+  /** 種目ごとにまとめる。自己ベスト＝いちばん重い重さ（同じ重さなら回数の多い方）。重さのない種目は回数。推定1RM はいちばん高いセット */
   function wkByEx(list) {
     const map = new Map();
     list.slice().sort((a, b) => (a.d < b.d ? -1 : 1)).forEach((x) => x.items.forEach((it) => {
       if (!it.n) return;
       const k = L.exKey(it.n);
       let g = map.get(k);
-      if (!g) { g = { name: it.n, n: 0, days: new Set(), pts: {}, best: null }; map.set(k, g); }
+      if (!g) { g = { name: it.n, n: 0, days: new Set(), pts: {}, best: null, rm: null }; map.set(k, g); }
       g.name = it.n; g.n++; g.days.add(x.d);
-      const w = it.w === null || it.w === undefined || it.w === '' ? null : +it.w, r = it.r ? +it.r : null;
+      const w = wkN(it.w), r = wkN(it.r);
       const p = g.pts[x.d];
       if (w !== null) { if (!p || p.w === null || w > p.w) g.pts[x.d] = { w: w, r: r }; }
       else if (r !== null && (!p || (p.w === null && r > (p.r || 0)))) g.pts[x.d] = { w: null, r: r };
       const b = g.best, cand = { w: w, r: r, d: x.d };
       if (w !== null ? (!b || b.w === null || w > b.w || (w === b.w && (r || 0) > (b.r || 0))) : (r !== null && (!b || (b.w === null && r > (b.r || 0))))) g.best = cand;
+      const rm = wk1rm(w, r);
+      if (rm && (!g.rm || rm > g.rm.v)) g.rm = { v: rm, d: x.d };
     }));
     return Array.from(map.values()).filter((g) => g.best).sort((a, b) => b.days.size - a.days.size || (a.name < b.name ? -1 : 1));
   }
-  /** 推定1RM（Epley：重さ×(1＋回数÷30)。12回以下のときだけ） */
-  const wk1rm = (w, r) => (w && r && r <= 12 ? Math.round(w * (1 + (r === 1 ? 0 : r / 30)) * 2) / 2 : null);
+  /** 総負荷量（重さ×回数の合計）の棒グラフ。日ごと＝記録した日（新しい14日分）・週ごと＝この週までの10週 */
+  function wkVolChart(list, mode) {
+    const byD = {};
+    list.forEach((x) => { const v = wkTotals(x.items).vol; if (v > 0) byD[x.d] = (byD[x.d] || 0) + v; });
+    let bars;
+    if (mode === 'week') {
+      const ws0 = L.weekStart(S.data.today);
+      bars = [];
+      for (let i = 9; i >= 0; i--) {
+        const ws = L.addDays(ws0, -7 * i);
+        let v = 0;
+        for (let k = 0; k < 7; k++) v += byD[L.addDays(ws, k)] || 0;
+        bars.push({ lab: md(ws) + '〜', v: v, t: md(ws) + '〜の週' });
+      }
+    } else bars = Object.keys(byD).sort().slice(-14).map((d) => ({ lab: md(d), v: byD[d], t: mdw(d) }));
+    if (!bars.some((b) => b.v > 0)) return '<p class="empty small">重さと回数を入れた日の分が、ここに出ます。</p>';
+    const W = 320, H = 136, P = 6, top = 18, bot = 22, bw = (W - P * 2) / bars.length, barW = Math.min(bw * 0.66, 24);
+    const max = Math.max(...bars.map((b) => b.v)), step = Math.ceil(bars.length / 7);
+    const x = (i) => P + bw * i + bw / 2;
+    return '<svg class="bchart wk-vol" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="総負荷量の' + (mode === 'week' ? '週ごと' : '日ごと') + 'の推移">' +
+      bars.map((b, i) => { const bh = b.v / max * (H - top - bot);
+        return '<rect x="' + (x(i) - barW / 2).toFixed(1) + '" y="' + (H - bot - bh).toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + Math.max(bh, b.v ? 1 : 0).toFixed(1) + '" rx="2"><title>' + b.t + ' ' + wkVolText(b.v) + '</title></rect>' +
+          ((bars.length - 1 - i) % step === 0 ? '<text x="' + x(i).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="middle">' + b.lab + '</text>' : ''); }).join('') +
+      '<text x="2" y="12" class="ax">' + wkVolText(max) + '</text></svg>';
+  }
   function wkBlock(m) {
     if (!wkCanSee(m.id)) return '';
+    if (!DICT) loadDict(); // 種目の同じさ・部位・重さの目安に使う
     const st = S.wk[m.id], mine = me().id === m.id;
     if (st === undefined && !S.wkErr[m.id]) loadWk(m.id).then(() => { if (S.route.name === 'member') render(); });
     const head = '<section class="block wk-block"><div class="block-h"><h2>やった種目</h2>' + (mine && mePlayer() ? '<span class="bh-a"><button class="btn small" data-act="wk-open" data-d="' + S.data.today + '">' + icon('plus') + '今日の分</button><button class="btn small" data-act="wk-pick">日付を選ぶ</button></span>' : '') + '</div>';
     if (S.wkErr[m.id]) return head + '<p class="empty small clip-err" role="alert">読み込めませんでした。<button type="button" class="btn small" data-act="wk-retry" data-id="' + m.id + '">もう一度</button></p></section>';
     if (!Array.isArray(st)) return head + '<p class="empty small loading">読み込んでいます…</p></section>';
-    const note = '<p class="note">' + (mine ? '自分と幹部（管理者・マネージャー・主将・副主将）だけが見られます。' : '本人と幹部だけが見られます。') + '</p>';
+    const note = '<p class="note">' + (mine ? '自分と幹部（管理者・マネージャー・主将・副主将）だけが見られます。' : '本人と幹部だけが見られます。') + '推定1RM は「重さ×(1＋回数÷40)」です。</p>';
     if (!st.length) return head + '<p class="empty small">' + (mine ? 'まだ残していません。やった日に「今日の分」から種目・重さ・回数を入れると、ここに重さの推移と自己ベストが出ます。' : 'まだ残していません。') + '</p>' + note + '</section>';
     const ex = wkByEx(st);
     const sel = ex.find((g) => L.exKey(g.name) === S.wkEx) || ex[0];
@@ -3059,11 +3312,36 @@
     const bwAt = (d) => { let v = null; bw.forEach((b) => { if (b[2] <= d) v = b[3]; }); return v || (bw.length ? bw[bw.length - 1][3] : null); };
     let h = head;
     if (ex.length) {
-      h += '<h3 class="sub3">自己ベスト</h3><ul class="lifts wk-best">' + ex.slice(0, 12).map((g) => {
-        const b = g.best, rm = wk1rm(b.w, b.r);
+      // 重さの目安とくらべる（2.29.0 案2）：いまの体重での目安（体重の「重さの目安」と同じ）と、推定1RM のいちばん高いセット。
+      // ExRx の種目は 基本・目標・上級 の3つに分けた棒（届いた段階は塗りつぶし、いまの段階は途中まで）と「次の段階まで あと○kg」
+      const bwNow = bw.length ? bw[bw.length - 1][3] : null;
+      const shown = ex.slice(0, 12), lifts = new Map(shown.map((g) => [g, wkLiftOf(g.name)]));
+      const hasEx = shown.some((g) => (lifts.get(g) || {}).ex), hasOwn = shown.some((g) => lifts.get(g) && !lifts.get(g).ex);
+      const goalHtml = (g) => {
+        const lift = lifts.get(g), ts = wkTargets(lift, bwNow);
+        if (!ts || !g.rm) return '';
+        const v = Math.round(g.rm.v * 10) / 10, kg = (x) => (Math.round(x * 10) / 10).toFixed(1);
+        if (!lift.ex) {
+          const t = ts[0], ok = v >= t, d = Math.abs(v - t);
+          return '<span class="wk-goal' + (ok ? ' ok' : '') + '"><span class="wk-gbar"><i style="width:' + Math.min(100, Math.round(v / t * 100)) + '%"></i></span>' +
+            '<small>目安 ' + t + 'kg（体重×' + lift.ratio + '）</small><b>' + (ok ? '達成' + (d >= 0.05 ? '（+' + kg(d) + 'kg）' : '') : 'あと ' + kg(d) + 'kg（' + Math.floor(v / t * 100) + '%）') + '</b></span>';
+        }
+        const lv = ts.filter((t) => v >= t).length, LV = L.EXRX_LV;
+        const segs = ts.map((t, i) => { const lo = i ? ts[i - 1] : 0, f = Math.max(0, Math.min(1, (v - lo) / (t - lo)));
+          return '<span' + (i < lv ? ' class="on"' : '') + '><span class="sb"><i style="width:' + Math.round(f * 100) + '%"></i></span><em>' + LV[i] + '</em></span>'; }).join('');
+        const st = lv ? LV[lv - 1] + ' 達成' : 'あと ' + kg(ts[0] - v) + 'kg で' + LV[0];
+        const nw = (x) => '<span class="nw">' + x + '</span>';
+        const next = !lv ? LV[0] + ' ' + ts[0] + 'kg' : lv < 3 ? nw(LV[lv] + ' ' + ts[lv] + 'kg まで') + ' ' + nw('あと ' + kg(ts[lv] - v) + 'kg') : LV[2] + ' ' + ts[2] + 'kg' + (v - ts[2] >= 0.05 ? '（+' + kg(v - ts[2]) + 'kg）' : '');
+        return '<span class="wk-goal wk-lv' + (lv ? ' ok' : '') + '" title="' + ts.map((t, i) => LV[i] + ' ' + t + 'kg').join('・') + '"><span class="wk-segs">' + segs + '</span>' +
+          '<b>' + st + '</b><small>' + next + '</small></span>';
+      };
+      h += '<h3 class="sub3">自己ベスト</h3>' +
+        (hasEx || hasOwn ? '<p class="wk-goal-note">' + (bwNow ? '推定1RM を、体重 ' + bwNow + 'kg での重さの目安とくらべます' + (hasEx ? '（ベンチプレス・スクワット・デッドリフトは ExRx の基準の 基本・目標・上級）' : '（部で決めた体重×倍率）') + '。' : '体重を入れると、重さの目安とくらべられます。') + '</p>' : '') +
+        '<ul class="lifts wk-best">' + shown.map((g) => {
+        const b = g.best;
         return '<li class="' + (g === sel ? 'on' : '') + '"><button type="button" class="wk-exbtn" data-act="wk-ex" data-k="' + esc(L.exKey(g.name)) + '" aria-pressed="' + (g === sel) + '">' +
           '<span class="lf-n">' + esc(g.name) + '</span><span class="lf-v">' + (b.w !== null ? '<b class="num">' + b.w + '</b>kg' + (b.r ? '×' + b.r + '回' : '') : '<b class="num">' + b.r + '</b>回') + '</span>' +
-          '<small>' + md(b.d) + (rm && b.r > 1 ? '・推定1RM ' + rm + 'kg' : '') + (b.w && bwAt(b.d) ? '・体重の' + (b.w / bwAt(b.d)).toFixed(2) + '倍' : '') + '・' + g.days.size + '日</small></button></li>';
+          '<small>' + md(b.d) + (g.rm ? '・推定1RM ' + wkKg(g.rm.v) + 'kg' : '') + (b.w && bwAt(b.d) ? '・体重の' + (b.w / bwAt(b.d)).toFixed(2) + '倍' : '') + '・' + g.days.size + '日</small>' + goalHtml(g) + '</button></li>';
       }).join('') + '</ul>';
       if (sel) {
         const days = Object.keys(sel.pts).sort();
@@ -3073,17 +3351,551 @@
           (rows.length >= 2 ? bodyChart(rows, 3, useW ? 'kg' : '回', null) : '<p class="empty small">2日分以上残すと、推移のグラフが出ます。</p>');
       }
     }
+    h += wkPartsHtml(st);
+    // 総負荷量の推移（2.29.0）：日ごと・週ごと
+    const vm = S.wkVolMode === 'week' ? 'week' : 'day';
+    h += '<div class="wk-volh"><h3 class="sub3">総負荷量の推移<small>重さ×回数の合計</small></h3><div class="seg small wk-volseg" role="group" aria-label="総負荷量のまとめ方">' +
+      [['day', '日ごと'], ['week', '週ごと']].map((x) => '<button type="button" data-act="wk-vol" data-v="' + x[0] + '" aria-pressed="' + (vm === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div>' +
+      wkVolChart(st, vm);
     h += '<details class="goal-more"><summary>これまでのやったメニュー（' + st.length + '日）</summary><ul class="wk-hist">' + st.map((x) =>
       '<li><div class="wk-hd"><span class="ex-d">' + mdw(x.d) + '</span>' + (mine && x.d >= L.addDays(S.data.today, -WK_PAST) ? '<button type="button" class="textbtn" data-act="wk-open" data-d="' + x.d + '">直す</button>' : '') + '</div>' +
+      '<p class="wk-dt">' + esc(wkTotText(wkTotals(x.items))) + '</p>' +
       '<ul class="wk-items">' + wkItemsHtml(x.items, x.d, prs) + '</ul>' +
       (x.note ? '<p class="wk-note">' + esc(x.note) + '</p>' : '') + '</li>').join('') + '</ul></details>';
     return h + note + '</section>';
+  }
+  /** 部位ごとのセット数（2.29.0 案3）：この7日。種目の部位は「種目の動画」に登録した部位（1つの種目を、登録したすべての部位で数える） */
+  const WK_PARTS = ['胸', '肩', '背中', '腕', '腹', '脚', '尻', '首'];
+  function wkPartsHtml(list) {
+    const today = S.data.today, from = L.addDays(today, -6);
+    const cnt = {}, last = {}, unknown = [];
+    let any = 0;
+    list.forEach((x) => {
+      if (x.d > today) return;
+      const inWeek = x.d >= from;
+      x.items.forEach((it) => {
+        if (!it.n) return;
+        const n = wkN(it.s) || 1, def = wkExForParts(it.n), parts = def && Array.isArray(def.parts) ? def.parts : [];
+        if (inWeek) any += n;
+        if (!parts.length) { if (inWeek && unknown.indexOf(it.n) < 0) unknown.push(it.n); return; }
+        parts.forEach((p) => { if (inWeek) cnt[p] = (cnt[p] || 0) + n; if (!last[p] || x.d > last[p]) last[p] = x.d; });
+      });
+    });
+    const head = '<h3 class="sub3">部位ごとのセット数<small>この7日（' + md(from) + '〜' + md(today) + '）</small></h3>';
+    if (!any) return '<div class="wk-parts-box">' + head + '<p class="empty small">この7日は、まだ記録がありません。</p></div>';
+    const parts = WK_PARTS.concat(cnt['全身'] ? ['全身'] : []);
+    const max = Math.max(1, ...parts.map((p) => cnt[p] || 0));
+    const zero = WK_PARTS.filter((p) => !cnt[p]);
+    return '<div class="wk-parts-box">' + head + '<ul class="wk-parts">' + parts.map((p) => {
+      const c = cnt[p] || 0;
+      return '<li class="' + (c ? '' : 'zero') + '"><span class="pn">' + p + '</span><span class="pb"><i style="width:' + Math.round(c / max * 100) + '%"></i></span><b class="num">' + c + '</b>' +
+        '<small>' + (last[p] ? '最後 ' + wkAgoText(last[p]) : 'まだなし') + '</small></li>';
+    }).join('') + '</ul>' +
+      (zero.length && zero.length < WK_PARTS.length ? '<p class="wk-pwarn">' + zero.join('・') + ' は、この7日 0セットです</p>' : '') +
+      (unknown.length ? '<p class="note">部位がわからない種目：' + esc(unknown.slice(0, 6).join('・')) + (unknown.length > 6 ? 'ほか' + (unknown.length - 6) + '種目' : '') + '（辞典にない種目です。幹部が「種目の動画」で登録すると数えます）</p>' : '') +
+      '<p class="note">種目辞典の部位で数えます（部で登録した種目は、登録した部位）。1つの種目を、そのすべての部位で数えます。</p></div>';
   }
   function wkPick() {
     const today = S.data.today;
     openSheet('日付を選ぶ', '<form data-form="wkpick" class="form"><label>どの日のやったメニューを入れますか<input type="date" name="d" value="' + today + '" min="' + L.addDays(today, -WK_PAST) + '" max="' + today + '" required></label>' +
       '<p class="hint">' + WK_PAST + '日前の分まで入れられます。</p><p class="form-err" hidden></p>' +
       '<div class="actions"><button type="button" class="btn" data-act="sheet-close">やめる</button><button class="btn primary" type="submit">次へ</button></div></form>');
+  }
+  // ===== src/app/17-exdict.js：種目辞典（約980種目・探す・記録の種目選び・種目のページ・辞典にない種目） =====
+  // ---------- 種目辞典（2.29.0）：部の独自の約980種目（media/exdict.json。作り方は dev/exdict-build.js） ----------
+  // 1種目＝日本語名・英語名・別名（略語）・部位・器具・動画（SAVAS・LIFE FIT）・SmartWorkout のページ。
+  // 使う所：記録の種目選び（探して選ぶ。なければ自由に入れる）・「種目の動画」（全員が全部見られる）・メニューの「フォーム」・部位ごとのセット数・前回の数字・重さの目安。
+  // 「種目の動画」に部で登録した種目（S.data.exercises）があれば、そちらが先（名前→別の書き方→動画の順で、同じ辞典の種目につなぐ）
+  let DICT = null, dictLoading = null;
+  const EXD_SW = 'https://smartworkout.app/ja/exercise-library/';
+  const exdVideoUrl = (k) => (k.slice(0, 3) === 'lf:' ? 'https://www.youtube.com/watch?v=' + k.slice(3) : 'https://www.instagram.com/reel/' + k.slice(3) + '/');
+  /** どちらの動画もない種目：YouTube の検索結果を開くだけ（「種目名 やり方」） */
+  const exdYouTube = (name) => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(name + ' やり方');
+  function loadDict() {
+    if (DICT) return Promise.resolve(DICT);
+    if (!dictLoading) {
+      dictLoading = fetch('media/exdict.json?v=' + VERSION).then((r) => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
+        .then((d) => {
+          DICT = d.items.map((o) => ({ id: o.id, name: o.n, en: o.e || '', aliases: o.a || [], parts: o.p || [], gear: o.g || [],
+            videos: (o.v || []).map((k) => ({ key: k, vid: k.slice(3), url: exdVideoUrl(k) })), sw: o.sw ? EXD_SW + o.sw : '' }));
+          exdAfterLoad();
+          return DICT;
+        })
+        .catch(() => { dictLoading = null; return null; }); // 通信がだめなら、次に使うときにもう一度
+    }
+    return dictLoading;
+  }
+  /** 辞典が届いたら、使っている所を新しくする（入力中のシートは作り直さない） */
+  function exdAfterLoad() {
+    if (EXS) exsRender();
+    if (WK && $('#sheet-root form[data-form="workout"]')) wkLive();
+    if (!$('#sheet-root').innerHTML && S.data && ['menus', 'member', 'exlist'].indexOf(S.route.name) >= 0) render();
+  }
+
+  // ---- 同じ種目かどうか ----
+  let EXI = null;
+  function exIndex() {
+    const reg = S.data ? exList() : []; // 部で登録した種目（ポイントが空なら動画元の説明で補ったもの）
+    if (EXI && EXI.reg === reg && EXI.dict === DICT) return EXI;
+    const dk = new Map(), dv = new Map(), rk = new Map(), link = new Map(), linked = new Set();
+    (DICT || []).forEach((d) => {
+      [d.name].concat(d.aliases).forEach((n) => { const k = L.exFold(n); if (k && !dk.has(k)) dk.set(k, d); });
+      d.videos.forEach((v) => { if (!dv.has(v.vid)) dv.set(v.vid, d); });
+    });
+    reg.forEach((x) => {
+      const names = [x.name].concat(x.aliases || []);
+      let d = null;
+      for (const n of names) { d = dk.get(L.exFold(n)) || null; if (d) break; }
+      if (!d) d = dv.get(vidKey(x.video)) || null;
+      if (d) { link.set(x.id, d); linked.add(d.id); }
+      names.forEach((n) => { const k = L.exFold(n); if (k && !rk.has(k)) rk.set(k, x); });
+    });
+    EXI = { reg: reg, dict: DICT, dk: dk, dv: dv, rk: rk, link: link, linked: linked, all: null, byKey: null, match: null };
+    return EXI;
+  }
+  /** その名前の種目：{reg: 部で登録した種目, dict: 辞典の種目}（名前のゆれは exFold でそろえる）。どちらにもなければ null */
+  function exResolve(n) {
+    const ix = exIndex(), k = L.exFold(n);
+    if (!k) return null;
+    const r = ix.rk.get(k);
+    if (r) return { reg: r, dict: ix.link.get(r.id) || null };
+    const d = ix.dk.get(k);
+    return d ? { reg: null, dict: d } : null;
+  }
+  /** くらべるときの鍵：辞典の種目なら d:ID、部で登録しただけの種目なら x:ID、どちらでもなければ名前（k:） */
+  function exCanonKey(n) { const x = exResolve(n); return x ? (x.dict ? 'd:' + x.dict.id : 'x:' + x.reg.id) : 'k:' + L.exFold(n); }
+
+  // ---- 一覧（部で登録した種目＋辞典。1つの種目は1つにまとめる） ----
+  function exEntry(r, d) {
+    const name = r ? r.name : d.name, fk = L.exFold(name);
+    const videos = [];
+    if (r && r.video) videos.push({ url: r.video, vid: vidKey(r.video), reg: true });
+    (d ? d.videos : []).forEach((v) => { if (!videos.some((y) => y.vid && y.vid === v.vid)) videos.push({ url: v.url, vid: v.vid }); });
+    const aliases = [];
+    (r ? r.aliases || [] : []).concat(d ? [d.name].concat(d.aliases) : []).forEach((a) => { const k = L.exFold(a); if (k && k !== fk && !aliases.some((b) => L.exFold(b) === k)) aliases.push(a); });
+    return {
+      key: d ? 'd:' + d.id : 'x:' + r.id, reg: r, dict: d, name: name, en: d ? d.en : '', aliases: aliases,
+      parts: r && r.parts && r.parts.length ? r.parts : d ? d.parts : [], gear: r && r.gear && r.gear.length ? r.gear : d ? d.gear : [],
+      videos: videos, sw: d ? d.sw : '', points: (r && r.points) || '', psrc: (r && r.points && r.autoSrc) || '', // psrc：ポイントを動画元の説明で補ったときの出どころ
+      fk: fk, ak: aliases.map(L.exFold), ek: d ? L.exFold(d.en) : ''
+    };
+  }
+  function exEntries() {
+    const ix = exIndex();
+    if (ix.all) return ix.all;
+    const out = ix.reg.map((x) => exEntry(x, ix.link.get(x.id) || null));
+    (DICT || []).forEach((d) => { if (!ix.linked.has(d.id)) out.push(exEntry(null, d)); });
+    ix.all = out;
+    ix.byKey = new Map(out.map((e) => [e.key, e]));
+    return out;
+  }
+  const exEntryByKey = (key) => { exEntries(); return exIndex().byKey.get(key) || null; };
+  const exEntryOf = (n) => { const x = exResolve(n); return x ? exEntryByKey(x.dict ? 'd:' + x.dict.id : 'x:' + x.reg.id) : null; };
+  /** 部位を数えるときの種目：名前・別名が同じ種目。なければ前から合う種目（「ベンチプレス（ナロー）」→ ベンチプレス） */
+  function exPartsDef(n) {
+    const e = exEntryOf(n);
+    if (e) return e;
+    const ix = exIndex();
+    if (!ix.match) ix.match = exEntries().map((x) => ({ name: x.name, aliases: x.aliases, parts: x.parts, e: x }));
+    const m = L.exMatch(ix.match, n);
+    return m ? m.e : null;
+  }
+  /** メニューの「フォーム」に使う種目（動画か SmartWorkout のページがあるもの）。L.exMatch・exInText の形 */
+  function exMenuList() {
+    const ix = exIndex();
+    if (!ix.menu) ix.menu = exEntries().filter((e) => e.videos.length || e.sw).map((e) => ({ id: e.key, name: e.name, aliases: e.aliases, video: e.videos.length ? e.videos[0].url : '', sw: e.sw, gear: e.gear, parts: e.parts }));
+    return ix.menu;
+  }
+
+  // ---- 探す：名前がぴったり → 別名がぴったり → 名前のお尻 → 名前の頭 → 別名のお尻 → 別名の頭 → 名前の途中 → 別名の途中 → 英語名 ----
+  // 種目名は後ろが「何の種目か」なので、お尻で合う名前を頭で合う名前より先に
+  //（「スクワット」→ ワイドスクワット・ブルガリアンスクワット が スクワットアブダクション より先、「ロウ」→ ベントオーバーロウ が ロウワーバックアーチ より先）
+  const exEnds = (s, k) => s.length > k.length && s.lastIndexOf(k) === s.length - k.length;
+  function exRank(e, k) {
+    if (!k) return 9;
+    if (e.fk === k) return 0;
+    if (e.ak.indexOf(k) >= 0) return 1;
+    if (exEnds(e.fk, k)) return 2;
+    if (e.fk.indexOf(k) === 0) return 2.5;
+    if (e.ak.some((a) => exEnds(a, k))) return 3;
+    if (e.ak.some((a) => a.indexOf(k) === 0)) return 3.5;
+    if (e.fk.indexOf(k) > 0) return 4;
+    if (e.ak.some((a) => a.indexOf(k) > 0)) return 5;
+    if (e.ek && e.ek.indexOf(k) >= 0) return 6;
+    return 99;
+  }
+  /** よく使う種目を先に：自分が前にやった（mine）・部で登録した・動画がある */
+  const exPop = (e, mine) => (mine && mine.get(e.key) ? 100 + mine.get(e.key) : 0) + (e.reg ? 20 : 0) + (e.videos.length ? 5 : 0) + (e.sw ? 2 : 0);
+  function exSearch(q, part, mine) {
+    const k = L.exFold(q), res = [];
+    exEntries().forEach((e) => {
+      if (part && e.parts.indexOf(part) < 0) return;
+      const r = exRank(e, k);
+      if (r < 99) res.push({ e: e, r: r, p: exPop(e, mine) });
+    });
+    res.sort((a, b) => a.r - b.r || b.p - a.p || a.e.name.length - b.e.name.length || (a.e.name < b.e.name ? -1 : a.e.name > b.e.name ? 1 : 0));
+    return res.map((x) => x.e);
+  }
+  /** 記録に入れる名前：辞典の名前。その名前が部で登録した別の種目の書き方になっているときは、この種目に合う別名を使う */
+  function exPickName(e) {
+    const ok = (n) => { const x = exResolve(n); return x && (x.dict ? 'd:' + x.dict.id : 'x:' + x.reg.id) === e.key; };
+    if (ok(e.name)) return e.name;
+    return e.aliases.find(ok) || e.name;
+  }
+  const exMetaText = (e) => e.parts.join('・') + (e.gear.length ? '｜' + e.gear.join('・') : '');
+
+  // ---- 記録の種目選び（入力欄の下に出る一覧）。2.29.0：辞典から探して選ぶ。なければ打った名前のまま ----
+  let EXS = null; // { input, box, part, sel, mine }
+  let exsQuiet = null; // 一覧を閉じたあとに送る input（前回の数字などを直すため）では、一覧を開き直さない
+  function exsMine() {
+    const m = new Map();
+    wkList(me().id).forEach((x) => x.items.forEach((it) => { if (it.n) { const k = exCanonKey(it.n); m.set(k, (m.get(k) || 0) + 1); } }));
+    return m;
+  }
+  function exsOpen(input) {
+    const box = input.closest('.wk-ex') && input.closest('.wk-ex').querySelector('.exs');
+    if (!box) return;
+    if (EXS && EXS.input !== input) exsClose();
+    if (!EXS) EXS = { input: input, box: box, part: '', sel: -1, mine: exsMine() };
+    if (!DICT) loadDict();
+    exsRender();
+  }
+  function exsClose() {
+    if (!EXS) return;
+    EXS.box.hidden = true; EXS.box.innerHTML = '';
+    if (EXS.input) EXS.input.setAttribute('aria-expanded', 'false');
+    EXS = null;
+  }
+  function exsList() {
+    const q = EXS.input.value.trim();
+    if (!q && !EXS.part) {
+      // 何も打っていない：自分が前にやった種目（多い順）
+      const keys = Array.from(EXS.mine.entries()).sort((a, b) => b[1] - a[1]).map((x) => x[0]);
+      return { head: keys.length ? '前にやった種目' : '', list: keys.map(exEntryByKey).filter(Boolean).slice(0, 8) };
+    }
+    return { head: '', list: exSearch(q, EXS.part, EXS.mine).slice(0, q ? 20 : 40) };
+  }
+  function exsRender() {
+    if (!EXS || !document.body.contains(EXS.input)) { EXS = null; return; }
+    const q = EXS.input.value.trim(), x = exsList();
+    EXS.items = x.list;
+    if (EXS.sel >= x.list.length) EXS.sel = -1;
+    const exact = q && x.list.some((e) => e.fk === L.exFold(q) || e.ak.indexOf(L.exFold(q)) >= 0);
+    EXS.box.innerHTML = '<div class="exs-parts seg small" role="group" aria-label="部位で絞る">' + [''].concat(EX_PARTS).map((p) =>
+      '<button type="button" data-act="exs-part" data-v="' + p + '" aria-pressed="' + (EXS.part === p) + '">' + (p || 'すべて') + '</button>').join('') + '</div>' +
+      (x.head ? '<p class="exs-h">' + x.head + '</p>' : '') +
+      (x.list.length ? '<ul class="exs-l" role="listbox" aria-label="種目の候補">' + x.list.map((e, i) =>
+        '<li role="option" aria-selected="' + (i === EXS.sel) + '"><button type="button" class="exs-i' + (i === EXS.sel ? ' on' : '') + '" data-act="exs-pick" data-k="' + esc(e.key) + '">' +
+        '<span class="exs-n">' + esc(e.name) + (e.reg ? '<i class="exs-club">部</i>' : '') + '</span><small>' + esc(exMetaText(e)) + '</small>' +
+        (e.videos.length ? '<span class="exs-v" aria-label="動画あり">' + icon('play') + '</span>' : '') + '</button></li>').join('') + '</ul>' :
+        '<p class="exs-none">' + (DICT ? (q ? '辞典に見つかりません。' : '') : '辞典を読み込んでいます…') + '</p>') +
+      (q && !exact ? '<button type="button" class="exs-free" data-act="exs-close">「' + esc(q) + '」のまま入れる<small>辞典にない種目として残します</small></button>' : '') +
+      (!q && !EXS.part ? '<p class="exs-hint">名前・略語（ベンチ、RDL など）を打つか、部位を選ぶと、約' + (DICT ? Math.floor(DICT.length / 10) * 10 : 980) + '種目の辞典から探せます。</p>' : '');
+    EXS.box.hidden = false;
+    EXS.input.setAttribute('aria-expanded', 'true');
+  }
+  function exsPick(key) {
+    if (!EXS) return;
+    const e = exEntryByKey(key), input = EXS.input;
+    if (!e) return;
+    input.value = exPickName(e);
+    exsClose();
+    exsQuiet = input; input.dispatchEvent(new Event('input', { bubbles: true })); exsQuiet = null; // 前回の数字・推定1RM・下書き
+    const card = input.closest('.wk-ex'), w = card && card.querySelector('.wk-set input[name="w"]');
+    if (w && String(w.value).trim() === '') w.focus();
+  }
+  document.addEventListener('focusin', (ev) => { const t = ev.target; if (t && t.classList && t.classList.contains('wk-n')) exsOpen(t); });
+  // 「のまま入れる」・Esc で一覧を閉じたあとも、入力欄のまま打ち直す・押し直すと、また一覧が出る
+  const exsAgain = (t) => !EXS && t && t !== exsQuiet && t.classList && t.classList.contains('wk-n') && document.activeElement === t;
+  document.addEventListener('input', (ev) => { const t = ev.target; if (EXS && t === EXS.input) { EXS.sel = -1; exsRender(); } else if (exsAgain(t)) exsOpen(t); });
+  document.addEventListener('click', (ev) => { if (exsAgain(ev.target)) exsOpen(ev.target); });
+  document.addEventListener('focusout', (ev) => {
+    if (!EXS || ev.target !== EXS.input) return;
+    const to = ev.relatedTarget;
+    if (to && EXS.box.contains(to)) return; // 一覧のボタンを押したとき
+    setTimeout(() => { if (EXS && document.activeElement !== EXS.input && !(document.activeElement && EXS.box.contains(document.activeElement))) exsClose(); }, 150);
+  });
+  document.addEventListener('keydown', (ev) => {
+    if (!EXS || ev.target !== EXS.input) return;
+    const n = (EXS.items || []).length;
+    if (ev.key === 'ArrowDown' && n) { ev.preventDefault(); EXS.sel = (EXS.sel + 1) % n; exsRender(); }
+    else if (ev.key === 'ArrowUp' && n) { ev.preventDefault(); EXS.sel = EXS.sel <= 0 ? n - 1 : EXS.sel - 1; exsRender(); }
+    else if (ev.key === 'Enter') { if (EXS.sel >= 0 && EXS.items[EXS.sel]) { ev.preventDefault(); exsPick(EXS.items[EXS.sel].key); } else { ev.preventDefault(); exsClose(); } }
+    else if (ev.key === 'Escape') { ev.stopImmediatePropagation(); exsClose(); } // シートは閉じない
+  });
+  // 一覧のボタンを押しても入力欄から外れないように（スマホで一覧が消えないように）
+  document.addEventListener('mousedown', (ev) => { if (EXS && ev.target.closest && ev.target.closest('.exs') === EXS.box) ev.preventDefault(); });
+
+  // ---- 種目のページ（辞典の種目・部で登録した種目のどちらも） ----
+  function exVideoButtons(e) {
+    const vs = e.videos;
+    return (vs.length ? vs.map((v, i) => '<a class="btn ' + (i ? 'small' : 'primary exgo') + '" href="' + esc(v.url) + '" target="_blank" rel="noopener noreferrer" data-act="ex-play" data-name="' + esc(e.name) + '">' + icon('play') + (i ? '別の動画' + (vs.length > 2 ? i : '') : 'フォームの動画を見る') + '</a>').join('') : '') +
+      (e.sw ? '<a class="btn' + (vs.length ? ' small' : ' primary exgo') + ' exsw" href="' + esc(e.sw) + '" target="_blank" rel="noopener noreferrer">' + icon('link') + 'SmartWorkout で見る</a>' : '') +
+      (!vs.length && !e.sw ? '<a class="btn exyt" href="' + esc(exdYouTube(e.name)) + '" target="_blank" rel="noopener noreferrer">' + icon('link') + 'YouTube で探す</a>' : '');
+  }
+  function openExEntry(key) {
+    const e = exEntryByKey(key);
+    if (!e) return;
+    const d = S.data, list = [{ id: e.key, name: e.name, aliases: e.aliases }];
+    const menus = d.menus.filter((w) => w.date >= d.today && L.exInText(list, w.content).length).sort((a, b) => (a.date < b.date ? -1 : 1)).slice(0, 5);
+    const cat = !e.points && e.videos.length && CAT ? e.videos.map((v) => CAT.get(v.vid)).find(Boolean) : null;
+    const points = e.points || (cat ? cat.t : ''), psrc = cat ? cat.src : e.psrc;
+    openSheet(e.name,
+      '<div class="detail"><p class="detail-meta exparts">' + e.parts.map((p) => '<i>' + p + '</i>').join('') + (e.gear.length ? gearTag(e.gear) : '<span class="nogear">器具なし（自重）</span>') +
+      (e.reg ? '<i class="exs-club">部で登録</i>' : '') + '</p>' +
+      (e.en ? '<p class="exen">' + esc(e.en) + '</p>' : '') +
+      '<div class="exbtns">' + exVideoButtons(e) + '</div>' +
+      (!e.videos.length && !e.sw ? '<p class="hint">この種目はまだ部の動画がないので、YouTube の検索を開きます。</p>' : '') +
+      (points ? '<h3>やり方とポイント</h3><ul class="dots expoints">' + points.split('\n').filter((t) => t.trim()).map((t) => '<li>' + esc(t.trim()) + '</li>').join('') + '</ul>' +
+        (psrc ? '<p class="hint exsrc">' + esc(psrc) + 'の説明を短くまとめたものです。</p>' : '') : '') +
+      exlMineHtml(e) +
+      (e.aliases.length ? '<h3>別の書き方・略語</h3><p>' + e.aliases.map(esc).join('、') + '</p>' : '') +
+      (menus.length ? '<h3>この種目が入っているメニュー</h3><ul class="exmenus">' + menus.map((w) => '<li><button data-act="menu-open" data-id="' + w.id + '">' + mdw(w.date) + '<b>' + esc(w.title) + '</b></button></li>').join('') + '</ul>' : '') +
+      (can('menu') ? '<div class="actions">' + (e.reg ? '<button class="btn" data-act="ex-edit" data-id="' + e.reg.id + '">編集</button>' :
+        '<button class="btn" data-act="exd-reg" data-k="' + esc(e.key) + '">部の種目として登録</button>') + '</div>' +
+        (e.reg ? '' : '<p class="hint">部の種目にすると、部の動画・やり方・別の書き方を決められます（動画は任意）。</p>') : '') + '</div>');
+  }
+  /** 辞典の種目を、部の種目として登録する画面（名前・部位・器具・別名・動画を入れておく） */
+  function exdRegister(key, alias) {
+    const e = exEntryByKey(key);
+    if (!e) return;
+    const aliases = e.aliases.filter((a) => !e.dict || a !== e.dict.name).slice(0, 8);
+    if (alias && !aliases.some((a) => L.exFold(a) === L.exFold(alias))) aliases.unshift(alias);
+    openExerciseForm('', e.name, { aliases: aliases.slice(0, 10), parts: e.parts, gear: e.gear, video: e.videos.length ? e.videos[0].url : '', points: '' });
+  }
+
+  // ---- 「種目の動画」の一覧（全員）。探す・部位で絞る。部で登録した種目を先に ----
+  let EXL_N = 60;
+  function exlRow(e) {
+    const c = !e.points && CAT && e.videos.length ? CAT.get(e.videos[0].vid) : null;
+    const pts = (e.points || (c ? c.t : '')).split('\n')[0];
+    return '<li><button class="exlib-v" ' + (e.reg ? 'data-act="ex-open" data-id="' + esc(e.reg.id) + '"' : 'data-act="exe-open" data-k="' + esc(e.key) + '"') + '><span class="exlib-play' + (e.videos.length ? '' : e.sw ? ' sw' : ' none') + '">' + icon(e.videos.length ? 'play' : 'link') + '</span><span class="exlib-t"><b>' + esc(e.name) + '</b>' +
+      '<span class="exparts">' + e.parts.map((p) => '<i>' + p + '</i>').join('') + gearTag(e.gear) + (e.reg ? '<i class="exs-club">部</i>' : '') + '</span>' +
+      (pts ? '<small>' + esc(pts) + '</small>' : !e.videos.length ? '<small>' + (e.sw ? 'SmartWorkout の解説' : '動画なし（YouTube で探す）') + '</small>' : '') + '</span>' + icon('next') + '</button></li>';
+  }
+  function exlHtml() {
+    const q = (S.exQ || '').trim(), part = S.exPart || '';
+    if (!q && !part) {
+      const reg = exEntries().filter((e) => e.reg);
+      const groups = EX_PARTS.map((p) => [p, reg.filter((x) => x.parts[0] === p)]).concat([['そのほか', reg.filter((x) => !x.parts.length)]]).filter((g) => g[1].length);
+      return (reg.length ? '<h2 class="dayhead">部で登録した種目<small>' + reg.length + '</small></h2>' + groups.map((g) => '<h3 class="sub3">' + g[0] + '</h3><ul class="exlib">' + g[1].map(exlRow).join('') + '</ul>').join('') : '') +
+        '<p class="note exl-more-note">' + (DICT ? 'このほかに、種目辞典の ' + (DICT.length - exIndex().linked.size) + ' 種目があります。上の欄で名前・略語を探すか、部位を選んでください。' : '種目辞典を読み込んでいます…') + '</p>';
+    }
+    const list = exSearch(q, part, null);
+    if (!list.length) return '<p class="empty small">' + (DICT ? '見つかりません。別の書き方（例：ベンチ→ベンチプレス、RDL）でも探せます。' : '種目辞典を読み込んでいます…') + '</p>';
+    return '<p class="exl-count">' + list.length + '種目' + (q ? '（「' + esc(q) + '」）' : '') + '</p><ul class="exlib">' + list.slice(0, EXL_N).map(exlRow).join('') + '</ul>' +
+      (list.length > EXL_N ? '<button type="button" class="btn small exl-more" data-act="exl-more">もっと見る（あと' + (list.length - EXL_N) + '）</button>' : '');
+  }
+  function exlRender() { const el = $('#exl'); if (el) el.innerHTML = exlHtml(); }
+
+  // ---- 記録に出てくるのに、辞典にも登録にもない種目（幹部だけ。サーバーの wkNames） ----
+  function loadWkNames() {
+    if (S.wkNames === 'loading') return;
+    S.wkNames = 'loading';
+    api('wkNames', {}, { bg: true }).then((r) => { S.wkNames = { at: Date.now(), list: r.names || [] }; })
+      .catch(() => { S.wkNames = { at: Date.now(), list: [], err: true }; })
+      .then(() => { if (S.route.name === 'menus' && S.menuTab === 'exercises' && !$('#sheet-root').innerHTML) render(); });
+  }
+  function exUnknownHtml() {
+    if (!can('menu') || !loginAll()) return '';
+    if (!S.wkNames || (S.wkNames !== 'loading' && Date.now() - S.wkNames.at > 300000)) loadWkNames();
+    if (!S.wkNames || S.wkNames === 'loading' || !DICT) return '';
+    const list = S.wkNames.list.filter((x) => !exResolve(x.n));
+    if (!list.length) return '';
+    return '<details class="block exmiss exunk"><summary class="block-h"><h2>記録に出てくる、辞典にない種目</h2><span class="count">' + list.length + '</span></summary>' +
+      '<p class="note">部員が自分で打った種目名です。押すと、部の種目として登録するか、ある種目の「別の書き方」にできます（どちらも、それまでの記録も同じ種目として数えます）。</p><div class="chips wrap">' +
+      list.slice(0, 40).map((x) => '<button class="chip-btn" data-act="exn-open" data-v="' + esc(x.n) + '">' + esc(x.n) + '<small>' + x.c + '回・' + x.m + '人</small></button>').join('') + '</div></details>';
+  }
+  /** 辞典にない名前：部の種目として登録するか、ある種目の別の書き方にする */
+  let EXN = null;
+  function openExUnknown(name) {
+    EXN = { name: name, q: '' };
+    openSheet('「' + name + '」',
+      '<p class="lead-line small">記録に出てくる、辞典にも登録にもない名前です。</p>' +
+      '<div class="actions"><button class="btn primary" data-act="ex-new" data-v="' + esc(name) + '">新しい種目として登録</button></div>' +
+      '<h3>ある種目の「別の書き方」にする</h3><p class="hint">略し方や打ちまちがいのときは、こちら。選んだ種目の別の書き方に「' + esc(name) + '」を足します。</p>' +
+      '<input type="search" class="search exn-q" data-act-input="exn-q" placeholder="種目名・略語で探す" aria-label="別の書き方にする種目を探す" value="">' +
+      '<div id="exn-l"></div><p class="form-err" role="alert" hidden></p>');
+    exnRender();
+  }
+  function exnRender() {
+    const el = $('#exn-l');
+    if (!el || !EXN) return;
+    const q = EXN.q.trim() || EXN.name.replace(/[\s　]*[\d０-９].*$/, '').slice(0, 3);
+    const list = exSearch(q, '', null).slice(0, 12);
+    el.innerHTML = list.length ? '<ul class="exs-l">' + list.map((e) => '<li><button type="button" class="exs-i" data-act="exn-alias" data-k="' + esc(e.key) + '"><span class="exs-n">' + esc(e.name) + (e.reg ? '<i class="exs-club">部</i>' : '') + '</span><small>' + esc(exMetaText(e)) + '</small></button></li>').join('') + '</ul>' : '<p class="empty small">見つかりません。</p>';
+  }
+  async function exnAlias(btn, key) {
+    const e = exEntryByKey(key), name = EXN && EXN.name;
+    if (!e || !name) return;
+    if (!e.reg) { closeSheet(); exdRegister(key, name); return; } // 辞典の種目：部の種目として登録する画面に、別の書き方を入れて開く
+    const x = e.reg;
+    await busy(btn, async () => {
+      try {
+        const r = await api('saveExercise', { exercise: { id: x.id, name: x.name, aliases: (x.aliases || []).concat([name]).join('、'), video: x.video, parts: x.parts, points: x.points, gear: x.gear } });
+        S.data.exercises = r.exercises; EXN = null; closeSheet(); render(); toast('「' + x.name + '」の別の書き方に「' + name + '」を足しました');
+      } catch (err) { sheetError(err.message); }
+    });
+  }
+  // ===== src/app/18-exlist.js：種目一覧（2.29.0）。種目辞典の約980種目＋部で登録した種目を、探す・部位・器具で絞る・並べ替える。自分がやった種目に印 =====
+  // 開く所：ホームのいちばん下・メニューの「種目の動画」の上。種目を押すと、種目のページ（17-exdict.js の openExEntry）
+  // 並べ替え：名前順（行ごとの見出し）・部のメニューによく出る順（S.data.menus）・自分がよくやる順（自分のやったメニュー。本人と幹部だけが見られるので、自分のだけ）
+  S.exl = { q: '', part: '', gear: '', sort: store.get('exlSort', 'name'), n: 100, from: '#home' };
+  /** 器具の絞り方：辞典の器具の名前をまとめる（ベンチ・椅子・台は「ほかの器具の補助」なので、絞るときは見ない） */
+  const EXL_GEAR = [
+    ['none', '器具なし', (g) => !g.some((x) => EXL_MAIN.indexOf(x) >= 0 || EXL_OTHER(x))],
+    ['ダンベル', 'ダンベル', (g) => g.indexOf('ダンベル') >= 0],
+    ['バーベル', 'バーベル', (g) => g.some((x) => ['バーベル', 'EZバー', 'トラップバー'].indexOf(x) >= 0)],
+    ['マシン', 'マシン', (g) => g.some((x) => ['マシン', 'スミスマシン'].indexOf(x) >= 0)],
+    ['ケーブル', 'ケーブル', (g) => g.indexOf('ケーブル') >= 0],
+    ['ケトルベル', 'ケトルベル', (g) => g.indexOf('ケトルベル') >= 0],
+    ['チューブ', 'チューブ', (g) => g.indexOf('チューブ') >= 0],
+    ['鉄棒', '鉄棒', (g) => g.indexOf('鉄棒') >= 0],
+    ['other', 'そのほか', (g) => g.some(EXL_OTHER)]
+  ];
+  const EXL_MAIN = ['ダンベル', 'バーベル', 'EZバー', 'トラップバー', 'マシン', 'スミスマシン', 'ケーブル', 'ケトルベル', 'チューブ', '鉄棒'];
+  const EXL_AID = ['ベンチ', '椅子', '台', 'テーブル', 'タオル']; // これだけなら「器具なし」に入れる（自重の種目の補助）
+  const EXL_OTHER = (x) => EXL_MAIN.indexOf(x) < 0 && EXL_AID.indexOf(x) < 0;
+  const EXL_SORT = [['name', '名前順'], ['menu', 'メニューによく出る順'], ['mine', '自分がよくやる順']];
+  const exlGearOk = (e, gk) => { const f = EXL_GEAR.find((x) => x[0] === gk); return !f || f[2](e.gear || []); };
+  const exlMineOn = () => { const m = me(); return !!m && m.perm !== 'guest' && wkCanSee(m.id); };
+
+  // ---- 自分がやった種目（日数・最後の日・いちばん重い／多い回）。自分のやったメニューから。種目の同じさは exCanonKey ----
+  let EXL_MINE = null;
+  function exlMine() {
+    if (!exlMineOn()) return null;
+    const list = S.wk[me().id];
+    if (!Array.isArray(list)) return null;
+    if (EXL_MINE && EXL_MINE.list === list && EXL_MINE.dict === DICT && EXL_MINE.reg === exList()) return EXL_MINE.map;
+    const map = new Map();
+    list.forEach((x) => {
+      const seen = new Set();
+      (x.items || []).forEach((it) => {
+        if (!it || !it.n) return;
+        const k = exCanonKey(it.n);
+        let o = map.get(k);
+        if (!o) { o = { days: 0, last: '', best: null }; map.set(k, o); }
+        if (!seen.has(k)) { seen.add(k); o.days++; if (x.d > o.last) o.last = x.d; }
+        const c = wkCand(it);
+        if (c && wkBetter(c, o.best)) o.best = c;
+      });
+    });
+    EXL_MINE = { list: list, dict: DICT, reg: exList(), map: map };
+    return map;
+  }
+  /** 部のメニュー（S.data.menus）に出てきた回数（種目のキー → 回数） */
+  let EXL_MENU = null;
+  function exlMenuCount() {
+    const menus = (S.data && S.data.menus) || [];
+    if (EXL_MENU && EXL_MENU.menus === menus && EXL_MENU.dict === DICT && EXL_MENU.reg === exList()) return EXL_MENU.map;
+    const lib = exEntries().map((e) => ({ id: e.key, name: e.name, aliases: e.aliases })), map = new Map();
+    menus.forEach((w) => { L.exInText(lib, w.content || '').forEach((x) => map.set(x.id, (map.get(x.id) || 0) + 1)); });
+    EXL_MENU = { menus: menus, dict: DICT, reg: exList(), map: map };
+    return map;
+  }
+  /** 「80kg×5回」「12回」 */
+  const exlBestText = (b) => !b ? '' : b.w !== null ? b.w + 'kg' + (b.r ? '×' + b.r + '回' : '') : b.r ? b.r + '回' : '';
+
+  // ---- 名前順の見出し（ア行・カ行…）。カタカナ・ひらがな以外（英字・漢字）は「そのほか」で最後 ----
+  const EXL_ROWS = ['ア', 'カ', 'サ', 'タ', 'ナ', 'ハ', 'マ', 'ヤ', 'ラ', 'ワ'];
+  const exlColl = (typeof Intl !== 'undefined' && Intl.Collator) ? new Intl.Collator('ja') : null;
+  function exlRowOf(name) {
+    let c = String(name || '').normalize('NFD').charAt(0);
+    const cp = c.charCodeAt(0);
+    if (cp >= 0x3041 && cp <= 0x3096) c = String.fromCharCode(cp + 0x60); // ひらがな → カタカナ
+    const k = c.charCodeAt(0);
+    if (!(k >= 0x30A1 && k <= 0x30F4)) return EXL_ROWS.length; // そのほか
+    let i = 0;
+    while (i + 1 < EXL_ROWS.length && k >= EXL_ROWS[i + 1].charCodeAt(0)) i++;
+    return i;
+  }
+  const exlRowName = (i) => (i < EXL_ROWS.length ? EXL_ROWS[i] + '行' : 'そのほか（英字・漢字）');
+
+  /** 絞った種目（探す文字・部位・器具）。数は「絞ったあと」 */
+  function exlFiltered(withQ) {
+    const x = S.exl, q = withQ ? x.q.trim() : '';
+    let list = q ? exSearch(q, x.part, null) : exEntries().filter((e) => !x.part || e.parts.indexOf(x.part) >= 0);
+    if (x.gear) list = list.filter((e) => exlGearOk(e, x.gear));
+    return list;
+  }
+  function exlSorted() {
+    const x = S.exl, q = x.q.trim(), list = exlFiltered(true).slice();
+    const mine = exlMine(), menu = x.sort === 'menu' ? exlMenuCount() : null;
+    const byName = (a, b) => (exlColl ? exlColl.compare(a.name, b.name) : a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+    if (x.sort === 'mine' && mine) {
+      const v = (e) => (mine.get(e.key) || {}).days || 0;
+      list.sort((a, b) => v(b) - v(a) || (q ? 0 : byName(a, b)));
+    } else if (x.sort === 'menu') {
+      const v = (e) => menu.get(e.key) || 0;
+      list.sort((a, b) => v(b) - v(a) || (q ? 0 : byName(a, b)));
+    } else if (!q) {
+      list.forEach((e) => { e._row = exlRowOf(e.name); });
+      list.sort((a, b) => a._row - b._row || byName(a, b));
+    } // 名前順で探しているときは、探す順（合うものが先）のまま
+    return list;
+  }
+  function exlRowHtml(e, mine, menu) {
+    const c = !e.points && CAT && e.videos.length ? CAT.get(e.videos[0].vid) : null;
+    const pts = (e.points || (c ? c.t : '')).split('\n')[0];
+    const my = mine && mine.get(e.key), mc = menu ? menu.get(e.key) || 0 : 0;
+    return '<li' + (my ? ' class="exl-did"' : '') + '><button class="exlib-v" ' + (e.reg ? 'data-act="ex-open" data-id="' + esc(e.reg.id) + '"' : 'data-act="exe-open" data-k="' + esc(e.key) + '"') + '>' +
+      '<span class="exlib-play' + (e.videos.length ? '' : e.sw ? ' sw' : ' none') + '">' + icon(e.videos.length ? 'play' : 'link') + '</span><span class="exlib-t"><b>' + esc(e.name) + '</b>' +
+      '<span class="exparts">' + e.parts.map((p) => '<i>' + p + '</i>').join('') + gearTag(e.gear) + (e.reg ? '<i class="exs-club">部</i>' : '') +
+      (my ? '<i class="exl-mine" title="自分が記録した日数">' + icon('check') + my.days + '日</i>' : '') + (mc ? '<i class="exl-menu">メニュー' + mc + '回</i>' : '') + '</span>' +
+      (pts ? '<small>' + esc(pts) + '</small>' : !e.videos.length ? '<small>' + (e.sw ? 'SmartWorkout の解説' : '動画なし（YouTube で探す）') + '</small>' : '') + '</span>' + icon('next') + '</button></li>';
+  }
+  function exlListHtml() {
+    if (!DICT) return '<p class="empty small">種目辞典を読み込んでいます…</p>';
+    const x = S.exl, q = x.q.trim(), list = exlSorted();
+    const mine = exlMine(), menu = x.sort === 'menu' ? exlMenuCount() : null;
+    if (!list.length) return '<p class="empty small">' + (q ? '見つかりません。別の書き方（例：ベンチ→ベンチプレス、RDL）でも探せます。' : 'この組み合わせの種目はありません。') + '</p>';
+    const head = (x.sort === 'mine' && mine ? (() => { const n = list.filter((e) => mine.has(e.key)).length; return n ? '・やった種目 ' + n : ''; })() : '');
+    let h = '<p class="exl-count">' + list.length + '種目' + (q ? '（「' + esc(q) + '」）' : '') + head + '</p>';
+    const grouped = x.sort === 'name' && !q, shown = list.slice(0, x.n);
+    if (grouped) {
+      let cur = -1, open = false;
+      shown.forEach((e) => {
+        if (e._row !== cur) { if (open) h += '</ul>'; cur = e._row; h += '<h3 class="sub3 exl-row">' + exlRowName(cur) + '</h3><ul class="exlib">'; open = true; }
+        h += exlRowHtml(e, mine, menu);
+      });
+      if (open) h += '</ul>';
+    } else h += '<ul class="exlib">' + shown.map((e) => exlRowHtml(e, mine, menu)).join('') + '</ul>';
+    if (list.length > x.n) h += '<button type="button" class="btn small exl-more" data-act="exl2-more">もっと見る（あと' + (list.length - x.n) + '）</button>';
+    if (x.sort === 'mine' && !mine) h = (exlMineOn() ? '<p class="note">' + (S.wkErr[me().id] ? '自分の記録を読み込めませんでした。通信を確かめて、開き直してください。' : '自分の記録を読み込んでいます…') + '</p>' : '') + h;
+    return h;
+  }
+  function exl2Render() { const el = $('#exl2'); if (el) el.innerHTML = exlListHtml(); }
+
+  function vExList() {
+    if (!DICT) loadDict();
+    if (!CAT) loadCat();
+    if (exlMineOn() && !Array.isArray(S.wk[me().id]) && S.wk[me().id] !== 'loading' && !S.wkErr[me().id]) {
+      loadWk(me().id).then(() => { if (S.route.name === 'exlist' && !$('#sheet-root').innerHTML) exl2Render(); });
+    }
+    const x = S.exl, back = x.from && x.from !== '#exlist' ? x.from : '#home';
+    if (x.sort === 'mine' && !exlMineOn()) x.sort = 'name';
+    let h = '<div class="sub-h"><a class="ibtn" href="' + esc(back) + '" aria-label="戻る">' + icon('back') + '</a><h1>種目一覧</h1></div>';
+    if (!DICT) return h + emptyState('menu', '種目辞典を読み込んでいます', '');
+    const all = exEntries();
+    h += '<p class="note is-top">部で作った種目辞典の ' + all.length + ' 種目です。押すと、フォームの動画・やり方・この種目が入っているメニュー' + (exlMineOn() ? '・自分の記録' : '') + 'が見られます。</p>';
+    h += '<div class="fbar exq-bar"><input type="search" class="search exl-q" data-act-input="exl2-q" value="' + esc(x.q) + '" placeholder="種目名・略語で探す（例：ベンチ、RDL、懸垂）" aria-label="種目を探す"></div>';
+    // 部位の数は器具で絞ったあと、器具の数は部位で絞ったあと（探す文字は数に入れない）
+    const byGear = all.filter((e) => !x.gear || exlGearOk(e, x.gear)), byPart = all.filter((e) => !x.part || e.parts.indexOf(x.part) >= 0);
+    const pc = {}; byGear.forEach((e) => e.parts.forEach((p) => { pc[p] = (pc[p] || 0) + 1; }));
+    h += '<div class="fbar"><div class="seg small exparts-bar exl-parts" role="group" aria-label="部位で絞る"><button data-act="exl2-part" data-v="" aria-pressed="' + !x.part + '">部位：すべて</button>' +
+      EX_PARTS.filter((p) => pc[p] || x.part === p).map((p) => '<button data-act="exl2-part" data-v="' + p + '" aria-pressed="' + (x.part === p) + '">' + p + '<small>' + (pc[p] || 0) + '</small></button>').join('') + '</div></div>';
+    h += '<div class="fbar"><div class="seg small exparts-bar exl-gear" role="group" aria-label="器具で絞る"><button data-act="exl2-gear" data-v="" aria-pressed="' + !x.gear + '">器具：すべて</button>' +
+      EXL_GEAR.map((g) => { const n = byPart.filter((e) => g[2](e.gear || [])).length; return n || x.gear === g[0] ? '<button data-act="exl2-gear" data-v="' + g[0] + '" aria-pressed="' + (x.gear === g[0]) + '">' + g[1] + '<small>' + n + '</small></button>' : ''; }).join('') + '</div></div>';
+    h += '<div class="fbar"><div class="seg small exl-sort" role="group" aria-label="並べ替え">' +
+      EXL_SORT.filter((s) => s[0] !== 'mine' || exlMineOn()).map((s) => '<button data-act="exl2-sort" data-v="' + s[0] + '" aria-pressed="' + (x.sort === s[0]) + '">' + s[1] + '</button>').join('') + '</div></div>';
+    return h + '<div id="exl2">' + exlListHtml() + '</div>' +
+      '<p class="note exdict-note">動画は SAVAS「筋トレ辞典」と LIFE FIT「マシンの使い方」、ほかに SmartWorkout の解説ページ（外のサイト）があるものはリンク、どちらもない種目は YouTube の検索を開きます。「メニューによく出る順」は、アプリに入っている部のメニューで数えます。</p>';
+  }
+  /** 種目のページの「自分の記録」（本人だけ。記録がなければ出さない） */
+  function exlMineHtml(e) {
+    const mine = exlMine(), my = mine && mine.get(e.key);
+    if (!my) return '';
+    return '<h3>自分の記録</h3><p class="exl-myrec">' + my.days + '日' + (my.last ? '・最後 ' + mdw(my.last) + '（' + wkAgoText(my.last) + '）' : '') + (my.best ? '・いちばん ' + esc(exlBestText(my.best)) : '') + '</p>';
   }
   // ===== src/app/20-guide.js：使い方ガイド・はじめのガイド・ツアー・はじめの設定 =====
   // ---------- 使い方（くわしいガイド） ----------
@@ -3201,7 +4013,7 @@
         '<li>上に<b>今週・今月</b>の回数と、週' + g + '回の連続達成。その下を3つに分けています</li>' +
         '<li><b>記録</b>：月ごとのカレンダーと履歴、免除</li>' +
         '<li><b>実績</b>：自己ベスト（通算・いちばん長い連続・いちばん多い月／週）、<b>称号のメダル</b>（全20種。押すと取った日と応援）、届いた応援</li>' +
-        '<li><b>体重</b>：体重のグラフ、目標体重、重さの目安（入力は幹部）</li></ul>'],
+        '<li><b>体重</b>（入力は幹部）：体重のグラフ、目標体重、重さの目安（ベンチプレス・スクワット・デッドリフトは ExRx の基準の 基本・目標・上級）</li></ul>'],
       ['cheer', 'all', '応援スタンプを送る', loginAll() ? '「＋」から9種類' : '「＋」から9種類。ログインなしでOK',
         steps(['ホームの<b>「最近の達成」</b>の「＋応援」、または部員ページの<b>称号</b>の下のスタンプを押す', '数字が増えれば送れています。<b>もう一度押すと取り消し</b>', '相手が通知をオンにしていれば、すぐに「応援が届きました」が届きます']) +
         tip((loginAll() ? 'ログインした人の名前で「○○さんから」と伝わります（見るだけの人は名前なし）。' : '自分の名前を選んでおくと「○○さんから」と伝わります。') + '自分あてのスタンプは押せません。')],
@@ -3216,7 +4028,7 @@
         '<li>フォームの動画・やり方とポイント・応援スタンプ・画面の案内は、これまでどおり使えます</li></ul>'] :
       ['new', 'all', '新しくなったところ', '画面の案内・フォーム動画・やり方とポイント',
         '<ul class="dots"><li><b>画面で案内</b>：実際の画面の上で、場所を光らせて使い方を案内します。この「使い方ガイド」の上の<b>「画面で案内を見る」</b>から、立場ごとに見られます</li>' +
-        '<li><b>フォームの動画</b>：メニューの種目の横の<b>「フォーム」</b>で、アプリの中で動画が流れます。「メニュー」→<b>「種目の動画」</b>で部位別にも探せます</li>' +
+        '<li><b>フォームの動画</b>：メニューの種目の横の<b>「フォーム」</b>で、アプリの中で動画が流れます。「メニュー」→<b>「種目の動画」</b>で部位別にも探せます。ホームのいちばん下の<b>「種目一覧」</b>なら、器具でも絞れます</li>' +
         '<li><b>やり方とポイント</b>：種目を押すと、動画と一緒に短い説明が出ます（SAVAS・LIFE FIT の説明をまとめたもの）</li>' +
         '<li><b>マシンの動画</b>：ジムのマシン37台の使い方の動画を登録できるようになりました（主将・副主将）</li>' +
         '<li><b>器具の目印</b>：ダンベル・ベンチなどを使う種目に目印。目印がなければ自重でできます</li>' +
@@ -3286,7 +4098,8 @@
       ['exvideo', 'all', '種目のフォーム動画', '部位別に探す・やり方とポイント・登録（主将・副主将）',
         '<ul class="dots"><li>メニューを開くと、動画のある種目の行に <b>' + icon('play') + 'フォーム</b> ボタンがあります。押すと<b>アプリの中で</b>動画が流れます（Instagram・YouTube。ほかのサイトの動画はそのサイトで開きます）</li>' +
         '<li>器具（ダンベル・バーベル・ケトルベル・チューブ・ベンチ・椅子など）を使う種目には <span class="gear">' + icon('menu') + 'ダンベル</span> のような目印が付きます。目印がなければ自重でできます</li>' +
-        '<li>「メニュー」→ <b>「種目の動画」</b>で、<b>部位別</b>（胸・肩・背中・腕・腹・脚・尻・首・全身）に探せます。種目を押すと、動画・<b>やり方とポイント</b>・その種目が入っている今後のメニューが見られます。SAVAS・マシンの動画から登録した種目には、動画元の説明を短くまとめたものが最初から入っています</li></ul>' +
+        '<li>「メニュー」→ <b>「種目の動画」</b>で、<b>部位別</b>（胸・肩・背中・腕・腹・脚・尻・首・全身）に探せます。種目を押すと、動画・<b>やり方とポイント</b>・その種目が入っている今後のメニューが見られます。SAVAS・マシンの動画から登録した種目には、動画元の説明を短くまとめたものが最初から入っています</li>' +
+        '<li><b>「種目一覧」</b>（ホームのいちばん下・「種目の動画」の上）：種目辞典の約980種目を、<b>部位・器具</b>で絞ったり、<b>名前順・メニューによく出る順・自分がよくやる順</b>に並べたりできます。自分が記録したことのある種目には、記録した日数の印が付きます。種目のページには<b>自分の記録</b>（日数・最後の日・いちばん重い回）も出ます</li></ul>' +
         '<h4>登録する（主将・副主将・管理者）</h4>' +
         steps(['「メニュー」→ <b>「種目の動画」</b>→ <b>「SAVASの動画から選ぶ」</b>で、明治 SAVAS「筋トレ辞典」の動画（365本）からまとめて登録できます。同じ名前で別の動画があるものは「②」「③」が付いています。部のメニューに出てくる種目は最初から選んであります', 'ジムのマシン（チェストプレス・ラットプルダウン・レッグプレス・ハックスクワットなど37台）は <b>「マシンの動画から選ぶ」</b>で、LIFE FIT「マシンの使い方」の動画と、やり方とポイントをまとめて登録できます', '1つずつ入れるときは <b>「種目の動画を登録」</b>（「動画がまだない種目」を押すと名前が入ります）', '種目名・動画のURL・<b>部位</b>・<b>器具</b>・<b>やり方とポイント</b>（1行に1つ）を入れて保存。「SQ」などの <b>別の書き方</b> も入れておくと、その書き方のメニューにも出ます']) +
         tip('1回登録すれば、その種目が入っているメニュー（これまで・これからの全部、型も）に出ます。メニューの「トレーニング内容」で、行の頭が種目名になっていれば合います（「スクワット 5×5」もOK）。')],
@@ -3715,7 +4528,7 @@
     }
     tip.style.left = tx / k + 'px'; tip.style.top = ty / k + 'px';
   }
-  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__tourEl = () => TOUR && TOUR.el; window.__clipCacheClear = () => { S.clipCache = {}; S.clipErr = {}; }; window.__guideOpen = (i, fakePush) => { if (fakePush && !PUSH.endpoint) PUSH.endpoint = 'https://example.invalid/dev'; openGuide(i); return guideList().length; }; window.__setupOpen = (i) => { openSetup(() => {}); if (SETUP && i) setupGo(i); return SETUP ? SETUP.list.length : 0; }; window.__clipThumbReset = () => { S.clipThumb = {}; THUMB.asked = {}; }; window.__api = (op, payload, opt) => api(op, payload, opt); window.__net = () => ({ n: NET.n, bg: NET.bg, q: NET.q.length }); window.__render = () => { const t = performance.now(); render(); return performance.now() - t; }; window.__reload = async () => { await loadState(); render(); }; window.__wkFromMenu = (t, d) => wkFromMenu(t, d); window.__lastLoadAgo = (ms) => { S.lastLoad = Date.now() - ms; }; window.__camState = () => ({ stream: !!CAM.stream, live: !!(CAM.stream && CAM.stream.getTracks().some((t) => t.readyState === 'live')), paused: !!document.querySelector('[data-act="cam-resume"]') }); } // 開発時のテスト用
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__tourEl = () => TOUR && TOUR.el; window.__clipCacheClear = () => { S.clipCache = {}; S.clipErr = {}; }; window.__guideOpen = (i, fakePush) => { if (fakePush && !PUSH.endpoint) PUSH.endpoint = 'https://example.invalid/dev'; openGuide(i); return guideList().length; }; window.__setupOpen = (i) => { openSetup(() => {}); if (SETUP && i) setupGo(i); return SETUP ? SETUP.list.length : 0; }; window.__clipThumbReset = () => { S.clipThumb = {}; THUMB.asked = {}; }; window.__api = (op, payload, opt) => api(op, payload, opt); window.__net = () => ({ n: NET.n, bg: NET.bg, q: NET.q.length }); window.__render = () => { const t = performance.now(); render(); return performance.now() - t; }; window.__reload = async () => { await loadState(); render(); }; window.__wkFromMenu = (t, d) => wkFromMenu(t, d); window.__wkToEx = (x) => wkToEx(x); window.__wkFromEx = (x) => wkFromEx(x); window.__wk1rm = (w, r) => { const v = wk1rm(w, r); return v ? wkKg(v) : null; }; window.__wkTotals = (x) => wkTotals(x); window.__wkLines = (x) => wkLinesText(x); window.__lastLoadAgo = (ms) => { S.lastLoad = Date.now() - ms; }; window.__camState = () => ({ stream: !!CAM.stream, live: !!(CAM.stream && CAM.stream.getTracks().some((t) => t.readyState === 'live')), paused: !!document.querySelector('[data-act="cam-resume"]') }); } // 開発時のテスト用
   function endTour(done) {
     if (!TOUR) return;
     const t = TOUR; TOUR = null;
@@ -3823,8 +4636,15 @@
   // ---------- 新しくなったこと（2.28.1）：本番に新しい機能を出したとき、前から使っている人に1回だけ知らせる ----------
   // 新しい機能を出すたびに NEWS の先頭に1つ足して NEWS_REV を上げる。はじめて使う人（紹介を見る人）には出さない
   // who：'player'＝選手だけ・'staff'＝幹部だけ・'all'＝全員（見るだけの人を除く）
-  const NEWS_REV = 1;
+  const NEWS_REV = 2;
   const NEWS = [
+    { rev: 2, date: '2026-12', title: 'やったメニューと種目辞典が新しくなりました', items: [
+      { who: 'player', i: 'check', t: '1セットずつ記録・前回の数字・推定1RM', p: 'やったメニューは<b>1セットずつ</b>重さと回数を入れられます。<b>前回の数字</b>がうすく出て、「前回と同じを入れる」でまとめて入ります。<b>推定1RM</b>・合計・総負荷量も出ます。' },
+      { who: 'player', i: 'rank', t: '重さの目安', p: 'ベンチプレス・スクワット・デッドリフトなどは、体重から<b>基本・目標・上級</b>の目安（ExRx の基準）が出ます。' },
+      { who: 'player', i: 'cal', t: '部位ごとのセット数', p: '自分のページで、<b>この7日</b>に胸・背中・脚などを何セットやったかが見られます。' },
+      { who: 'all', i: 'menu', t: '種目辞典と「種目一覧」', p: '記録の種目は約980種目の<b>辞典から選べます</b>（「ベンチ」「RDL」などの略し方でも出ます）。ホームのいちばん下の<b>「種目一覧」</b>で、部位・器具で絞ったり、自分がよくやる順に並べたりできます。' },
+      { who: 'staff', i: 'users', t: '目安に届いた人・辞典にない種目', p: 'ホームに<b>「目安に届いた人」</b>が出ます。メニューの「種目の動画」に、記録に出てくる<b>辞典にない種目</b>が出て、新しい種目として登録するか「別の書き方」にできます。' }
+    ] },
     { rev: 1, date: '2026-12', title: 'やったメニューを残せるようになりました', items: [
       { who: 'player', i: 'plus', t: 'やったメニューを残せます（任意）', p: '今日の動画を出したあと、ホームに<b>「今日やったメニューも記録しますか？」</b>が出ます。種目・重さ・回数・セットを入れられます。入れなくても「実施した」は動画で付きます。見られるのは<b>自分と幹部だけ</b>です。' }
     ] }
@@ -3941,13 +4761,13 @@
     if (S.route.name === 'feedback') render();
   }
   function openLifts() {
-    const list = (S.data.liftRatios || []).slice();
+    const list = wkOwnLifts().slice();
     while (list.length < 5) list.push({ name: '', ratio: '' });
-    openSheet('重さの目安（体重×倍率）',
-      '<form data-form="lifts" class="form"><p class="lead-line small">部員ページの体重の下に「この種目は何kgが目安」と出ます。最新の体重 × 倍率を、2.5kg きざみで出します。</p>' +
-      '<div class="lift-rows">' + list.map((x, i) => '<div class="two"><label>種目' + (i + 1) + '<input type="text" name="ln" maxlength="20" value="' + esc(x.name) + '" placeholder="例：ベンチプレス"></label>' +
-        '<label>倍率<input type="text" inputmode="decimal" name="lr" value="' + esc(x.ratio) + '" placeholder="例：1.2"></label></div>').join('') + '</div>' +
-      '<p class="hint">空の行は保存しません（12種目まで）。倍率は部のS&Cの方針に合わせてください（例：ベンチプレス 1.0〜1.25、スクワット 1.5〜2.0）。</p><p class="form-err" hidden></p>' +
+    openSheet('重さの目安（ほかの種目）',
+      '<form data-form="lifts" class="form"><p class="lead-line small">ベンチプレス・スクワット・デッドリフトは、ExRx の基準（18〜39歳の男性）で 基本・目標・上級 を出します（ここでは変えません）。ほかの種目は、ここで 体重×倍率 を決めると、部員ページの体重の下に「何kgが目安」と出ます（2.5kg きざみ）。</p>' +
+      '<div class="lift-rows">' + list.map((x, i) => '<div class="two"><label>種目' + (i + 1) + '<input type="text" name="ln" maxlength="20" value="' + esc(x.name) + '" placeholder="例：パワークリーン"></label>' +
+        '<label>倍率<input type="text" inputmode="decimal" name="lr" value="' + esc(x.ratio) + '" placeholder="例：0.9"></label></div>').join('') + '</div>' +
+      '<p class="hint">空の行は保存しません（12種目まで）。倍率は部のS&Cの方針に合わせてください。</p><p class="form-err" hidden></p>' +
       '<div class="actions"><button type="button" class="btn" data-act="sheet-close">やめる</button><button class="btn primary" type="submit">保存</button></div></form>');
   }
 
@@ -4184,7 +5004,7 @@
   // ===== src/app/30-render.js：全体の描画（render） =====
   // ---------- 全体の描画 ----------
   const NAV = [['home', 'ホーム', 'home'], ['rank', 'ランキング', 'rank'], ['record', '記録', 'check'], ['cal', 'カレンダー', 'cal'], ['menus', 'メニュー', 'menu'], ['members', '部員', 'users']];
-  const TITLE = { clips: '動画', home: 'ホーム', rank: 'ランキング', record: '実施記録', cal: 'カレンダー', menus: 'メニュー', members: '部員', member: '部員', settings: '設定', logs: '操作履歴', archive: 'これまでのメニュー', help: '使い方', feedback: '要望・不具合' };
+  const TITLE = { clips: '動画', home: 'ホーム', rank: 'ランキング', record: '実施記録', cal: 'カレンダー', menus: 'メニュー', members: '部員', member: '部員', settings: '設定', exlist: '種目一覧', logs: '操作履歴', archive: 'これまでのメニュー', help: '使い方', feedback: '要望・不具合' };
   // 長い画面名は、狭いときに区切りの所で2行にする（切れて「これまでの…」にならないように：B-006）
   const TITLE_WRAP = { archive: 'これまでの<wbr>メニュー', feedback: '要望・<wbr>不具合' };
   /** 保存した時刻を「今日 10:36」「11/16 21:05」の形に */
@@ -4194,7 +5014,7 @@
   }
   function shell(inner) {
     const r = S.route.name, m = me(), hint = m ? null : navHint(); // 確かめている間は、前回の並びのまま（B-011）
-    const navOn = r === 'member' ? 'members' : (r === 'logs' || r === 'help' || r === 'feedback') ? 'settings' : r === 'archive' ? 'menus' : r;
+    const navOn = r === 'member' ? 'members' : (r === 'logs' || r === 'help' || r === 'feedback') ? 'settings' : r === 'archive' ? 'menus' : r === 'exlist' ? (/^#menus/.test(S.exl.from || '') ? 'menus' : 'home') : r;
     const shoot = loginAll() && (m ? !!mePlayer() : !!(hint && hint.player));
     const canRec = m ? can('record') : !!(hint && (hint.perm === 'admin' || hint.perm === 'manager'));
     // 選手は真ん中が「撮る」。記録もつける人（選手でもある管理者・マネージャー）は「記録」も残す（「撮る」を真ん中に）
@@ -4252,7 +5072,7 @@
     if (S.data.locked) { app.innerHTML = lockedView(); return; }
     if (S.data.needLogin) { app.innerHTML = loginView(); document.title = 'ログイン｜KURFC 筋トレ'; return; }
     const r = S.route;
-    const fn = { clips: vClips, home: vHome, rank: vRank, cal: vCal, menus: vMenus, members: vMembers, record: vRecord, settings: vSettings, logs: vLogs, archive: vArchive, help: vHelp, feedback: vFeedback };
+    const fn = { clips: vClips, home: vHome, rank: vRank, cal: vCal, menus: vMenus, members: vMembers, record: vRecord, settings: vSettings, logs: vLogs, archive: vArchive, help: vHelp, feedback: vFeedback, exlist: vExList };
     app.innerHTML = shell(r.name === 'member' ? vMember(r.arg) : (fn[r.name] || vHome)());
     document.title = (TITLE[r.name] ? TITLE[r.name] + '｜' : '') + 'KURFC 筋トレ';
     const entering = S.enter !== false;
@@ -5474,7 +6294,7 @@
     return { name: h[0] || 'home', arg: h[1] ? decodeURIComponent(h[1]) : '' };
   }
   // 詳細の画面（一覧から進む先）。深さで「進む・戻る」の動きを決める
-  const DEPTH = { member: 1, logs: 1, archive: 1, help: 1, feedback: 1 };
+  const DEPTH = { member: 1, logs: 1, archive: 1, help: 1, feedback: 1, exlist: 1 };
   function onHash() {
     // 案内の途中にスマホの「戻る」などで画面が変わったら、「閉じる」と同じにする
     if (TOUR && TOUR.hash != null && (location.hash.replace(/^#?$/, '#home') !== (TOUR.hash || '#home'))) { const t = TOUR; t.from = location.hash || '#home'; endTour(false); return; }
@@ -5485,6 +6305,7 @@
     if (next.name !== 'logs') S.logs = null;
     if (next.name !== 'archive') S.archive = null;
     if (next.name !== 'feedback') S.fb = null;
+    if (next.name === 'exlist' && prev.name !== 'exlist') { S.exl.from = prevHash || '#home'; S.exl.n = 100; } // 種目一覧の「戻る」は開いた画面へ
     const newSection = prevHash.split('/')[0] !== location.hash.split('/')[0];
     const da = DEPTH[prev.name] || 0, db = DEPTH[next.name] || 0;
     const kind = prev.name === next.name ? 'swap' : db > da ? 'push' : db < da ? 'pop' : 'tab';
@@ -5590,13 +6411,18 @@
     // やったメニュー（任意）
     'wk-open': (el) => openWorkout(el.dataset.d),
     'wk-add': () => wkAdd(),
-    'wk-del': (el) => wkDel(+el.dataset.i),
+    'wk-ex-del': (el) => wkExDel(+el.dataset.c),
+    'wk-ex-up': (el) => wkExMove(+el.dataset.c, -1),
+    'wk-ex-down': (el) => wkExMove(+el.dataset.c, 1),
+    'wk-set-add': (el) => wkSetAdd(+el.dataset.c),
+    'wk-set-del': (el) => wkSetDel(+el.dataset.c, +el.dataset.s),
     'wk-src': (el) => wkUseSource(el.dataset.k),
     'wk-clear': (el) => { if (!el.dataset.sure) { el.dataset.sure = '1'; el.textContent = 'もう一度押すと消します'; return; } wkSave(el, true); },
     'wk-ex': (el) => { S.wkEx = el.dataset.k; render(); },
     'wk-retry': (el) => { delete S.wkErr[el.dataset.id]; loadWk(el.dataset.id).then(() => render()); render(); },
     'wk-pick': () => wkPick(),
-    'wk-split': (el) => wkSplit(+el.dataset.i),
+    'wk-vol': (el) => { S.wkVolMode = el.dataset.v === 'week' ? 'week' : 'day'; render(); },
+    'wk-prev-use': (el) => wkPrevUse(+el.dataset.c),
     'wk-more-ex': () => wkMoreEx(),
     'wk-draft-drop': () => wkDraftThrow(),
     'wk-skip': () => { store.set('wkSkip', S.data.today); render(); toast('今日はやめておきます。あとで入れたくなったら、ホームの「やったメニューを残す」から入れられます'); },
@@ -5725,19 +6551,19 @@
     'badge-open': (el) => openBadge(el.dataset.id, el.dataset.k),
     'week-open': () => { if (recDirty() && !confirm('この日の保存していない記録は消えます。続けますか？')) return; S.rec.edits = {}; saveRecDraft(); openWeek(L.weekStart(S.rec.date || S.data.today)); },
     'week-move': (el) => {
-      const n = Object.keys(S.wk.edits).length;
+      const n = Object.keys(S.weekEd.edits).length;
       if (n && !confirm('この週の保存していない変更（' + n + '件）は消えます。続けますか？')) return;
-      const ws = L.addDays(S.wk.ws, +el.dataset.v * 7);
+      const ws = L.addDays(S.weekEd.ws, +el.dataset.v * 7);
       if (ws > S.data.today) return;
-      S.wk = { ws: ws, edits: {} };
+      S.weekEd = { ws: ws, edits: {} };
       ensureRange(ws, L.addDays(ws, 6)).then(refreshWeek);
       refreshWeek();
     },
     'week-cell': (el) => {
       const k = el.dataset.k, id = k.split('|')[0], dt = k.split('|')[1];
       const r = S.data.records.find((x) => x[0] === id && x[1] === dt), saved = !!(r && +r[2] === 1);
-      const cur = S.wk.edits[k] !== undefined ? S.wk.edits[k] : saved;
-      if (!cur === saved) delete S.wk.edits[k]; else S.wk.edits[k] = !cur;
+      const cur = S.weekEd.edits[k] !== undefined ? S.weekEd.edits[k] : saved;
+      if (!cur === saved) delete S.weekEd.edits[k]; else S.weekEd.edits[k] = !cur;
       tick(!cur ? 10 : 5);
       refreshWeek();
       const b = $('#sheet-root .wk-c[data-k="' + k.replace(/"/g, '') + '"]');
@@ -5745,7 +6571,7 @@
     },
     'week-save': async (el) => {
       const by = {};
-      Object.keys(S.wk.edits).forEach((k) => { const a = k.split('|'); (by[a[1]] = by[a[1]] || []).push({ memberId: a[0], done: S.wk.edits[k] }); });
+      Object.keys(S.weekEd.edits).forEach((k) => { const a = k.split('|'); (by[a[1]] = by[a[1]] || []).push({ memberId: a[0], done: S.weekEd.edits[k] }); });
       const days = Object.keys(by).sort().map((dt) => ({ date: dt, items: by[dt] }));
       const before = S.idx;
       await busy(el, async () => {
@@ -5753,7 +6579,7 @@
           const r = await api('saveRecordsWeek', { days: days });
           r.days.forEach((dt) => replaceDay(dt, r.records.filter((x) => x[1] === dt)));
           setData(S.data); S.hist = {};
-          const hit = goalHitters(before, S.idx, [S.wk.ws]);
+          const hit = goalHitters(before, S.idx, [S.weekEd.ws]);
           closeSheet(); render();
           if (r.rejected.length) toast('保存できなかった記録があります：' + r.rejected.map((x) => (x.name || '') + ' ' + md(x.date) + '（' + x.message + '）').join('、'), 'err');
           else toast('保存しました（実施 ' + r.saved + '件' + (r.removed ? '・取り消し ' + r.removed + '件' : '') + '）' + (hit.length ? '　' + hit.slice(0, 3).join('・') + (hit.length > 3 ? 'ほか' : '') + 'が週' + goal() + '回を達成！' : ''));
@@ -5797,6 +6623,23 @@
       openExercise(el.dataset.id);
     },
     'ex-play': (el, ev) => { playForm(el.getAttribute('href'), el.dataset.name || '', ev); },
+    // 種目辞典（2.29.0）：記録の種目選び・辞典の種目のページ・探す・辞典にない種目
+    'exs-pick': (el) => exsPick(el.dataset.k),
+    'exs-part': (el) => { if (!EXS) return; EXS.part = EXS.part === el.dataset.v ? '' : el.dataset.v; EXS.sel = -1; exsRender(); EXS.input.focus({ preventScroll: true }); },
+    'exs-close': () => { const i = EXS && EXS.input; exsClose(); if (i) { exsQuiet = i; i.dispatchEvent(new Event('input', { bubbles: true })); exsQuiet = null; } },
+    'exe-open': async (el) => {
+      if (!CAT) await Promise.race([loadCat(), new Promise((r) => setTimeout(r, 1500))]);
+      openExEntry(el.dataset.k);
+    },
+    'exd-reg': (el) => exdRegister(el.dataset.k),
+    'exl-more': () => { EXL_N += 100; exlRender(); },
+    // 種目一覧（2.29.0）：部位・器具で絞る（押し直すと「すべて」）・並べ替え・もっと見る
+    'exl2-part': (el) => { S.exl.part = S.exl.part === el.dataset.v ? '' : el.dataset.v; S.exl.n = 100; render(); },
+    'exl2-gear': (el) => { S.exl.gear = S.exl.gear === el.dataset.v ? '' : el.dataset.v; S.exl.n = 100; render(); },
+    'exl2-sort': (el) => { if (S.exl.sort === el.dataset.v) return; S.exl.sort = el.dataset.v; S.exl.n = 100; store.set('exlSort', S.exl.sort); render(); },
+    'exl2-more': () => { S.exl.n += 200; exl2Render(); },
+    'exn-open': (el) => openExUnknown(el.dataset.v),
+    'exn-alias': (el) => exnAlias(el, el.dataset.k),
     'sv-open': (el) => openSavas(el.dataset.v),
     'sv-part': (el) => { SV.part = el.dataset.v; svRender(); const l = $('#sv-list'); if (l) l.scrollIntoView({ block: 'nearest' }); },
     'sv-all': () => { const list = svShown().filter((o) => !o.done); const allOn = list.every((o) => SV.sel.has(o.i)); list.forEach((o) => { if (allOn) SV.sel.delete(o.i); else SV.sel.add(o.i); }); svRender(); },
@@ -5811,7 +6654,7 @@
         } catch (e) { sheetError(e.message); }
       });
     },
-    'ex-part': (el) => { if (S.exPart === el.dataset.v) return; S.exPart = el.dataset.v; render(); },
+    'ex-part': (el) => { if (S.exPart === el.dataset.v) return; S.exPart = el.dataset.v; EXL_N = 60; render(); },
     'ex-del': async (el) => {
       const x = exList().find((e) => e.id === el.dataset.id);
       if (!x || !confirm('「' + x.name + '」の動画を削除しますか？\nメニューの「フォーム」ボタンも出なくなります。')) return;
@@ -6198,13 +7041,12 @@
     },
     exercise: async (f, btn) => {
       if (!f.name.value.trim()) return sheetError('種目名を入れてください。');
-      if (!f.video.value.trim()) return sheetError('動画のリンクを入れてください。');
       await busy(btn, async () => {
         try {
           const parts = $$('input[name="parts"]:checked', f).map((c) => c.value);
           const gear = $$('input[name="gear"]:checked', f).map((c) => c.value);
           const r = await api('saveExercise', { exercise: { id: f.id ? f.id.value : '', name: f.name.value, aliases: f.aliases.value, video: f.video.value.trim(), parts: parts, points: f.points.value, gear: gear } });
-          S.data.exercises = r.exercises; closeSheet(); render(); toast('「' + f.name.value.trim() + '」の動画を保存しました');
+          S.data.exercises = r.exercises; closeSheet(); render(); toast('「' + f.name.value.trim() + '」を保存しました');
         } catch (e) { sheetError(e.message); }
       });
     },
@@ -6231,6 +7073,8 @@
       const names = $$('input[name="ln"]', f).map((x) => x.value.trim()), rs = $$('input[name="lr"]', f).map((x) => x.value.trim());
       const list = names.map((n, i) => ({ name: n, ratio: rs[i] })).filter((x) => x.name || x.ratio);
       if (list.some((x) => !x.name || !x.ratio)) { sheetError('種目名と倍率の両方を入れてください。'); return; }
+      const exl = list.map((x) => wkLiftOf(x.name)).find((l) => l && l.ex);
+      if (exl) { sheetError(exl.name + 'は ExRx の基準（基本・目標・上級）で出すので、ここには入れなくて大丈夫です。'); return; }
       await busy(btn, async () => {
         try { const r = await api('saveSettings', { liftRatios: list }); S.data.liftRatios = r.liftRatios; closeSheet(); render(); toast('重さの目安を保存しました'); }
         catch (e) { sheetError(e.message); }
@@ -6412,11 +7256,14 @@
       updateTargetHint(); updateExHint();
     }
   });
-  let archTimer = 0;
+  let archTimer = 0, exqTimer = 0, exl2Timer = 0;
   document.addEventListener('input', (ev) => {
     const t = ev.target;
     if (t.name === 'content' && t.form && (t.form.dataset.form === 'menu' || t.form.dataset.form === 'template')) updateExHint();
     if (t.dataset && t.dataset.actInput === 'sv-q' && SV) { SV.q = t.value; svRender(); }
+    if (t.dataset && t.dataset.actInput === 'ex-q') { clearTimeout(exqTimer); exqTimer = setTimeout(() => { S.exQ = t.value; EXL_N = 60; exlRender(); }, 120); }
+    if (t.dataset && t.dataset.actInput === 'exn-q' && EXN) { EXN.q = t.value; exnRender(); }
+    if (t.dataset && t.dataset.actInput === 'exl2-q') { clearTimeout(exl2Timer); exl2Timer = setTimeout(() => { S.exl.q = t.value; S.exl.n = 100; exl2Render(); }, 120); }
     if (t.dataset && t.dataset.actInput === 'arch-q') {
       clearTimeout(archTimer);
       archTimer = setTimeout(() => { if (!S.archive || S.route.name !== 'archive') return; S.archive.q = t.value; render(); const el = $('.search'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 250);
@@ -6517,6 +7364,7 @@
     }
     S.stale = false;
     render();
+    if (S.data && !gated()) setTimeout(() => { if (document.visibilityState === 'visible') loadDict(); }, 2500); // 種目辞典（メニューの「フォーム」・種目の動画）
     if (S.data && !gated() && guideDue()) openGuide(0);
     else if (S.data && !gated()) setTimeout(() => { if (!maybeNews() && !maybeIconAsk()) maybeRoleTour(); }, 1200);
     if (S.data && S.data.loginAll) { syncQueueList().then(() => retryClips()); window.addEventListener('online', () => retryClips()); }

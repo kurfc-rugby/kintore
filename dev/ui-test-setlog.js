@@ -55,7 +55,7 @@ async function guideOverflow(pg) {
     await c.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
     // Wi‑Fi につながっているスマホのまね（Android の Chrome は navigator.connection.type でわかる）（F-022）
     if (o && o.wifi) await c.addInitScript(() => { Object.defineProperty(navigator, 'connection', { configurable: true, value: { type: 'wifi', saveData: false, effectiveType: '4g', addEventListener() {}, removeEventListener() {} } }); });
-    await c.addInitScript(() => { localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '1'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); });
+    await c.addInitScript(() => { localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '2'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); });
     const p = await c.newPage();
     p.on('pageerror', (e) => errors.push(e.message));
     p.on('dialog', (d) => d.accept());
@@ -365,7 +365,7 @@ async function guideOverflow(pg) {
   {
     const c3 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
     await c3.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
-    await c3.addInitScript(() => { localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '1'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); });
+    await c3.addInitScript(() => { localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '2'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); });
     const q = await c3.newPage(); q.on('pageerror', (e) => { errors.push(e.message); console.log('    画面のエラー：', e.message, String(e.stack || '').split('\n').slice(1, 3).join(' / ')); }); q.on('dialog', (d) => d.accept());
     await q.goto(BASE); await q.waitForSelector('.login-gate');
     await pick(q, '森 健太');
@@ -457,7 +457,7 @@ async function guideOverflow(pg) {
     // ほかの人（マネージャー）から見る・元に戻す
     const c4 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
     await c4.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
-    await c4.addInitScript(() => { localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '1'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); });
+    await c4.addInitScript(() => { localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '2'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); });
     const g4 = await c4.newPage(); g4.on('pageerror', (e) => errors.push(e.message)); g4.on('dialog', (d) => d.accept());
     await g4.goto(BASE); await g4.waitForSelector('.login-gate');
     await pick(g4, 'マネ 花子');
@@ -574,7 +574,7 @@ async function guideOverflow(pg) {
     const pushKinds = async (who, pin) => {
       const cx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
       await cx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
-      await cx.addInitScript(() => { localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '1'); localStorage.setItem('kintoreTest.swdev', '1'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); });
+      await cx.addInitScript(() => { localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '2'); localStorage.setItem('kintoreTest.swdev', '1'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); });
       await cx.grantPermissions(['notifications']).catch(() => {});
       const px = await cx.newPage(); px.on('pageerror', (e) => errors.push(e.message));
       await px.goto(BASE); await px.waitForSelector('.login-gate');
@@ -651,7 +651,7 @@ async function guideOverflow(pg) {
     { // 紹介の版を上げたので、前に見た人（guided=1）にも1回だけもう一度出る。見たら2度目は出ない
       const cz = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
       await cz.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
-      await cz.addInitScript(() => { if (!sessionStorage.getItem('x')) { sessionStorage.setItem('x', '1'); localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '1'); localStorage.setItem('kintoreTest.newsSeen', '1'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); } });
+      await cz.addInitScript(() => { if (!sessionStorage.getItem('x')) { sessionStorage.setItem('x', '1'); localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '1'); localStorage.setItem('kintoreTest.newsSeen', '2'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); } });
       const pz = await cz.newPage(); pz.on('pageerror', (e) => errors.push(e.message));
       await pz.goto(BASE); await pz.waitForSelector('.login-gate');
       await pick(pz, '森 健太'); await pz.fill('form[data-form="mlogin"] input[name="pin"]', 'mori-pin-1');
@@ -690,7 +690,7 @@ async function guideOverflow(pg) {
   {
     const cq = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
     await cq.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
-    await cq.addInitScript(() => { localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '1'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); });
+    await cq.addInitScript(() => { localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '2'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); });
     const pq = await cq.newPage(); pq.on('pageerror', (e) => errors.push(e.message)); pq.on('dialog', (d) => d.accept());
     await pq.goto(BASE); await pq.waitForSelector('.login-gate');
     await pick(pq, '石川 大地'); await pq.fill('form[data-form="mlogin"] input[name="pin"]', 'ishi-pin-1');
@@ -805,35 +805,89 @@ async function guideOverflow(pg) {
     ok(await P.locator('.home-clips .wk-ask [data-act="wk-open"]').count() === 1, '今日の動画を出した選手のホームに「記録しますか？」の［記録する］');
     await P.click('.home-clips .wk-ask [data-act="wk-open"]'); await P.waitForSelector('form[data-form="workout"]');
     ok(/実施した」は動画で付きます/.test(await P.locator('.sheet').innerText()) && /自分と幹部/.test(await P.locator('.sheet').innerText()), '入れるかは自由・見られるのは自分と幹部だけ、と書いてある');
-    const fillRow = async (i, n, w, r, s) => {
-      const row = P.locator('.sheet .wk-row').nth(i);
-      await row.locator('input[name="n"]').fill(n);
-      if (w !== '') await row.locator('input[name="w"]').fill(String(w));
-      if (r !== '') await row.locator('input[name="r"]').fill(String(r));
-      if (s !== '') await row.locator('input[name="s"]').fill(String(s));
-    };
-    await fillRow(0, 'ベンチプレス', 80, 5, 3);
+    // 2.29.0：計算（推定1RM＝重さ×(1＋回数÷40)・その日の合計・前の版の行の読みかえ・まとめ方）
+    const calc = await P.evaluate(() => ({
+      rm: [window.__wk1rm(50, 8), window.__wk1rm(60, 10), window.__wk1rm(60, 9), window.__wk1rm(1.25, 10), window.__wk1rm(80, 5), window.__wk1rm('', 5), window.__wk1rm(80, null)],
+      tot: window.__wkTotals([{ n: 'ベンチ', w: 60, r: 10, s: 1 }, { n: 'ベンチ', w: 60, r: 9, s: 1 }, { n: '懸垂', w: null, r: 10, s: 3 }, { n: 'スクワット', w: 100, r: 5, s: 2 }]),
+      ex: window.__wkToEx([{ n: 'ベンチプレス', w: 80, r: 5, s: 3 }, { n: 'ベンチプレス', w: 85, r: 2, s: 1 }, { n: 'プランク', w: null, r: null, s: null }, { n: '懸垂', w: null, r: 10, s: 2 }]),
+      back: window.__wkFromEx([{ n: 'ベンチプレス', sets: [{ w: 80, r: 5 }, { w: 80, r: 5 }, { w: null, r: null }] }, { n: 'プランク', sets: [{ w: null, r: null }, { w: null, r: null }] }, { n: '腕立て', sets: [{ w: 0, r: 20 }] }, { n: '', sets: [{ w: null, r: null }] }]),
+      lines: window.__wkLines([{ n: 'a', w: 80, r: 5, s: 1 }, { n: 'a', w: 80, r: 5, s: 1 }, { n: 'a', w: 85, r: 2, s: 1 }, { n: 'a', w: 80, r: 5, s: 2 }])
+    }));
+    ok(JSON.stringify(calc.rm) === JSON.stringify(['60.0', '75.0', '73.5', '1.56', '90.0', null, null]), '推定1RM は「重さ×(1＋回数÷40)」（50kg×8回→60.0・60×10→75.0・60×9→73.5・1.25×10→1.56。重さか回数がないときは出さない）（' + JSON.stringify(calc.rm) + '）');
+    ok(calc.tot.ex === 3 && calc.tot.sets === 7 && calc.tot.reps === 59 && calc.tot.vol === 2140, 'その日の合計：種目3・セット7・レップ59・総負荷量2140kg（重さ×回数の合計。重さのない種目は0）（' + JSON.stringify(calc.tot) + '）');
+    ok(calc.ex.length === 3 && calc.ex[0].sets.length === 4 && calc.ex[0].sets[3].w === 85 && calc.ex[1].sets.length === 1 && calc.ex[2].sets.length === 2 && calc.ex[2].sets[1].r === 10, '前の版の「80kg×5回×3セット」の行は、開くと3つのセットの行になる（続く同じ種目は1つのカード）');
+    ok(calc.back.length === 4 && calc.back[0].w === 80 && calc.back[1].s === 1 && calc.back[2].n === 'プランク' && calc.back[2].s === 2 && calc.back[2].w === null && calc.back[3].w === null && calc.back[3].r === 20,
+      '保存する形：1セット＝1行・空のセットは捨てる・数のない種目は種目名とセット数だけ・0kg は「重さなし」・空のカードは捨てる（' + JSON.stringify(calc.back) + '）');
+    ok(calc.lines === '80kg × 5回 × 2セット → 85kg × 2回 → 80kg × 5回 × 2セット', '同じ重さ・回数が続くセットはまとめて書く（' + calc.lines + '）');
+    // 種目のカードに、セットを1行ずつ（2.29.0）
+    const card = (i) => P.locator('.sheet .wk-ex').nth(i);
+    const set = (i, j) => card(i).locator('.wk-set').nth(j);
+    const cardVals = () => P.evaluate(() => Array.from(document.querySelectorAll('.sheet .wk-ex')).map((c) => [c.querySelector('input[name="n"]').value].concat(Array.from(c.querySelectorAll('.wk-set')).map((r) => r.querySelector('input[name="w"]').value + '/' + r.querySelector('input[name="r"]').value + '/' + r.querySelector('.wk-rm').textContent))));
+    const toastsP = () => P.evaluate(() => Array.from(document.querySelectorAll('#toast-root .toast:not(.out)')).map((x) => x.textContent));
+    const sh = await card(0).locator('.wk-sh').innerText().catch(() => '');
+    ok(await P.locator('.sheet .wk-ex').count() === 1 && await card(0).locator('.wk-set').count() === 1 && /セット/.test(sh) && /重さ/.test(sh) && /回数/.test(sh) && /推定1RM/.test(sh), 'はじめは種目のカードが1つ・セットが1行（見出し：セット・重さ・回数・推定1RM）');
+    await card(0).locator('input[name="n"]').fill('ベンチプレス');
+    await set(0, 0).locator('input[name="w"]').fill('80');
+    await set(0, 0).locator('input[name="r"]').fill('5');
+    ok(await set(0, 0).locator('.wk-rm').innerText() === '90.0', '打つとすぐ、そのセットの推定1RM が出る（80kg×5回→90.0）');
+    await card(0).locator('[data-act="wk-set-add"]').click(); await P.waitForTimeout(120);
+    await card(0).locator('[data-act="wk-set-add"]').click(); await P.waitForTimeout(120);
+    let cv = await cardVals();
+    ok(cv.length === 1 && cv[0].length === 4 && cv[0].slice(1).every((x) => x === '80/5/90.0'), '「セットを足す」で、前のセットと同じ重さ・回数のセットが1タップで増える（' + JSON.stringify(cv) + '）');
+    let tot = (await P.locator('.sheet .wk-tot').innerText()).replace(/\s+/g, ' ');
+    ok(/種目 1/.test(tot) && /セット 3/.test(tot) && /レップ 15/.test(tot) && /総負荷量 1,200kg/.test(tot), '上に、その日の合計（種目・セット・レップ・総負荷量）（' + tot + '）');
     await P.click('.sheet [data-act="wk-add"]'); await P.waitForTimeout(150);
-    ok(await P.locator('.sheet .wk-row').count() === 2 && await P.locator('.sheet .wk-row').first().locator('input[name="w"]').inputValue() === '80', '「種目を足す」で行が増える（入れかけの分は消えない）');
-    await fillRow(1, '懸垂', '', 10, 3);
+    ok(await P.locator('.sheet .wk-ex').count() === 2 && await set(0, 2).locator('input[name="w"]').inputValue() === '80', '「種目を足す」でカードが増える（入れかけの分は消えない）');
+    await card(1).locator('input[name="n"]').fill('懸垂');
+    await set(1, 0).locator('input[name="r"]').fill('10');
+    await card(1).locator('[data-act="wk-set-add"]').click(); await P.waitForTimeout(120);
+    await card(1).locator('[data-act="wk-set-add"]').click(); await P.waitForTimeout(120);
+    ok(await set(1, 0).locator('.wk-rm').innerText() === '—', '重さのないセットは推定1RM を出さない');
     await P.fill('.sheet textarea[name="note"]', 'ベンチが軽い');
-    // 入れかけの下書き：閉じても、開き直すと戻る（2.28.1）
+    // 入れかけの下書き：閉じても、開き直すと戻る（2.28.1。2.29.0 はカードとセットのまま）
     await P.waitForTimeout(500);
     await P.click('.sheet .xbtn'); await P.waitForTimeout(300);
     await P.click('.home-clips .wk-ask [data-act="wk-open"]'); await P.waitForSelector('form[data-form="workout"]');
-    ok(/前に入れかけた内容を戻しました/.test(await P.locator('.sheet').innerText()) && await P.locator('.sheet .wk-row').count() === 2 && await P.locator('.sheet .wk-row').nth(1).locator('input[name="n"]').inputValue() === '懸垂' && await P.locator('.sheet textarea[name="note"]').inputValue() === 'ベンチが軽い', '保存せずに閉じても、開き直すと入れかけの内容が戻る（下書き）');
-    // 重さを変えたセットを足す（2.28.1）
-    await P.locator('.sheet .wk-row').first().locator('[data-act="wk-split"]').click(); await P.waitForTimeout(150);
-    const sp = await P.evaluate(() => Array.from(document.querySelectorAll('.sheet .wk-row')).map((r) => [r.querySelector('input[name="n"]').value, r.querySelector('input[name="w"]').value, r.querySelector('input[name="r"]').value, r.querySelector('input[name="s"]').value, r.classList.contains('wk-cont')]));
-    ok(sp.length === 3 && sp[1][0] === 'ベンチプレス' && sp[1][1] === '' && sp[1][2] === '5' && sp[1][3] === '1' && sp[1][4], '「重さを変えたセットを足す」で、すぐ下に同じ種目の行が増える（重さは空・回数は同じ・セットは1）（' + JSON.stringify(sp) + '）');
-    await P.locator('.sheet .wk-row').nth(1).locator('input[name="w"]').fill('85');
-    await P.locator('.sheet .wk-row').nth(1).locator('input[name="r"]').fill('2');
-    await P.evaluate(() => document.querySelectorAll('.toast').forEach((t) => t.remove())); await shot(P, '40-workout-form');
-    await P.click('form[data-form="workout"] button[type="submit"]'); await P.waitForTimeout(1500);
-    ok(await P.locator('.sheet').count() === 0 && /今日のやったメニュー（3種目）/.test(await P.locator('.home-clips .wk-cta').innerText().catch(() => '')), '保存すると閉じて、ホームが「今日のやったメニュー（3種目）を見る・直す」になる');
+    cv = await cardVals();
+    ok(/前に入れかけた内容を戻しました/.test(await P.locator('.sheet').innerText()) && cv.length === 2 && cv[1][0] === '懸垂' && cv[1].length === 4 && cv[0].length === 4 && await P.locator('.sheet textarea[name="note"]').inputValue() === 'ベンチが軽い', '保存せずに閉じても、開き直すと入れかけの内容が戻る（下書き）（' + JSON.stringify(cv) + '）');
+    // 重さを変えたセット：足してから数字を直す
+    await card(0).locator('[data-act="wk-set-add"]').click(); await P.waitForTimeout(120);
+    await set(0, 3).locator('input[name="w"]').fill('85');
+    await set(0, 3).locator('input[name="r"]').fill('2');
+    ok(await set(0, 3).locator('.wk-rm').innerText() === '89.3', '重さを変えたセットにも推定1RM（85kg×2回→89.3）');
+    // 3つ目の種目：先にセットを足しておき、1セット目に数を入れると、下の空いているセットにも入る
+    await P.click('.sheet [data-act="wk-add"]'); await P.waitForTimeout(150);
+    await card(2).locator('input[name="n"]').fill('スクワット');
+    await card(2).locator('[data-act="wk-set-add"]').click(); await P.waitForTimeout(120);
+    await card(2).locator('[data-act="wk-set-add"]').click(); await P.waitForTimeout(120);
+    await set(2, 0).locator('input[name="w"]').fill('100');
+    await set(2, 0).locator('input[name="r"]').fill('5');
+    await set(2, 0).locator('input[name="r"]').blur(); await P.waitForTimeout(150);
+    cv = await cardVals();
+    ok(JSON.stringify(cv[2]) === JSON.stringify(['スクワット', '100/5/112.5', '100/5/112.5', '100/5/112.5']), '重さ・回数を入れ終えると、その下の空いているセットにも同じ数が入る（' + JSON.stringify(cv[2]) + '）');
+    // 並べ替え（↑↓）
+    ok(await card(0).locator('[data-act="wk-ex-up"]').isDisabled() && await card(2).locator('[data-act="wk-ex-down"]').isDisabled(), 'いちばん上の↑と、いちばん下の↓は押せない');
+    await card(0).locator('[data-act="wk-ex-down"]').click(); await P.waitForTimeout(150);
+    cv = await cardVals();
+    ok(cv.map((c) => c[0]).join() === '懸垂,ベンチプレス,スクワット' && cv[1].length === 5, '↓で種目の順番を入れかえられる（セットもいっしょに動く）（' + cv.map((c) => c[0] + '×' + (c.length - 1)).join(' ') + '）');
+    await card(1).locator('[data-act="wk-ex-up"]').click(); await P.waitForTimeout(150);
+    ok((await cardVals()).map((c) => c[0]).join() === 'ベンチプレス,懸垂,スクワット', '↑で元に戻せる');
+    // セットを消す
+    await card(1).locator('[data-act="wk-set-add"]').click(); await P.waitForTimeout(120);
+    await set(1, 3).locator('[data-act="wk-set-del"]').click(); await P.waitForTimeout(120);
+    ok(await card(1).locator('.wk-set').count() === 3, 'ごみ箱で、そのセットだけ消せる');
+    tot = (await P.locator('.sheet .wk-tot').innerText()).replace(/\s+/g, ' ');
+    ok(/種目 3/.test(tot) && /セット 10/.test(tot) && /レップ 62/.test(tot) && /総負荷量 2,870kg/.test(tot), '合計は入れるたびに変わる（3種目・10セット・62レップ・2,870kg）（' + tot + '）');
+    await P.evaluate(() => { document.querySelectorAll('.toast').forEach((t) => t.remove()); const t = document.querySelector('.sheet .wk-tot'); if (t) t.scrollIntoView({ block: 'start' }); }); await shot(P, '40-workout-form');
+    await P.click('form[data-form="workout"] button[type="submit"]');
+    await P.waitForFunction(() => !document.querySelector('.sheet') && /今日のやったメニュー/.test((document.querySelector('.home-clips .wk-cta') || {}).textContent || ''), null, { timeout: 5000 }).catch(() => {});
+    const svT = await toastsP();
+    ok(await P.locator('.sheet').count() === 0 && /今日のやったメニュー（3種目）/.test(await P.locator('.home-clips .wk-cta').innerText().catch(() => '')), '保存すると閉じて、ホームが「今日のやったメニュー（3種目）を見る・直す」になる（種目はカードの数）');
+    ok(svT.some((t) => /3種目・10セット・62レップ・総負荷量 2,870kg/.test(t)), '保存したときの知らせに、その日の合計（' + svT.join('／') + '）');
     ok(await P.evaluate(() => !Object.keys(JSON.parse(localStorage.getItem('kintoreTest.wkDraft') || '{}')).length), '保存できたら下書きは消える');
     await P.click('.home-clips .wk-cta'); await P.waitForSelector('form[data-form="workout"]');
-    ok(await P.locator('.sheet .wk-row').count() === 3 && await P.locator('.sheet .wk-row').nth(2).locator('input[name="n"]').inputValue() === '懸垂' && await P.locator('.sheet textarea[name="note"]').inputValue() === 'ベンチが軽い' && !/入れかけた/.test(await P.locator('.sheet').innerText()), '開き直すと、入れた分が出る（直せる）');
+    cv = await cardVals();
+    ok(cv.length === 3 && cv[0].length === 5 && cv[0][4] === '85/2/89.3' && cv[1][0] === '懸垂' && cv[2][3] === '100/5/112.5' && await P.locator('.sheet textarea[name="note"]').inputValue() === 'ベンチが軽い' && !/入れかけた/.test(await P.locator('.sheet').innerText()), '開き直すと、入れた分がカードとセットのまま出る（直せる）（' + JSON.stringify(cv) + '）');
     await P.click('.sheet .xbtn'); await P.waitForTimeout(300);
     // 自分のページ：やった種目のタブ・日付を選んで前の日の分
     const MO = await P.evaluate(() => JSON.parse(localStorage.getItem('kintoreTest.state2') || '{}').me.id);
@@ -841,23 +895,49 @@ async function guideOverflow(pg) {
     ok(await P.locator('[data-act="member-tab"][data-v="wk"]').count() === 1, '自分のページに「やった種目」のタブ');
     await P.click('[data-act="member-tab"][data-v="wk"]'); await P.waitForTimeout(800);
     let wt = await P.locator('.wk-block').innerText().catch(() => '');
-    ok(/ベンチプレス/.test(wt) && /85\s*kg×2回/.test(wt.replace(/\n/g, '')) && /推定1RM 90.5kg/.test(wt), '自己ベスト：ベンチプレス 85kg×2回（推定1RM 90.5kg）（' + wt.replace(/\s+/g, ' ').slice(0, 120) + '）');
+    ok(/ベンチプレス/.test(wt) && /85\s*kg×2回/.test(wt.replace(/\n/g, '')) && /推定1RM 90.0kg/.test(wt), '自己ベスト：ベンチプレス 85kg×2回。推定1RM はいちばん高いセット（80kg×5回の 90.0kg）（' + wt.replace(/\s+/g, ' ').slice(0, 120) + '）');
     ok(/2日分以上残すと/.test(wt), '1日分だけのときは、推移のグラフの代わりに案内');
     const d3 = await P.evaluate(() => { const t = JSON.parse(localStorage.getItem('kintoreTest.state2') || '{}').today; const d = new Date(t + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - 3); return d.toISOString().slice(0, 10); });
     await P.click('.wk-block [data-act="wk-pick"]'); await P.waitForSelector('form[data-form="wkpick"]');
     await P.fill('form[data-form="wkpick"] input[name="d"]', d3);
     await P.click('form[data-form="wkpick"] button[type="submit"]'); await P.waitForSelector('form[data-form="workout"]');
-    await fillRow(0, 'ベンチプレス', 75, 8, 3);
+    await card(0).locator('input[name="n"]').fill('ベンチプレス');
+    await set(0, 0).locator('input[name="w"]').fill('75');
+    await set(0, 0).locator('input[name="r"]').fill('8');
+    await card(0).locator('[data-act="wk-set-add"]').click(); await P.waitForTimeout(120);
+    await card(0).locator('[data-act="wk-set-add"]').click(); await P.waitForTimeout(120);
     await P.click('form[data-form="workout"] button[type="submit"]'); await P.waitForTimeout(1500);
     ok(await P.locator('.sheet .wk-cele').count() === 0, '前の日に入れた分は、あとの日のベストより軽いので「自己ベスト更新」は出ない');
     await P.click('.sheet .xbtn').catch(() => {}); await P.waitForTimeout(200);
     wt = await P.locator('.wk-block').innerText().catch(() => '');
-    ok(await P.locator('.wk-block svg.bchart').count() === 1 && /ベンチプレスの重さの推移/.test(wt) && /2日/.test(wt), '2日分になると、ベンチプレスの重さの推移のグラフが出る');
+    ok(await P.locator('.wk-block svg.bchart:not(.wk-vol)').count() === 1 && /ベンチプレスの重さの推移/.test(wt) && /2日/.test(wt), '2日分になると、ベンチプレスの重さの推移のグラフが出る');
+    ok(await P.locator('.wk-block svg.wk-vol rect').count() === 2 && /総負荷量の推移/.test(wt) && await P.locator('.wk-block [data-act="wk-vol"][data-v="day"][aria-pressed="true"]').count() === 1, '総負荷量の推移（日ごと）：記録した日ごとの棒（2.29.0）');
     await P.click('.wk-block .goal-more summary'); await P.waitForTimeout(200);
     const hist = await P.locator('.wk-hist').innerText();
     ok(await P.locator('.wk-hist > li').count() === 2 && /75kg × 8回 × 3セット/.test(hist), 'これまでのやったメニューに、日ごとの種目と「75kg × 8回 × 3セット」');
-    ok(/80kg × 5回 × 3セット → 85kg × 2回 × 1セット/.test(hist) && /ベスト更新/.test(hist), '重さを変えたセットは1つにまとめて「80kg × 5回 × 3セット → 85kg × 2回 × 1セット」。その時点のベスト更新に印（' + hist.replace(/\s+/g, ' ').slice(0, 140) + '）');
+    ok(/80kg × 5回 × 3セット → 85kg × 2回/.test(hist) && /ベスト更新/.test(hist), '同じ重さ・回数のセットはまとめて「80kg × 5回 × 3セット → 85kg × 2回」。その時点のベスト更新に印（' + hist.replace(/\s+/g, ' ').slice(0, 140) + '）');
+    ok(/3種目・10セット・62レップ・総負荷量 2,870kg/.test(hist) && /1種目・3セット・24レップ・総負荷量 1,800kg/.test(hist), '日ごとに、その日の合計（種目・セット・レップ・総負荷量）');
+    // 2.29.0 案2：重さの目安（ExRx の基準。森さんの体重 74.4kg → ベンチ 基本 70・目標 85・上級 115、スクワット 92.5・112.5・155）と推定1RM
+    const gb = await P.evaluate(() => Array.from(document.querySelectorAll('.wk-best li')).map((li) => li.textContent.replace(/\s+/g, ' ').trim()));
+    const benchG = gb.find((t) => /^ベンチプレス/.test(t)) || '', sqG = gb.find((t) => /^スクワット/.test(t)) || '';
+    const benchSeg = await P.evaluate(() => { const li = Array.from(document.querySelectorAll('.wk-best li')).find((x) => /^ベンチプレス/.test(x.textContent.trim()));
+      return li ? Array.from(li.querySelectorAll('.wk-segs > span')).map((x) => (x.classList.contains('on') ? 'on' : '') + ':' + x.querySelector('i').style.width) : []; });
+    ok(/目標 達成/.test(benchG) && /上級 115kg まで あと 25\.0kg/.test(benchG) && JSON.stringify(benchSeg) === '["on:100%","on:100%",":17%"]',
+      '自己ベストのカードに、基本・目標・上級 の3つに分けた棒（届いた段階は塗りつぶし）と「目標 達成」「上級 115kg まで あと 25.0kg」（' + benchG + ' ' + JSON.stringify(benchSeg) + '）');
+    ok(/目標 達成/.test(sqG) && /上級 155kg まで あと 42\.5kg/.test(sqG) && await P.locator('.wk-best .wk-goal.wk-lv.ok').count() >= 2, 'ちょうど届いたときもその段階は「達成」（スクワット 推定1RM 112.5kg ＝ 目標 112.5kg）（' + sqG + '）');
+    const gnote = await P.locator('.wk-goal-note').innerText().catch(() => '');
+    ok(!/達成|まで あと/.test(gb.find((t) => /^懸垂/.test(t)) || '') && /体重 74\.4kg での重さの目安/.test(gnote) && /ExRx の基準の 基本・目標・上級/.test(gnote), '目安のない種目（懸垂）には出ない。上に「体重 74.4kg での重さの目安（ExRx の基準の 基本・目標・上級）とくらべます」（' + gnote + '）');
+    // 2.29.0 案3：部位ごとのセット数（この7日。ベンチプレス＝胸・腕、スクワット＝脚・尻、懸垂＝背中・腕：部で登録していない種目は種目辞典の部位）
+    const pt = await P.evaluate(() => Object.fromEntries(Array.from(document.querySelectorAll('.wk-parts li')).map((li) => [li.querySelector('.pn').textContent, +li.querySelector('b').textContent])));
+    ok(pt['胸'] === 7 && pt['腕'] === 10 && pt['背中'] === 3 && pt['脚'] === 3 && pt['尻'] === 3 && pt['首'] === 0, '部位ごとのセット数（この7日）：胸7・腕10・背中3・脚3・尻3・首0（懸垂は種目辞典の部位で数える）（' + JSON.stringify(pt) + '）');
+    const pw = await P.locator('.wk-pwarn').innerText().catch(() => ''), pn = await P.locator('.wk-parts-box').innerText().catch(() => '');
+    ok(/肩・腹・首 は、この7日 0セットです/.test(pw) && !/部位がわからない種目/.test(pn) && /最後 今日/.test(pn), '0セットの部位の注意（肩・腹・首）。辞典にある種目は「部位がわからない種目」に出ない。「最後 今日」');
+    await P.evaluate(() => { const b = document.querySelector('.wk-parts-box'); if (b) b.scrollIntoView({ block: 'start' }); window.scrollBy(0, -70); }); await shot(P, '49-workout-parts');
+    await P.evaluate(() => { const b = document.querySelector('.wk-goal-note'); if (b) b.scrollIntoView({ block: 'start' }); window.scrollBy(0, -110); });
     await shot(P, '41-workout-member');
+    await P.click('.wk-block [data-act="wk-vol"][data-v="week"]'); await P.waitForTimeout(200);
+    ok(await P.locator('.wk-block [data-act="wk-vol"][data-v="week"][aria-pressed="true"]').count() === 1 && await P.locator('.wk-block svg.wk-vol rect').count() === 10, '「週ごと」に切りかえると、10週分の棒');
+    await P.evaluate(() => { const v = document.querySelector('.wk-block .wk-volh'); if (v) v.scrollIntoView({ block: 'start' }); }); await shot(P, '48-workout-volume');
     // ワンタップ：前回と同じ
     await P.click('.wk-block [data-act="wk-open"][data-d]'); await P.waitForSelector('form[data-form="workout"]');
     const chip = P.locator('.sheet [data-act="wk-src"][data-k="prev"]');
@@ -867,19 +947,95 @@ async function guideOverflow(pg) {
     const exChip = await P.locator('.sheet [data-act="wk-src"][data-k^="e:"]').first().innerText();
     ok(/ベンチプレス/.test(exChip) && /75kg × 8回 × 3セット/.test(exChip), '種目ごとのボタンに、前回の重さ・回数・セットが書いてある（' + exChip.replace(/\s+/g, ' ') + '）');
     await P.evaluate(() => document.querySelectorAll('.toast').forEach((t) => t.remove())); await shot(P, '44-workout-history');
+    await P.locator('.sheet [data-act="wk-src"][data-k^="e:"]').first().click(); await P.waitForTimeout(200);
+    ok(await P.locator('.sheet .wk-ex').count() === 3 && (await toastsP()).some((t) => /もう入っています/.test(t)), 'もう入っている種目のボタンを押しても、同じ種目のカードは増えない');
+    await card(0).locator('[data-act="wk-ex-del"]').click(); await P.waitForTimeout(150);
+    // 2.29.0 案1：前回の数字をカードに（別の書き方「ベンチ」でもベンチプレスの前回が出る）
+    await P.click('.sheet [data-act="wk-add"]'); await P.waitForTimeout(150);
+    const nb = P.locator('.sheet .wk-ex').last();
+    await nb.locator('input[name="n"]').fill('ベンチ'); await P.waitForTimeout(150);
+    const prevT = await nb.locator('.wk-prev').innerText().catch(() => '');
+    const ph = await nb.locator('.wk-set').first().evaluate((r) => [r.querySelector('input[name="w"]').placeholder, r.querySelector('input[name="r"]').placeholder, r.querySelector('input[name="w"]').classList.contains('pv')]);
+    ok(/前回 11\/16\(月\)/.test(prevT) && /75kg × 8回 × 3セット/.test(prevT) && /前回と同じを入れる/.test(prevT), '種目名を入れると、カードに前回の日と重さ・回数（「ベンチ」でもベンチプレスの前回）（' + prevT.replace(/\s+/g, ' ') + '）');
+    ok(ph[0] === '75' && ph[1] === '8' && ph[2], '空いているセットに、前回の数がうすく出る（75・8）');
+    await nb.locator('[data-act="wk-prev-use"]').click(); await P.waitForTimeout(200);
+    cv = await cardVals();
+    ok(JSON.stringify(cv[cv.length - 1]) === JSON.stringify(['ベンチ', '75/8/90.0', '75/8/90.0', '75/8/90.0']), '「前回と同じを入れる」で、前回の3セットが入る（' + JSON.stringify(cv[cv.length - 1]) + '）');
+    const nb2 = P.locator('.sheet .wk-ex').last();
+    ok(/推定1RM は前回と同じ（90\.0）/.test(await nb2.locator('.wk-cmp').innerText().catch(() => '')), '前回とくらべた一言（同じとき）');
+    await nb2.locator('.wk-set').first().locator('input[name="w"]').fill('77.5'); await P.waitForTimeout(150);
+    const cmpT = await nb2.locator('.wk-cmp').innerText().catch(() => '');
+    ok(/▲ 推定1RM 90\.0 → 93\.0（前回より \+3\.0kg）/.test(cmpT) && await nb2.locator('.wk-cmp.up').count() === 1, '前回より重くすると「▲ 推定1RM 90.0 → 93.0（前回より +3.0kg）」（' + cmpT + '）');
+    await P.evaluate(() => { const b = document.querySelectorAll('.sheet .wk-ex'); const l = b[b.length - 1]; if (l) l.scrollIntoView({ block: 'start' }); document.querySelector('.sheet-b').scrollTop -= 10; document.querySelectorAll('.toast').forEach((t) => t.remove()); });
+    await shot(P, '50-workout-prev');
+    // 2.29.0 種目辞典：種目の欄は辞典から選ぶ（途中の文字・略語・別の言い方でも出る。辞典にないときだけ、打った名前のまま）
+    {
+      await P.click('.sheet [data-act="wk-add"]'); await P.waitForTimeout(150);
+      const dc = P.locator('.sheet .wk-ex').last(), dIn = dc.locator('input[name="n"]');
+      const names = async () => (await dc.locator('.exs-i .exs-n').allInnerTexts()).map((t) => t.replace(/部$/, '').trim());
+      await dIn.click(); await P.waitForTimeout(250);
+      const t0 = await dc.locator('.exs').innerText().catch(() => '');
+      ok(await dc.locator('.exs:not([hidden])').count() === 1 && /前にやった種目/.test(t0) && /ベンチプレス/.test(t0) && /約980種目の辞典から探せます/.test(t0) && await dIn.getAttribute('aria-expanded') === 'true',
+        '種目の欄を押すと候補が出る：前にやった種目（ベンチプレスなど）と「約980種目の辞典から探せます」（' + t0.replace(/\s+/g, ' ').slice(0, 90) + '）');
+      await dIn.fill('ベンチ'); await P.waitForTimeout(200);
+      let dn = await names();
+      ok(dn[0] === 'ベンチプレス' && dn.indexOf('インクラインベンチプレス') > 0, '「ベンチ」と打つと、いちばん上にベンチプレス（' + dn.slice(0, 4).join('・') + '）');
+      await dIn.fill('スクワット'); await P.waitForTimeout(200);
+      dn = await names();
+      ok(dn[0] === 'スクワット' && dn.indexOf('ワイドスクワット') > 0 && dn.indexOf('ブルガリアンスクワット') > 0, '「スクワット」で、途中に入っている ワイドスクワット・ブルガリアンスクワット も出る（' + dn.slice(0, 10).join('・') + '）');
+      await dIn.fill('rdl'); await P.waitForTimeout(200);
+      dn = await names();
+      ok(dn[0] === 'ルーマニアンデッドリフト', '略語（rdl）でも出る：' + dn.slice(0, 2).join('・'));
+      await dIn.fill('ハイクリーン'); await P.waitForTimeout(200);
+      dn = await names();
+      ok(dn[0] === 'パワークリーン', '別の言い方（ハイクリーン）でも出る：' + dn.slice(0, 2).join('・'));
+      await dIn.fill(''); await P.waitForTimeout(150);
+      await dc.locator('.exs [data-act="exs-part"][data-v="首"]').click(); await P.waitForTimeout(200);
+      const neck = await dc.locator('.exs-i small').allInnerTexts();
+      ok(neck.length >= 5 && neck.every((t) => /首/.test(t)) && await dc.locator('.exs [data-act="exs-part"][data-v="首"][aria-pressed="true"]').count() === 1 && await P.evaluate(() => document.activeElement && document.activeElement.name === 'n'),
+        '部位（首）を押すと、首の種目だけ（' + neck.length + '）。入力欄から外れない');
+      await dc.locator('.exs [data-act="exs-part"][data-v="首"]').click(); await P.waitForTimeout(150);
+      await dIn.fill('ハイクリーン'); await P.waitForTimeout(200);
+      await dc.locator('.exs-i').first().click(); await P.waitForTimeout(250);
+      ok(await dIn.inputValue() === 'パワークリーン' && await dc.locator('.exs:not([hidden])').count() === 0 && await dc.locator('.wk-nfree:not([hidden])').count() === 0,
+        '候補を押すと、辞典の名前（パワークリーン）が入って一覧が閉じる');
+      await dIn.click(); await P.waitForTimeout(150);
+      await dIn.fill('懸垂'); await P.waitForTimeout(150);
+      await dIn.press('ArrowDown'); await dIn.press('Enter'); await P.waitForTimeout(250);
+      ok(await dIn.inputValue() === '懸垂' && await P.locator('form[data-form="workout"]').count() === 1, '矢印キーと Enter でも選べる（記録は送らない）');
+      await dIn.click(); await P.waitForTimeout(150);
+      await dIn.fill('謎トレーニング'); await P.waitForTimeout(200);
+      const t1 = await dc.locator('.exs').innerText().catch(() => '');
+      ok(/辞典に見つかりません/.test(t1) && /「謎トレーニング」のまま入れる/.test(t1), '辞典にない名前は「「謎トレーニング」のまま入れる」');
+      await shot(P, '53-workout-dict-free');
+      await dc.locator('.exs .exs-free').click(); await P.waitForTimeout(250);
+      ok(await dIn.inputValue() === '謎トレーニング' && await dc.locator('.exs:not([hidden])').count() === 0 && /辞典にない種目です（このまま保存できます）/.test(await dc.innerText()),
+        '「のまま入れる」で一覧を閉じて、打った名前のまま。カードに「辞典にない種目です（このまま保存できます）」');
+      await dIn.click(); await P.waitForTimeout(150);
+      await dIn.press('Escape'); await P.waitForTimeout(200);
+      ok(await dc.locator('.exs:not([hidden])').count() === 0 && await P.locator('form[data-form="workout"]').count() === 1, 'Esc は一覧だけ閉じる（記録の画面は閉じない）');
+      await dIn.fill('スクワット'); await dIn.click(); await P.waitForTimeout(200);
+      await P.evaluate(() => { const b = document.querySelectorAll('.sheet .wk-ex'); const l = b[b.length - 1]; if (l) l.scrollIntoView({ block: 'start' }); document.querySelector('.sheet-b').scrollTop -= 10; document.querySelectorAll('.toast').forEach((t) => t.remove()); });
+      await shot(P, '52-workout-dict-pick');
+      await dIn.press('Escape'); await P.waitForTimeout(150);
+      await dc.locator('[data-act="wk-ex-del"]').click(); await P.waitForTimeout(150);
+    }
+    await nb2.locator('[data-act="wk-ex-del"]').click(); await P.waitForTimeout(150);
     await chip.click(); await P.waitForTimeout(200);
-    ok(await P.locator('.sheet .wk-row').count() === 4, '「前回と同じ」を押すと、前回の種目が足される（今の分は残る）');
+    cv = await cardVals();
+    ok(cv.length === 3 && cv[2][0] === 'ベンチプレス' && cv[2].length === 4 && cv[2].slice(1).every((x) => x === '75/8/90.0'), '「前回と同じ」を押すと、前回の種目がセットごとに入る（今の分は残る）（' + JSON.stringify(cv) + '）');
     await P.click('.sheet .xbtn'); await P.waitForTimeout(300);
     // 下書きを捨てる
     await P.click('.wk-block [data-act="wk-open"][data-d]'); await P.waitForSelector('form[data-form="workout"]');
     ok(/前に入れかけた内容を戻しました/.test(await P.locator('.sheet').innerText()), 'ワンタップで入れて閉じた分も、下書きとして戻る');
     await P.click('.sheet [data-act="wk-draft-drop"]'); await P.waitForTimeout(200);
-    ok(!/前に入れかけた/.test(await P.locator('.sheet').innerText()) && await P.locator('.sheet .wk-row').count() === 3, '「捨てる」で保存した中身に戻る');
-    // 自己ベスト更新のお祝い：種目ごとのボタンで今日の分を開き、重さを上げて保存
+    cv = await cardVals();
+    ok(!/前に入れかけた/.test(await P.locator('.sheet').innerText()) && cv.length === 3 && cv[0][0] === 'ベンチプレス' && cv[0].length === 5, '「捨てる」で保存した中身に戻る');
+    // 自己ベスト更新のお祝い：今日の分を開き、重さを上げて保存
     await P.click('.sheet .xbtn'); await P.waitForTimeout(300);
     await P.evaluate(() => { location.hash = '#home'; }); await P.waitForTimeout(500);
     await P.click('.home-clips .wk-cta'); await P.waitForSelector('form[data-form="workout"]');
-    await P.locator('.sheet .wk-row').nth(1).locator('input[name="w"]').fill('87.5');
+    await set(0, 3).locator('input[name="w"]').fill('87.5');
     await P.click('form[data-form="workout"] button[type="submit"]'); await P.waitForSelector('.sheet .wk-cele', { timeout: 4000 }).catch(() => {});
     const cele = await P.locator('.sheet').innerText().catch(() => '');
     ok(/自己ベスト更新/.test(cele) && /ベンチプレス/.test(cele) && /75→87.5kg/.test(cele), '前の日のベストを超えて保存すると「自己ベスト更新！ ベンチプレス 75→87.5kg」（' + cele.replace(/\s+/g, ' ').slice(0, 80) + '）');
@@ -899,14 +1055,95 @@ async function guideOverflow(pg) {
     await ad.p.evaluate(() => { location.hash = '#home'; }); await ad.p.waitForSelector('.wk-prs', { timeout: 6000 }).catch(() => {});
     const prs = await ad.p.locator('.wk-prs').innerText().catch(() => '');
     ok(/自己ベストを更新した人/.test(prs) && /森 健太/.test(prs) && /ベンチプレス/.test(prs) && /87.5kg/.test(prs), '管理者（幹部）のホームに「自己ベストを更新した人（この7日）」（' + prs.replace(/\s+/g, ' ').slice(0, 100) + '）');
+    const gls = await ad.p.locator('.wk-goals').innerText().catch(() => '');
+    ok(/目安に届いた人/.test(gls) && /森 健太/.test(gls) && /ベンチプレス 推定1RM [\d.]+kg（目標 85kg）/.test(gls) && /スクワット 推定1RM 112\.5kg（目標 112\.5kg）/.test(gls) && /ExRx の基準/.test(gls), '管理者（幹部）のホームに「目安に届いた人（この7日）」と届いた段階（' + gls.replace(/\s+/g, ' ').slice(0, 120) + '）');
     await shot(ad.p, '43-home-prs');
     await ad.p.click('.wk-prs [data-act="wk-goto"]'); await ad.p.waitForTimeout(1200);
     ok(/#member\//.test(await ad.p.evaluate(() => location.hash)) && await ad.p.locator('[data-act="member-tab"][data-v="wk"][aria-pressed="true"]').count() === 1, '押すと、その人のページの「やった種目」が開く');
+    // 2.29.0 種目辞典：記録に出てくるのに辞典にも登録にもない種目（幹部だけ・画面に一覧）。押すと「新しい種目として登録」か「別の書き方にする」
+    {
+      await ad.p.route('**/exec', async (r) => {
+        let op = ''; try { op = JSON.parse(r.request().postData() || '{}').op; } catch (e) { /* noop */ }
+        if (op === 'wkNames') await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, names: [{ n: '謎トレーニング', c: 3, m: 2, d: '2026-11-18' }, { n: 'ベンチ', c: 5, m: 3, d: '2026-11-19' }, { n: 'ベントオーバーロー', c: 2, m: 1, d: '2026-11-17' }] }) });
+        else await r.fallback();
+      });
+      await ad.p.evaluate(() => { location.hash = '#menus'; }); await ad.p.waitForTimeout(600);
+      await ad.p.click('[data-act="menu-tab"][data-v="exercises"]');
+      await ad.p.waitForSelector('.exunk', { timeout: 8000 }).catch(() => {});
+      await ad.p.click('.exunk > summary').catch(() => {}); await ad.p.waitForTimeout(200);
+      const unk = await ad.p.locator('.exunk').innerText().catch(() => '');
+      ok(/記録に出てくる、辞典にない種目/.test(unk) && /謎トレーニング/.test(unk) && /3回・2人/.test(unk) && !/ベンチ/.test(unk) && !/ベントオーバー/.test(unk),
+        '幹部には「記録に出てくる、辞典にない種目」（回数・人数つき）。辞典にある書き方（ベンチ・ベントオーバーロー）は出ない（' + unk.replace(/\s+/g, ' ').slice(0, 90) + '）');
+      await shot(ad.p, '54-exdict-unknown');
+      await ad.p.click('.exunk [data-act="exn-open"]'); await ad.p.waitForSelector('#exn-l .exs-i', { timeout: 4000 }).catch(() => {});
+      const exn = await ad.p.locator('.sheet').innerText().catch(() => '');
+      ok(/「謎トレーニング」/.test(exn) && /新しい種目として登録/.test(exn) && /ある種目の「別の書き方」にする/.test(exn), '押すと「新しい種目として登録」か「ある種目の別の書き方にする」を選べる');
+      await ad.p.fill('.sheet .exn-q', 'ベンチ'); await ad.p.waitForTimeout(300);
+      const exnL = (await ad.p.locator('#exn-l .exs-n').allInnerTexts()).map((t) => t.replace(/部$/, '').trim());
+      ok(exnL[0] === 'ベンチプレス' && await ad.p.locator('#exn-l .exs-i').first().locator('.exs-club').count() === 1, '「別の書き方」は種目を探して選ぶ（部で登録した種目には「部」の印）（' + exnL.slice(0, 3).join('・') + '）');
+      await ad.p.click('.sheet .xbtn'); await ad.p.waitForTimeout(300);
+      await ad.p.unroute('**/exec');
+    }
     const ot = await loginAs('石川 大地', 'ishi-pin-1');
     await ot.p.evaluate((id) => { location.hash = '#member/' + id; }, MO); await ot.p.waitForTimeout(800);
     ok(await ot.p.locator('[data-act="member-tab"][data-v="wk"]').count() === 0 && await ot.p.locator('[data-act="member-tab"]').count() === 3, 'ほかの選手には、森さんの「やった種目」のタブは出ない');
     await ot.p.evaluate(() => { location.hash = '#home'; }); await ot.p.waitForTimeout(800);
     ok(await ot.p.locator('.wk-prs').count() === 0, '選手のホームには「自己ベストを更新した人」は出ない');
+    // 2.29.0 種目一覧：ホームのいちばん下から開く。探す・部位・器具で絞る・並べ替え（名前順・メニューによく出る順・自分がよくやる順）・自分がやった種目の印
+    {
+      await P.evaluate(() => { location.hash = '#home'; }); await P.waitForTimeout(600);
+      ok(await P.locator('#main .exl-link[href="#exlist"]').count() === 1, 'ホームのいちばん下に「種目一覧」');
+      await P.click('#main .exl-link'); await P.waitForSelector('#exl2 .exlib li', { timeout: 8000 }).catch(() => {});
+      const rows = async () => (await P.locator('#exl2 .exlib-t > b').allInnerTexts()).map((t) => t.trim());
+      const cnt = async () => +((await P.locator('#exl2 .exl-count').innerText().catch(() => '')).match(/^(\d+)種目/) || [0, 0])[1];
+      const n0 = await cnt();
+      ok(await P.evaluate(() => location.hash) === '#exlist' && /種目一覧/.test(await P.locator('.sub-h h1').innerText()) && n0 >= 975 && await P.locator('#exl2 .exlib li').count() === 100,
+        '種目一覧が開く（' + n0 + '種目。はじめは100まで）');
+      const heads = await P.locator('#exl2 .exl-row').allInnerTexts();
+      ok(heads[0] === 'ア行' && heads.length >= 2, '名前順は「ア行」から行ごとの見出し（' + heads.slice(0, 3).join('・') + '）');
+      ok(await P.locator('.exl-sort [data-v="mine"]').count() === 1, '選手には「自分がよくやる順」がある');
+      await P.click('.exl-sort [data-v="mine"]'); await P.waitForSelector('#exl2 .exl-mine', { timeout: 6000 }).catch(() => {});
+      let r = await rows();
+      const top = await P.locator('#exl2 .exlib li').first().innerText();
+      ok(r[0] === 'ベンチプレス' && /\d+日/.test(top) && await P.locator('#exl2 .exlib li').first().locator('.exl-mine').count() === 1 && /やった種目 \d+/.test(await P.locator('#exl2 .exl-count').innerText()),
+        '「自分がよくやる順」：いちばん上はベンチプレスで、やった日数の印（' + r.slice(0, 3).join('・') + '／' + top.replace(/\s+/g, ' ').slice(0, 40) + '）');
+      ok(await P.evaluate(() => Object.keys(localStorage).some((k) => /exlSort$/.test(k) && /mine/.test(localStorage.getItem(k)))), '並べ替えは、次に開いたときも同じ（このスマホに残す）');
+      await shot(P, '55-exlist-mine');
+      await P.click('.exl-sort [data-v="name"]'); await P.waitForTimeout(200);
+      await P.click('.exl-gear [data-v="バーベル"]'); await P.waitForTimeout(250);
+      const nb = await cnt(), gears = await P.locator('#exl2 .exlib li .gear').allInnerTexts();
+      ok(nb > 50 && nb < n0 && gears.length === await P.locator('#exl2 .exlib li').count() && gears.every((t) => /バーベル|EZバー|トラップバー/.test(t)), '器具（バーベル）で絞る：' + nb + '種目。どれもバーベルを使う');
+      await P.click('.exl-parts [data-v="胸"]'); await P.waitForTimeout(250);
+      const nc = await cnt(), parts = await P.locator('#exl2 .exlib li .exparts').allInnerTexts();
+      ok(nc > 5 && nc < nb && parts.every((t) => /胸/.test(t)), '部位（胸）と器具（バーベル）を両方で絞る：' + nc + '種目');
+      await P.click('.exl-gear [data-v="none"]'); await P.waitForTimeout(250);
+      const nn = await cnt(), r2 = await rows();
+      ok(nn > 5 && await P.locator('#exl2 .exlib li .gear').evaluateAll((els) => els.every((e) => !/ダンベル|バーベル|マシン|ケーブル|ケトルベル|チューブ|鉄棒/.test(e.textContent))) && r2.indexOf('プッシュアップ') >= 0,
+        '器具なし（自重）の胸：' + nn + '種目（プッシュアップなど）');
+      await P.click('.exl-gear [data-v="none"]'); await P.click('.exl-parts [data-v="胸"]'); await P.waitForTimeout(250);
+      ok(await cnt() === n0, '押し直すと「すべて」に戻る');
+      await P.fill('.exl-q', 'rdl'); await P.waitForTimeout(400);
+      r = await rows();
+      ok(r[0] === 'ルーマニアンデッドリフト' && await P.locator('#exl2 .exl-row').count() === 0, '探す（rdl）：いちばん上はルーマニアンデッドリフト。探しているときは見出しなし');
+      await P.click('.exl-sort [data-v="menu"]'); await P.fill('.exl-q', ''); await P.waitForTimeout(400);
+      ok(await P.locator('#exl2 .exlib li').first().locator('.exl-menu').count() === 1, '「メニューによく出る順」：いちばん上の種目に「メニュー○回」');
+      await P.click('.exl-sort [data-v="name"]'); await P.fill('.exl-q', 'ベンチプレス'); await P.waitForTimeout(400);
+      await P.locator('#exl2 .exlib-v').first().click(); await P.waitForSelector('.sheet .exl-myrec', { timeout: 4000 }).catch(() => {});
+      const my = await P.locator('.sheet .exl-myrec').innerText().catch(() => '');
+      ok(/^\d+日・最後 /.test(my) && /いちばん 87\.5kg×\d+回/.test(my), '種目のページに「自分の記録」（' + my + '）');
+      await shot(P, '56-exlist-entry');
+      await P.click('.sheet .xbtn'); await P.waitForTimeout(300);
+      await P.fill('.exl-q', ''); await P.waitForTimeout(300);
+      await P.click('.sub-h .ibtn'); await P.waitForTimeout(500);
+      ok(await P.evaluate(() => location.hash) === '#home', '「戻る」で開いた画面（ホーム）へ');
+      await P.evaluate(() => { location.hash = '#menus'; }); await P.waitForTimeout(500);
+      await P.click('[data-act="menu-tab"][data-v="exercises"]'); await P.waitForTimeout(400);
+      await P.click('#main .exl-link'); await P.waitForTimeout(600);
+      ok(await P.evaluate(() => location.hash) === '#exlist' && await P.locator('.nav a.on[href="#menus"]').count() === 1, 'メニューの「種目の動画」からも開ける（下のタブはメニューのまま）');
+      await shot(P, '57-exlist-name');
+      await P.click('.sub-h .ibtn'); await P.waitForTimeout(500);
+      ok(/^#menus/.test(await P.evaluate(() => location.hash)), '「戻る」でメニューへ');
+    }
     // 消す（2回押す）
     await P.evaluate(() => { location.hash = '#home'; }); await P.waitForTimeout(500);
     await P.click('.home-clips .wk-cta'); await P.waitForSelector('form[data-form="workout"]');
@@ -917,7 +1154,7 @@ async function guideOverflow(pg) {
     await pl.c.close(); await ad.c.close(); await ot.c.close();
   }
 
-  console.log('■ 新しくなったこと（2.28.1）：前から使っている人に1回だけ。立場で中身が変わる');
+  console.log('■ 新しくなったこと（2.28.1・2.29.0）：前から使っている人に1回だけ。立場で中身が変わる');
   {
     const ctxNews = async (who, pin) => {
       const c = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
@@ -932,7 +1169,7 @@ async function guideOverflow(pg) {
     };
     const pl = await ctxNews('森 健太', 'mori-pin-1');
     const nt = await pl.p.locator('.guide.news').innerText().catch(() => '');
-    ok(/新しくなりました/.test(nt) && /やったメニューを残せます（任意）/.test(nt) && /記録しますか/.test(nt) && await pl.p.locator('.news-l li').count() === 1 && await pl.p.locator('.guide.news .btn').count() === 1, '前から使っている選手には、ログインしたあとに「新しくなったこと」が出る（やったメニューを残せることだけ。ボタンは「わかりました」だけ）（' + nt.replace(/\s+/g, ' ').slice(0, 80) + '）');
+    ok(/新しくなりました/.test(nt) && /やったメニューと種目辞典が新しくなりました/.test(nt) && /1セットずつ記録/.test(nt) && /重さの目安/.test(nt) && /部位ごとのセット数/.test(nt) && /種目一覧/.test(nt) && !/目安に届いた人/.test(nt) && await pl.p.locator('.news-l li').count() === 4 && await pl.p.locator('.guide.news .btn').count() === 1, '前から使っている選手には、ログインしたあとに「新しくなったこと」が出る（2.29.0：1セットずつ・重さの目安・部位ごとのセット数・種目一覧の4つ。幹部向けは出ない。ボタンは「わかりました」だけ）（' + nt.replace(/\s+/g, ' ').slice(0, 80) + '）');
     await shot(pl.p, '45-news-player');
     await pl.p.click('.guide.news [data-act="news-close"]'); await pl.p.waitForTimeout(300);
     ok(await pl.p.locator('.guide.news').count() === 0, '「わかりました」で閉じる');
@@ -940,13 +1177,15 @@ async function guideOverflow(pg) {
     ok(await pl.p.locator('.guide.news').count() === 0, '1回見たら、開き直しても出ない');
     await pl.p.evaluate(() => { location.hash = '#settings'; }); await pl.p.waitForTimeout(500);
     await pl.p.click('[data-act="news-open"]'); await pl.p.waitForSelector('.guide.news');
-    ok(await pl.p.locator('.news-l li').count() === 1, '「設定」→「新しくなったこと」で、もう一度見られる');
+    ok(await pl.p.locator('.news-l li').count() === 4, '「設定」→「新しくなったこと」で、もう一度見られる');
     await pl.p.click('.guide.news [data-act="news-close"]'); await pl.p.waitForTimeout(300);
     const mg = await ctxNews('マネ 花子', 'test-mgr-01');
     await mg.p.waitForTimeout(1500);
-    ok(await mg.p.locator('.guide.news').count() === 0, 'マネージャー（選手でない幹部）には出ない（やったメニューを残すのは選手だけ）');
+    const mt = await mg.p.locator('.guide.news').innerText().catch(() => '');
+    ok(/種目一覧/.test(mt) && /目安に届いた人/.test(mt) && !/1セットずつ記録/.test(mt) && await mg.p.locator('.news-l li').count() === 2, 'マネージャー（選手でない幹部）には、種目一覧と幹部向け（目安に届いた人・辞典にない種目）の2つだけ（' + mt.replace(/\s+/g, ' ').slice(0, 80) + '）');
+    await mg.p.click('.guide.news [data-act="news-close"]'); await mg.p.waitForTimeout(300);
     await mg.p.evaluate(() => { location.hash = '#settings'; }); await mg.p.waitForTimeout(500);
-    ok(await mg.p.locator('[data-act="news-open"]').count() === 0, 'マネージャーの「設定」には「新しくなったこと」も出ない');
+    ok(/やったメニューと種目辞典が新しくなりました/.test(await mg.p.locator('[data-act="news-open"]').innerText().catch(() => '')), 'マネージャーの「設定」にも「新しくなったこと」（題は 2.29.0 のもの）');
     await pl.c.close(); await mg.c.close();
   }
 
@@ -1016,7 +1255,7 @@ async function guideOverflow(pg) {
   for (const [w, h, lab] of [[360, 560, '縦が短いスマホ'], [844, 390, '横向き'], [768, 1024, 'タブレット']]) {
     const c2 = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, isMobile: w < 700, hasTouch: true, reducedMotion: 'reduce', permissions: ['camera'] });
     await c2.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
-    await c2.addInitScript(() => { localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '1'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); });
+    await c2.addInitScript(() => { localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '2'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); });
     const q = await c2.newPage(); q.on('pageerror', (e) => errors.push(e.message));
     await q.goto(BASE); await q.waitForSelector('.login-gate');
     await pick(q, '森 健太');
@@ -1334,7 +1573,7 @@ async function guideOverflow(pg) {
       await c.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
       await c.addInitScript(([t, z, th]) => {
         localStorage.setItem('kintoreTest.token', JSON.stringify(t)); localStorage.setItem('kintoreTest.size', JSON.stringify(z)); localStorage.setItem('kintoreTest.theme', JSON.stringify(th));
-        localStorage.setItem('kintoreTest.setupDone', '1'); localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '1');
+        localStorage.setItem('kintoreTest.setupDone', '1'); localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '2');
         ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1'));
       }, [tok, size, theme || 'light']);
       if (extra) await extra(c);
@@ -1412,7 +1651,7 @@ async function guideOverflow(pg) {
     const adTok = (await ex({ op: 'login', memberId: ppl.find((x) => x.name === '管理 太郎').id, pin: 'test-admin-1' })).token;
     const c = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
     await c.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
-    await c.addInitScript((t) => { localStorage.setItem('kintoreTest.token', JSON.stringify(t)); localStorage.setItem('kintoreTest.setupDone', '1'); localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '1'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); }, adTok);
+    await c.addInitScript((t) => { localStorage.setItem('kintoreTest.token', JSON.stringify(t)); localStorage.setItem('kintoreTest.setupDone', '1'); localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '2'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); }, adTok);
     const x = await c.newPage(); x.on('pageerror', (e) => errors.push(e.message));
     await x.goto(BASE); await x.waitForSelector('.board', { timeout: 10000 }); await x.waitForTimeout(500);
     const self = await x.locator('.selfcard .self-s').innerText().catch(() => '');

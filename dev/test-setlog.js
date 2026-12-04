@@ -22,7 +22,7 @@ let tcChecks = 0;
 const tcBad = [];
 // now（サーバーの今の時刻：D-013）は読むたびに変わるので、いちばん外側の now だけ比べない
 const tcStrip = (s) => JSON.stringify(s, function (k, v) { return k === '_t' || (k === 'now' && this === s) ? undefined : v; });
-const NO_AFTER_T = { wkPRs: 1, workouts: 1, ping: 1, state: 1, login: 1, logout: 1, register: 1, viewLogin: 1, changePin: 1, clipStart: 1, clipDraft: 1, clipDraftDrop: 1, clipUpload: 1, clipVideo: 1, clips: 1, clipThumbs: 1, icons: 1, logs: 1, sessions: 1, trash: 1, feedbackList: 1, memberHistory: 1, menuArchive: 1, pushInbox: 1, pushMove: 1, clientError: 1 };
+const NO_AFTER_T = { wkPRs: 1, wkNames: 1, workouts: 1, ping: 1, state: 1, login: 1, logout: 1, register: 1, viewLogin: 1, changePin: 1, clipStart: 1, clipDraft: 1, clipDraftDrop: 1, clipUpload: 1, clipVideo: 1, clips: 1, clipThumbs: 1, icons: 1, logs: 1, sessions: 1, trash: 1, feedbackList: 1, memberHistory: 1, menuArchive: 1, pushInbox: 1, pushMove: 1, clientError: 1 };
 let afChecks = 0;
 const afBad = [];
 const api = (req) => {
@@ -1106,6 +1106,19 @@ section('やったメニュー（トレーニング内容・任意）：本人�
   ok(api({ op: 'saveWorkout', token: MR, date: today, items: [{ n: '', w: 50 }] }).error === 'required', '重さだけで種目名がない行はエラー');
   ok(api({ op: 'saveWorkout', token: MR, date: today, items: [{ n: 'ベンチ', w: -5 }] }).error === 'bad_number', 'マイナスの重さはエラー');
   ok(api({ op: 'saveWorkout', token: MR, date: today, items: Array.from({ length: 31 }, (_, i) => ({ n: '種目' + i })) }).error === 'too_many', '種目は30個まで');
+  // 2.29.0：画面は1セット＝1行で送る。行は100まで・種目（同じ種目が続く行のまとまり）は30まで
+  {
+    const sets = (n, k, wt, rp) => Array.from({ length: k }, () => ({ n: n, w: wt, r: rp, s: 1 }));
+    const y = L.addDays(today, -1);
+    const w100 = api({ op: 'saveWorkout', token: MR, date: y, items: sets('ベンチプレス', 25, 60, 10).concat(sets('スクワット', 25, 80, 8), sets('デッドリフト', 25, 100, 5), sets('懸垂', 25, null, 10)) });
+    ok(w100.ok && w100.workout.items.length === 100 && w100.workout.items[99].w === null && w100.workout.items[99].s === 1, 'セットごとに1行ずつ、全部で100行まで残せる（4種目×25セット）');
+    ok(gas.sheet('操作履歴').data.some((row) => row.join('|').includes('：4種目・100セット（ベンチプレス、スクワット、デッドリフトほか）')), '操作履歴は、続く行を1つの種目として数える（4種目・100セット）');
+    ok(api({ op: 'saveWorkout', token: MR, date: y, items: sets('ベンチプレス', 101, 60, 10) }).error === 'too_many', '101行はエラー');
+    ok(api({ op: 'saveWorkout', token: MR, date: y, items: Array.from({ length: 30 }, (_, i) => ({ n: '種目' + i, w: 10, r: 10, s: 1 })) }).ok, '種目は30個までなら残せる');
+    ok(api({ op: 'saveWorkout', token: MR, date: y, items: sets('ベンチプレス', 2, 60, 10).concat(sets('懸垂', 1, null, 8), sets('ベンチプレス', 1, 40, 12)) }).ok &&
+      gas.sheet('操作履歴').data.some((row) => row.join('|').includes('：3種目・4セット（ベンチプレス、懸垂、ベンチプレス）')), '同じ種目でも、間にほかの種目があれば別に数える（画面のカードと同じ）');
+    ok(api({ op: 'saveWorkout', token: MR, date: y, items: [], note: '' }).removed, '（確かめに使った分を消す）');
+  }
   ok(api({ op: 'saveWorkout', token: MGt, date: today, items: items }).error === 'not_player', '選手でない人（マネージャー）は残せない');
   ok(api({ op: 'saveWorkout', token: GU, date: today, items: items }).error === 'forbidden', '見るだけの人は残せない');
   w = api({ op: 'saveWorkout', token: MR, date: today, items: [], note: '' });
@@ -1127,6 +1140,47 @@ section('やったメニュー（トレーニング内容・任意）：本人�
   ok(api({ op: 'wkPRs', token: AD }).ok, '管理者も見られる');
   ok(api({ op: 'wkPRs', token: IH }).error === 'forbidden' && api({ op: 'wkPRs', token: GU }).error === 'forbidden' && api({ op: 'wkPRs' }).error === 'auth', '選手・見るだけの人・ログインしていない人は見られない');
   ok(api({ op: 'wkPRs', token: MGt, days: 31 }).prs.some((x) => x.d === L.addDays(today, -10) && x.w === 70 && x.pw === 60), '日数を変えられる（31日：60→70kg も出る）');
+
+  // 2.29.0：目安に届いた人（ベンチプレス・スクワット・デッドリフトは ExRx の基準＝いちばん新しい体重の 基本・目標・上級。
+  // この期間にはじめて届いた段階のうち、いちばん上を1つ出す。ほかの種目は部で決めた体重×倍率）
+  ok(api({ op: 'saveExercise', token: AD, exercise: { name: 'ベンチプレス', aliases: 'ベンチ', video: 'https://www.youtube.com/watch?v=bench-example', parts: ['胸', '腕'] } }).ok, '（種目「ベンチプレス」・別の書き方「ベンチ」を登録）');
+  ok(api({ op: 'saveBody', token: AD, rows: [{ memberId: id['森 健太'], date: L.addDays(today, -30), weight: 70 }, { memberId: id['森 健太'], date: today, weight: 80 }] }).ok,
+    '（森さんの体重：いちばん新しいのは 80kg → ベンチの 基本 72.5・目標 87.5・上級 122.5kg、デッドの 基本 122.5・目標 140kg）');
+  const lv80 = JSON.stringify(L.exrxLevels('ベンチプレス', 80).concat(L.exrxLevels('デッドリフト', 80)));
+  ok(lv80 === '[72.5,87.5,122.5,122.5,140,195]', 'ExRx の表から体重 80kg の目安（75kg と 82kg のあいだを直線で出して 2.5kg 単位）（' + lv80 + '）');
+  const lvE = JSON.stringify([L.exrxLevels('ベンチプレス', 75), L.exrxLevels('スクワット', 40), L.exrxLevels('デッドリフト', 150), L.exrxLevels('懸垂', 80), L.exrxLevels('ベンチプレス', '')]);
+  ok(lvE === '[[70,85,115],[65,80,107.5],[155,177.5,232.5],null,null]', '表の体重ちょうどはその値・52kg 以下は 52kg の行・145kg より重い人は「145+」の行・表にない種目や体重なしは null（' + lvE + '）');
+  api({ op: 'saveWorkout', token: MR, date: L.addDays(today, -3), items: [{ n: 'ベンチ', w: 85, r: 2, s: 1 }] });
+  let gl = api({ op: 'wkPRs', token: MGt });
+  let glM = (gl.goals || []).filter((x) => x.m === id['森 健太']);
+  const gB = glM.filter((x) => x.n === 'ベンチプレス'), gD = glM.find((x) => x.n === 'デッドリフト');
+  ok(gB.length === 1 && gB[0].lv === 1 && gB[0].t === 87.5 && gB[0].d === L.addDays(today, -3) && gB[0].rm === 90 && gB[0].en === 'ベンチプレス',
+    'はじめて届いた段階がこの7日なら「目安に届いた人」に出る。いちばん上の段階を1つだけ（ベンチ：基本は10日前に届いていた。目標 87.5 は3日前の「ベンチ」85kg×2回＝89.3 がはじめて。別の書き方も同じ種目。推定1RM はいちばん高い 90.0）（' + JSON.stringify(glM) + '）');
+  ok(gD && gD.lv === 0 && gD.t === 122.5 && gD.d === today && gD.rm === 129, 'デッドリフトは今日の 120kg×3回＝129 で 基本 122.5kg（目標 140kg には届いていない）');
+  ok(!glM.some((x) => x.n === 'スクワット' || x.n === '懸垂'), 'やっていない種目・目安のない種目は出ない');
+  api({ op: 'saveBody', token: AD, rows: [{ memberId: id['森 健太'], date: today, weight: 65 }] });
+  glM = (api({ op: 'wkPRs', token: MGt }).goals || []).filter((x) => x.m === id['森 健太']);
+  ok(!glM.some((x) => x.n === 'ベンチプレス') && glM.some((x) => x.n === 'デッドリフト' && x.lv === 1 && x.t === 120),
+    '届いているいちばん上の段階がこの7日より前なら出ない（体重 65kg → ベンチの目標 75kg は10日前の 70kg×5回＝78.8 で届いていた。上級 105kg は届いていない）。デッドリフトは 目標 120kg（' + JSON.stringify(glM) + '）');
+  ok(api({ op: 'saveSettings', token: AD, liftRatios: [{ name: 'パワークリーン', ratio: 0.9 }] }).ok, '（ほかの種目：パワークリーン 体重×0.9）');
+  api({ op: 'saveWorkout', token: MR, date: L.addDays(today, -1), items: [{ n: 'パワークリーン', w: 60, r: 3, s: 1 }] });
+  const gP = (api({ op: 'wkPRs', token: MGt }).goals || []).find((x) => x.m === id['森 健太'] && x.n === 'パワークリーン');
+  ok(gP && gP.t === 57.5 && !('lv' in gP) && gP.rm === 64.5, 'ほかの種目は部で決めた体重×倍率（65kg×0.9＝57.5kg）に届いた人。段階はない（' + JSON.stringify(gP) + '）');
+  // 2.29.0 種目辞典：登録していなくても、ExRx の3種目の別の書き方（logic.js の EXRX_ALIASES＝辞典の別名）は同じ種目
+  api({ op: 'saveWorkout', token: MR, date: L.addDays(today, -2), items: [{ n: 'SQ', w: 100, r: 1, s: 1 }] });
+  const gS = (api({ op: 'wkPRs', token: MGt }).goals || []).find((x) => x.m === id['森 健太'] && x.n === 'スクワット');
+  ok(gS && gS.en === 'SQ' && gS.lv === 1 && gS.t === 102.5, '「SQ」と書いてもスクワット（体重 65kg の目標 102.5kg に 100kg×1回＝102.5 で届いた）（' + JSON.stringify(gS) + '）');
+  // 2.29.0：やったメニューに出てくる種目名（幹部の「種目の動画」で、辞典にない名前を出すため）
+  const wn = api({ op: 'wkNames', token: MGt });
+  const wb = (wn.names || []).find((x) => L.exFold(x.n) === L.exFold('ベンチプレス'));
+  ok(wn.ok && wb && wb.c >= 2 && wb.m === 1 && (wn.names || []).some((x) => x.n === 'SQ') && (wn.names || []).some((x) => x.n === 'パワークリーン'),
+    '幹部は、記録に出てくる種目名と回数・人数を見られる（半角カナ・全角の書き方のゆれは1つ）（' + JSON.stringify((wn.names || []).slice(0, 6)) + '）');
+  ok(api({ op: 'wkNames', token: MR }).error === 'forbidden' && api({ op: 'wkNames', token: GU }).error === 'forbidden' && api({ op: 'wkNames' }).error === 'auth', '選手・見るだけの人・ログインしていない人は見られない');
+  api({ op: 'saveWorkout', token: MR, date: L.addDays(today, -2), items: [], note: '' });
+  api({ op: 'saveSettings', token: AD, liftRatios: [] });
+  api({ op: 'saveWorkout', token: MR, date: L.addDays(today, -1), items: [], note: '' });
+  api({ op: 'saveBody', token: AD, rows: [{ memberId: id['森 健太'], date: today, weight: 76 }] });
+  ok(api({ op: 'saveWorkout', token: MR, date: L.addDays(today, -3), items: [], note: '' }).removed, '（確かめに使った分を消す）');
 }
 
 section('書く操作の印（rid）：時間切れで送り直しても二重にならない（2.28.1：対策③）／登録した直後に「未登録」と出ない');
@@ -1157,7 +1211,7 @@ section('書く操作の印（rid）：時間切れで送り直しても二重�
   const kc = onceKeys(fsx.readFileSync(pathx.join(__dirname, '../src/app/00-core.js'), 'utf8')), ks = onceKeys(fsx.readFileSync(pathx.join(__dirname, '../gas/Code.gs'), 'utf8'));
   ok(kc && kc === ks && kc.split(',').length >= 40, '印を付ける操作の一覧が、画面とサーバーで同じ（' + kc.split(',').length + '個）');
   const allOps = fsx.readFileSync(pathx.join(__dirname, '../gas/Code.gs'), 'utf8').match(/case '([A-Za-z]+)': return op/g).map((x) => x.slice(6, x.indexOf("'", 6)));
-  const READS = 'ping,state,viewLogin,logout,clips,clipThumbs,clipVideo,icons,logs,memberHistory,menuArchive,trash,sessions,feedbackList,workouts,wkPRs,pushInbox,pushMove,pushRegister,pushUnregister,pushTest,clientError,clipStart,clipDraft,clipDraftDrop,clipUpload,saveRecords,saveRecordsWeek,saveWorkout'.split(',');
+  const READS = 'ping,state,viewLogin,logout,clips,clipThumbs,clipVideo,icons,logs,memberHistory,menuArchive,trash,sessions,feedbackList,workouts,wkPRs,wkNames,pushInbox,pushMove,pushRegister,pushUnregister,pushTest,clientError,clipStart,clipDraft,clipDraftDrop,clipUpload,saveRecords,saveRecordsWeek,saveWorkout'.split(',');
   const miss = allOps.filter((o) => kc.split(',').indexOf(o) < 0 && READS.indexOf(o) < 0);
   ok(!miss.length, '書く操作で印のないものがない（読むだけ・別の仕組みで二重を防ぐもの以外）' + (miss.length ? '：' + miss.join('、') : ''));
 }

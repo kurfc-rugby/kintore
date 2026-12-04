@@ -1,0 +1,128 @@
+# 種目辞典（2.29.0）：胸
+# 形：日本語名 | 英語名 | 別名（,区切り） | 部位 | 器具 | 動画（sv:SAVASの名前・lf:LIFE FITの名前）
+# 部位：胸・肩・背中・腕・腹・脚・尻・首・全身（主にきたえる所を先に）。器具が空なら自重
+
+# ---- バーベル ----
+ベンチプレス | Barbell Bench Press | ベンチ,BP,バーベルベンチプレス,フラットベンチプレス,フラットベンチ | 胸,腕 | バーベル,ベンチ | sv:ベンチプレス | chest/barbell-bench-press
+インクラインベンチプレス | Incline Barbell Bench Press | インクラインベンチ,インクラインBP,バーベルインクラインベンチプレス | 胸,肩 | バーベル,ベンチ | sv:インクラインベンチプレス | chest/incline-barbell-bench-press
+デクラインベンチプレス | Decline Barbell Bench Press | ディクラインベンチプレス,デクラインベンチ | 胸 | バーベル,ベンチ | sv:デクラインベンチプレス | chest/decline-barbell-bench-press
+ナローグリップベンチプレス | Close-Grip Bench Press | ナロウグリップベンチプレス,クローズグリップベンチプレス,ナローベンチ,ナローBP | 腕,胸 | バーベル,ベンチ | sv:ナロウグリップベンチプレス | triceps/close-grip-bench-press
+ワイドグリップベンチプレス | Wide-Grip Bench Press | ワイドベンチ,ワイドグリップベンチ | 胸 | バーベル,ベンチ |
+リバースグリップベンチプレス | Reverse-Grip Bench Press | 逆手ベンチプレス | 胸,腕 | バーベル,ベンチ | sv:リバースグリップベンチプレス
+フロアプレス | Barbell Floor Press | フロアベンチプレス,バーベルフロアプレス | 胸,腕 | バーベル | sv:フロアベンチプレス | chest/barbell-floor-press
+ポーズベンチプレス | Paused Bench Press | 止めベンチ,ポーズベンチ | 胸,腕 | バーベル,ベンチ |
+ピンプレス | Pin Press | ピンベンチプレス | 胸,腕 | バーベル |  | chest/pin-bench-press
+ボードプレス | Board Press | | 腕,胸 | バーベル,ベンチ |
+スポトプレス | Spoto Press |  | 胸,腕 | バーベル,ベンチ |  | chest/spoto-press
+ギロチンプレス | Guillotine Press | | 胸 | バーベル,ベンチ |
+足上げベンチプレス | Feet-Up Bench Press | フィートアップベンチプレス | 胸,腕 | バーベル,ベンチ |
+スピードベンチプレス | Speed Bench Press | ダイナミックベンチプレス | 胸,腕 | バーベル,ベンチ |
+# ---- スミスマシン ----
+スミスマシンベンチプレス | Smith Machine Bench Press | スミスベンチ,スミスベンチプレス | 胸,腕 | スミスマシン,ベンチ |  | chest/smith-bench-press
+スミスマシンインクラインベンチプレス | Smith Machine Incline Bench Press | スミスインクライン,スミスインクラインベンチプレス | 胸,肩 | スミスマシン,ベンチ |  | chest/smith-incline-chest-press
+スミスマシンデクラインベンチプレス | Smith Machine Decline Bench Press | スミスデクライン | 胸 | スミスマシン,ベンチ |  | chest/decline-smith-bench-press
+スミスマシンナローベンチプレス | Smith Machine Close-Grip Bench Press | スミスナローベンチ | 腕,胸 | スミスマシン,ベンチ |  | triceps/close-grip-smith-bench-press
+# ---- ダンベル ----
+ダンベルベンチプレス | Dumbbell Bench Press | ダンベルプレス,DBベンチプレス,DBプレス | 胸,腕 | ダンベル,ベンチ | sv:ダンベルベンチプレス | chest/dumbbell-bench-press
+インクラインダンベルプレス | Incline Dumbbell Press | インクラインダンベルベンチプレス,インクラインDBプレス | 胸,肩 | ダンベル,ベンチ | sv:インクラインダンベルプレス | chest/incline-dumbbell-bench-press
+デクラインダンベルプレス | Decline Dumbbell Press | ディクラインダンベルプレス,デクラインダンベルベンチプレス | 胸 | ダンベル,ベンチ | sv:ディクラインダンベルプレス | chest/decline-dumbbell-bench-press
+ワンアームダンベルベンチプレス | One-Arm Dumbbell Bench Press | 片手ダンベルベンチプレス,ダンベルベンチプレス（1アーム） | 胸,腹 | ダンベル,ベンチ | sv:ダンベルベンチプレス(1アーム) | chest/one-arm-dumbbell-bench-press
+オルタネイトダンベルベンチプレス | Alternating Dumbbell Bench Press | ダンベルベンチプレス（オルタネイト） | 胸 | ダンベル,ベンチ | sv:ダンベルベンチプレス(オルタネイト)
+ニュートラルグリップダンベルプレス | Neutral-Grip Dumbbell Press | ハンマーグリップダンベルプレス,クローズグリップダンベルプレス | 胸,腕 | ダンベル,ベンチ |  | chest/hammer-grip-dumbbell-bench-press
+クローズグリップインクラインダンベルプレス | Close-Grip Incline Dumbbell Press |  | 腕,胸 | ダンベル,ベンチ | sv:クローズグリップインクラインダンベルプレス | triceps/close-grip-incline-dumbbell-bench-press
+スクイーズプレス | Dumbbell Squeeze Press | ダンベルスクイーズプレス | 胸,腕 | ダンベル,ベンチ |
+ダンベルフロアプレス | Dumbbell Floor Press |  | 胸,腕 | ダンベル |  | chest/floor-dumbbell-press
+バランスボールダンベルプレス | Stability Ball Dumbbell Press | BBダンベルベンチプレス | 胸,腹 | ダンベル,バランスボール | sv:BBダンベルベンチプレス
+ハイインクラインダンベルプレス | High-Incline Dumbbell Press | | 肩,胸 | ダンベル,ベンチ |
+ダンベルフライ | Dumbbell Fly | ダンベルフライ（フラット） | 胸 | ダンベル,ベンチ | sv:ダンベルフライ | chest/dumbbell-chest-fly
+インクラインダンベルフライ | Incline Dumbbell Fly | インクラインフライ | 胸 | ダンベル,ベンチ | sv:インクラインダンベルフライ | chest/incline-dumbbell-chest-fly
+デクラインダンベルフライ | Decline Dumbbell Fly | ディクラインダンベルフライ | 胸 | ダンベル,ベンチ | sv:ディクラインダンベルフライ | chest/decline-dumbbell-fly
+ダンベルフロアフライ | Dumbbell Floor Fly | フロアフライ | 胸 | ダンベル |  | chest/dumbbell-floor-chest-fly
+ダンベルフライプレス | Dumbbell Fly Press | | 胸 | ダンベル,ベンチ |
+ダンベルプルオーバー（胸） | Dumbbell Pullover for Chest | ダンベルプルオーバーフォーチェスト,チェストプルオーバー | 胸 | ダンベル,ベンチ | sv:ダンベルプルオーバー フォーチェスト
+スベンドプレス | Svend Press | プレートプレス,プレートスクイーズプレス | 胸 | プレート |  | chest/svend-press
+# ---- ケーブル ----
+ケーブルクロスオーバー | Cable Crossover | ケーブルクロス,クロスオーバー | 胸 | ケーブル |
+ハイトゥローケーブルフライ | High-to-Low Cable Fly | ハイケーブルクロスオーバー,ハイプーリーフライ | 胸 | ケーブル |  | chest/high-low-cable-chest-fly
+ロートゥハイケーブルフライ | Low-to-High Cable Fly | ローケーブルクロスオーバー,ロープーリーフライ | 胸,肩 | ケーブル |  | chest/low-high-cable-chest-fly
+ケーブルフライ | Cable Fly | ベンチケーブルフライ,ライイングケーブルフライ | 胸 | ケーブル,ベンチ |  | shoulders/lying-cross-lateral-cable-fly
+インクラインケーブルフライ | Incline Cable Fly |  | 胸 | ケーブル,ベンチ |  | chest/incline-bench-cable-fly
+シングルアームケーブルフライ | Single-Arm Cable Fly | ワンアームケーブルフライ | 胸 | ケーブル |  | chest/one-arm-cable-fly
+ケーブルチェストプレス | Cable Chest Press | スタンディングケーブルプレス | 胸,腕 | ケーブル |
+シングルアームケーブルチェストプレス | Single-Arm Cable Chest Press | ワンアームケーブルプレス | 胸,腹 | ケーブル |
+# ---- マシン ----
+チェストプレス | Machine Chest Press | マシンチェストプレス,シーテッドチェストプレス | 胸,肩,腕 | マシン | lf:チェストプレス | chest/machine-chest-press
+インクラインチェストプレス | Incline Machine Chest Press | マシンインクラインプレス,インクラインマシンプレス | 胸,肩 | マシン |
+デクラインチェストプレス | Decline Machine Chest Press | マシンデクラインプレス | 胸 | マシン |  | chest/decline-chest-press
+プレートロードチェストプレス | Plate-Loaded Chest Press |  | 胸,腕 | マシン |  | chest/plate-loaded-chest-press
+ペックフライ | Pec Deck Fly | ペックデック,マシンフライ,バタフライ,チェストフライ（マシン） | 胸 | マシン | lf:ペックフライ | chest/pec-deck-chest-fly
+# ---- 自重・プッシュアップ ----
+プッシュアップ | Push-Up | 腕立て伏せ,腕立て,PU | 胸,腕 |  | sv:プッシュアップ | chest/push-up
+ワイドプッシュアップ | Wide Push-Up | ワイド腕立て,プッシュアップ（ワイド） | 胸 |  | sv:プッシュアップ(ワイド) | chest/wide-hand-push-up
+ナロープッシュアップ | Close-Grip Push-Up | ナロウプッシュアップ,ナロー腕立て,プッシュアップ（ナロウ） | 腕,胸 |  | sv:プッシュアップ(ナロウ) | triceps/close-grip-push-up
+ダイヤモンドプッシュアップ | Diamond Push-Up | ダイヤモンド腕立て,プッシュアップ（ダイヤモンド） | 腕,胸 |  | sv:プッシュアップ(ダイヤモンド) | triceps/diamond-push-up
+ニーリングプッシュアップ | Knee Push-Up | 膝つき腕立て,膝つきプッシュアップ | 胸 |  | sv:ニーリングプッシュアップ | chest/knee-push-up
+インクラインプッシュアップ | Incline Push-Up | 台に手をつく腕立て | 胸 | ベンチ | sv:インクラインプッシュアップ | chest/incline-push-up
+デクラインプッシュアップ | Decline Push-Up | ディクラインプッシュアップ,足上げ腕立て | 胸,肩 | ベンチ | sv:ディクラインプッシュアップ | chest/decline-push-up
+プライオプッシュアップ | Plyometric Push-Up | プライオメトリックプッシュアップ,ジャンピングプッシュアップ | 胸,腕 | | sv:プライオプッシュアップ
+クラッププッシュアップ | Clap Push-Up | 手拍子腕立て | 胸,腕 |  |  | chest/clap-push-up
+アーチャープッシュアップ | Archer Push-Up |  | 胸,腕 |  |  | chest/archer-push-up
+ワンアームプッシュアップ | One-Arm Push-Up | 片手腕立て | 胸,腕,腹 |  |  | chest/one-arm-push-up
+スパイダーマンプッシュアップ | Spiderman Push-Up | | 胸,腹 | |
+ヒンズープッシュアップ | Hindu Push-Up | ヒンズー腕立て | 胸,肩 | |
+ライオンプッシュアップ | Lion Push-Up | | 胸,肩 | | sv:ライオンプッシュアップ
+ノンロックスロープッシュアップ | Non-Lock Slow Push-Up | スロープッシュアップ | 胸 | | sv:ノンロックスロープッシュアップ
+スキャプラプッシュアップ | Scapular Push-Up | 肩甲骨プッシュアップ | 胸,背中 | | sv:スキャプラプッシュアップ
+プッシュアッププラス | Push-Up Plus |  | 胸,背中 |  |  | chest/push-up-plus
+サイドトゥサイドプッシュアップ | Side-to-Side Push-Up | | 胸 | | sv:サイド to サイドプッシュアップ
+プッシュアップサイドブリッジ | Push-Up to Side Plank | プッシュアップローテーション,Tプッシュアップ | 胸,腹 | | sv:プッシュアップサイドブリッジ
+レッグアッププッシュアップ | Single-Leg Push-Up | 片脚上げプッシュアップ | 胸 | | sv:レッグアッププッシュアップ
+フィンガープッシュアップ | Fingertip Push-Up | 指立て伏せ | 胸,腕 |  | sv:フィンガープッシュアップ | chest/finger-push-up
+ナックルプッシュアップ | Knuckle Push-Up | 拳立て伏せ,フィストプッシュアップ | 胸,腕 |  | sv:フィストプッシュアップ | chest/knuckle-push-up
+ハンドリリースプッシュアップ | Hand-Release Push-Up |  | 胸,腕 |  |  | chest/hand-release-push-up
+ウォールプッシュアップ | Wall Push-Up | 壁腕立て | 胸 | |
+タイプライタープッシュアップ | Typewriter Push-Up | | 胸,腕 | |
+シュードプランシェプッシュアップ | Pseudo Planche Push-Up | | 胸,肩 | |
+加重プッシュアップ | Weighted Push-Up |  | 胸,腕 | プレート |  | chest/weighted-push-up
+チューブプッシュアップ | Band Push-Up | チューブプッシュアップ（フロア） | 胸 | チューブ | sv:チューブプッシュアップ(フロア)
+シーテッドチューブチェストプレス | Seated Band Chest Press | チューブプッシュアップ（シーテッド） | 胸 | チューブ,椅子 | sv:チューブプッシュアップ(シーティッド)
+バランスボールインクラインプッシュアップ | Stability Ball Incline Push-Up | BBインクラインプッシュアップ | 胸 | バランスボール | sv:BBインクラインプッシュアップ
+バランスボールデクラインプッシュアップ | Stability Ball Decline Push-Up | BBディクラインプッシュアップ | 胸,腹 | バランスボール | sv:BBディクラインプッシュアップ
+バランスボールナロープッシュアップ | Stability Ball Decline Close-Grip Push-Up | BBディクラインナロープッシュアップ | 腕,胸 | バランスボール | sv:BBディクラインナロープッシュアップ
+メディシンボールプッシュアップ | Medicine Ball Push-Up | | 胸,腕 | メディシンボール |
+サスペンションプッシュアップ | Suspension Push-Up | TRXプッシュアップ | 胸,腹 | サスペンション |
+サスペンションチェストフライ | Suspension Chest Fly | TRXチェストフライ | 胸 | サスペンション |  | chest/suspension-chest-fly
+チューブチェストフライ | Band Chest Fly | チューブフライ,バンドフライ | 胸 | チューブ |  | chest/band-chest-fly
+チューブチェストプレス | Band Chest Press | バンドチェストプレス | 胸,腕 | チューブ |
+# ---- ディップス ----
+ディップス | Chest Dip | ディップ,平行棒ディップス,パラレルバーディップス | 胸,腕 | ディップスタンド |  | chest/chest-dips
+加重ディップス | Weighted Dip |  | 胸,腕 | ディップスタンド,プレート |  | triceps/weighted-dips
+リングディップス | Ring Dip |  | 胸,腕 | サスペンション |  | triceps/ring-dips
+アシストディップス | Assisted Dip (Machine) | マシンアシストディップス | 胸,腕 | マシン | lf:アシストディップス | triceps/assisted-machine-dips
+ストレートバーディップス | Straight Bar Dip |  | 胸,腕 | 鉄棒 |  | chest/straight-bar-dips
+# ---- パワー ----
+メディシンボールチェストパス | Medicine Ball Chest Pass | チェストパス,MBチェストパス | 胸,腕 | メディシンボール |
+メディシンボールチェストスロー（仰向け） | Supine Medicine Ball Chest Throw | | 胸,腕 | メディシンボール |
+# ---- 追加：バリエーション ----
+ナローグリップインクラインベンチプレス | Close-Grip Incline Bench Press | インクラインナローベンチ | 腕,胸 | バーベル,ベンチ |
+ワンアームインクラインダンベルプレス | Single-Arm Incline Dumbbell Press | 片手インクラインダンベルプレス | 胸,腹 | ダンベル,ベンチ |  | chest/one-arm-dumbbell-incline-bench-press
+インクラインスクイーズプレス | Incline Dumbbell Squeeze Press | | 胸 | ダンベル,ベンチ |
+リバースグリップダンベルプレス | Reverse-Grip Dumbbell Press | | 胸,腕 | ダンベル,ベンチ |
+ケトルベルフロアプレス | Kettlebell Floor Press | | 胸,腕 | ケトルベル |
+ケトルベルチェストプレス | Kettlebell Chest Press | | 胸,腕 | ケトルベル,ベンチ |
+ランドマインチェストプレス | Landmine Chest Press | | 胸,肩 | ランドマイン |
+アイソラテラルチェストプレス | Iso-Lateral Chest Press | ハンマーチェストプレス | 胸,腕 | マシン |
+アイソラテラルインクラインプレス | Iso-Lateral Incline Press | | 胸,肩 | マシン |
+アイソラテラルデクラインプレス | Iso-Lateral Decline Press | | 胸 | マシン |
+シーテッドケーブルフライ | Seated Cable Fly |  | 胸 | ケーブル |  | chest/seated-cable-fly
+インクラインケーブルプレス | Incline Cable Press |  | 胸,肩 | ケーブル,ベンチ |  | chest/low-cable-incline-bench-press
+デクラインケーブルフライ | Decline Cable Fly | | 胸 | ケーブル,ベンチ |
+パラレットプッシュアップ | Parallette Push-Up | | 胸,腕 | |
+デフィシットプッシュアップ | Deficit Push-Up | | 胸 | プレート |
+サスペンションクロスオーバー | Suspension Crossover | | 胸,肩 | サスペンション |
+マシンインクラインフライ | Incline Machine Fly | | 胸 | マシン |
+プランシェリーン | Planche Lean |  | 肩,胸 |  |  | chest/lean-planche
+タックプランシェ | Tuck Planche | | 肩,胸 | |
+メディシンボールオフセットプッシュアップ | Medicine Ball Offset Push-Up | | 胸,腕 | メディシンボール |
+インチワームプッシュアップ | Inchworm Push-Up | | 胸,肩 | |
+チェアディップス | Chair Dip | 椅子ディップス | 腕 | 椅子 |

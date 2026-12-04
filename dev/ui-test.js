@@ -103,7 +103,7 @@ async function guideOverflow(pg) {
   // 週の初めは同率が多く、表彰台の代わりに順位の一覧になることがある（日付で変わる）
   const homePod = await count('.podium .jersey');
   ok(homePod >= 1 || await count('main .block .rlist') === 1, 'ランキング上位がジャージ（背番号＝順位）で出る（同率が多い日は一覧）');
-  ok(await count('.pitch') === 0 && await count('.versus') === 0 && await count('.to-stats') === 1, 'ホームは「いま」だけ（分析はランキングの「分析」へ。ホームにはその入口）');
+  ok(await count('.pitch') === 0 && await count('.versus') === 0 && await count('.to-stats[href="#rank"]') === 1 && await count('.to-stats.exl-link') === 1, 'ホームは「いま」だけ（分析はランキングの「分析」へ。ホームにはその入口と、種目一覧の入口）');
   ok(await count('.voice') <= 1 && await count('.mvp') === 0 && await count('.mvp-line') === 0, '「連続がピンチ」などは「声をかけたい人」にまとまる（MVPの行は出さない）');
   ok((homePod ? await count('main .block .rlist') === 0 : true) && await count('.board-cell') === 1, 'ホームのランキングは表彰台だけ。大きな数字は「実施回数」と「週3回の達成率」の2つ');
   ok(await count('main .note') === 0, 'ホームに説明文を出さない（使い方ガイドへ）');
@@ -269,24 +269,58 @@ async function guideOverflow(pg) {
   await page.keyboard.press('Escape');
   await page.click('[data-act="menu-tab"][data-v="templates"]');
   ok(await count('.menu-card') >= 2 && (await text('.main')).includes('毎週月・木'), '型・繰り返しの一覧が出る');
-  // 種目の動画
-  await page.click('[data-act="menu-tab"][data-v="exercises"]'); await page.waitForTimeout(400);
-  ok(await count('.exlib li') === 3 && await count('[data-act="ex-part"]') === 6 && await count('h2.dayhead') === 3, '「種目の動画」は部位別：使われている部位のチップ（すべて＋5）と、部位ごとの見出し');
+  // 種目の動画（2.29.0：部で登録した種目＋部の種目辞典 約980種目。全員が探せる・部位で絞れる）
+  await page.click('[data-act="menu-tab"][data-v="exercises"]'); await page.waitForSelector('.exl-more-note', { timeout: 6000 }).catch(() => {});
+  await page.waitForFunction(() => /種目辞典の \d+ 種目/.test((document.querySelector('.exl-more-note') || {}).textContent || ''), null, { timeout: 6000 }).catch(() => {});
+  ok(await count('.exlib li') === 3 && await count('h2.dayhead') === 1 && await count('h3.sub3') === 3 && await count('[data-act="ex-part"]') === 10 && /種目辞典の 9\d\d 種目があります/.test(await text('.exl-more-note')),
+    '「種目の動画」：はじめは部で登録した3種目（部位ごとの見出し）。部位のチップは辞典の分も（すべて＋9）。「このほかに、種目辞典の ○ 種目があります」');
   await page.click('[data-act="ex-part"][data-v="尻"]'); await page.waitForTimeout(300);
-  ok(await count('.exlib li') === 2, '部位（尻）で絞ると、その部位の種目だけ（スクワット・デッドリフト）');
+  const hipL = await page.evaluate(() => [...document.querySelectorAll('#exl .exlib li')].map((li) => [li.querySelector('b').textContent, [...li.querySelectorAll('.exparts i')].map((i) => i.textContent)]));
+  ok(hipL.length >= 30 && hipL.every((x) => x[1].indexOf('尻') >= 0) && hipL[0][0] === 'スクワット' && hipL[1][0] === 'デッドリフト' && /\d+種目/.test(await text('.exl-count')),
+    '部位（尻）で絞ると、辞典もふくめて尻の種目（' + hipL.length + '件まで表示）。部で登録したスクワット・デッドリフトが先');
   await page.click('[data-act="ex-part"][data-v=""]'); await page.waitForTimeout(300);
+  await page.fill('.exq', 'スクワット'); await page.waitForTimeout(500);
+  const sqL = await page.evaluate(() => [...document.querySelectorAll('#exl .exlib li b')].map((b) => b.textContent));
+  ok(sqL[0] === 'スクワット' && sqL.indexOf('ワイドスクワット') > 0 && sqL.indexOf('ブルガリアンスクワット') > 0 && /\d+種目（「スクワット」）/.test(await text('.exl-count')), '探す欄に「スクワット」：途中に入っている ワイドスクワット・ブルガリアンスクワット も出る');
+  await page.fill('.exq', 'ハイクリーン'); await page.waitForTimeout(500);
+  ok((await page.evaluate(() => [...document.querySelectorAll('#exl .exlib li b')].map((b) => b.textContent)))[0] === 'パワークリーン', '別の言い方（ハイクリーン）でも出る：パワークリーン');
+  await page.locator('#exl [data-act="exe-open"]').first().click(); await page.waitForSelector('.sheet .exbtns');
+  ok(await page.getAttribute('.sheet .exsw', 'href') === 'https://smartworkout.app/ja/exercise-library/legs/power-clean' && await count('.sheet .exsw.exgo') === 1 && await count('.sheet .exyt') === 0 && /部の種目として登録/.test(await text('.sheet')),
+    '部の動画も辞典の動画もない種目で SmartWorkout の解説があれば「SmartWorkout で見る」（YouTube の検索は出さない）。幹部には「部の種目として登録」');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  await page.fill('.exq', 'ネックハーネス'); await page.waitForTimeout(500);
+  await page.locator('#exl [data-act="exe-open"]').first().click(); await page.waitForSelector('.sheet .exbtns');
+  ok(/^https:\/\/www\.youtube\.com\/results\?search_query=/.test(await page.getAttribute('.sheet .exyt', 'href') || '') && decodeURIComponent((await page.getAttribute('.sheet .exyt', 'href')).split('=')[1]) === 'ネックハーネスエクステンション やり方' && await count('.sheet .exsw') === 0,
+    'どちらもない種目は「YouTube で探す」（「ネックハーネスエクステンション やり方」で検索）');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  await page.fill('.exq', '自重スクワット'); await page.waitForTimeout(500);
+  await page.locator('#exl [data-act="exe-open"]').first().click(); await page.waitForSelector('.sheet .exbtns');
+  ok(await count('.sheet .exgo[data-act="ex-play"]') === 1 && await page.getAttribute('.sheet .exsw', 'href') === 'https://smartworkout.app/ja/exercise-library/legs/squat' && await count('.sheet .exyt') === 0 && (await text('.sheet .detail-meta')).includes('器具なし'),
+    '動画（SAVAS）と SmartWorkout の両方があれば両方出す。器具を使わない種目は「器具なし（自重）」');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  await page.fill('.exq', ''); await page.waitForTimeout(500);
   await page.locator('[data-act="ex-open"]', { hasText: 'スクワット' }).click(); await page.waitForSelector('.sheet .exgo');
-  ok(/squat-example/.test(await page.getAttribute('.sheet .exgo', 'href')) && await count('.sheet .expoints li') === 3 && await count('.sheet .exmenus li') >= 1, '種目を押すと、動画・ポイント・この種目が入っているメニュー');
-  ok((await text('.sheet .detail-meta')).includes('器具なし'), '器具を使わない種目は「器具なし（自重）」');
+  ok(/squat-example/.test(await page.getAttribute('.sheet .exgo', 'href')) && await count('.sheet .expoints li') === 3 && await count('.sheet .exmenus li') >= 1 && await page.getAttribute('.sheet .exsw', 'href') === 'https://smartworkout.app/ja/exercise-library/legs/barbell-squat',
+    '部で登録した種目を押すと、部の動画・ポイント・この種目が入っているメニュー（辞典の SmartWorkout の解説も）');
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
   await page.click('.exmiss > summary'); await page.waitForTimeout(200);
-  ok(await count('.exmiss .chip-btn') >= 3 && await page.evaluate(() => { const t = [...document.querySelectorAll('.exmiss .chip-btn')].map((x) => x.textContent.trim()); return !t.includes('スクワット') && t.includes('ブルガリアンスクワット'); }), 'メニューに出てくるのに動画がない種目が候補に出る（スクワットは出ない）');
-  await page.locator('.exmiss .chip-btn', { hasText: 'ブルガリアンスクワット' }).click(); await page.waitForSelector('form[data-form="exercise"]');
-  ok(await page.inputValue('form[data-form="exercise"] input[name="name"]') === 'ブルガリアンスクワット' && await page.isChecked('form[data-form="exercise"] input[name="parts"][value="脚"]'), '候補を押すと種目名が入った登録画面が開く（部位も見当で選んである）');
-  await page.click('form[data-form="exercise"] button[type="submit"]'); await page.waitForTimeout(300);
-  ok((await text('#sheet-root .form-err')).includes('動画'), '動画のリンクが空だと保存できない');
-  await page.fill('form[data-form="exercise"] input[name="video"]', 'https://youtu.be/bulgarian'); await page.click('form[data-form="exercise"] button[type="submit"]'); await page.waitForTimeout(900);
-  ok(await count('.exlib li') === 4 && !(await text('.exmiss')).includes('ブルガリアンスクワット'), '登録すると一覧に入り、候補から消える');
+  const missL = await page.evaluate(() => [...document.querySelectorAll('.exmiss:not(.exunk) .chip-btn')].map((x) => x.textContent.trim()));
+  ok(missL.indexOf('ネックブリッジ') >= 0 && ['スクワット', 'ブルガリアンスクワット', 'ハイクリーン', '懸垂', 'ショルダープレス'].every((n) => missL.indexOf(n) < 0), 'メニューに出てくるのに動画がない種目が候補に出る（辞典に動画・解説がある ブルガリアンスクワット・ハイクリーン・懸垂 などは出ない）（' + missL.join('・') + '）');
+  await page.locator('.exmiss .chip-btn', { hasText: 'ネックブリッジ' }).click(); await page.waitForSelector('form[data-form="exercise"]');
+  ok(await page.inputValue('form[data-form="exercise"] input[name="name"]') === 'ネックブリッジ' && await page.isChecked('form[data-form="exercise"] input[name="parts"][value="首"]') && /任意/.test(await text('form[data-form="exercise"]')),
+    '候補を押すと種目名が入った登録画面が開く（部位は辞典から：首）。動画のリンクは任意');
+  await page.fill('form[data-form="exercise"] input[name="video"]', 'https://youtu.be/neckbridge'); await page.click('form[data-form="exercise"] button[type="submit"]'); await page.waitForTimeout(900);
+  ok(await count('.exlib li') === 4 && !(await text('.exmiss')).includes('ネックブリッジ'), '登録すると一覧に入り、候補から消える');
+  // 動画なしでも登録できる（2.29.0）
+  await page.click('[data-act="ex-new"]'); await page.waitForSelector('form[data-form="exercise"]');
+  await page.fill('form[data-form="exercise"] input[name="name"]', 'テスト体幹'); await page.check('form[data-form="exercise"] input[name="parts"][value="腹"]', { force: true });
+  await page.click('form[data-form="exercise"] button[type="submit"]'); await page.waitForTimeout(900);
+  ok(await count('.exlib li') === 5 && (await page.locator('.toast').allInnerTexts()).some((t) => /「テスト体幹」を保存しました/.test(t)), '動画のリンクが空でも登録できる');
+  await page.locator('[data-act="ex-open"]', { hasText: 'テスト体幹' }).click(); await page.waitForSelector('.sheet [data-act="ex-edit"]');
+  ok(await count('.sheet .exyt') === 1 && await count('.sheet .exgo') === 0, '動画のない部の種目は「YouTube で探す」');
+  await page.click('.sheet [data-act="ex-edit"]'); await page.waitForSelector('[data-act="ex-del"]');
+  await page.click('[data-act="ex-del"]'); await page.waitForTimeout(900);
+  ok(await count('.exlib li') === 4, '消せる（動画なしの種目）');
   // ポイントが空でも、動画元（SAVAS）の動画なら説明の要約が出る
   await page.click('[data-act="ex-new"]'); await page.waitForSelector('form[data-form="exercise"]');
   await page.fill('form[data-form="exercise"] input[name="name"]', 'ダンベルショルダープレス'); await page.fill('form[data-form="exercise"] input[name="video"]', 'https://www.instagram.com/reel/Cqo7qphAcu1/');
@@ -295,7 +329,7 @@ async function guideOverflow(pg) {
   ok(/前腕/.test(await text('.sheet .expoints')) && /SAVAS/.test(await text('.sheet .exsrc')), 'ポイントが空でも、SAVASの動画なら「やり方とポイント」に動画元の説明の要約が出る（出どころも表示）');
   await page.click('.sheet [data-act="ex-edit"]'); await page.waitForSelector('[data-act="ex-del"]');
   await page.click('[data-act="ex-del"]'); await page.waitForTimeout(900);
-  await page.locator('[data-act="ex-open"]', { hasText: 'ブルガリアンスクワット' }).click(); await page.waitForSelector('.sheet [data-act="ex-edit"]');
+  await page.locator('[data-act="ex-open"]', { hasText: 'ネックブリッジ' }).click(); await page.waitForSelector('.sheet [data-act="ex-edit"]');
   await page.click('.sheet [data-act="ex-edit"]'); await page.waitForSelector('[data-act="ex-del"]');
   await page.click('[data-act="ex-del"]'); await page.waitForTimeout(900);
   ok(await count('.exlib li') === 3, '消せる');
@@ -598,10 +632,16 @@ async function guideOverflow(pg) {
     await q.click('[data-act="fb-done"]'); await q.waitForTimeout(800);
     ok((await q.locator('.toast').allInnerTexts()).some((t) => t.includes('対応済み')), '「対応済み」にできる');
     // 重さの目安
-    await qgo('#settings'); await q.click('[data-act="lifts-open"]');
+    await qgo('#settings');
+    ok(/ExRx/.test(await q.locator('[data-act="lifts-open"]').innerText()), '設定の「重さの目安」に、3種目は ExRx の基準と出る');
+    await q.click('[data-act="lifts-open"]');
+    await q.locator('input[name="ln"]').nth(0).fill('ベンチプレス'); await q.locator('input[name="lr"]').nth(0).fill('1.2');
+    await q.click('form[data-form="lifts"] button[type="submit"]'); await q.waitForTimeout(300);
+    ok(/ExRx の基準/.test(await q.locator('form[data-form="lifts"] .form-err').innerText().catch(() => '')), 'ベンチプレス・スクワット・デッドリフトは ExRx の基準で出すので、倍率には入れられない');
+    await q.locator('input[name="ln"]').nth(0).fill(''); await q.locator('input[name="lr"]').nth(0).fill('');
     await q.locator('input[name="ln"]').nth(3).fill('パワークリーン'); await q.locator('input[name="lr"]').nth(3).fill('0.9');
     await q.click('form[data-form="lifts"] button[type="submit"]'); await q.waitForTimeout(900);
-    ok((await q.locator('.toast').allInnerTexts()).some((t) => t.includes('重さの目安を保存')), '管理者は重さの目安（種目と倍率）を変えられる');
+    ok((await q.locator('.toast').allInnerTexts()).some((t) => t.includes('重さの目安を保存')), '管理者はほかの種目の重さの目安（種目と倍率）を決められる');
     // 体重の目標・重さの目安・体重と回数
     const bodyMember = await page.evaluate(() => JSON.parse(localStorage.getItem('kintore.self')));
     await qgo('#member/' + bodyMember); await q.click('[data-act="member-tab"][data-v="body"]'); await q.waitForTimeout(500);
@@ -609,7 +649,9 @@ async function guideOverflow(pg) {
     await q.fill('form[data-form="bodygoal"] input[name="weight"]', '85'); await q.fill('form[data-form="bodygoal"] input[name="date"]', '2027-03-31');
     await q.click('form[data-form="bodygoal"] button[type="submit"]'); await q.waitForTimeout(900);
     ok((await q.locator('.bgoal').innerText()).includes('85') && await q.locator('.bchart line.goal').count() === 1, '目標体重を入れると、「あと何kg」とグラフに目標の線が出る');
-    ok(await q.locator('.lifts li').count() === 4 && (await q.locator('.lifts').innerText()).includes('パワークリーン'), '体重から種目ごとの重さの目安が出る');
+    const lvt = await q.locator('.lvtab').innerText().catch(() => '');
+    ok(await q.locator('.lvtab tbody tr').count() === 3 && /基本[\s\S]*目標[\s\S]*上級/.test(lvt) && /ベンチプレス/.test(lvt) && /デッドリフト/.test(lvt), '体重から ベンチプレス・スクワット・デッドリフトの 基本・目標・上級（ExRx の基準）が出る');
+    ok(await q.locator('.lifts li').count() === 1 && (await q.locator('.lifts').innerText()).includes('パワークリーン') && /ExRx（18〜39歳の男性）/.test(await q.locator('.lvtab ~ .note').first().innerText().catch(() => '')), 'ほかの種目（体重×倍率）も出る。ExRx の基準だと書いてある');
     ok(await q.locator('.bchart.vs').count() <= 1, '体重と月の実施回数のグラフ（測定が2か月以上あれば）');
     await q.click('[data-act="member-tab"][data-v="best"]'); await q.waitForSelector('.badges', { timeout: 5000 }).catch(() => {});
     ok(await q.locator('.badges .medal').count() >= 1, '称号はメダル（数字入り）で見せる');

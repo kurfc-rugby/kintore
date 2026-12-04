@@ -6,7 +6,7 @@
     return { name: h[0] || 'home', arg: h[1] ? decodeURIComponent(h[1]) : '' };
   }
   // 詳細の画面（一覧から進む先）。深さで「進む・戻る」の動きを決める
-  const DEPTH = { member: 1, logs: 1, archive: 1, help: 1, feedback: 1 };
+  const DEPTH = { member: 1, logs: 1, archive: 1, help: 1, feedback: 1, exlist: 1 };
   function onHash() {
     // 案内の途中にスマホの「戻る」などで画面が変わったら、「閉じる」と同じにする
     if (TOUR && TOUR.hash != null && (location.hash.replace(/^#?$/, '#home') !== (TOUR.hash || '#home'))) { const t = TOUR; t.from = location.hash || '#home'; endTour(false); return; }
@@ -17,6 +17,7 @@
     if (next.name !== 'logs') S.logs = null;
     if (next.name !== 'archive') S.archive = null;
     if (next.name !== 'feedback') S.fb = null;
+    if (next.name === 'exlist' && prev.name !== 'exlist') { S.exl.from = prevHash || '#home'; S.exl.n = 100; } // 種目一覧の「戻る」は開いた画面へ
     const newSection = prevHash.split('/')[0] !== location.hash.split('/')[0];
     const da = DEPTH[prev.name] || 0, db = DEPTH[next.name] || 0;
     const kind = prev.name === next.name ? 'swap' : db > da ? 'push' : db < da ? 'pop' : 'tab';
@@ -122,13 +123,18 @@
     // やったメニュー（任意）
     'wk-open': (el) => openWorkout(el.dataset.d),
     'wk-add': () => wkAdd(),
-    'wk-del': (el) => wkDel(+el.dataset.i),
+    'wk-ex-del': (el) => wkExDel(+el.dataset.c),
+    'wk-ex-up': (el) => wkExMove(+el.dataset.c, -1),
+    'wk-ex-down': (el) => wkExMove(+el.dataset.c, 1),
+    'wk-set-add': (el) => wkSetAdd(+el.dataset.c),
+    'wk-set-del': (el) => wkSetDel(+el.dataset.c, +el.dataset.s),
     'wk-src': (el) => wkUseSource(el.dataset.k),
     'wk-clear': (el) => { if (!el.dataset.sure) { el.dataset.sure = '1'; el.textContent = 'もう一度押すと消します'; return; } wkSave(el, true); },
     'wk-ex': (el) => { S.wkEx = el.dataset.k; render(); },
     'wk-retry': (el) => { delete S.wkErr[el.dataset.id]; loadWk(el.dataset.id).then(() => render()); render(); },
     'wk-pick': () => wkPick(),
-    'wk-split': (el) => wkSplit(+el.dataset.i),
+    'wk-vol': (el) => { S.wkVolMode = el.dataset.v === 'week' ? 'week' : 'day'; render(); },
+    'wk-prev-use': (el) => wkPrevUse(+el.dataset.c),
     'wk-more-ex': () => wkMoreEx(),
     'wk-draft-drop': () => wkDraftThrow(),
     'wk-skip': () => { store.set('wkSkip', S.data.today); render(); toast('今日はやめておきます。あとで入れたくなったら、ホームの「やったメニューを残す」から入れられます'); },
@@ -257,19 +263,19 @@
     'badge-open': (el) => openBadge(el.dataset.id, el.dataset.k),
     'week-open': () => { if (recDirty() && !confirm('この日の保存していない記録は消えます。続けますか？')) return; S.rec.edits = {}; saveRecDraft(); openWeek(L.weekStart(S.rec.date || S.data.today)); },
     'week-move': (el) => {
-      const n = Object.keys(S.wk.edits).length;
+      const n = Object.keys(S.weekEd.edits).length;
       if (n && !confirm('この週の保存していない変更（' + n + '件）は消えます。続けますか？')) return;
-      const ws = L.addDays(S.wk.ws, +el.dataset.v * 7);
+      const ws = L.addDays(S.weekEd.ws, +el.dataset.v * 7);
       if (ws > S.data.today) return;
-      S.wk = { ws: ws, edits: {} };
+      S.weekEd = { ws: ws, edits: {} };
       ensureRange(ws, L.addDays(ws, 6)).then(refreshWeek);
       refreshWeek();
     },
     'week-cell': (el) => {
       const k = el.dataset.k, id = k.split('|')[0], dt = k.split('|')[1];
       const r = S.data.records.find((x) => x[0] === id && x[1] === dt), saved = !!(r && +r[2] === 1);
-      const cur = S.wk.edits[k] !== undefined ? S.wk.edits[k] : saved;
-      if (!cur === saved) delete S.wk.edits[k]; else S.wk.edits[k] = !cur;
+      const cur = S.weekEd.edits[k] !== undefined ? S.weekEd.edits[k] : saved;
+      if (!cur === saved) delete S.weekEd.edits[k]; else S.weekEd.edits[k] = !cur;
       tick(!cur ? 10 : 5);
       refreshWeek();
       const b = $('#sheet-root .wk-c[data-k="' + k.replace(/"/g, '') + '"]');
@@ -277,7 +283,7 @@
     },
     'week-save': async (el) => {
       const by = {};
-      Object.keys(S.wk.edits).forEach((k) => { const a = k.split('|'); (by[a[1]] = by[a[1]] || []).push({ memberId: a[0], done: S.wk.edits[k] }); });
+      Object.keys(S.weekEd.edits).forEach((k) => { const a = k.split('|'); (by[a[1]] = by[a[1]] || []).push({ memberId: a[0], done: S.weekEd.edits[k] }); });
       const days = Object.keys(by).sort().map((dt) => ({ date: dt, items: by[dt] }));
       const before = S.idx;
       await busy(el, async () => {
@@ -285,7 +291,7 @@
           const r = await api('saveRecordsWeek', { days: days });
           r.days.forEach((dt) => replaceDay(dt, r.records.filter((x) => x[1] === dt)));
           setData(S.data); S.hist = {};
-          const hit = goalHitters(before, S.idx, [S.wk.ws]);
+          const hit = goalHitters(before, S.idx, [S.weekEd.ws]);
           closeSheet(); render();
           if (r.rejected.length) toast('保存できなかった記録があります：' + r.rejected.map((x) => (x.name || '') + ' ' + md(x.date) + '（' + x.message + '）').join('、'), 'err');
           else toast('保存しました（実施 ' + r.saved + '件' + (r.removed ? '・取り消し ' + r.removed + '件' : '') + '）' + (hit.length ? '　' + hit.slice(0, 3).join('・') + (hit.length > 3 ? 'ほか' : '') + 'が週' + goal() + '回を達成！' : ''));
@@ -329,6 +335,23 @@
       openExercise(el.dataset.id);
     },
     'ex-play': (el, ev) => { playForm(el.getAttribute('href'), el.dataset.name || '', ev); },
+    // 種目辞典（2.29.0）：記録の種目選び・辞典の種目のページ・探す・辞典にない種目
+    'exs-pick': (el) => exsPick(el.dataset.k),
+    'exs-part': (el) => { if (!EXS) return; EXS.part = EXS.part === el.dataset.v ? '' : el.dataset.v; EXS.sel = -1; exsRender(); EXS.input.focus({ preventScroll: true }); },
+    'exs-close': () => { const i = EXS && EXS.input; exsClose(); if (i) { exsQuiet = i; i.dispatchEvent(new Event('input', { bubbles: true })); exsQuiet = null; } },
+    'exe-open': async (el) => {
+      if (!CAT) await Promise.race([loadCat(), new Promise((r) => setTimeout(r, 1500))]);
+      openExEntry(el.dataset.k);
+    },
+    'exd-reg': (el) => exdRegister(el.dataset.k),
+    'exl-more': () => { EXL_N += 100; exlRender(); },
+    // 種目一覧（2.29.0）：部位・器具で絞る（押し直すと「すべて」）・並べ替え・もっと見る
+    'exl2-part': (el) => { S.exl.part = S.exl.part === el.dataset.v ? '' : el.dataset.v; S.exl.n = 100; render(); },
+    'exl2-gear': (el) => { S.exl.gear = S.exl.gear === el.dataset.v ? '' : el.dataset.v; S.exl.n = 100; render(); },
+    'exl2-sort': (el) => { if (S.exl.sort === el.dataset.v) return; S.exl.sort = el.dataset.v; S.exl.n = 100; store.set('exlSort', S.exl.sort); render(); },
+    'exl2-more': () => { S.exl.n += 200; exl2Render(); },
+    'exn-open': (el) => openExUnknown(el.dataset.v),
+    'exn-alias': (el) => exnAlias(el, el.dataset.k),
     'sv-open': (el) => openSavas(el.dataset.v),
     'sv-part': (el) => { SV.part = el.dataset.v; svRender(); const l = $('#sv-list'); if (l) l.scrollIntoView({ block: 'nearest' }); },
     'sv-all': () => { const list = svShown().filter((o) => !o.done); const allOn = list.every((o) => SV.sel.has(o.i)); list.forEach((o) => { if (allOn) SV.sel.delete(o.i); else SV.sel.add(o.i); }); svRender(); },
@@ -343,7 +366,7 @@
         } catch (e) { sheetError(e.message); }
       });
     },
-    'ex-part': (el) => { if (S.exPart === el.dataset.v) return; S.exPart = el.dataset.v; render(); },
+    'ex-part': (el) => { if (S.exPart === el.dataset.v) return; S.exPart = el.dataset.v; EXL_N = 60; render(); },
     'ex-del': async (el) => {
       const x = exList().find((e) => e.id === el.dataset.id);
       if (!x || !confirm('「' + x.name + '」の動画を削除しますか？\nメニューの「フォーム」ボタンも出なくなります。')) return;
@@ -730,13 +753,12 @@
     },
     exercise: async (f, btn) => {
       if (!f.name.value.trim()) return sheetError('種目名を入れてください。');
-      if (!f.video.value.trim()) return sheetError('動画のリンクを入れてください。');
       await busy(btn, async () => {
         try {
           const parts = $$('input[name="parts"]:checked', f).map((c) => c.value);
           const gear = $$('input[name="gear"]:checked', f).map((c) => c.value);
           const r = await api('saveExercise', { exercise: { id: f.id ? f.id.value : '', name: f.name.value, aliases: f.aliases.value, video: f.video.value.trim(), parts: parts, points: f.points.value, gear: gear } });
-          S.data.exercises = r.exercises; closeSheet(); render(); toast('「' + f.name.value.trim() + '」の動画を保存しました');
+          S.data.exercises = r.exercises; closeSheet(); render(); toast('「' + f.name.value.trim() + '」を保存しました');
         } catch (e) { sheetError(e.message); }
       });
     },
@@ -763,6 +785,8 @@
       const names = $$('input[name="ln"]', f).map((x) => x.value.trim()), rs = $$('input[name="lr"]', f).map((x) => x.value.trim());
       const list = names.map((n, i) => ({ name: n, ratio: rs[i] })).filter((x) => x.name || x.ratio);
       if (list.some((x) => !x.name || !x.ratio)) { sheetError('種目名と倍率の両方を入れてください。'); return; }
+      const exl = list.map((x) => wkLiftOf(x.name)).find((l) => l && l.ex);
+      if (exl) { sheetError(exl.name + 'は ExRx の基準（基本・目標・上級）で出すので、ここには入れなくて大丈夫です。'); return; }
       await busy(btn, async () => {
         try { const r = await api('saveSettings', { liftRatios: list }); S.data.liftRatios = r.liftRatios; closeSheet(); render(); toast('重さの目安を保存しました'); }
         catch (e) { sheetError(e.message); }
@@ -944,11 +968,14 @@
       updateTargetHint(); updateExHint();
     }
   });
-  let archTimer = 0;
+  let archTimer = 0, exqTimer = 0, exl2Timer = 0;
   document.addEventListener('input', (ev) => {
     const t = ev.target;
     if (t.name === 'content' && t.form && (t.form.dataset.form === 'menu' || t.form.dataset.form === 'template')) updateExHint();
     if (t.dataset && t.dataset.actInput === 'sv-q' && SV) { SV.q = t.value; svRender(); }
+    if (t.dataset && t.dataset.actInput === 'ex-q') { clearTimeout(exqTimer); exqTimer = setTimeout(() => { S.exQ = t.value; EXL_N = 60; exlRender(); }, 120); }
+    if (t.dataset && t.dataset.actInput === 'exn-q' && EXN) { EXN.q = t.value; exnRender(); }
+    if (t.dataset && t.dataset.actInput === 'exl2-q') { clearTimeout(exl2Timer); exl2Timer = setTimeout(() => { S.exl.q = t.value; S.exl.n = 100; exl2Render(); }, 120); }
     if (t.dataset && t.dataset.actInput === 'arch-q') {
       clearTimeout(archTimer);
       archTimer = setTimeout(() => { if (!S.archive || S.route.name !== 'archive') return; S.archive.q = t.value; render(); const el = $('.search'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 250);

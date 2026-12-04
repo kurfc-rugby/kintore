@@ -1,7 +1,7 @@
   // ===== src/app/30-render.js：全体の描画（render） =====
   // ---------- 全体の描画 ----------
   const NAV = [['home', 'ホーム', 'home'], ['rank', 'ランキング', 'rank'], ['record', '記録', 'check'], ['cal', 'カレンダー', 'cal'], ['menus', 'メニュー', 'menu'], ['members', '部員', 'users']];
-  const TITLE = { clips: '動画', home: 'ホーム', rank: 'ランキング', record: '実施記録', cal: 'カレンダー', menus: 'メニュー', members: '部員', member: '部員', settings: '設定', logs: '操作履歴', archive: 'これまでのメニュー', help: '使い方', feedback: '要望・不具合' };
+  const TITLE = { clips: '動画', home: 'ホーム', rank: 'ランキング', record: '実施記録', cal: 'カレンダー', menus: 'メニュー', members: '部員', member: '部員', settings: '設定', exlist: '種目一覧', logs: '操作履歴', archive: 'これまでのメニュー', help: '使い方', feedback: '要望・不具合' };
   // 長い画面名は、狭いときに区切りの所で2行にする（切れて「これまでの…」にならないように：B-006）
   const TITLE_WRAP = { archive: 'これまでの<wbr>メニュー', feedback: '要望・<wbr>不具合' };
   /** 保存した時刻を「今日 10:36」「11/16 21:05」の形に */
@@ -11,7 +11,7 @@
   }
   function shell(inner) {
     const r = S.route.name, m = me(), hint = m ? null : navHint(); // 確かめている間は、前回の並びのまま（B-011）
-    const navOn = r === 'member' ? 'members' : (r === 'logs' || r === 'help' || r === 'feedback') ? 'settings' : r === 'archive' ? 'menus' : r;
+    const navOn = r === 'member' ? 'members' : (r === 'logs' || r === 'help' || r === 'feedback') ? 'settings' : r === 'archive' ? 'menus' : r === 'exlist' ? (/^#menus/.test(S.exl.from || '') ? 'menus' : 'home') : r;
     const shoot = loginAll() && (m ? !!mePlayer() : !!(hint && hint.player));
     const canRec = m ? can('record') : !!(hint && (hint.perm === 'admin' || hint.perm === 'manager'));
     // 選手は真ん中が「撮る」。記録もつける人（選手でもある管理者・マネージャー）は「記録」も残す（「撮る」を真ん中に）
@@ -69,7 +69,7 @@
     if (S.data.locked) { app.innerHTML = lockedView(); return; }
     if (S.data.needLogin) { app.innerHTML = loginView(); document.title = 'ログイン｜KURFC 筋トレ'; return; }
     const r = S.route;
-    const fn = { clips: vClips, home: vHome, rank: vRank, cal: vCal, menus: vMenus, members: vMembers, record: vRecord, settings: vSettings, logs: vLogs, archive: vArchive, help: vHelp, feedback: vFeedback };
+    const fn = { clips: vClips, home: vHome, rank: vRank, cal: vCal, menus: vMenus, members: vMembers, record: vRecord, settings: vSettings, logs: vLogs, archive: vArchive, help: vHelp, feedback: vFeedback, exlist: vExList };
     app.innerHTML = shell(r.name === 'member' ? vMember(r.arg) : (fn[r.name] || vHome)());
     document.title = (TITLE[r.name] ? TITLE[r.name] + '｜' : '') + 'KURFC 筋トレ';
     const entering = S.enter !== false;

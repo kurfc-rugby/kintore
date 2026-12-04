@@ -1,0 +1,273 @@
+# 種目辞典：脚・お尻（スクワット・ランジ・脚のマシン・お尻・ふくらはぎ・ジャンプ）
+
+# ---- スクワット：バーベル ----
+スクワット | Barbell Back Squat | バックスクワット,バーベルスクワット,ハイバースクワット,SQ | 脚,尻 | バーベル | sv:ハイバースクワット | legs/barbell-squat
+ローバースクワット | Low-Bar Back Squat |  | 脚,尻 | バーベル | sv:ローバースクワット | legs/lowbar-squat
+フロントスクワット | Barbell Front Squat | バーベルフロントスクワット | 脚,尻 | バーベル | sv:フロントスクワット | legs/front-squat
+ワイドスクワット | Barbell Wide-Stance Squat | ワイドスタンススクワット,バーベルワイドスクワット | 脚,尻 | バーベル | sv:ワイドスタンススクワット | legs/barbell-sumo-squat
+ポーズスクワット | Paused Squat | 止めスクワット | 脚,尻 | バーベル |
+ボックススクワット | Box Squat |  | 脚,尻 | バーベル,台 |  | legs/box-squat
+ピンスクワット | Pin Squat | アンダーソンスクワット | 脚,尻 | バーベル |  | legs/pin-squat
+ハーフスクワット | Half Squat | | 脚,尻 | バーベル |
+クォータースクワット | Quarter Squat | | 脚 | バーベル |
+セーフティバースクワット | Safety Bar Squat | SSBスクワット | 脚,尻 | バーベル |
+ゼルチャースクワット | Zercher Squat |  | 脚,尻,腹 | バーベル |  | legs/zercher-squat
+オーバーヘッドスクワット | Overhead Squat | OHS | 脚,尻,肩 | バーベル | sv:オーバーヘッドスクワット | legs/barbell-overhead-squat
+バーベルハックスクワット | Barbell Hack Squat |  | 脚 | バーベル |  | legs/barbell-hack-squat
+ランドマインスクワット | Landmine Squat |  | 脚,尻 | ランドマイン |  | legs/landmine-squat
+スミスマシンスクワット | Smith Machine Squat | スミススクワット | 脚,尻 | スミスマシン | lf:スミスマシン | legs/smith-squat
+# ---- スクワット：ダンベル・ケトルベル ----
+ゴブレットスクワット | Goblet Squat | ダンベルゴブレットスクワット | 脚,尻 | ダンベル |  | legs/dumbbell-goblet-squat
+ケトルベルゴブレットスクワット | Kettlebell Goblet Squat | KBゴブレットスクワット | 脚,尻 | ケトルベル | sv:KBゴブレットスクワット | legs/goblet-squat
+ダンベルスクワット | Dumbbell Squat |  | 脚,尻 | ダンベル | sv:ダンベルスクワット | legs/dumbbell-squat
+ダンベルフロントスクワット | Dumbbell Front Squat | | 脚,尻 | ダンベル | sv:ダンベルフロントスクワット
+片脚ダンベルフロントスクワット | Single-Leg Dumbbell Front Squat | ダンベルフロントスクワット（1レッグ） | 脚,尻 | ダンベル | sv:ダンベルフロントスクワット(1レッグ)
+ダンベルワイドスクワット | Dumbbell Sumo Squat | ダンベルスモウスクワット,ワイドスタンススクワット（ダンベル） | 脚,尻 | ダンベル | sv:ワイドスタンススクワット② | gluteus/dumbbell-sumo-squat
+ケトルベルスモウスクワット | Kettlebell Sumo Squat | | 脚,尻 | ケトルベル |
+ダンベルスクワットトゥカーフレイズ | Dumbbell Squat to Calf Raise | ダンベルスクワット to カーフレイズ | 脚,尻 | ダンベル | sv:ダンベルスクワット to カーフレイズ
+ケトルベルワンアームオーバーヘッドスクワット | Single-Arm Kettlebell Overhead Squat | KBワンアームオーバーヘッドスクワット | 脚,尻,肩 | ケトルベル | sv:KBワンアームオーバーヘッドスクワット
+ケトルベルスイングトゥスクワット | Kettlebell Swing to Squat | KBスイング to スクワット | 脚,尻 | ケトルベル | sv:KBスイング to スクワット
+# ---- スクワット：マシン ----
+ハックスクワット | Machine Hack Squat | マシンハックスクワット | 脚,尻 | マシン | lf:ハックスクワット | legs/machine-hack-squat
+レッグプレス | Leg Press | | 脚,尻 | マシン | lf:レッグプレス
+45度レッグプレス | 45-Degree Leg Press | 45°レッグプレス | 脚,尻 | マシン | lf:45°レッグプレス | legs/leg-press
+プレートレッグプレス | Plate-Loaded Leg Press | | 脚,尻 | マシン | lf:プレートレッグプレス
+シングルレッグプレス | Single-Leg Press | 片脚レッグプレス | 脚,尻 | マシン |  | legs/single-leg-press
+ワイドスタンスレッグプレス | Wide-Stance Leg Press |  | 脚,尻 | マシン |  | legs/leg-press-wide-stance
+ペンデュラムスクワット | Pendulum Squat |  | 脚,尻 | マシン |  | legs/pendulum-squat
+Vスクワット | V-Squat Machine | | 脚,尻 | マシン |
+ベルトスクワット | Belt Squat |  | 脚,尻 | マシン |  | legs/machine-belt-squat
+# ---- スクワット：自重 ----
+自重スクワット | Bodyweight Squat | エアスクワット,ボディウェイトスクワット,ノーマルスクワット | 脚,尻 |  | sv:スクワット,sv:フロントスクワット② | legs/squat
+フルスクワット | Full Squat | ディープスクワット | 脚,尻 | | sv:フルスクワット
+ヒンズースクワット | Hindu Squat |  | 脚,尻 |  | sv:ヒンズースクワット | legs/hindu-squat
+自重ワイドスクワット | Bodyweight Sumo Squat | スモウスクワット,相撲スクワット,ワイドスタンススクワット（自重） | 脚,尻 |  | sv:ワイドスタンススクワット③ | legs/sumo-squat
+自重オーバーヘッドスクワット | Bodyweight Overhead Squat | | 脚,尻 | | sv:オーバーヘッドスクワット②
+シシースクワット | Sissy Squat | シッシースクワット | 脚 | 椅子 | sv:シッシースクワット | legs/sissy-squat
+ピストルスクワット | Pistol Squat | 片脚スクワット,シングルレッグスクワット | 脚,尻 |  |  | legs/pistol-squat
+スケータースクワット | Skater Squat | | 脚,尻 | |
+シングルレッグボックススクワット | Single-Leg Box Squat | 片脚ボックススクワット | 脚,尻 | 台 |  | legs/pistol-box-squat
+コサックスクワット | Cossack Squat |  | 脚,尻 |  |  | legs/crossack-squat
+ラテラルスクワット | Lateral Squat | サイドスクワット | 脚,尻 | | sv:ラテラルスクワット②
+ダンベルラテラルスクワット | Dumbbell Lateral Squat | | 脚,尻 | ダンベル | sv:ラテラルスクワット
+ニープッシュスクワット | Knee-Push Squat | | 脚,尻 | | sv:ニープッシュスクワット
+ノンロックスロースクワット | Non-Lock Slow Squat | スロースクワット | 脚,尻 | | sv:ノンロックスロースクワット
+スモウスクワットトゥスタンド | Sumo Squat to Stand | スモウスクワット トゥ スタンド | 脚,尻 | | sv:スモウスクワット トゥ スタンド
+シコスクワット | Shiko Squat | 四股スクワット | 脚,尻 | | sv:シコスクワット
+スクワットアブダクション | Squat with Hip Abduction | | 脚,尻 | | sv:スクワットアブダクション
+ウォールシット | Wall Sit | 空気椅子 | 脚 |  |  | legs/wall-sit
+バランスボールウォールスクワット | Stability Ball Wall Squat |  | 脚,尻 | バランスボール |  | legs/stabillity-ball-wall-squat
+ヒールエレベーテッドスクワット | Heel-Elevated Squat | かかと上げスクワット | 脚 | プレート |
+スパニッシュスクワット | Spanish Squat | | 脚 | チューブ |
+# ---- スクワット：ジャンプ ----
+ジャンプスクワット | Jump Squat | スクワットジャンプ | 脚,尻 |  | sv:ジャンプスクワット | legs/jump-squat
+ダンベルジャンプスクワット | Dumbbell Jump Squat |  | 脚,尻 | ダンベル | sv:ダンベルジャンプスクワット | legs/dumbbell-jump
+バーベルジャンプスクワット | Barbell Jump Squat | | 脚,尻 | バーベル | sv:バーベルジャンプスクワット
+トラップバージャンプ | Trap Bar Jump |  | 脚,尻 | トラップバー |  | legs/trap-bar-jump-squat
+# ---- スプリットスクワット・ブルガリアン ----
+スプリットスクワット | Split Squat | 自重スプリットスクワット | 脚,尻 |  | sv:スプリットスクワット③ | legs/split-squat
+ダンベルスプリットスクワット | Dumbbell Split Squat |  | 脚,尻 | ダンベル | sv:スプリットスクワット | legs/dumbbell-split-squat
+バーベルスプリットスクワット | Barbell Split Squat |  | 脚,尻 | バーベル | sv:スプリットスクワット② | legs/barbell-split-squat
+ケトルベルスプリットスクワット | Kettlebell Split Squat | KBスプリットスクワット | 脚,尻 | ケトルベル | sv:KBスプリットスクワット
+ケトルベルオーバーヘッドスプリットスクワット | Single-Arm Kettlebell Overhead Split Squat | KBワンアームオーバーヘッドスプリットスクワット | 脚,尻,肩 | ケトルベル | sv:KBワンアームオーバーヘッドスプリットスクワット
+ブルガリアンスクワット | Bulgarian Split Squat | ブルガリアン,BSS,リアフットエレベーテッドスプリットスクワット | 脚,尻 | 椅子 | sv:ブルガリアンスクワット | gluteus/bulgarian-squat
+ダンベルブルガリアンスクワット | Dumbbell Bulgarian Split Squat |  | 脚,尻 | ダンベル,ベンチ | sv:ブルガリアンスクワット② | legs/dumbbell-bulgarian-squat
+バーベルブルガリアンスクワット | Barbell Bulgarian Split Squat |  | 脚,尻 | バーベル,ベンチ |  | legs/barbell-bulgarian-squat
+スミスマシンブルガリアンスクワット | Smith Machine Bulgarian Split Squat |  | 脚,尻 | スミスマシン,ベンチ |  | legs/bulgarian-squat-smith
+バランスボールブルガリアンスクワット | Stability Ball Bulgarian Split Squat | BBブルガリアンスクワット | 脚,尻 | バランスボール | sv:BBブルガリアンスクワット
+ブルガリアンスクワット（ヒップヒンジ） | Bulgarian Split Squat Hip Hinge | | 尻,脚 | 椅子 | sv:ブルガリアンスクワット(ヒップヒンジ)
+ダンベルブルガリアンスクワット（ヒップヒンジ） | Dumbbell Bulgarian Split Squat Hip Hinge | | 尻,脚 | ダンベル,ベンチ | sv:ブルガリアンスクワット(ヒップヒンジ)②
+ブルガリアンスクワットグルート | Glute-Focused Bulgarian Split Squat | | 尻,脚 | ベンチ | sv:ブルガリアンスクワットグルート
+ダンベルオーバーヘッドブルガリアンスクワット | Dumbbell Overhead Bulgarian Split Squat | | 脚,尻,肩 | ダンベル,ベンチ | sv:ダンベルオーバーヘッドブルガリアンスクワット
+ジャンピングスプリットスクワット | Jumping Split Squat | スプリットジャンプ,ジャンピングランジ,スプリットジャンプスクワット,ランジジャンプ | 脚,尻 |  | sv:スプリットジャンプスクワット | legs/jumping-lunge
+ダンベルジャンピングスプリットスクワット | Dumbbell Jumping Split Squat | ダンベルジャンプスプリットスクワット | 脚,尻 | ダンベル | sv:ダンベルジャンプスプリットスクワット
+ニーハグトゥスプリットスクワット | Knee Hug to Split Squat | ニーハグ to スプリットスクワット | 脚,尻 | | sv:ニーハグ to スプリットスクワット
+# ---- ランジ ----
+フォワードランジ | Forward Lunge | ランジ,フロントランジ | 脚,尻 |  | sv:フォワードランジ | legs/lunges
+ダンベルランジ | Dumbbell Forward Lunge | ダンベルフォワードランジ | 脚,尻 | ダンベル | sv:フォワードランジ② | legs/dumbbell-lunges
+バーベルランジ | Barbell Forward Lunge | バーベルフォワードランジ | 脚,尻 | バーベル | sv:フォワードランジ③
+リバースランジ | Reverse Lunge | バックランジ,リアランジ | 脚,尻 |  | sv:リバースランジ② | legs/rear-lunge
+ダンベルリバースランジ | Dumbbell Reverse Lunge | ダンベルバックランジ | 脚,尻 | ダンベル | sv:リバースランジ | gluteus/dumbbell-rear-lunge
+バーベルリバースランジ | Barbell Reverse Lunge | バーベルバックランジ | 脚,尻 | バーベル |  | legs/barbell-reverse-lunges
+デフィシットリバースランジ | Deficit Reverse Lunge | | 脚,尻 | 台 |
+ウォーキングランジ | Walking Lunge |  | 脚,尻 |  | sv:ウォーキングランジ | legs/walking-lunges
+ダンベルウォーキングランジ | Dumbbell Walking Lunge |  | 脚,尻 | ダンベル |  | legs/dumbbell-walking-lunges
+バーベルウォーキングランジ | Barbell Walking Lunge |  | 脚,尻 | バーベル |  | legs/barbell-walking-lunges
+サイドランジ | Lateral Lunge | ラテラルランジ | 脚,尻 |  | sv:ラテラルランジ | legs/side-lunges
+ダンベルサイドランジ | Dumbbell Lateral Lunge | ダンベルラテラルランジ | 脚,尻 | ダンベル | sv:ラテラルランジ② | legs/dumbbell-side-lunges
+クロスランジ | Curtsy Lunge | カーツィーランジ | 脚,尻 |  | sv:クロスランジ | gluteus/curtsy-lunge
+ツイストランジ | Lunge with Twist | ランジツイスト | 脚,尻,腹 | |
+ダンベルツイストランジ | Dumbbell Twist Lunge | | 脚,尻,腹 | ダンベル | sv:ダンベルツイストランジ
+オーバーヘッドランジ | Overhead Lunge | | 脚,尻,肩 | バーベル |
+スミスマシンランジ | Smith Machine Lunge | | 脚,尻 | スミスマシン |
+# ---- ステップアップ ----
+ステップアップ | Step-Up |  | 脚,尻 | 台 | sv:ステップアップ | legs/box-step-up
+ダンベルステップアップ | Dumbbell Step-Up |  | 脚,尻 | ダンベル,台 |  | legs/dumbbell-step-up
+バーベルステップアップ | Barbell Step-Up |  | 脚,尻 | バーベル,台 |  | legs/barbell-step-up
+ステップアップニードライブ | Step-Up with Knee Drive | ステッププッシュ | 脚,尻 | ダンベル,台 | sv:ステッププッシュ
+ラテラルステップアップ | Lateral Step-Up | サイドステップアップ | 脚,尻 | 台 |
+ステップダウン | Step-Down | | 脚 | 台 |
+# ---- 脚のマシン・もも前 ----
+レッグエクステンション | Leg Extension |  | 脚 | マシン | lf:レッグエクステンション,lf:レッグエクステンション・レッグカール | legs/seated-leg-extension-machine
+シングルレッグエクステンション | Single-Leg Extension | 片脚レッグエクステンション | 脚 | マシン |  | legs/single-leg-extension
+チューブレッグエクステンション | Band Leg Extension | | 脚 | チューブ,椅子 | sv:チューブレッグエクステンション
+ニーリングレッグエクステンション | Kneeling Leg Extension | レッグエクステンション（ニーリング） | 脚 | | sv:レッグエクステンション(ニーリング)
+レッグエクステンション&カール | Isometric Leg Extension and Curl | | 脚 | 椅子 | sv:レッグエクステンション&カール
+リバースノルディック | Reverse Nordic |  | 脚 |  |  | legs/reverse-nordic-curl
+# ---- もも裏 ----
+レッグカール | Lying Leg Curl | ライイングレッグカール,マシンレッグカール | 脚 | マシン | lf:レッグカール | legs/prone-lying-leg-curl
+シーテッドレッグカール | Seated Leg Curl |  | 脚 | マシン |  | legs/seated-leg-curl
+マシンスタンディングレッグカール | Standing Machine Leg Curl |  | 脚 | マシン |  | legs/standing-leg-curl
+スタンディングレッグカール | Standing Leg Curl (Bodyweight) | | 脚 | ベンチ | sv:スタンディングレッグカール
+ダンベルレッグカール | Dumbbell Leg Curl |  | 脚 | ダンベル,ベンチ |  | legs/dumbbell-lying-leg-curl
+ノルディックハムストリングカール | Nordic Hamstring Curl | ノルディックハム,ノルディックカール,ノルディック | 脚 |  |  | legs/nordic-hamstring-curl
+グルートハムレイズ | Glute-Ham Raise | GHR | 脚,尻 | マシン |
+バランスボールレッグカール | Stability Ball Leg Curl | BBレッグカール,BBレッグカール（ベーシック） | 脚,尻 | バランスボール | sv:BBレッグカール(ベーシック) | legs/swiss-ball-leg-curl
+バランスボールレッグカール（アドバンス） | Stability Ball Leg Curl Advanced | BBレッグカール（アドバンス） | 脚,尻 | バランスボール | sv:BBレッグカール(アドバンス)
+片脚バランスボールレッグカール | Single-Leg Stability Ball Leg Curl | BBレッグカール（1レッグ） | 脚,尻 | バランスボール | sv:BBレッグカール(1レッグ)
+チェアレッグカール | Chair Bridge Leg Curl | チェアレッグカール（2レッグ） | 脚,尻 | 椅子 | sv:チェアレッグカール(2レッグ)
+片脚チェアレッグカール | Single-Leg Chair Bridge Leg Curl | チェアレッグカール（1レッグ） | 脚,尻 | 椅子 | sv:チェアレッグカール(1レッグ)
+チューブレッグカール | Band Leg Curl | | 脚 | チューブ | sv:チューブレッグカール
+ベントオーバーレッグカール | Bent-Over Leg Curl | | 脚 | 椅子 | sv:ベントオーバーレッグカール
+スライダーレッグカール | Slider Leg Curl |  | 脚 | タオル |  | legs/sliding-leg-curl
+# ---- お尻 ----
+ヒップスラスト | Barbell Hip Thrust | バーベルヒップスラスト | 尻,脚 | バーベル,ベンチ | sv:ヒップスラスト | gluteus/hip-thrust
+マシンヒップスラスト | Machine Hip Thrust | ヒップスラスト（マシン） | 尻,脚 | マシン | lf:ヒップスラスト（マシン） | gluteus/machine-hip-thrust
+ダンベルヒップスラスト | Dumbbell Hip Thrust |  | 尻,脚 | ダンベル,ベンチ |  | gluteus/dumbbell-hip-thrust
+片脚ヒップスラスト | Single-Leg Hip Thrust | シングルレッグヒップスラスト | 尻,脚 | ベンチ |
+スミスマシンヒップスラスト | Smith Machine Hip Thrust |  | 尻,脚 | スミスマシン,ベンチ |  | gluteus/hip-thrust-smith-machine
+チューブヒップスラスト | Band Hip Thrust | | 尻 | チューブ,ベンチ | sv:チューブヒップスラスト
+バランスボールヒップスラスト | Stability Ball Hip Thrust | BBヒップスラスト | 尻 | バランスボール | sv:BBヒップスラスト
+ヒップリフト | Glute Bridge | グルートブリッジ,ヒップブリッジ | 尻,脚 |  | sv:ヒップリフト | gluteus/glute-bridge
+片脚ヒップリフト | Single-Leg Glute Bridge | ヒップリフト（1レッグ）,シングルレッグヒップリフト | 尻,脚 |  | sv:ヒップリフト(1レッグ) | gluteus/glute-bridge-single-leg
+バーベルグルートブリッジ | Barbell Glute Bridge | | 尻,脚 | バーベル |
+フロッグヒップリフト | Frog Glute Bridge | フロッグポンプ | 尻 |  | sv:フロッグヒップリフト | gluteus/frog-pump
+バランスボールヒップリフト | Stability Ball Glute Bridge | BBヒップリフト | 尻,脚,背中 | バランスボール | sv:BBヒップリフト
+バックブリッジ | Glute Bridge Hold | | 尻,腹 | | sv:バックブリッジ
+バックブリッジマーチ | Glute Bridge March | | 尻,腹 | | sv:バックブリッジマーチ
+片脚バックブリッジ | Single-Leg Glute Bridge Hold | バックブリッジ（1レッグ） | 尻,腹 | | sv:バックブリッジ(1レッグ)
+バックブリッジアブダクション | Glute Bridge with Abduction | バックブリッジ（アブダクション） | 尻 | | sv:バックブリッジ(アブダクション)
+ケーブルキックバック（お尻） | Cable Glute Kickback | グルートキックバック | 尻 | ケーブル |  | gluteus/glute-cable-kickback
+マシングルートキックバック | Machine Glute Kickback |  | 尻 | マシン |  | gluteus/glute-machine-kickback
+ドンキーキック | Donkey Kick |  | 尻 |  | sv:ドンキーキック | gluteus/donkey-kick
+オールフォースバックキック | Quadruped Back Kick | | 尻 | | sv:オールフォースバックキック
+ファイヤーハイドラント | Fire Hydrant | | 尻 | |
+クラムシェル | Clamshell |  | 尻 |  | sv:クラムシェル | gluteus/clamshell
+ヒップアブダクション（横向き） | Side-Lying Hip Abduction | ヒップアブダクション（側臥位）,サイドレッグレイズ | 尻 |  | sv:ヒップアブダクション(側臥位) | gluteus/side-lying-hip-abduction
+ヒップアブダクション（立位） | Standing Hip Abduction |  | 尻 |  | sv:ヒップアブダクション(立位) | gluteus/standing-hip-abduction
+マシンヒップアブダクション | Machine Hip Abduction | アブダクター,アブダクター・アダクター | 尻 | マシン | lf:アブダクター・アダクター | gluteus/seated-hip-abduction
+ケーブルヒップアブダクション | Cable Hip Abduction |  | 尻 | ケーブル |  | gluteus/cable-hip-abducction
+チューブサイドウォーク | Band Lateral Walk | モンスターウォーク,バンドウォーク | 尻 | チューブ |
+チューブヒップローテーション | Band Hip Rotation | | 尻 | チューブ | sv:チューブヒップローテーション
+ホリゾンタルレッグリフト | Horizontal Leg Lift | | 尻 | | sv:ホリゾンタルレッグリフト
+サイドヒップリフト | Side Hip Raise | | 尻,腹 | | sv:サイドヒップリフト
+サイドプランクヒップアブダクション | Side Plank Hip Abduction | サイドブリッジヒップアブダクション | 尻,腹 |  | sv:サイドブリッジヒップアブダクション | gluteus/side-plank-hip-abduction
+ケトルベルスイング | Kettlebell Swing | KBスイング,スイング | 尻,脚,背中 | ケトルベル | sv:KBスイング | legs/kettlebell-swing
+アメリカンスイング | American Kettlebell Swing | KBアメリカンスイング | 尻,脚,肩 | ケトルベル | sv:KBアメリカンスイング
+ワンアームケトルベルスイング | Single-Arm Kettlebell Swing | KBワンアームスイング | 尻,脚,背中 | ケトルベル | sv:KBワンアームスイング | legs/one-arm-kettlebell-swing
+オルタネイトケトルベルスイング | Alternating Kettlebell Swing | KBオルタネイトスイング | 尻,脚,背中 | ケトルベル | sv:KBオルタネイトスイング
+ダンベルスイング | Dumbbell Swing |  | 尻,脚 | ダンベル |  | legs/dumbbell-swing
+ケーブルプルスルー | Cable Pull-Through | プルスルー | 尻,脚 | ケーブル |  | gluteus/cable-pull-through
+# ---- 内もも・股関節 ----
+マシンヒップアダクション | Machine Hip Adduction | アダクター | 脚 | マシン |  | legs/seated-hip-adduction
+ヒップアダクション（横向き） | Side-Lying Hip Adduction | ヒップアダクション（側臥位） | 脚 | | sv:ヒップアダクション(側臥位)
+ヒップアダクション（仰向け） | Supine Hip Adduction | ヒップアダクション（仰臥位） | 脚 | | sv:ヒップアダクション(仰臥位)
+インサイドレッグリフト | Inner Thigh Lift | | 脚 | | sv:インサイドレッグリフト
+コペンハーゲンプランク | Copenhagen Plank | コペンハーゲン,コペンハーゲンアダクション | 脚,腹 | ベンチ |
+サイドプランクアダクション | Side Plank Adduction | サイドブリッジ（アダクション） | 脚,腹 | | sv:サイドブリッジ(アダクション)
+ケーブルヒップアダクション | Cable Hip Adduction |  | 脚 | ケーブル |  | legs/cable-hip-adduction
+ストレートレッグレイズ（座って） | Seated Straight-Leg Raise | ストレートレッグレイズ | 脚 | 椅子 | sv:ストレートレッグレイズ
+イリオソーアスエクササイズ | Seated Hip Flexor March | | 腹,脚 | 椅子 | sv:イリオソーアスエクササイズ
+ダンベルレッグリフト | Seated Dumbbell Leg Lift | | 腹,脚 | ダンベル,ベンチ | sv:ダンベルレッグリフト
+チューブヒップフレクション | Band Hip Flexion | | 脚,腹 | チューブ |
+# ---- ふくらはぎ・すね ----
+カーフレイズ | Standing Dumbbell Calf Raise | スタンディングカーフレイズ,ダンベルカーフレイズ | 脚 | ダンベル | sv:スタンディングカーフレイズ | legs/dumbbell-standing-calf-raises
+自重カーフレイズ | Bodyweight Calf Raise | | 脚 | | sv:スタンディングカーフレイズ②
+バーベルカーフレイズ | Barbell Calf Raise |  | 脚 | バーベル | sv:スタンディングカーフレイズ③ | legs/barbell-calf-raise
+片脚カーフレイズ | Single-Leg Calf Raise | シングルレッグカーフレイズ | 脚 | 椅子 | sv:シングルレッグカーフレイズ | legs/single-leg-calf-raise
+マシンカーフレイズ | Machine Standing Calf Raise | カーフレイズトレーナー,スタンディングカーフレイズ（マシン） | 脚 | マシン | lf:カーフレイズトレーナー
+シーテッドカーフレイズ | Seated Machine Calf Raise |  | 脚 | マシン |  | legs/seated-calf-raise
+ダンベルシーテッドカーフレイズ | Seated Dumbbell Calf Raise | シーテッドカーフレイズ（ダンベル） | 脚 | ダンベル,ベンチ | sv:シーティッドカーフレイズ(ダンベル)
+EZバーシーテッドカーフレイズ | Seated EZ-Bar Calf Raise | シーティッドEZバーカーフレイズ | 脚 | EZバー,ベンチ | sv:シーティッドEZバーカーフレイズ
+ベントニーカーフレイズ | Bent-Knee Calf Raise | | 脚 | | sv:ベントニーカーフレイズ
+レッグプレスカーフレイズ | Leg Press Calf Raise | カーフプレス | 脚 | マシン |  | legs/calf-leg-press
+スミスマシンカーフレイズ | Smith Machine Calf Raise |  | 脚 | スミスマシン |  | legs/smith-calf-raises
+ドンキーカーフレイズ | Donkey Calf Raise | | 脚 | マシン |
+ティビアレイズ | Tibialis Raise | トゥレイズ | 脚 |  |  | legs/standing-tibialis-raise
+# ---- ジャンプ・プライオメトリクス ----
+ボックスジャンプ | Box Jump |  | 脚,尻 | 台 |  | legs/box-jumps
+デプスジャンプ | Depth Jump | | 脚,尻 | 台 |
+ドロップジャンプ | Drop Jump | | 脚 | 台 |
+シーテッドボックスジャンプ | Seated Box Jump | | 脚,尻 | 台 |
+ブロードジャンプ | Broad Jump | 立ち幅跳び | 脚,尻 |  |  | legs/broad-jump
+タックジャンプ | Tuck Jump | | 脚 | |
+ラテラルバウンド | Lateral Bound | ラテラルジャンプ,スケータージャンプ | 脚,尻 | |
+バウンディング | Bounding | | 脚,尻 | |
+片脚ホップ | Single-Leg Hop | シングルレッグホップ | 脚 | |
+ハードルジャンプ | Hurdle Jump | ハードルホップ | 脚 | |
+ポゴジャンプ | Pogo Jump | ポゴホップ | 脚 |  |  | legs/pogo-jumps
+# ---- 追加：バリエーション ----
+スミスマシンフロントスクワット | Smith Machine Front Squat |  | 脚,尻 | スミスマシン |  | legs/smith-front-squat
+ジェファーソンスクワット | Jefferson Squat | | 脚,尻 | バーベル |
+ケトルベルフロントスクワット | Kettlebell Front Squat | ダブルケトルベルフロントスクワット | 脚,尻 | ケトルベル |
+サンドバッグスクワット | Sandbag Squat | | 脚,尻 | サンドバッグ |
+サイクリストスクワット | Cyclist Squat |  | 脚 | プレート |  | legs/cyclist-squat
+リバースハックスクワット | Reverse Hack Squat |  | 尻,脚 | マシン |  | legs/machine-reverse-hack-squat
+プリズナースクワット | Prisoner Squat | | 脚,尻 | |
+パルススクワット | Pulse Squat | | 脚,尻 | |
+チューブスクワット | Band Squat |  | 脚,尻 | チューブ |  | legs/band-squat
+サスペンションスクワット | Suspension Squat | TRXスクワット | 脚,尻 | サスペンション |
+フロントフットエレベーテッドスプリットスクワット | Front-Foot Elevated Split Squat |  | 脚,尻 | 台 |  | legs/split-squat-front-foot-elevated
+ランドマインランジ | Landmine Reverse Lunge | | 脚,尻 | ランドマイン |
+ケトルベルランジ | Kettlebell Lunge | ケトルベルリバースランジ | 脚,尻 | ケトルベル |
+スライダーリバースランジ | Slider Reverse Lunge | | 脚,尻 | タオル |
+スライダーサイドランジ | Slider Lateral Lunge | | 脚,尻 | タオル |
+クロスオーバーステップアップ | Crossover Step-Up | | 脚,尻 | 台 |
+ナロースタンスレッグプレス | Narrow-Stance Leg Press |  | 脚 | マシン |  | legs/narrow-stance-45-degree-leg-press
+片脚シーテッドレッグカール | Single-Leg Seated Leg Curl |  | 脚 | マシン |  | legs/seated-single-leg-curl
+片脚ライイングレッグカール | Single-Leg Lying Leg Curl |  | 脚 | マシン |  | legs/single-leg-lying-curl
+ケーブルレッグカール | Cable Leg Curl |  | 脚 | ケーブル |  | legs/single-leg-cable-leg-curl
+ハムストリングウォークアウト | Hamstring Walkout |  | 脚,尻 |  |  | legs/glute-bridge-walkout
+アシストノルディック | Band-Assisted Nordic Curl | チューブアシストノルディック | 脚 | チューブ |
+片脚45度ヒップエクステンション | Single-Leg 45-Degree Hip Extension | | 尻,脚 | マシン |
+Bスタンスヒップスラスト | B-Stance Hip Thrust | | 尻,脚 | バーベル,ベンチ |
+チューブグルートブリッジ | Banded Glute Bridge |  | 尻 | チューブ |  | gluteus/mini-band-glute-bridge
+チューブクラムシェル | Banded Clamshell | | 尻 | チューブ |
+チューブドンキーキック | Banded Donkey Kick | | 尻 | チューブ |
+チューブスタンディングキックバック | Band Standing Glute Kickback |  | 尻 | チューブ |  | gluteus/band-standing-balance-glute-kickback
+ケトルベルヒップスラスト | Kettlebell Hip Thrust | | 尻 | ケトルベル,ベンチ |
+片脚ダンベルカーフレイズ | Single-Leg Dumbbell Calf Raise |  | 脚 | ダンベル,台 |  | legs/single-leg-calf-raise-with-dumbbell
+ファーマーズカーフウォーク | Farmer's Calf Walk | つま先歩き | 脚 | ダンベル |
+ジャンピングカーフレイズ | Jumping Calf Raise | | 脚 | |
+アンクルホップ | Ankle Hops | | 脚 | |
+片脚ボックスジャンプ | Single-Leg Box Jump |  | 脚,尻 | 台 |  | legs/single-leg-box-jump
+ラテラルボックスジャンプ | Lateral Box Jump | | 脚,尻 | 台 |
+ラテラルハードルホップ | Lateral Hurdle Hop | | 脚 | |
+シングルレッグバウンド | Single-Leg Bound | | 脚,尻 | |
+立ち三段跳び | Standing Triple Jump | | 脚,尻 | |
+ドロップスクワット | Drop Squat | | 脚,尻 | |
+デプスドロップ | Depth Drop | | 脚 | 台 |
+プライオステップアップ | Plyometric Step-Up | | 脚,尻 | 台 |
+ケトルベルジャンプスクワット | Kettlebell Jump Squat | | 脚,尻 | ケトルベル |
+スプリットスクワットアイソメトリック | Isometric Split Squat Hold | | 脚,尻 | |
+ブルガリアンスクワットジャンプ | Bulgarian Split Squat Jump |  | 脚,尻 | 椅子 |  | legs/bulgarian-jump-squat
+ハーフニーリングチョップ | Half-Kneeling Cable Chop | | 腹 | ケーブル |
+スミスマシンスプリットスクワット | Smith Machine Split Squat |  | 脚,尻 | スミスマシン |  | legs/smith-split-squat
+ゴブレットリバースランジ | Goblet Reverse Lunge | | 脚,尻 | ダンベル |
+ゴブレットラテラルランジ | Goblet Lateral Lunge | | 脚,尻 | ダンベル |
+ダンベルカーツィーランジ | Dumbbell Curtsy Lunge | | 脚,尻 | ダンベル |
+ダンベルオーバーヘッドスクワット | Dumbbell Overhead Squat | | 脚,尻,肩 | ダンベル |
+ダンベルオーバーヘッドランジ | Dumbbell Overhead Lunge | | 脚,尻,肩 | ダンベル |
+ケーブルスクワット | Cable Squat |  | 脚,尻 | ケーブル |  | legs/cable-squat
+シシースクワットマシン | Sissy Squat Machine | | 脚 | マシン |
+シュリンプスクワット | Shrimp Squat | | 脚,尻 | |
+垂直跳び | Countermovement Jump | CMJ,カウンタームーブメントジャンプ | 脚,尻 | |
+チューブスプリント | Band-Resisted Sprint | | 脚,全身 | チューブ |
+自重ボックススクワット | Bodyweight Box Squat | | 脚,尻 | 台 |
+ダンベルグルートブリッジ | Dumbbell Glute Bridge |  | 尻,脚 | ダンベル |  | gluteus/weighted-glute-bridge
+ボックスステップオーバー | Box Step-Over | | 脚,尻 | 台 |
+ハムストリングブリッジ | Hamstring Bridge | | 脚,尻 | |
+片脚ハムストリングブリッジ | Single-Leg Hamstring Bridge | | 脚,尻 | |
+加重ボックスジャンプ | Weighted Box Jump | | 脚,尻 | ダンベル,台 |
+バーチカルレッグプレス | Vertical Leg Press | | 脚,尻 | マシン |
+アイソメトリックスクワット | Isometric Squat Push | | 脚,尻 | バーベル |

@@ -113,7 +113,7 @@
   }
   // ---------- 1週間まとめて記録・修正（表） ----------
   function weekGrid() {
-    const d = S.data, today = d.today, W = S.wk, ws = W.ws;
+    const d = S.data, today = d.today, W = S.weekEd, ws = W.ws;
     const days = [0, 1, 2, 3, 4, 5, 6].map((i) => L.addDays(ws, i));
     const recOf = (id, dt) => d.records.find((x) => x[0] === id && x[1] === dt);
     const members = sortMembers(d.members.filter((m) => m.player && days.some((dt) => L.inRoster(m, dt) || recOf(m.id, dt))))
@@ -146,7 +146,7 @@
     return h;
   }
   function openWeek(ws) {
-    S.wk = { ws: ws, edits: {} };
+    S.weekEd = { ws: ws, edits: {} };
     openSheet('1週間まとめて記録', '<div class="wkbox">' + weekGrid() + '</div>', { wide: true });
   }
   function refreshWeek() { const b = $('#sheet-root .wkbox'); if (b) b.innerHTML = weekGrid(); }

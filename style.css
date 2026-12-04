@@ -1761,15 +1761,96 @@ a.tap { display: inline-block; min-height: 24px; padding: 3px 1px; }
 .wk-chip b { font-size: 13px; color: var(--enji); overflow-wrap: anywhere; }
 .wk-chip small { font-size: 11px; color: var(--sub); }
 .wk-chip:active { background: var(--enji-tint); }
-.wk-rows { list-style: none; margin: 0 0 8px; padding: 0; }
-.wk-row { padding: 10px 0; border-bottom: 1px solid var(--line); }
-.wk-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
-.form .wk-top input[type="text"] { margin: 0; min-height: 42px; }
+/* 2.29.0：種目ごとのカードに、セットを1行ずつ（セット・重さ・回数・推定1RM） */
+.wk-exs { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 10px; }
+.wk-ex { min-width: 0; padding: 10px 10px 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); } /* min-width：種目の一覧の部位の列（横に流れる）でカードが画面より広がらないように */
+.wk-exh { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 4px; align-items: center; }
+.form .wk-exh input[type="text"] { margin: 0; min-height: 42px; font-weight: 700; }
 .wk-del { width: 36px; height: 36px; border: 0; border-radius: 50%; background: var(--xbtn); color: var(--sub); font-size: 18px; line-height: 1; cursor: pointer; }
-.wk-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
-.form .wk-nums label { display: flex; align-items: center; gap: 3px; margin: 0; font-size: 12px; font-weight: 700; color: var(--sub); min-width: 0; }
-.form .wk-nums label span { white-space: nowrap; flex: none; }
-.form .wk-nums input[type="number"] { flex: 1 1 auto; min-width: 0; width: auto; margin: 0; min-height: 40px; padding: 6px 6px; font-size: 16px; text-align: right; }
+.wk-mv { width: 32px; height: 36px; padding: 0; border: 0; border-radius: 8px; background: var(--xbtn); color: var(--sub); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.wk-mv svg { width: 15px; height: 15px; }
+.wk-mv.up svg { transform: rotate(-90deg); }
+.wk-mv.dn svg { transform: rotate(90deg); }
+.wk-mv:disabled { opacity: .3; cursor: default; }
+.wk-sh, .wk-set { display: grid; grid-template-columns: 24px minmax(0, 1fr) minmax(0, .8fr) minmax(0, .9fr) 32px; gap: 6px; align-items: center; }
+.wk-sh { margin: 8px 0 2px; font-size: 10.5px; font-weight: 700; color: var(--sub); text-align: center; white-space: nowrap; }
+.wk-sets { list-style: none; margin: 0; padding: 0; }
+.wk-set { padding: 3px 0; }
+.wk-no { text-align: center; font-size: 13px; font-weight: 700; color: var(--sub); }
+.form .wk-set input[type="number"] { margin: 0; min-width: 0; width: 100%; min-height: 40px; padding: 6px 4px; font-size: 16px; text-align: center; }
+.wk-rm { text-align: center; font-size: 14px; font-weight: 700; color: var(--enji); white-space: nowrap; }
+.wk-rm.none { color: var(--muted); font-weight: 400; }
+.wk-sdel { width: 32px; height: 34px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--sub); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.wk-sdel svg { width: 16px; height: 16px; }
+.wk-sadd { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 2px 4px; width: 100%; min-height: 40px; margin: 6px 0 6px; padding: 6px 8px; border: 1.5px dashed var(--line); border-radius: 8px; background: transparent; font-size: 13px; font-weight: 700; color: var(--enji); text-decoration: none; cursor: pointer; }
+.wk-sadd:active { background: var(--enji-tint); }
+.wk-sadd small { font-weight: 400; color: var(--sub); font-size: 11px; }
+.wk-sadd svg { width: 13px; height: 13px; }
+.wk-tot { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 0 0 10px; padding: 8px 4px; border-radius: 10px; background: var(--enji-tint); text-align: center; }
+.wk-tot div { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.wk-tot small { font-size: 10.5px; font-weight: 700; color: var(--sub); }
+.wk-tot b { font-size: 17px; color: var(--ink); overflow-wrap: anywhere; }
+.wk-dt { margin: 2px 0 0; font-size: 11.5px; color: var(--sub); }
+/* 2.29.0 案1：前回の数字（カードの中）・空いているセットのうすい数・前回とくらべた一言 */
+.wk-prev { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin: 8px 0 2px; padding: 7px 10px; border-radius: 8px; background: var(--enji-tint); font-size: 12.5px; color: var(--sub); }
+.wk-prev[hidden] { display: none; }
+.wk-prev b { color: var(--ink); font-size: 13px; }
+.wk-puse { margin-left: auto; min-height: 32px; padding: 4px 12px; border: 1.5px solid var(--enji); border-radius: 99px; background: var(--paper); color: var(--enji); font-size: 12px; font-weight: 700; cursor: pointer; }
+.wk-set input.pv::placeholder { color: #b9b2a6; opacity: 1; }
+html[data-theme="dark"] .wk-set input.pv::placeholder { color: #6f675e; }
+.wk-cmp { margin: 2px 0 0 30px; font-size: 12px; color: var(--sub); }
+.wk-cmp.up { color: #1f7a3a; font-weight: 700; }
+html[data-theme="dark"] .wk-cmp.up { color: #6fd08c; }
+/* 2.29.0 案2：部の「重さの目安」までの棒（自己ベストのカード） */
+.wk-goal-note { margin: -2px 0 8px; font-size: 12px; color: var(--sub); }
+.wk-goal { display: block; margin-top: 7px; text-align: left; }
+.wk-gbar { display: block; height: 6px; border-radius: 3px; background: rgba(0, 0, 0, .1); overflow: hidden; }
+html[data-theme="dark"] .wk-gbar { background: rgba(255, 255, 255, .15); }
+.wk-gbar i { display: block; height: 100%; background: var(--enji); }
+.wk-goal small { display: block; margin-top: 4px; font-size: 11px; color: var(--sub); white-space: nowrap; }
+.wk-goal b { display: block; font-size: 13px; color: var(--ink); }
+.wk-goal.ok b { color: #1f7a3a; }
+html[data-theme="dark"] .wk-goal.ok b { color: #6fd08c; }
+/* 2.29.0：重さの目安を ExRx の基準の 基本・目標・上級 に。自己ベストのカードは3つに分けた棒、体重の「重さの目安」は表 */
+.wk-segs { display: flex; gap: 3px; }
+.wk-segs > span { flex: 1 1 0; min-width: 0; }
+.wk-segs .sb { display: block; height: 6px; border-radius: 3px; background: rgba(0, 0, 0, .1); overflow: hidden; }
+html[data-theme="dark"] .wk-segs .sb { background: rgba(255, 255, 255, .15); }
+.wk-segs i { display: block; height: 100%; background: var(--enji); }
+.wk-segs em { display: block; margin-top: 2px; font-style: normal; font-size: 10px; line-height: 1.2; color: var(--sub); text-align: right; }
+.wk-segs .on em { color: var(--enji); font-weight: 700; }
+.wk-lv b { margin-top: 3px; }
+.wk-lv small { margin-top: 1px; white-space: normal; text-align: left; }
+.wk-lv .nw { white-space: nowrap; }
+.lvtab { width: 100%; margin-top: 6px; border-collapse: separate; border-spacing: 0; background: var(--soft); border-radius: 8px; font-size: 12px; }
+.lvtab th, .lvtab td { padding: 6px 8px; text-align: right; white-space: nowrap; }
+.lvtab thead th { padding-bottom: 0; font-size: 11px; font-weight: 700; color: var(--sub); }
+.lvtab thead th.mid { color: var(--enji); }
+.lvtab tbody th { text-align: left; font-weight: 700; }
+.lvtab tbody tr + tr > * { border-top: 1px solid var(--line); }
+.lvtab td { font-weight: 700; color: var(--sub); }
+.lvtab td .num { margin-right: 1px; font-size: 17px; color: var(--ink); }
+.lvtab td.mid .num { font-size: 20px; color: var(--enji); }
+.lvtab + .lifts { margin-top: 8px; }
+/* 2.29.0 案3：部位ごとのセット数（この7日） */
+.wk-parts-box { margin-bottom: 14px; }
+.wk-parts { list-style: none; margin: 8px 0 6px; padding: 0; display: grid; gap: 7px; }
+.wk-parts li { display: grid; grid-template-columns: 36px minmax(0, 1fr) 26px 66px; align-items: center; gap: 8px; font-size: 13px; }
+.wk-parts .pn { font-weight: 700; }
+.wk-parts .pb { height: 10px; border-radius: 5px; background: rgba(0, 0, 0, .08); overflow: hidden; }
+html[data-theme="dark"] .wk-parts .pb { background: rgba(255, 255, 255, .12); }
+.wk-parts .pb i { display: block; height: 100%; background: var(--enji); }
+.wk-parts b { text-align: right; }
+.wk-parts small { font-size: 11px; color: var(--sub); white-space: nowrap; }
+.wk-parts li.zero .pn, .wk-parts li.zero b { color: #b4261a; }
+html[data-theme="dark"] .wk-parts li.zero .pn, html[data-theme="dark"] .wk-parts li.zero b { color: #ff8a7a; }
+.wk-pwarn { margin: 6px 0; padding: 7px 10px; border-radius: 8px; background: #fdecea; color: #a3271b; font-size: 12.5px; font-weight: 700; }
+html[data-theme="dark"] .wk-pwarn { background: #3a1c18; color: #ffb4a8; }
+.wk-volh { display: flex; align-items: flex-end; justify-content: space-between; gap: 4px 8px; flex-wrap: wrap; }
+.wk-volh .sub3 { margin-bottom: 4px; }
+.wk-volseg { margin-bottom: 4px; }
+.bchart.wk-vol rect { fill: var(--enji-tint); stroke: var(--enji); stroke-width: 1; }
+html[data-theme="dark"] .bchart.wk-vol rect { fill: #3a2025; }
 .wk-add { margin: 0 0 14px; }
 .wk-add svg { width: 14px; height: 14px; }
 .wk-best li { padding: 0; }
@@ -1794,10 +1875,6 @@ a.tap { display: inline-block; min-height: 24px; padding: 3px 1px; }
 .wk-sg { margin: 0 0 10px; }
 .wk-src-h small { margin-left: 6px; font-weight: 400; }
 .wk-chip.wk-more { justify-content: center; border-style: dashed; color: var(--enji); font-size: 12px; font-weight: 700; }
-.wk-row.wk-cont { padding-top: 4px; margin-left: 14px; border-left: 3px solid var(--enji-tint); padding-left: 8px; }
-.wk-row.wk-cont .wk-n { font-size: 13px; color: var(--sub); }
-.wk-split { display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; font-size: 12px; color: var(--enji); }
-.wk-split svg { width: 12px; height: 12px; }
 .wk-restored { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0 0 10px; padding: 8px 10px; border-radius: 8px; background: var(--enji-tint); font-size: 12.5px; }
 .wk-restored svg { width: 15px; height: 15px; flex: none; color: var(--enji); }
 .wk-restored span { flex: 1 1 160px; }
@@ -1830,3 +1907,48 @@ a.tap { display: inline-block; min-height: 24px; padding: 3px 1px; }
 /* ---- カメラを止めたとき（2.28.1） ---- */
 .cam-resume { display: inline-flex; align-items: center; gap: 8px; min-height: 52px; padding: 0 26px; font-size: 16px; }
 .cam-resume svg { width: 20px; height: 20px; }
+
+/* 2.29.0 種目辞典：記録の種目選び（入力欄の下の一覧）・種目の動画で探す・種目のページ */
+.exs { margin: 6px 0 8px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--paper); box-shadow: 0 6px 18px rgba(0, 0, 0, .12); overflow: hidden; }
+.exs-parts { display: flex; flex-wrap: nowrap; gap: 4px; overflow-x: auto; padding: 6px; border-bottom: 1px solid var(--line); -webkit-overflow-scrolling: touch; }
+.exs-parts button { flex: 0 0 auto; }
+.exs-h { margin: 8px 10px 0; font-size: 11px; font-weight: 700; color: var(--sub); }
+.exs-l { list-style: none; margin: 0; padding: 0; max-height: 264px; overflow-y: auto; overscroll-behavior: contain; }
+.exs-i { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px; width: 100%; min-height: 44px; text-align: left; padding: 8px 10px; border: 0; border-top: 1px solid var(--line); background: none; font: inherit; color: inherit; cursor: pointer; }
+.exs-l li:first-child .exs-i { border-top: 0; }
+.exs-i.on, .exs-i:active { background: var(--soft); }
+.exs-n { font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+.exs-i small { grid-column: 1; font-size: 11px; color: var(--sub); }
+.exs-v { grid-column: 2; grid-row: 1 / span 2; color: var(--enji); }
+.exs-v .ic { width: 16px; height: 16px; }
+.exs-club { display: inline-block; font-style: normal; font-size: 10px; font-weight: 800; line-height: 1.5; color: #fff; background: var(--enji); border-radius: 4px; padding: 0 4px; margin-left: 6px; vertical-align: 1px; }
+.exs-free { display: block; width: 100%; text-align: left; padding: 10px; border: 0; border-top: 1px solid var(--line); background: var(--soft); font: inherit; font-size: 14px; font-weight: 700; color: var(--ink); cursor: pointer; }
+.exs-free small { display: block; font-weight: 500; font-size: 11px; color: var(--sub); }
+.exs-none, .exs-hint { margin: 8px 10px; font-size: 12px; color: var(--sub); }
+.wk-nfree { margin: 2px 0 4px; font-size: 11px; color: var(--sub); }
+.exq-bar { display: flex; }
+.exq-bar .search { flex: 1 1 auto; }
+.exlib-play.sw { background: var(--sub); }
+.exlib-play.none { background: var(--soft); color: var(--sub); }
+.exl-count { margin: 6px 0 4px; font-size: 12px; color: var(--sub); }
+.exl-more { display: block; margin: 10px auto; }
+.exl-more-note, .exdict-note { margin-top: 10px; }
+/* 種目一覧（2.29.0）：器具・並べ替えの行、自分がやった種目の印、行ごとの見出し */
+.exl-link { margin: 4px 0 12px; }
+.view-exlist .fbar + .fbar { margin-top: 6px; }
+.seg.exparts-bar.exl-parts, .seg.exparts-bar.exl-gear { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -12px; padding: 0 12px 2px; -webkit-overflow-scrolling: touch; }
+.exl-parts::-webkit-scrollbar, .exl-gear::-webkit-scrollbar { display: none; }
+.exl-parts button, .exl-gear button { flex: none; white-space: nowrap; }
+.seg.exl-sort { display: flex; flex-wrap: wrap; width: 100%; }
+.seg.exl-sort button { flex: 1 1 auto; }
+.exparts i.exl-mine { display: inline-flex; align-items: center; gap: 2px; background: var(--done-tint); color: var(--done); }
+.exparts i.exl-mine .ic { width: 10px; height: 10px; }
+.exparts i.exl-menu { background: var(--soft); color: var(--sub); }
+.exl-row { position: sticky; top: calc(var(--top-h) + var(--safe-t)); z-index: 2; margin: 0; padding: 8px 2px 4px; background: var(--ground); }
+.exl-myrec { margin: 4px 0 10px; font-size: 14px; }
+.exen { margin: -2px 0 8px; font-size: 12px; color: var(--sub); }
+.exbtns { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
+.exbtns .exgo { flex: 1 1 100%; justify-content: center; }
+.exbtn.sw { background: var(--paper); color: var(--enji); border: 1.5px solid var(--enji); }
+.chip-btn small { margin-left: 4px; font-size: 10px; color: var(--sub); }
+.dayhead small { margin-left: 6px; font-size: 12px; color: var(--sub); }

@@ -6,7 +6,7 @@
  *  通知（push）… 中身は来ないので、サーバー（pushInbox）に取りに行って表示する
  *  動画（Background Sync・Android）… 画面を閉じても、端末にしまった動画をサーバーに送る
  * 版を上げるときは VERSION と、index.html の ?v= を一緒に変える。 */
-const VERSION = '2.28.1';
+const VERSION = '2.29.0';
 try { importScripts('config.js?v=' + VERSION); } catch (e) { /* 読めなくても画面はしまっておいたもので動く */ }
 // テスト環境（KINTORE_STORE = 'kintoreTest'）は、本番としまう場所の名前を分ける（同じ github.io の中なので）
 const CPREFIX = (self.KINTORE_STORE || 'kintore') + '-';
@@ -61,7 +61,7 @@ self.addEventListener('fetch', (e) => {
   if (url.origin !== self.location.origin) return;
   if (req.mode === 'navigate') { e.respondWith(networkFirst(req, e)); return; }
   if (/\/sw\.js$/.test(url.pathname)) return;
-  if (/\/media\//.test(url.pathname)) return; // 動画は分割して読むので、Service Worker を通さない
+  if (/\/media\//.test(url.pathname) && !/\.json$/.test(url.pathname)) return; // 動画は分割して読むので、Service Worker を通さない（種目の一覧・辞典の .json はしまっておく）
   e.respondWith(fromCacheFirst(req));
 });
 
