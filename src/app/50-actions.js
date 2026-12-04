@@ -6,7 +6,7 @@
     return { name: h[0] || 'home', arg: h[1] ? decodeURIComponent(h[1]) : '' };
   }
   // 詳細の画面（一覧から進む先）。深さで「進む・戻る」の動きを決める
-  const DEPTH = { member: 1, logs: 1, archive: 1, help: 1, feedback: 1 };
+  const DEPTH = { member: 1, logs: 1, archive: 1, help: 1, feedback: 1, exlist: 1 };
   function onHash() {
     // 案内の途中にスマホの「戻る」などで画面が変わったら、「閉じる」と同じにする
     if (TOUR && TOUR.hash != null && (location.hash.replace(/^#?$/, '#home') !== (TOUR.hash || '#home'))) { const t = TOUR; t.from = location.hash || '#home'; endTour(false); return; }
@@ -17,6 +17,7 @@
     if (next.name !== 'logs') S.logs = null;
     if (next.name !== 'archive') S.archive = null;
     if (next.name !== 'feedback') S.fb = null;
+    if (next.name === 'exlist' && prev.name !== 'exlist') { S.exl.from = prevHash || '#home'; S.exl.n = 100; } // 種目一覧の「戻る」は開いた画面へ
     const newSection = prevHash.split('/')[0] !== location.hash.split('/')[0];
     const da = DEPTH[prev.name] || 0, db = DEPTH[next.name] || 0;
     const kind = prev.name === next.name ? 'swap' : db > da ? 'push' : db < da ? 'pop' : 'tab';
@@ -344,6 +345,11 @@
     },
     'exd-reg': (el) => exdRegister(el.dataset.k),
     'exl-more': () => { EXL_N += 100; exlRender(); },
+    // 種目一覧（2.29.0）：部位・器具で絞る（押し直すと「すべて」）・並べ替え・もっと見る
+    'exl2-part': (el) => { S.exl.part = S.exl.part === el.dataset.v ? '' : el.dataset.v; S.exl.n = 100; render(); },
+    'exl2-gear': (el) => { S.exl.gear = S.exl.gear === el.dataset.v ? '' : el.dataset.v; S.exl.n = 100; render(); },
+    'exl2-sort': (el) => { if (S.exl.sort === el.dataset.v) return; S.exl.sort = el.dataset.v; S.exl.n = 100; store.set('exlSort', S.exl.sort); render(); },
+    'exl2-more': () => { S.exl.n += 200; exl2Render(); },
     'exn-open': (el) => openExUnknown(el.dataset.v),
     'exn-alias': (el) => exnAlias(el, el.dataset.k),
     'sv-open': (el) => openSavas(el.dataset.v),
@@ -962,13 +968,14 @@
       updateTargetHint(); updateExHint();
     }
   });
-  let archTimer = 0, exqTimer = 0;
+  let archTimer = 0, exqTimer = 0, exl2Timer = 0;
   document.addEventListener('input', (ev) => {
     const t = ev.target;
     if (t.name === 'content' && t.form && (t.form.dataset.form === 'menu' || t.form.dataset.form === 'template')) updateExHint();
     if (t.dataset && t.dataset.actInput === 'sv-q' && SV) { SV.q = t.value; svRender(); }
     if (t.dataset && t.dataset.actInput === 'ex-q') { clearTimeout(exqTimer); exqTimer = setTimeout(() => { S.exQ = t.value; EXL_N = 60; exlRender(); }, 120); }
     if (t.dataset && t.dataset.actInput === 'exn-q' && EXN) { EXN.q = t.value; exnRender(); }
+    if (t.dataset && t.dataset.actInput === 'exl2-q') { clearTimeout(exl2Timer); exl2Timer = setTimeout(() => { S.exl.q = t.value; S.exl.n = 100; exl2Render(); }, 120); }
     if (t.dataset && t.dataset.actInput === 'arch-q') {
       clearTimeout(archTimer);
       archTimer = setTimeout(() => { if (!S.archive || S.route.name !== 'archive') return; S.archive.q = t.value; render(); const el = $('.search'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 250);

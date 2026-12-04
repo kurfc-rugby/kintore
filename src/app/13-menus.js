@@ -166,6 +166,7 @@
         miss.map((n) => '<button class="chip-btn" data-act="ex-new" data-v="' + esc(n) + '">' + icon('plus') + esc(n) + '</button>').join('') + '</div></details>';
       h += exUnknownHtml();
     }
+    h += '<a class="to-stats exl-link" href="#exlist">' + icon('menu') + '<span><b>種目一覧</b><small>約' + (DICT ? Math.floor(DICT.length / 10) * 10 : 980) + '種目を部位・器具で絞って、並べ替えて見る</small></span>' + icon('next') + '</a>';
     // 探す・部位で絞る（部位の数は、部で登録した種目＋辞典）
     const ex = DICT ? exEntries() : exList().map((x) => exEntry(x, null));
     const count = {}; ex.forEach((x) => x.parts.forEach((p) => { count[p] = (count[p] || 0) + 1; }));
