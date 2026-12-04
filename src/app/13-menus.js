@@ -106,7 +106,7 @@
     parts.forEach((p) => { out.push(p); (p.match(/[（(]([^）)]+)[）)]/g) || []).forEach((m) => out.push(m.slice(1, -1).trim())); });
     return out;
   }
-  /** 「トレーニング内容」を1行ずつ。動画（SAVAS・LIFE FIT・部で登録）か SmartWorkout の解説がある種目には、その行に「フォーム」ボタン（2.29.0：種目辞典も使う） */
+  /** 「トレーニング内容」を1行ずつ。動画（SAVAS・LIFE FIT・部で登録）か SmartWorkout の解説か YouTube の動画がある種目には、その行に「フォーム」ボタン（2.29.0：種目辞典も使う。YouTube は 2.29.0-t8） */
   function contentHtml(text) {
     const ex = exMenuList();
     const lines = L.exLines(text).filter((l) => l.line.trim());
@@ -118,7 +118,8 @@
       return '<li><span>' + esc(l.line.trim()) + (gs.length ? ' ' + gearTag(gs) : '') + '</span>' + hit.map((x) => {
         const label = hit.length > 1 ? esc(x.name) : 'フォーム';
         return x.video ? '<a class="exbtn" href="' + esc(x.video) + '" target="_blank" rel="noopener noreferrer" data-act="ex-play" data-name="' + esc(x.name) + '" aria-label="' + esc(x.name) + 'のフォーム動画を見る">' + icon('play') + label + '</a>' :
-          '<a class="exbtn sw" href="' + esc(x.sw) + '" target="_blank" rel="noopener noreferrer" aria-label="' + esc(x.name) + 'の解説（SmartWorkout）を開く">' + icon('link') + label + '</a>';
+          x.sw ? '<a class="exbtn sw" href="' + esc(x.sw) + '" target="_blank" rel="noopener noreferrer" aria-label="' + esc(x.name) + 'の解説（SmartWorkout）を開く">' + icon('link') + label + '</a>' :
+          '<a class="exbtn yt" href="' + esc(x.yt) + '" target="_blank" rel="noopener noreferrer" aria-label="' + esc(x.name) + 'のやり方の動画（YouTube' + (x.ytEn ? '・英語' : '') + '）を開く">' + icon('link') + label + '</a>';
       }).join('') + '</li>';
     }).join('') + '</ul>';
   }
@@ -154,7 +155,7 @@
     }
     return /首/.test(name) ? ['首'] : [];
   }
-  /** 種目の動画（2.29.0）：部で登録した種目＋種目辞典の約980種目を、だれでも探して見られる。幹部は登録・まとめて登録・辞典にない種目の整理 */
+  /** 種目の動画（2.29.0）：部で登録した種目＋種目辞典の約970種目を、だれでも探して見られる。幹部は登録・まとめて登録・辞典にない種目の整理 */
   function vExercises() {
     if (!CAT) loadCat();
     if (!DICT) loadDict();
@@ -166,7 +167,7 @@
         miss.map((n) => '<button class="chip-btn" data-act="ex-new" data-v="' + esc(n) + '">' + icon('plus') + esc(n) + '</button>').join('') + '</div></details>';
       h += exUnknownHtml();
     }
-    h += '<a class="to-stats exl-link" href="#exlist">' + icon('menu') + '<span><b>種目一覧</b><small>約' + (DICT ? Math.floor(DICT.length / 10) * 10 : 980) + '種目を部位・器具で絞って、並べ替えて見る</small></span>' + icon('next') + '</a>';
+    h += '<a class="to-stats exl-link" href="#exlist">' + icon('menu') + '<span><b>種目一覧</b><small>約' + (DICT ? Math.floor(DICT.length / 10) * 10 : 970) + '種目を部位・器具で絞って、並べ替えて見る</small></span>' + icon('next') + '</a>';
     // 探す・部位で絞る（部位の数は、部で登録した種目＋辞典）
     const ex = DICT ? exEntries() : exList().map((x) => exEntry(x, null));
     const count = {}; ex.forEach((x) => x.parts.forEach((p) => { count[p] = (count[p] || 0) + 1; }));
@@ -178,7 +179,7 @@
       parts.map((p) => '<button data-act="ex-part" data-v="' + p + '" aria-pressed="' + (S.exPart === p) + '">' + p + '<small>' + count[p] + '</small></button>').join('') + '</div></div>';
     if (!ex.length && !DICT) return h + emptyState('play', '種目を読み込んでいます', '');
     return h + '<div id="exl">' + exlHtml() + '</div>' +
-      '<p class="note exdict-note">種目辞典は部で作った約' + (DICT ? Math.floor(DICT.length / 10) * 10 : 980) + '種目の一覧です。動画は SAVAS「筋トレ辞典」と LIFE FIT「マシンの使い方」、ほかに SmartWorkout の解説ページ（外のサイト）があるものはリンク、どちらもない種目は YouTube の検索を開きます。' +
+      '<p class="note exdict-note">種目辞典は部で作った約' + (DICT ? Math.floor(DICT.length / 10) * 10 : 970) + '種目の一覧です。動画は SAVAS「筋トレ辞典」と LIFE FIT「マシンの使い方」。ほかに SmartWorkout の解説ページか、YouTube にあるやり方の動画（できるだけ日本語）があるものは、そのページを開きます。どれもない種目は YouTube の検索を開きます。' +
       (staff ? '部で動画ややり方を決めたい種目は「部の種目として登録」してください（動画は任意）。' : '') + '</p>';
   }
   // ---------- まとめて登録：SAVAS「筋トレ辞典」（自重・ダンベルなど）と LIFE FIT「マシンの使い方」 ----------

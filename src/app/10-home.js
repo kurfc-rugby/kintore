@@ -36,7 +36,7 @@
     if (isNow) h += feedBlock();
     if (S.kind === 'month') h += awardsBlock(cur.rows, pre.rows, p, isNow);
     h += '<a class="to-stats" href="#rank" data-act="to-stats">' + icon('rank') + '<span><b>くわしい分析</b><small>FW対BK・ポジション別・達成率の分布' + (S.kind === 'month' ? '・週ごとの達成' : '') + '</small></span>' + icon('next') + '</a>';
-    h += '<a class="to-stats exl-link" href="#exlist">' + icon('menu') + '<span><b>種目一覧</b><small>約980種目のフォームの動画・やり方を、部位・器具で探す</small></span>' + icon('next') + '</a>';
+    h += '<a class="to-stats exl-link" href="#exlist">' + icon('menu') + '<span><b>種目一覧</b><small>約970種目のフォームの動画・やり方を、部位・器具で探す</small></span>' + icon('next') + '</a>';
     return h;
   }
 

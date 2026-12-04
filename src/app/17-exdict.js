@@ -1,12 +1,14 @@
-  // ===== src/app/17-exdict.js：種目辞典（約980種目・探す・記録の種目選び・種目のページ・辞典にない種目） =====
-  // ---------- 種目辞典（2.29.0）：部の独自の約980種目（media/exdict.json。作り方は dev/exdict-build.js） ----------
-  // 1種目＝日本語名・英語名・別名（略語）・部位・器具・動画（SAVAS・LIFE FIT）・SmartWorkout のページ。
+  // ===== src/app/17-exdict.js：種目辞典（約970種目・探す・記録の種目選び・種目のページ・辞典にない種目） =====
+  // ---------- 種目辞典（2.29.0）：部の独自の約970種目（media/exdict.json。作り方は dev/exdict-build.js） ----------
+  // 1種目＝日本語名・英語名・別名（略語）・部位・器具・動画（SAVAS・LIFE FIT）・SmartWorkout のページ・YouTube のやり方の動画（2.29.0-t8。どれもない種目に。リンクで開くだけ）。
   // 使う所：記録の種目選び（探して選ぶ。なければ自由に入れる）・「種目の動画」（全員が全部見られる）・メニューの「フォーム」・部位ごとのセット数・前回の数字・重さの目安。
   // 「種目の動画」に部で登録した種目（S.data.exercises）があれば、そちらが先（名前→別の書き方→動画の順で、同じ辞典の種目につなぐ）
   let DICT = null, dictLoading = null;
   const EXD_SW = 'https://smartworkout.app/ja/exercise-library/';
   const exdVideoUrl = (k) => (k.slice(0, 3) === 'lf:' ? 'https://www.youtube.com/watch?v=' + k.slice(3) : 'https://www.instagram.com/reel/' + k.slice(3) + '/');
-  /** どちらの動画もない種目：YouTube の検索結果を開くだけ（「種目名 やり方」） */
+  /** 辞典の YouTube の動画（yt＝ID、ショートは shorts/ID）。アプリの中では流さず、YouTube で開く */
+  const exdYtUrl = (y) => 'https://www.youtube.com/' + (y.indexOf('shorts/') === 0 ? y : 'watch?v=' + y);
+  /** 動画も解説もない種目：YouTube の検索結果を開くだけ（「種目名 やり方」） */
   const exdYouTube = (name) => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(name + ' やり方');
   function loadDict() {
     if (DICT) return Promise.resolve(DICT);
@@ -14,7 +16,8 @@
       dictLoading = fetch('media/exdict.json?v=' + VERSION).then((r) => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
         .then((d) => {
           DICT = d.items.map((o) => ({ id: o.id, name: o.n, en: o.e || '', aliases: o.a || [], parts: o.p || [], gear: o.g || [],
-            videos: (o.v || []).map((k) => ({ key: k, vid: k.slice(3), url: exdVideoUrl(k) })), sw: o.sw ? EXD_SW + o.sw : '' }));
+            videos: (o.v || []).map((k) => ({ key: k, vid: k.slice(3), url: exdVideoUrl(k) })), sw: o.sw ? EXD_SW + o.sw : '',
+            yt: o.yt ? exdYtUrl(o.yt) : '', ytEn: o.yl === 'en' }));
           exdAfterLoad();
           return DICT;
         })
@@ -73,7 +76,7 @@
     return {
       key: d ? 'd:' + d.id : 'x:' + r.id, reg: r, dict: d, name: name, en: d ? d.en : '', aliases: aliases,
       parts: r && r.parts && r.parts.length ? r.parts : d ? d.parts : [], gear: r && r.gear && r.gear.length ? r.gear : d ? d.gear : [],
-      videos: videos, sw: d ? d.sw : '', points: (r && r.points) || '', psrc: (r && r.points && r.autoSrc) || '', // psrc：ポイントを動画元の説明で補ったときの出どころ
+      videos: videos, sw: d ? d.sw : '', yt: d ? d.yt : '', ytEn: !!(d && d.ytEn), points: (r && r.points) || '', psrc: (r && r.points && r.autoSrc) || '', // psrc：ポイントを動画元の説明で補ったときの出どころ
       fk: fk, ak: aliases.map(L.exFold), ek: d ? L.exFold(d.en) : ''
     };
   }
@@ -97,10 +100,10 @@
     const m = L.exMatch(ix.match, n);
     return m ? m.e : null;
   }
-  /** メニューの「フォーム」に使う種目（動画か SmartWorkout のページがあるもの）。L.exMatch・exInText の形 */
+  /** メニューの「フォーム」に使う種目（動画か SmartWorkout のページか YouTube の動画があるもの）。L.exMatch・exInText の形 */
   function exMenuList() {
     const ix = exIndex();
-    if (!ix.menu) ix.menu = exEntries().filter((e) => e.videos.length || e.sw).map((e) => ({ id: e.key, name: e.name, aliases: e.aliases, video: e.videos.length ? e.videos[0].url : '', sw: e.sw, gear: e.gear, parts: e.parts }));
+    if (!ix.menu) ix.menu = exEntries().filter((e) => e.videos.length || e.sw || e.yt).map((e) => ({ id: e.key, name: e.name, aliases: e.aliases, video: e.videos.length ? e.videos[0].url : '', sw: e.sw, yt: e.yt, ytEn: e.ytEn, gear: e.gear, parts: e.parts }));
     return ix.menu;
   }
 
@@ -187,7 +190,7 @@
         (e.videos.length ? '<span class="exs-v" aria-label="動画あり">' + icon('play') + '</span>' : '') + '</button></li>').join('') + '</ul>' :
         '<p class="exs-none">' + (DICT ? (q ? '辞典に見つかりません。' : '') : '辞典を読み込んでいます…') + '</p>') +
       (q && !exact ? '<button type="button" class="exs-free" data-act="exs-close">「' + esc(q) + '」のまま入れる<small>辞典にない種目として残します</small></button>' : '') +
-      (!q && !EXS.part ? '<p class="exs-hint">名前・略語（ベンチ、RDL など）を打つか、部位を選ぶと、約' + (DICT ? Math.floor(DICT.length / 10) * 10 : 980) + '種目の辞典から探せます。</p>' : '');
+      (!q && !EXS.part ? '<p class="exs-hint">名前・略語（ベンチ、RDL など）を打つか、部位を選ぶと、約' + (DICT ? Math.floor(DICT.length / 10) * 10 : 970) + '種目の辞典から探せます。</p>' : '');
     EXS.box.hidden = false;
     EXS.input.setAttribute('aria-expanded', 'true');
   }
@@ -228,8 +231,11 @@
     const vs = e.videos;
     return (vs.length ? vs.map((v, i) => '<a class="btn ' + (i ? 'small' : 'primary exgo') + '" href="' + esc(v.url) + '" target="_blank" rel="noopener noreferrer" data-act="ex-play" data-name="' + esc(e.name) + '">' + icon('play') + (i ? '別の動画' + (vs.length > 2 ? i : '') : 'フォームの動画を見る') + '</a>').join('') : '') +
       (e.sw ? '<a class="btn' + (vs.length ? ' small' : ' primary exgo') + ' exsw" href="' + esc(e.sw) + '" target="_blank" rel="noopener noreferrer">' + icon('link') + 'SmartWorkout で見る</a>' : '') +
-      (!vs.length && !e.sw ? '<a class="btn exyt" href="' + esc(exdYouTube(e.name)) + '" target="_blank" rel="noopener noreferrer">' + icon('link') + 'YouTube で探す</a>' : '');
+      (e.yt ? '<a class="btn' + (vs.length || e.sw ? ' small' : ' primary exgo') + ' exytv" href="' + esc(e.yt) + '" target="_blank" rel="noopener noreferrer">' + icon('link') + 'YouTube で見る' + (e.ytEn ? '（英語）' : '') + '</a>' : '') +
+      (!vs.length && !e.sw && !e.yt ? '<a class="btn exyt" href="' + esc(exdYouTube(e.name)) + '" target="_blank" rel="noopener noreferrer">' + icon('link') + 'YouTube で探す</a>' : '');
   }
+  /** 一覧の行の小さい字（動画のない種目）：SmartWorkout の解説／YouTube の動画／動画なし */
+  const exNoVidLabel = (e) => (e.sw ? 'SmartWorkout の解説' : e.yt ? 'YouTube の動画' + (e.ytEn ? '（英語）' : '') : '動画なし（YouTube で探す）');
   function openExEntry(key) {
     const e = exEntryByKey(key);
     if (!e) return;
@@ -242,7 +248,8 @@
       (e.reg ? '<i class="exs-club">部で登録</i>' : '') + '</p>' +
       (e.en ? '<p class="exen">' + esc(e.en) + '</p>' : '') +
       '<div class="exbtns">' + exVideoButtons(e) + '</div>' +
-      (!e.videos.length && !e.sw ? '<p class="hint">この種目はまだ部の動画がないので、YouTube の検索を開きます。</p>' : '') +
+      (!e.videos.length && !e.sw && e.yt ? '<p class="hint exythint">YouTube にある、この種目のやり方の動画です（' + (e.ytEn ? '英語。日本語の動画は見つかりませんでした' : '日本語') + '）。部で作った動画ではありません。</p>' :
+        !e.videos.length && !e.sw ? '<p class="hint">この種目はまだ部の動画がないので、YouTube の検索を開きます。</p>' : '') +
       (points ? '<h3>やり方とポイント</h3><ul class="dots expoints">' + points.split('\n').filter((t) => t.trim()).map((t) => '<li>' + esc(t.trim()) + '</li>').join('') + '</ul>' +
         (psrc ? '<p class="hint exsrc">' + esc(psrc) + 'の説明を短くまとめたものです。</p>' : '') : '') +
       exlMineHtml(e) +
@@ -266,9 +273,9 @@
   function exlRow(e) {
     const c = !e.points && CAT && e.videos.length ? CAT.get(e.videos[0].vid) : null;
     const pts = (e.points || (c ? c.t : '')).split('\n')[0];
-    return '<li><button class="exlib-v" ' + (e.reg ? 'data-act="ex-open" data-id="' + esc(e.reg.id) + '"' : 'data-act="exe-open" data-k="' + esc(e.key) + '"') + '><span class="exlib-play' + (e.videos.length ? '' : e.sw ? ' sw' : ' none') + '">' + icon(e.videos.length ? 'play' : 'link') + '</span><span class="exlib-t"><b>' + esc(e.name) + '</b>' +
+    return '<li><button class="exlib-v" ' + (e.reg ? 'data-act="ex-open" data-id="' + esc(e.reg.id) + '"' : 'data-act="exe-open" data-k="' + esc(e.key) + '"') + '><span class="exlib-play' + (e.videos.length ? '' : e.sw ? ' sw' : e.yt ? ' yt' : ' none') + '">' + icon(e.videos.length ? 'play' : 'link') + '</span><span class="exlib-t"><b>' + esc(e.name) + '</b>' +
       '<span class="exparts">' + e.parts.map((p) => '<i>' + p + '</i>').join('') + gearTag(e.gear) + (e.reg ? '<i class="exs-club">部</i>' : '') + '</span>' +
-      (pts ? '<small>' + esc(pts) + '</small>' : !e.videos.length ? '<small>' + (e.sw ? 'SmartWorkout の解説' : '動画なし（YouTube で探す）') + '</small>' : '') + '</span>' + icon('next') + '</button></li>';
+      (pts ? '<small>' + esc(pts) + '</small>' : !e.videos.length ? '<small>' + exNoVidLabel(e) + '</small>' : '') + '</span>' + icon('next') + '</button></li>';
   }
   function exlHtml() {
     const q = (S.exQ || '').trim(), part = S.exPart || '';
