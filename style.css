@@ -1933,6 +1933,19 @@ html[data-theme="dark"] .bchart.wk-vol rect { fill: #3a2025; }
 .exl-count { margin: 6px 0 4px; font-size: 12px; color: var(--sub); }
 .exl-more { display: block; margin: 10px auto; }
 .exl-more-note, .exdict-note { margin-top: 10px; }
+/* 種目一覧（2.29.0）：器具・並べ替えの行、自分がやった種目の印、行ごとの見出し */
+.exl-link { margin: 4px 0 12px; }
+.view-exlist .fbar + .fbar { margin-top: 6px; }
+.seg.exparts-bar.exl-parts, .seg.exparts-bar.exl-gear { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -12px; padding: 0 12px 2px; -webkit-overflow-scrolling: touch; }
+.exl-parts::-webkit-scrollbar, .exl-gear::-webkit-scrollbar { display: none; }
+.exl-parts button, .exl-gear button { flex: none; white-space: nowrap; }
+.seg.exl-sort { display: flex; flex-wrap: wrap; width: 100%; }
+.seg.exl-sort button { flex: 1 1 auto; }
+.exparts i.exl-mine { display: inline-flex; align-items: center; gap: 2px; background: var(--done-tint); color: var(--done); }
+.exparts i.exl-mine .ic { width: 10px; height: 10px; }
+.exparts i.exl-menu { background: var(--soft); color: var(--sub); }
+.exl-row { position: sticky; top: calc(var(--top-h) + var(--safe-t)); z-index: 2; margin: 0; padding: 8px 2px 4px; background: var(--ground); }
+.exl-myrec { margin: 4px 0 10px; font-size: 14px; }
 .exen { margin: -2px 0 8px; font-size: 12px; color: var(--sub); }
 .exbtns { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
 .exbtns .exgo { flex: 1 1 100%; justify-content: center; }

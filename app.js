@@ -952,6 +952,7 @@
     if (isNow) h += feedBlock();
     if (S.kind === 'month') h += awardsBlock(cur.rows, pre.rows, p, isNow);
     h += '<a class="to-stats" href="#rank" data-act="to-stats">' + icon('rank') + '<span><b>くわしい分析</b><small>FW対BK・ポジション別・達成率の分布' + (S.kind === 'month' ? '・週ごとの達成' : '') + '</small></span>' + icon('next') + '</a>';
+    h += '<a class="to-stats exl-link" href="#exlist">' + icon('menu') + '<span><b>種目一覧</b><small>約980種目のフォームの動画・やり方を、部位・器具で探す</small></span>' + icon('next') + '</a>';
     return h;
   }
 
@@ -2060,6 +2061,7 @@
         miss.map((n) => '<button class="chip-btn" data-act="ex-new" data-v="' + esc(n) + '">' + icon('plus') + esc(n) + '</button>').join('') + '</div></details>';
       h += exUnknownHtml();
     }
+    h += '<a class="to-stats exl-link" href="#exlist">' + icon('menu') + '<span><b>種目一覧</b><small>約' + (DICT ? Math.floor(DICT.length / 10) * 10 : 980) + '種目を部位・器具で絞って、並べ替えて見る</small></span>' + icon('next') + '</a>';
     // 探す・部位で絞る（部位の数は、部で登録した種目＋辞典）
     const ex = DICT ? exEntries() : exList().map((x) => exEntry(x, null));
     const count = {}; ex.forEach((x) => x.parts.forEach((p) => { count[p] = (count[p] || 0) + 1; }));
@@ -3427,7 +3429,7 @@
   function exdAfterLoad() {
     if (EXS) exsRender();
     if (WK && $('#sheet-root form[data-form="workout"]')) wkLive();
-    if (!$('#sheet-root').innerHTML && S.data && ['menus', 'member'].indexOf(S.route.name) >= 0) render();
+    if (!$('#sheet-root').innerHTML && S.data && ['menus', 'member', 'exlist'].indexOf(S.route.name) >= 0) render();
   }
 
   // ---- 同じ種目かどうか ----
@@ -3646,6 +3648,7 @@
       (!e.videos.length && !e.sw ? '<p class="hint">この種目はまだ部の動画がないので、YouTube の検索を開きます。</p>' : '') +
       (points ? '<h3>やり方とポイント</h3><ul class="dots expoints">' + points.split('\n').filter((t) => t.trim()).map((t) => '<li>' + esc(t.trim()) + '</li>').join('') + '</ul>' +
         (psrc ? '<p class="hint exsrc">' + esc(psrc) + 'の説明を短くまとめたものです。</p>' : '') : '') +
+      exlMineHtml(e) +
       (e.aliases.length ? '<h3>別の書き方・略語</h3><p>' + e.aliases.map(esc).join('、') + '</p>' : '') +
       (menus.length ? '<h3>この種目が入っているメニュー</h3><ul class="exmenus">' + menus.map((w) => '<li><button data-act="menu-open" data-id="' + w.id + '">' + mdw(w.date) + '<b>' + esc(w.title) + '</b></button></li>').join('') + '</ul>' : '') +
       (can('menu') ? '<div class="actions">' + (e.reg ? '<button class="btn" data-act="ex-edit" data-id="' + e.reg.id + '">編集</button>' :
@@ -3733,6 +3736,166 @@
         S.data.exercises = r.exercises; EXN = null; closeSheet(); render(); toast('「' + x.name + '」の別の書き方に「' + name + '」を足しました');
       } catch (err) { sheetError(err.message); }
     });
+  }
+  // ===== src/app/18-exlist.js：種目一覧（2.29.0）。種目辞典の約980種目＋部で登録した種目を、探す・部位・器具で絞る・並べ替える。自分がやった種目に印 =====
+  // 開く所：ホームのいちばん下・メニューの「種目の動画」の上。種目を押すと、種目のページ（17-exdict.js の openExEntry）
+  // 並べ替え：名前順（行ごとの見出し）・部のメニューによく出る順（S.data.menus）・自分がよくやる順（自分のやったメニュー。本人と幹部だけが見られるので、自分のだけ）
+  S.exl = { q: '', part: '', gear: '', sort: store.get('exlSort', 'name'), n: 100, from: '#home' };
+  /** 器具の絞り方：辞典の器具の名前をまとめる（ベンチ・椅子・台は「ほかの器具の補助」なので、絞るときは見ない） */
+  const EXL_GEAR = [
+    ['none', '器具なし', (g) => !g.some((x) => EXL_MAIN.indexOf(x) >= 0 || EXL_OTHER(x))],
+    ['ダンベル', 'ダンベル', (g) => g.indexOf('ダンベル') >= 0],
+    ['バーベル', 'バーベル', (g) => g.some((x) => ['バーベル', 'EZバー', 'トラップバー'].indexOf(x) >= 0)],
+    ['マシン', 'マシン', (g) => g.some((x) => ['マシン', 'スミスマシン'].indexOf(x) >= 0)],
+    ['ケーブル', 'ケーブル', (g) => g.indexOf('ケーブル') >= 0],
+    ['ケトルベル', 'ケトルベル', (g) => g.indexOf('ケトルベル') >= 0],
+    ['チューブ', 'チューブ', (g) => g.indexOf('チューブ') >= 0],
+    ['鉄棒', '鉄棒', (g) => g.indexOf('鉄棒') >= 0],
+    ['other', 'そのほか', (g) => g.some(EXL_OTHER)]
+  ];
+  const EXL_MAIN = ['ダンベル', 'バーベル', 'EZバー', 'トラップバー', 'マシン', 'スミスマシン', 'ケーブル', 'ケトルベル', 'チューブ', '鉄棒'];
+  const EXL_AID = ['ベンチ', '椅子', '台', 'テーブル', 'タオル']; // これだけなら「器具なし」に入れる（自重の種目の補助）
+  const EXL_OTHER = (x) => EXL_MAIN.indexOf(x) < 0 && EXL_AID.indexOf(x) < 0;
+  const EXL_SORT = [['name', '名前順'], ['menu', 'メニューによく出る順'], ['mine', '自分がよくやる順']];
+  const exlGearOk = (e, gk) => { const f = EXL_GEAR.find((x) => x[0] === gk); return !f || f[2](e.gear || []); };
+  const exlMineOn = () => { const m = me(); return !!m && m.perm !== 'guest' && wkCanSee(m.id); };
+
+  // ---- 自分がやった種目（日数・最後の日・いちばん重い／多い回）。自分のやったメニューから。種目の同じさは exCanonKey ----
+  let EXL_MINE = null;
+  function exlMine() {
+    if (!exlMineOn()) return null;
+    const list = S.wk[me().id];
+    if (!Array.isArray(list)) return null;
+    if (EXL_MINE && EXL_MINE.list === list && EXL_MINE.dict === DICT && EXL_MINE.reg === exList()) return EXL_MINE.map;
+    const map = new Map();
+    list.forEach((x) => {
+      const seen = new Set();
+      (x.items || []).forEach((it) => {
+        if (!it || !it.n) return;
+        const k = exCanonKey(it.n);
+        let o = map.get(k);
+        if (!o) { o = { days: 0, last: '', best: null }; map.set(k, o); }
+        if (!seen.has(k)) { seen.add(k); o.days++; if (x.d > o.last) o.last = x.d; }
+        const c = wkCand(it);
+        if (c && wkBetter(c, o.best)) o.best = c;
+      });
+    });
+    EXL_MINE = { list: list, dict: DICT, reg: exList(), map: map };
+    return map;
+  }
+  /** 部のメニュー（S.data.menus）に出てきた回数（種目のキー → 回数） */
+  let EXL_MENU = null;
+  function exlMenuCount() {
+    const menus = (S.data && S.data.menus) || [];
+    if (EXL_MENU && EXL_MENU.menus === menus && EXL_MENU.dict === DICT && EXL_MENU.reg === exList()) return EXL_MENU.map;
+    const lib = exEntries().map((e) => ({ id: e.key, name: e.name, aliases: e.aliases })), map = new Map();
+    menus.forEach((w) => { L.exInText(lib, w.content || '').forEach((x) => map.set(x.id, (map.get(x.id) || 0) + 1)); });
+    EXL_MENU = { menus: menus, dict: DICT, reg: exList(), map: map };
+    return map;
+  }
+  /** 「80kg×5回」「12回」 */
+  const exlBestText = (b) => !b ? '' : b.w !== null ? b.w + 'kg' + (b.r ? '×' + b.r + '回' : '') : b.r ? b.r + '回' : '';
+
+  // ---- 名前順の見出し（ア行・カ行…）。カタカナ・ひらがな以外（英字・漢字）は「そのほか」で最後 ----
+  const EXL_ROWS = ['ア', 'カ', 'サ', 'タ', 'ナ', 'ハ', 'マ', 'ヤ', 'ラ', 'ワ'];
+  const exlColl = (typeof Intl !== 'undefined' && Intl.Collator) ? new Intl.Collator('ja') : null;
+  function exlRowOf(name) {
+    let c = String(name || '').normalize('NFD').charAt(0);
+    const cp = c.charCodeAt(0);
+    if (cp >= 0x3041 && cp <= 0x3096) c = String.fromCharCode(cp + 0x60); // ひらがな → カタカナ
+    const k = c.charCodeAt(0);
+    if (!(k >= 0x30A1 && k <= 0x30F4)) return EXL_ROWS.length; // そのほか
+    let i = 0;
+    while (i + 1 < EXL_ROWS.length && k >= EXL_ROWS[i + 1].charCodeAt(0)) i++;
+    return i;
+  }
+  const exlRowName = (i) => (i < EXL_ROWS.length ? EXL_ROWS[i] + '行' : 'そのほか（英字・漢字）');
+
+  /** 絞った種目（探す文字・部位・器具）。数は「絞ったあと」 */
+  function exlFiltered(withQ) {
+    const x = S.exl, q = withQ ? x.q.trim() : '';
+    let list = q ? exSearch(q, x.part, null) : exEntries().filter((e) => !x.part || e.parts.indexOf(x.part) >= 0);
+    if (x.gear) list = list.filter((e) => exlGearOk(e, x.gear));
+    return list;
+  }
+  function exlSorted() {
+    const x = S.exl, q = x.q.trim(), list = exlFiltered(true).slice();
+    const mine = exlMine(), menu = x.sort === 'menu' ? exlMenuCount() : null;
+    const byName = (a, b) => (exlColl ? exlColl.compare(a.name, b.name) : a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+    if (x.sort === 'mine' && mine) {
+      const v = (e) => (mine.get(e.key) || {}).days || 0;
+      list.sort((a, b) => v(b) - v(a) || (q ? 0 : byName(a, b)));
+    } else if (x.sort === 'menu') {
+      const v = (e) => menu.get(e.key) || 0;
+      list.sort((a, b) => v(b) - v(a) || (q ? 0 : byName(a, b)));
+    } else if (!q) {
+      list.forEach((e) => { e._row = exlRowOf(e.name); });
+      list.sort((a, b) => a._row - b._row || byName(a, b));
+    } // 名前順で探しているときは、探す順（合うものが先）のまま
+    return list;
+  }
+  function exlRowHtml(e, mine, menu) {
+    const c = !e.points && CAT && e.videos.length ? CAT.get(e.videos[0].vid) : null;
+    const pts = (e.points || (c ? c.t : '')).split('\n')[0];
+    const my = mine && mine.get(e.key), mc = menu ? menu.get(e.key) || 0 : 0;
+    return '<li' + (my ? ' class="exl-did"' : '') + '><button class="exlib-v" ' + (e.reg ? 'data-act="ex-open" data-id="' + esc(e.reg.id) + '"' : 'data-act="exe-open" data-k="' + esc(e.key) + '"') + '>' +
+      '<span class="exlib-play' + (e.videos.length ? '' : e.sw ? ' sw' : ' none') + '">' + icon(e.videos.length ? 'play' : 'link') + '</span><span class="exlib-t"><b>' + esc(e.name) + '</b>' +
+      '<span class="exparts">' + e.parts.map((p) => '<i>' + p + '</i>').join('') + gearTag(e.gear) + (e.reg ? '<i class="exs-club">部</i>' : '') +
+      (my ? '<i class="exl-mine" title="自分が記録した日数">' + icon('check') + my.days + '日</i>' : '') + (mc ? '<i class="exl-menu">メニュー' + mc + '回</i>' : '') + '</span>' +
+      (pts ? '<small>' + esc(pts) + '</small>' : !e.videos.length ? '<small>' + (e.sw ? 'SmartWorkout の解説' : '動画なし（YouTube で探す）') + '</small>' : '') + '</span>' + icon('next') + '</button></li>';
+  }
+  function exlListHtml() {
+    if (!DICT) return '<p class="empty small">種目辞典を読み込んでいます…</p>';
+    const x = S.exl, q = x.q.trim(), list = exlSorted();
+    const mine = exlMine(), menu = x.sort === 'menu' ? exlMenuCount() : null;
+    if (!list.length) return '<p class="empty small">' + (q ? '見つかりません。別の書き方（例：ベンチ→ベンチプレス、RDL）でも探せます。' : 'この組み合わせの種目はありません。') + '</p>';
+    const head = (x.sort === 'mine' && mine ? (() => { const n = list.filter((e) => mine.has(e.key)).length; return n ? '・やった種目 ' + n : ''; })() : '');
+    let h = '<p class="exl-count">' + list.length + '種目' + (q ? '（「' + esc(q) + '」）' : '') + head + '</p>';
+    const grouped = x.sort === 'name' && !q, shown = list.slice(0, x.n);
+    if (grouped) {
+      let cur = -1, open = false;
+      shown.forEach((e) => {
+        if (e._row !== cur) { if (open) h += '</ul>'; cur = e._row; h += '<h3 class="sub3 exl-row">' + exlRowName(cur) + '</h3><ul class="exlib">'; open = true; }
+        h += exlRowHtml(e, mine, menu);
+      });
+      if (open) h += '</ul>';
+    } else h += '<ul class="exlib">' + shown.map((e) => exlRowHtml(e, mine, menu)).join('') + '</ul>';
+    if (list.length > x.n) h += '<button type="button" class="btn small exl-more" data-act="exl2-more">もっと見る（あと' + (list.length - x.n) + '）</button>';
+    if (x.sort === 'mine' && !mine) h = (exlMineOn() ? '<p class="note">' + (S.wkErr[me().id] ? '自分の記録を読み込めませんでした。通信を確かめて、開き直してください。' : '自分の記録を読み込んでいます…') + '</p>' : '') + h;
+    return h;
+  }
+  function exl2Render() { const el = $('#exl2'); if (el) el.innerHTML = exlListHtml(); }
+
+  function vExList() {
+    if (!DICT) loadDict();
+    if (!CAT) loadCat();
+    if (exlMineOn() && !Array.isArray(S.wk[me().id]) && S.wk[me().id] !== 'loading' && !S.wkErr[me().id]) {
+      loadWk(me().id).then(() => { if (S.route.name === 'exlist' && !$('#sheet-root').innerHTML) exl2Render(); });
+    }
+    const x = S.exl, back = x.from && x.from !== '#exlist' ? x.from : '#home';
+    if (x.sort === 'mine' && !exlMineOn()) x.sort = 'name';
+    let h = '<div class="sub-h"><a class="ibtn" href="' + esc(back) + '" aria-label="戻る">' + icon('back') + '</a><h1>種目一覧</h1></div>';
+    if (!DICT) return h + emptyState('menu', '種目辞典を読み込んでいます', '');
+    const all = exEntries();
+    h += '<p class="note is-top">部で作った種目辞典の ' + all.length + ' 種目です。押すと、フォームの動画・やり方・この種目が入っているメニュー' + (exlMineOn() ? '・自分の記録' : '') + 'が見られます。</p>';
+    h += '<div class="fbar exq-bar"><input type="search" class="search exl-q" data-act-input="exl2-q" value="' + esc(x.q) + '" placeholder="種目名・略語で探す（例：ベンチ、RDL、懸垂）" aria-label="種目を探す"></div>';
+    // 部位の数は器具で絞ったあと、器具の数は部位で絞ったあと（探す文字は数に入れない）
+    const byGear = all.filter((e) => !x.gear || exlGearOk(e, x.gear)), byPart = all.filter((e) => !x.part || e.parts.indexOf(x.part) >= 0);
+    const pc = {}; byGear.forEach((e) => e.parts.forEach((p) => { pc[p] = (pc[p] || 0) + 1; }));
+    h += '<div class="fbar"><div class="seg small exparts-bar exl-parts" role="group" aria-label="部位で絞る"><button data-act="exl2-part" data-v="" aria-pressed="' + !x.part + '">部位：すべて</button>' +
+      EX_PARTS.filter((p) => pc[p] || x.part === p).map((p) => '<button data-act="exl2-part" data-v="' + p + '" aria-pressed="' + (x.part === p) + '">' + p + '<small>' + (pc[p] || 0) + '</small></button>').join('') + '</div></div>';
+    h += '<div class="fbar"><div class="seg small exparts-bar exl-gear" role="group" aria-label="器具で絞る"><button data-act="exl2-gear" data-v="" aria-pressed="' + !x.gear + '">器具：すべて</button>' +
+      EXL_GEAR.map((g) => { const n = byPart.filter((e) => g[2](e.gear || [])).length; return n || x.gear === g[0] ? '<button data-act="exl2-gear" data-v="' + g[0] + '" aria-pressed="' + (x.gear === g[0]) + '">' + g[1] + '<small>' + n + '</small></button>' : ''; }).join('') + '</div></div>';
+    h += '<div class="fbar"><div class="seg small exl-sort" role="group" aria-label="並べ替え">' +
+      EXL_SORT.filter((s) => s[0] !== 'mine' || exlMineOn()).map((s) => '<button data-act="exl2-sort" data-v="' + s[0] + '" aria-pressed="' + (x.sort === s[0]) + '">' + s[1] + '</button>').join('') + '</div></div>';
+    return h + '<div id="exl2">' + exlListHtml() + '</div>' +
+      '<p class="note exdict-note">動画は SAVAS「筋トレ辞典」と LIFE FIT「マシンの使い方」、ほかに SmartWorkout の解説ページ（外のサイト）があるものはリンク、どちらもない種目は YouTube の検索を開きます。「メニューによく出る順」は、アプリに入っている部のメニューで数えます。</p>';
+  }
+  /** 種目のページの「自分の記録」（本人だけ。記録がなければ出さない） */
+  function exlMineHtml(e) {
+    const mine = exlMine(), my = mine && mine.get(e.key);
+    if (!my) return '';
+    return '<h3>自分の記録</h3><p class="exl-myrec">' + my.days + '日' + (my.last ? '・最後 ' + mdw(my.last) + '（' + wkAgoText(my.last) + '）' : '') + (my.best ? '・いちばん ' + esc(exlBestText(my.best)) : '') + '</p>';
   }
   // ===== src/app/20-guide.js：使い方ガイド・はじめのガイド・ツアー・はじめの設定 =====
   // ---------- 使い方（くわしいガイド） ----------
@@ -3865,7 +4028,7 @@
         '<li>フォームの動画・やり方とポイント・応援スタンプ・画面の案内は、これまでどおり使えます</li></ul>'] :
       ['new', 'all', '新しくなったところ', '画面の案内・フォーム動画・やり方とポイント',
         '<ul class="dots"><li><b>画面で案内</b>：実際の画面の上で、場所を光らせて使い方を案内します。この「使い方ガイド」の上の<b>「画面で案内を見る」</b>から、立場ごとに見られます</li>' +
-        '<li><b>フォームの動画</b>：メニューの種目の横の<b>「フォーム」</b>で、アプリの中で動画が流れます。「メニュー」→<b>「種目の動画」</b>で部位別にも探せます</li>' +
+        '<li><b>フォームの動画</b>：メニューの種目の横の<b>「フォーム」</b>で、アプリの中で動画が流れます。「メニュー」→<b>「種目の動画」</b>で部位別にも探せます。ホームのいちばん下の<b>「種目一覧」</b>なら、器具でも絞れます</li>' +
         '<li><b>やり方とポイント</b>：種目を押すと、動画と一緒に短い説明が出ます（SAVAS・LIFE FIT の説明をまとめたもの）</li>' +
         '<li><b>マシンの動画</b>：ジムのマシン37台の使い方の動画を登録できるようになりました（主将・副主将）</li>' +
         '<li><b>器具の目印</b>：ダンベル・ベンチなどを使う種目に目印。目印がなければ自重でできます</li>' +
@@ -3935,7 +4098,8 @@
       ['exvideo', 'all', '種目のフォーム動画', '部位別に探す・やり方とポイント・登録（主将・副主将）',
         '<ul class="dots"><li>メニューを開くと、動画のある種目の行に <b>' + icon('play') + 'フォーム</b> ボタンがあります。押すと<b>アプリの中で</b>動画が流れます（Instagram・YouTube。ほかのサイトの動画はそのサイトで開きます）</li>' +
         '<li>器具（ダンベル・バーベル・ケトルベル・チューブ・ベンチ・椅子など）を使う種目には <span class="gear">' + icon('menu') + 'ダンベル</span> のような目印が付きます。目印がなければ自重でできます</li>' +
-        '<li>「メニュー」→ <b>「種目の動画」</b>で、<b>部位別</b>（胸・肩・背中・腕・腹・脚・尻・首・全身）に探せます。種目を押すと、動画・<b>やり方とポイント</b>・その種目が入っている今後のメニューが見られます。SAVAS・マシンの動画から登録した種目には、動画元の説明を短くまとめたものが最初から入っています</li></ul>' +
+        '<li>「メニュー」→ <b>「種目の動画」</b>で、<b>部位別</b>（胸・肩・背中・腕・腹・脚・尻・首・全身）に探せます。種目を押すと、動画・<b>やり方とポイント</b>・その種目が入っている今後のメニューが見られます。SAVAS・マシンの動画から登録した種目には、動画元の説明を短くまとめたものが最初から入っています</li>' +
+        '<li><b>「種目一覧」</b>（ホームのいちばん下・「種目の動画」の上）：種目辞典の約980種目を、<b>部位・器具</b>で絞ったり、<b>名前順・メニューによく出る順・自分がよくやる順</b>に並べたりできます。自分が記録したことのある種目には、記録した日数の印が付きます。種目のページには<b>自分の記録</b>（日数・最後の日・いちばん重い回）も出ます</li></ul>' +
         '<h4>登録する（主将・副主将・管理者）</h4>' +
         steps(['「メニュー」→ <b>「種目の動画」</b>→ <b>「SAVASの動画から選ぶ」</b>で、明治 SAVAS「筋トレ辞典」の動画（365本）からまとめて登録できます。同じ名前で別の動画があるものは「②」「③」が付いています。部のメニューに出てくる種目は最初から選んであります', 'ジムのマシン（チェストプレス・ラットプルダウン・レッグプレス・ハックスクワットなど37台）は <b>「マシンの動画から選ぶ」</b>で、LIFE FIT「マシンの使い方」の動画と、やり方とポイントをまとめて登録できます', '1つずつ入れるときは <b>「種目の動画を登録」</b>（「動画がまだない種目」を押すと名前が入ります）', '種目名・動画のURL・<b>部位</b>・<b>器具</b>・<b>やり方とポイント</b>（1行に1つ）を入れて保存。「SQ」などの <b>別の書き方</b> も入れておくと、その書き方のメニューにも出ます']) +
         tip('1回登録すれば、その種目が入っているメニュー（これまで・これからの全部、型も）に出ます。メニューの「トレーニング内容」で、行の頭が種目名になっていれば合います（「スクワット 5×5」もOK）。')],
@@ -4833,7 +4997,7 @@
   // ===== src/app/30-render.js：全体の描画（render） =====
   // ---------- 全体の描画 ----------
   const NAV = [['home', 'ホーム', 'home'], ['rank', 'ランキング', 'rank'], ['record', '記録', 'check'], ['cal', 'カレンダー', 'cal'], ['menus', 'メニュー', 'menu'], ['members', '部員', 'users']];
-  const TITLE = { clips: '動画', home: 'ホーム', rank: 'ランキング', record: '実施記録', cal: 'カレンダー', menus: 'メニュー', members: '部員', member: '部員', settings: '設定', logs: '操作履歴', archive: 'これまでのメニュー', help: '使い方', feedback: '要望・不具合' };
+  const TITLE = { clips: '動画', home: 'ホーム', rank: 'ランキング', record: '実施記録', cal: 'カレンダー', menus: 'メニュー', members: '部員', member: '部員', settings: '設定', exlist: '種目一覧', logs: '操作履歴', archive: 'これまでのメニュー', help: '使い方', feedback: '要望・不具合' };
   // 長い画面名は、狭いときに区切りの所で2行にする（切れて「これまでの…」にならないように：B-006）
   const TITLE_WRAP = { archive: 'これまでの<wbr>メニュー', feedback: '要望・<wbr>不具合' };
   /** 保存した時刻を「今日 10:36」「11/16 21:05」の形に */
@@ -4843,7 +5007,7 @@
   }
   function shell(inner) {
     const r = S.route.name, m = me(), hint = m ? null : navHint(); // 確かめている間は、前回の並びのまま（B-011）
-    const navOn = r === 'member' ? 'members' : (r === 'logs' || r === 'help' || r === 'feedback') ? 'settings' : r === 'archive' ? 'menus' : r;
+    const navOn = r === 'member' ? 'members' : (r === 'logs' || r === 'help' || r === 'feedback') ? 'settings' : r === 'archive' ? 'menus' : r === 'exlist' ? (/^#menus/.test(S.exl.from || '') ? 'menus' : 'home') : r;
     const shoot = loginAll() && (m ? !!mePlayer() : !!(hint && hint.player));
     const canRec = m ? can('record') : !!(hint && (hint.perm === 'admin' || hint.perm === 'manager'));
     // 選手は真ん中が「撮る」。記録もつける人（選手でもある管理者・マネージャー）は「記録」も残す（「撮る」を真ん中に）
@@ -4901,7 +5065,7 @@
     if (S.data.locked) { app.innerHTML = lockedView(); return; }
     if (S.data.needLogin) { app.innerHTML = loginView(); document.title = 'ログイン｜KURFC 筋トレ'; return; }
     const r = S.route;
-    const fn = { clips: vClips, home: vHome, rank: vRank, cal: vCal, menus: vMenus, members: vMembers, record: vRecord, settings: vSettings, logs: vLogs, archive: vArchive, help: vHelp, feedback: vFeedback };
+    const fn = { clips: vClips, home: vHome, rank: vRank, cal: vCal, menus: vMenus, members: vMembers, record: vRecord, settings: vSettings, logs: vLogs, archive: vArchive, help: vHelp, feedback: vFeedback, exlist: vExList };
     app.innerHTML = shell(r.name === 'member' ? vMember(r.arg) : (fn[r.name] || vHome)());
     document.title = (TITLE[r.name] ? TITLE[r.name] + '｜' : '') + 'KURFC 筋トレ';
     const entering = S.enter !== false;
@@ -6123,7 +6287,7 @@
     return { name: h[0] || 'home', arg: h[1] ? decodeURIComponent(h[1]) : '' };
   }
   // 詳細の画面（一覧から進む先）。深さで「進む・戻る」の動きを決める
-  const DEPTH = { member: 1, logs: 1, archive: 1, help: 1, feedback: 1 };
+  const DEPTH = { member: 1, logs: 1, archive: 1, help: 1, feedback: 1, exlist: 1 };
   function onHash() {
     // 案内の途中にスマホの「戻る」などで画面が変わったら、「閉じる」と同じにする
     if (TOUR && TOUR.hash != null && (location.hash.replace(/^#?$/, '#home') !== (TOUR.hash || '#home'))) { const t = TOUR; t.from = location.hash || '#home'; endTour(false); return; }
@@ -6134,6 +6298,7 @@
     if (next.name !== 'logs') S.logs = null;
     if (next.name !== 'archive') S.archive = null;
     if (next.name !== 'feedback') S.fb = null;
+    if (next.name === 'exlist' && prev.name !== 'exlist') { S.exl.from = prevHash || '#home'; S.exl.n = 100; } // 種目一覧の「戻る」は開いた画面へ
     const newSection = prevHash.split('/')[0] !== location.hash.split('/')[0];
     const da = DEPTH[prev.name] || 0, db = DEPTH[next.name] || 0;
     const kind = prev.name === next.name ? 'swap' : db > da ? 'push' : db < da ? 'pop' : 'tab';
@@ -6461,6 +6626,11 @@
     },
     'exd-reg': (el) => exdRegister(el.dataset.k),
     'exl-more': () => { EXL_N += 100; exlRender(); },
+    // 種目一覧（2.29.0）：部位・器具で絞る（押し直すと「すべて」）・並べ替え・もっと見る
+    'exl2-part': (el) => { S.exl.part = S.exl.part === el.dataset.v ? '' : el.dataset.v; S.exl.n = 100; render(); },
+    'exl2-gear': (el) => { S.exl.gear = S.exl.gear === el.dataset.v ? '' : el.dataset.v; S.exl.n = 100; render(); },
+    'exl2-sort': (el) => { if (S.exl.sort === el.dataset.v) return; S.exl.sort = el.dataset.v; S.exl.n = 100; store.set('exlSort', S.exl.sort); render(); },
+    'exl2-more': () => { S.exl.n += 200; exl2Render(); },
     'exn-open': (el) => openExUnknown(el.dataset.v),
     'exn-alias': (el) => exnAlias(el, el.dataset.k),
     'sv-open': (el) => openSavas(el.dataset.v),
@@ -7079,13 +7249,14 @@
       updateTargetHint(); updateExHint();
     }
   });
-  let archTimer = 0, exqTimer = 0;
+  let archTimer = 0, exqTimer = 0, exl2Timer = 0;
   document.addEventListener('input', (ev) => {
     const t = ev.target;
     if (t.name === 'content' && t.form && (t.form.dataset.form === 'menu' || t.form.dataset.form === 'template')) updateExHint();
     if (t.dataset && t.dataset.actInput === 'sv-q' && SV) { SV.q = t.value; svRender(); }
     if (t.dataset && t.dataset.actInput === 'ex-q') { clearTimeout(exqTimer); exqTimer = setTimeout(() => { S.exQ = t.value; EXL_N = 60; exlRender(); }, 120); }
     if (t.dataset && t.dataset.actInput === 'exn-q' && EXN) { EXN.q = t.value; exnRender(); }
+    if (t.dataset && t.dataset.actInput === 'exl2-q') { clearTimeout(exl2Timer); exl2Timer = setTimeout(() => { S.exl.q = t.value; S.exl.n = 100; exl2Render(); }, 120); }
     if (t.dataset && t.dataset.actInput === 'arch-q') {
       clearTimeout(archTimer);
       archTimer = setTimeout(() => { if (!S.archive || S.route.name !== 'archive') return; S.archive.q = t.value; render(); const el = $('.search'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 250);
