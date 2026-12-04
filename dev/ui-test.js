@@ -103,7 +103,7 @@ async function guideOverflow(pg) {
   // 週の初めは同率が多く、表彰台の代わりに順位の一覧になることがある（日付で変わる）
   const homePod = await count('.podium .jersey');
   ok(homePod >= 1 || await count('main .block .rlist') === 1, 'ランキング上位がジャージ（背番号＝順位）で出る（同率が多い日は一覧）');
-  ok(await count('.pitch') === 0 && await count('.versus') === 0 && await count('.to-stats') === 1, 'ホームは「いま」だけ（分析はランキングの「分析」へ。ホームにはその入口）');
+  ok(await count('.pitch') === 0 && await count('.versus') === 0 && await count('.to-stats[href="#rank"]') === 1 && await count('.to-stats.exl-link') === 1, 'ホームは「いま」だけ（分析はランキングの「分析」へ。ホームにはその入口と、種目一覧の入口）');
   ok(await count('.voice') <= 1 && await count('.mvp') === 0 && await count('.mvp-line') === 0, '「連続がピンチ」などは「声をかけたい人」にまとまる（MVPの行は出さない）');
   ok((homePod ? await count('main .block .rlist') === 0 : true) && await count('.board-cell') === 1, 'ホームのランキングは表彰台だけ。大きな数字は「実施回数」と「週3回の達成率」の2つ');
   ok(await count('main .note') === 0, 'ホームに説明文を出さない（使い方ガイドへ）');

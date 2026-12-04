@@ -1089,6 +1089,61 @@ async function guideOverflow(pg) {
     ok(await ot.p.locator('[data-act="member-tab"][data-v="wk"]').count() === 0 && await ot.p.locator('[data-act="member-tab"]').count() === 3, 'ほかの選手には、森さんの「やった種目」のタブは出ない');
     await ot.p.evaluate(() => { location.hash = '#home'; }); await ot.p.waitForTimeout(800);
     ok(await ot.p.locator('.wk-prs').count() === 0, '選手のホームには「自己ベストを更新した人」は出ない');
+    // 2.29.0 種目一覧：ホームのいちばん下から開く。探す・部位・器具で絞る・並べ替え（名前順・メニューによく出る順・自分がよくやる順）・自分がやった種目の印
+    {
+      await P.evaluate(() => { location.hash = '#home'; }); await P.waitForTimeout(600);
+      ok(await P.locator('#main .exl-link[href="#exlist"]').count() === 1, 'ホームのいちばん下に「種目一覧」');
+      await P.click('#main .exl-link'); await P.waitForSelector('#exl2 .exlib li', { timeout: 8000 }).catch(() => {});
+      const rows = async () => (await P.locator('#exl2 .exlib-t > b').allInnerTexts()).map((t) => t.trim());
+      const cnt = async () => +((await P.locator('#exl2 .exl-count').innerText().catch(() => '')).match(/^(\d+)種目/) || [0, 0])[1];
+      const n0 = await cnt();
+      ok(await P.evaluate(() => location.hash) === '#exlist' && /種目一覧/.test(await P.locator('.sub-h h1').innerText()) && n0 >= 975 && await P.locator('#exl2 .exlib li').count() === 100,
+        '種目一覧が開く（' + n0 + '種目。はじめは100まで）');
+      const heads = await P.locator('#exl2 .exl-row').allInnerTexts();
+      ok(heads[0] === 'ア行' && heads.length >= 2, '名前順は「ア行」から行ごとの見出し（' + heads.slice(0, 3).join('・') + '）');
+      ok(await P.locator('.exl-sort [data-v="mine"]').count() === 1, '選手には「自分がよくやる順」がある');
+      await P.click('.exl-sort [data-v="mine"]'); await P.waitForSelector('#exl2 .exl-mine', { timeout: 6000 }).catch(() => {});
+      let r = await rows();
+      const top = await P.locator('#exl2 .exlib li').first().innerText();
+      ok(r[0] === 'ベンチプレス' && /\d+日/.test(top) && await P.locator('#exl2 .exlib li').first().locator('.exl-mine').count() === 1 && /やった種目 \d+/.test(await P.locator('#exl2 .exl-count').innerText()),
+        '「自分がよくやる順」：いちばん上はベンチプレスで、やった日数の印（' + r.slice(0, 3).join('・') + '／' + top.replace(/\s+/g, ' ').slice(0, 40) + '）');
+      ok(await P.evaluate(() => Object.keys(localStorage).some((k) => /exlSort$/.test(k) && /mine/.test(localStorage.getItem(k)))), '並べ替えは、次に開いたときも同じ（このスマホに残す）');
+      await shot(P, '55-exlist-mine');
+      await P.click('.exl-sort [data-v="name"]'); await P.waitForTimeout(200);
+      await P.click('.exl-gear [data-v="バーベル"]'); await P.waitForTimeout(250);
+      const nb = await cnt(), gears = await P.locator('#exl2 .exlib li .gear').allInnerTexts();
+      ok(nb > 50 && nb < n0 && gears.length === await P.locator('#exl2 .exlib li').count() && gears.every((t) => /バーベル|EZバー|トラップバー/.test(t)), '器具（バーベル）で絞る：' + nb + '種目。どれもバーベルを使う');
+      await P.click('.exl-parts [data-v="胸"]'); await P.waitForTimeout(250);
+      const nc = await cnt(), parts = await P.locator('#exl2 .exlib li .exparts').allInnerTexts();
+      ok(nc > 5 && nc < nb && parts.every((t) => /胸/.test(t)), '部位（胸）と器具（バーベル）を両方で絞る：' + nc + '種目');
+      await P.click('.exl-gear [data-v="none"]'); await P.waitForTimeout(250);
+      const nn = await cnt(), r2 = await rows();
+      ok(nn > 5 && await P.locator('#exl2 .exlib li .gear').evaluateAll((els) => els.every((e) => !/ダンベル|バーベル|マシン|ケーブル|ケトルベル|チューブ|鉄棒/.test(e.textContent))) && r2.indexOf('プッシュアップ') >= 0,
+        '器具なし（自重）の胸：' + nn + '種目（プッシュアップなど）');
+      await P.click('.exl-gear [data-v="none"]'); await P.click('.exl-parts [data-v="胸"]'); await P.waitForTimeout(250);
+      ok(await cnt() === n0, '押し直すと「すべて」に戻る');
+      await P.fill('.exl-q', 'rdl'); await P.waitForTimeout(400);
+      r = await rows();
+      ok(r[0] === 'ルーマニアンデッドリフト' && await P.locator('#exl2 .exl-row').count() === 0, '探す（rdl）：いちばん上はルーマニアンデッドリフト。探しているときは見出しなし');
+      await P.click('.exl-sort [data-v="menu"]'); await P.fill('.exl-q', ''); await P.waitForTimeout(400);
+      ok(await P.locator('#exl2 .exlib li').first().locator('.exl-menu').count() === 1, '「メニューによく出る順」：いちばん上の種目に「メニュー○回」');
+      await P.click('.exl-sort [data-v="name"]'); await P.fill('.exl-q', 'ベンチプレス'); await P.waitForTimeout(400);
+      await P.locator('#exl2 .exlib-v').first().click(); await P.waitForSelector('.sheet .exl-myrec', { timeout: 4000 }).catch(() => {});
+      const my = await P.locator('.sheet .exl-myrec').innerText().catch(() => '');
+      ok(/^\d+日・最後 /.test(my) && /いちばん 87\.5kg×\d+回/.test(my), '種目のページに「自分の記録」（' + my + '）');
+      await shot(P, '56-exlist-entry');
+      await P.click('.sheet .xbtn'); await P.waitForTimeout(300);
+      await P.fill('.exl-q', ''); await P.waitForTimeout(300);
+      await P.click('.sub-h .ibtn'); await P.waitForTimeout(500);
+      ok(await P.evaluate(() => location.hash) === '#home', '「戻る」で開いた画面（ホーム）へ');
+      await P.evaluate(() => { location.hash = '#menus'; }); await P.waitForTimeout(500);
+      await P.click('[data-act="menu-tab"][data-v="exercises"]'); await P.waitForTimeout(400);
+      await P.click('#main .exl-link'); await P.waitForTimeout(600);
+      ok(await P.evaluate(() => location.hash) === '#exlist' && await P.locator('.nav a.on[href="#menus"]').count() === 1, 'メニューの「種目の動画」からも開ける（下のタブはメニューのまま）');
+      await shot(P, '57-exlist-name');
+      await P.click('.sub-h .ibtn'); await P.waitForTimeout(500);
+      ok(/^#menus/.test(await P.evaluate(() => location.hash)), '「戻る」でメニューへ');
+    }
     // 消す（2回押す）
     await P.evaluate(() => { location.hash = '#home'; }); await P.waitForTimeout(500);
     await P.click('.home-clips .wk-cta'); await P.waitForSelector('form[data-form="workout"]');
