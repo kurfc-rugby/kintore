@@ -13,18 +13,18 @@
 スミスマシンショルダープレス | Smith Machine Shoulder Press | スミスショルダープレス | 肩,腕 | スミスマシン,ベンチ |  | shoulders/smith-shoulder-press
 ケトルベルショルダープレス | Kettlebell Shoulder Press | KBショルダープレス,KBショルダープレス（2アーム） | 肩 | ケトルベル | sv:KBショルダープレス(2アーム)
 ワンアームケトルベルプレス | Single-Arm Kettlebell Press | KBショルダープレス（1アーム）,KBワンアームプレス | 肩 | ケトルベル | sv:KBショルダープレス(1アーム) | shoulders/one-arm-kettlebell-overhead-press
-ケトルベルボトムアッププレス | Kettlebell Bottoms-Up Press | ボトムアッププレス | 肩 | ケトルベル |
+ケトルベルボトムアッププレス | Kettlebell Bottoms-Up Press | ボトムアッププレス | 肩 | ケトルベル |  |  | ja:https://www.youtube.com/watch?v=dFQcgm-t6T0
 ランドマインプレス | Landmine Press |  | 肩,胸 | ランドマイン |  | shoulders/landmine-press
 ハーフニーリングランドマインプレス | Half-Kneeling Landmine Press | 片膝ランドマインプレス | 肩,腹 | ランドマイン |  | shoulders/one-arm-landmine-half-kneeling-shoulder-press
 Zプレス | Z Press |  | 肩,腹 | バーベル |  | shoulders/barbell-z-press
-ブラッドフォードプレス | Bradford Press | | 肩 | バーベル |
+ブラッドフォードプレス | Bradford Press |  | 肩 | バーベル |  |  | en:https://www.youtube.com/watch?v=sUOs8v6IzEg
 チューブショルダープレス | Band Shoulder Press |  | 肩 | チューブ |  | shoulders/band-shoulder-press
 カール&プレス | Curl to Press | | 肩,腕 | ダンベル,ベンチ | sv:カール&プレス
 パイクプッシュアップ | Pike Push-Up |  | 肩,腕 | 椅子 | sv:パイクプッシュアップ | shoulders/pike-push-up-on-bench
 ハンドスタンドプッシュアップ | Handstand Push-Up | 逆立ち腕立て,HSPU | 肩,腕 |  |  | shoulders/handstand-push-up
 フロアスライドプッシュアップ | Floor Slide Push-Up | | 肩,胸 | | sv:フロアスライドプッシュアップ
 ハンドスタンドホールド | Handstand Hold | 逆立ち,倒立 | 肩,腹 |  |  | shoulders/handstand-hold
-ウォールウォーク | Wall Walk | | 肩,腹 | |
+ウォールウォーク | Wall Walk |  | 肩,腹 |  |  |  | ja:https://www.youtube.com/watch?v=PV-P9rf61GQ
 # ---- サイドレイズ ----
 サイドレイズ | Dumbbell Lateral Raise | ラテラルレイズ,ダンベルサイドレイズ,ダンベルラテラルレイズ | 肩 | ダンベル | sv:ラテラルレイズ | shoulders/dumbbell-lateral-raise
 ワンアームサイドレイズ | Single-Arm Lateral Raise | ラテラルレイズ（1アーム）,片手サイドレイズ | 肩 | ダンベル | sv:ラテラルレイズ(1アーム) | shoulders/one-arm-dumbbell-lateral-raise
@@ -67,7 +67,7 @@ Zプレス | Z Press |  | 肩,腹 | バーベル |  | shoulders/barbell-z-press
 # ---- そのほか ----
 キューバンプレス | Cuban Press |  | 肩 | ダンベル |  | shoulders/standing-cuban-press
 ケトルベルハロ | Kettlebell Halo | ハロ | 肩 | ケトルベル |  | shoulders/kettlebell-around-the-head-rotation
-オーバーヘッドキャリー | Overhead Carry | ウェイターウォーク | 肩,腹 | ケトルベル |
+オーバーヘッドキャリー | Overhead Carry | ウェイターウォーク | 肩,腹 | ケトルベル |  |  | en:https://www.youtube.com/watch?v=irHsyV3FrB8
 # ---- ローテーターカフ ----
 エクスターナルローテーション | Side-Lying Dumbbell External Rotation | ダンベルエクスターナルローテーション,外旋 | 肩 | ダンベル,ベンチ | sv:エクスターナルローテーション
 チューブエクスターナルローテーション | Band External Rotation | チューブ外旋 | 肩 | チューブ | sv:エクスターナルローテーション②
@@ -82,21 +82,21 @@ Zプレス | Z Press |  | 肩,腹 | バーベル |  | shoulders/barbell-z-press
 セラタスパンチ | Band Serratus Punch | セラタスアンテリア | 胸,肩 | チューブ | sv:セラタスアンテリア
 # ---- 追加：バリエーション ----
 ニュートラルグリップダンベルショルダープレス | Neutral-Grip Dumbbell Shoulder Press |  | 肩,腕 | ダンベル,ベンチ |  | shoulders/seated-shoulder-press-neutral-grip
-ケトルベルプッシュプレス | Kettlebell Push Press | | 肩,脚 | ケトルベル |
-ダンベルZプレス | Dumbbell Z Press | | 肩,腹 | ダンベル |
-マシンショルダープレス（アイソラテラル） | Iso-Lateral Shoulder Press | | 肩,腕 | マシン |
+ケトルベルプッシュプレス | Kettlebell Push Press |  | 肩,脚 | ケトルベル |  |  | en:https://www.youtube.com/watch?v=UZ5x0hBYYtM
+ダンベルZプレス | Dumbbell Z Press |  | 肩,腹 | ダンベル |  |  | en:https://www.youtube.com/watch?v=LYLlIFRh0F8
+マシンショルダープレス（アイソラテラル） | Iso-Lateral Shoulder Press |  | 肩,腕 | マシン |  |  | ja:https://www.youtube.com/watch?v=SfAZyXD6M98
 ケーブルYレイズ | Cable Y Raise |  | 肩 | ケーブル |  | shoulders/cable-y-raise
-インクラインYレイズ | Incline Dumbbell Y Raise | | 肩,背中 | ダンベル,ベンチ |
-ビハインドバックケーブルサイドレイズ | Behind-the-Back Cable Lateral Raise | | 肩 | ケーブル |
-6ウェイレイズ | 6-Way Shoulder Raise | | 肩 | ダンベル |
-ハンマーグリップフロントレイズ | Hammer-Grip Front Raise | | 肩 | ダンベル |
-チューブフロントレイズ | Band Front Raise | | 肩 | チューブ |
-ハンドスタンドウォーク | Handstand Walk | 逆立ち歩き | 肩,腹 | |
-ケトルベルアーノルドプレス | Kettlebell Arnold Press | | 肩 | ケトルベル |
-ケーブルショルダープレス | Cable Shoulder Press | | 肩,腕 | ケーブル |
-ダンベルオーバーヘッドキャリー | Dumbbell Overhead Carry | | 肩,腹 | ダンベル |
-ケトルベルフィギュアエイト | Kettlebell Figure Eight | | 全身 | ケトルベル |
+インクラインYレイズ | Incline Dumbbell Y Raise |  | 肩,背中 | ダンベル,ベンチ |  |  | en:https://www.youtube.com/watch?v=U7Pdw5wFGh0
+ビハインドバックケーブルサイドレイズ | Behind-the-Back Cable Lateral Raise |  | 肩 | ケーブル |  |  | en:https://www.youtube.com/watch?v=pFACLhcjeps
+6ウェイレイズ | 6-Way Shoulder Raise |  | 肩 | ダンベル |  |  | en:https://www.youtube.com/watch?v=pZyc0kVIjOw
+ハンマーグリップフロントレイズ | Hammer-Grip Front Raise |  | 肩 | ダンベル |  |  | en:https://www.youtube.com/watch?v=DLu3NyUAjy4
+チューブフロントレイズ | Band Front Raise |  | 肩 | チューブ |  |  | ja:https://www.youtube.com/watch?v=aNcfyViqmzo
+ハンドスタンドウォーク | Handstand Walk | 逆立ち歩き | 肩,腹 |  |  |  | ja:https://www.youtube.com/watch?v=TeC-ZeMAlIs
+ケトルベルアーノルドプレス | Kettlebell Arnold Press |  | 肩 | ケトルベル |  |  | en:https://www.youtube.com/watch?v=N-CRk7aexBs
+ケーブルショルダープレス | Cable Shoulder Press |  | 肩,腕 | ケーブル |  |  | ja:https://www.youtube.com/watch?v=F_cspw-u_yo
+ダンベルオーバーヘッドキャリー | Dumbbell Overhead Carry |  | 肩,腹 | ダンベル |  |  | en:https://www.youtube.com/watch?v=u2zEzUeOI-o
+ケトルベルフィギュアエイト | Kettlebell Figure Eight |  | 全身 | ケトルベル |  |  | en:https://www.youtube.com/watch?v=r7MoAw95LCc
 ハーフニーリングダンベルプレス | Half-Kneeling Dumbbell Press |  | 肩,腹 | ダンベル |  | shoulders/dumbbell-half-kneeling-shoulder-press
-スカプションレイズ | Dumbbell Scaption Raise | | 肩 | ダンベル |
-プレートハロ | Plate Halo | | 肩 | プレート |
-ケトルベルシーソープレス | Kettlebell See-Saw Press | | 肩 | ケトルベル |
+スカプションレイズ | Dumbbell Scaption Raise |  | 肩 | ダンベル |  |  | en:https://www.youtube.com/watch?v=cdtRNPCqQA4
+プレートハロ | Plate Halo |  | 肩 | プレート |  |  | ja:https://www.youtube.com/watch?v=PZGEbIEJbho
+ケトルベルシーソープレス | Kettlebell See-Saw Press |  | 肩 | ケトルベル |  |  | en:https://www.youtube.com/watch?v=U7zru_zkHDM

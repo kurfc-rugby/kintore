@@ -7,12 +7,12 @@ EZバーカール | EZ-Bar Curl |  | 腕 | EZバー |  | biceps/ez-bar-biceps-cu
 ナローグリップバーベルカール | Close-Grip Barbell Curl | ナローグリップカール | 腕 | バーベル |  | biceps/close-grip-biceps-curl
 ドラッグカール | Barbell Drag Curl | バーベルドラッグカール | 腕 | バーベル | sv:バーベルドラッグカール | biceps/barbell-drag-curl
 21カール | 21s Curl | 21s | 腕 | バーベル | sv:21カール
-チートカール | Cheat Curl | | 腕 | バーベル |
+チートカール | Cheat Curl |  | 腕 | バーベル |  |  | ja:https://www.youtube.com/watch?v=NS2Djy34VBM
 リバースカール | Barbell Reverse Curl | バーベルリバースカール | 腕 | バーベル | sv:リバースカール
 EZバーリバースカール | EZ-Bar Reverse Curl |  | 腕 | EZバー |  | forearms/ez-bar-reverse-grip-biceps-curl
 プリーチャーカール | Barbell Preacher Curl | プリチャーカール,プリチャーベンチカール,スコットカール,アームカールベンチ | 腕 | バーベル,ベンチ | sv:プリチャーベンチカール,lf:アームカールベンチ | biceps/barbell-preacher-curl
 EZバープリーチャーカール | EZ-Bar Preacher Curl |  | 腕 | EZバー,ベンチ |  | biceps/ez-bar-preacher-curl
-スパイダーバーベルカール | Barbell Spider Curl | | 腕 | バーベル,ベンチ |
+スパイダーバーベルカール | Barbell Spider Curl |  | 腕 | バーベル,ベンチ |  |  | ja:https://www.youtube.com/watch?v=uLK5YciR5ks
 # ---- 上腕二頭筋：ダンベル ----
 ダンベルカール | Dumbbell Curl | ダンベルアームカール,DBカール | 腕 | ダンベル | sv:ダンベルアームカール | biceps/dumbbell-biceps-curl
 オルタネイトダンベルカール | Alternating Dumbbell Curl | オルタネイトカール | 腕 | ダンベル |  | biceps/alternate-biceps-curl
@@ -90,31 +90,29 @@ JMプレス | JM Press |  | 腕 | バーベル,ベンチ |  | triceps/jm-press
 ウルナフレクション | Ulnar Deviation | | 腕 | ダンベル | sv:ウルナフレクション
 スピネーション&プロネーション | Forearm Supination and Pronation | 回内回外 | 腕 | ダンベル,ベンチ | sv:スピネーション&プロネーション
 リストローラー | Wrist Roller |  | 腕 | ロープ,プレート |  | forearms/wrist-roller
-プレートピンチ | Plate Pinch | ピンチグリップ | 腕 | プレート |
+プレートピンチ | Plate Pinch | ピンチグリップ | 腕 | プレート |  |  | en:https://www.youtube.com/watch?v=LARw21BBiDk
 デッドハング | Dead Hang | ぶら下がり | 腕,背中 | 鉄棒 |  | forearms/dead-hang
-タオル懸垂 | Towel Pull-Up | タオルプルアップ | 腕,背中 | 鉄棒,タオル |
-タオルハング | Towel Hang | | 腕 | 鉄棒,タオル |
-ハンドグリッパー | Hand Gripper | ハンドグリップ,握力 | 腕 | |
-バーベルホールド | Barbell Static Hold | スタティックホールド | 腕 | バーベル |
+タオル懸垂 | Towel Pull-Up | タオルプルアップ | 腕,背中 | 鉄棒,タオル |  |  | ja:https://www.youtube.com/watch?v=dll3RPQmEIM
+タオルハング | Towel Hang |  | 腕 | 鉄棒,タオル |  |  | ja:https://www.youtube.com/watch?v=NkHyO1obE_0
+ハンドグリッパー | Hand Gripper | ハンドグリップ,握力 | 腕 |  |  |  | ja:https://www.youtube.com/watch?v=3gkdPzhGnZU
+バーベルホールド | Barbell Static Hold | スタティックホールド | 腕 | バーベル |  |  | en:https://www.youtube.com/watch?v=5SGElpFU6MQ
 # ---- 追加：バリエーション ----
 インクラインケーブルカール | Incline Cable Curl |  | 腕 | ケーブル,ベンチ |  | biceps/incline-cable-curl
-オーバーヘッドケーブルカール | Overhead Cable Curl | | 腕 | ケーブル |
+オーバーヘッドケーブルカール | Overhead Cable Curl | ダブルバイセップスケーブルカール | 腕 | ケーブル |  |  | ja:https://www.youtube.com/watch?v=rVbVtCHQJuE
 ライイングケーブルカール | Lying Cable Curl |  | 腕 | ケーブル |  | biceps/lying-cable-biceps-curl
-ケーブルコンセントレーションカール | Cable Concentration Curl | | 腕 | ケーブル |
+ケーブルコンセントレーションカール | Cable Concentration Curl |  | 腕 | ケーブル |  |  | en:https://www.youtube.com/watch?v=aQIXjt7O2N8
 マシンプリーチャーカール | Machine Preacher Curl |  | 腕 | マシン |  | biceps/machine-preacher-curl
-プリーチャーハンマーカール | Preacher Hammer Curl | | 腕 | ダンベル,ベンチ |
+プリーチャーハンマーカール | Preacher Hammer Curl |  | 腕 | ダンベル,ベンチ |  |  | en:https://www.youtube.com/watch?v=DqybS6IV9s4
 ゴブレットカール | Goblet Curl |  | 腕 | ダンベル |  | biceps/single-dumbbell-curl
-プレートカール | Plate Curl | | 腕 | プレート |
+プレートカール | Plate Curl |  | 腕 | プレート |  |  | en:https://www.youtube.com/watch?v=Rayg2GQz_bU
 ケーブルライイングエクステンション | Cable Lying Triceps Extension | ケーブルスカルクラッシャー | 腕 | ケーブル,ベンチ |  | triceps/lying-cable-skull-crusher
-デクラインスカルクラッシャー | Decline Skull Crusher | | 腕 | バーベル,ベンチ |
-ローリングダンベルエクステンション | Rolling Dumbbell Triceps Extension | | 腕 | ダンベル,ベンチ |
+デクラインスカルクラッシャー | Decline Skull Crusher |  | 腕 | バーベル,ベンチ |  |  | en:https://www.youtube.com/watch?v=VNPV9ExmkJc
+ローリングダンベルエクステンション | Rolling Dumbbell Triceps Extension |  | 腕 | ダンベル,ベンチ |  |  | en:https://www.youtube.com/watch?v=sIhCchwrkq4
 シングルアームケーブルオーバーヘッドエクステンション | Single-Arm Cable Overhead Extension |  | 腕 | ケーブル |  | triceps/one-arm-katana-triceps-overhead-extension
 クロスボディケーブルエクステンション | Cross-Body Cable Triceps Extension |  | 腕 | ケーブル |  | triceps/one-arm-cable-cross-body-triceps-extension
 加重ベンチディップス | Weighted Bench Dip |  | 腕 | ベンチ,プレート |  | triceps/weighted-bench-dips
-ケトルベルオーバーヘッドエクステンション | Kettlebell Overhead Triceps Extension | | 腕 | ケトルベル |
-ファーマーズホールド | Farmer's Hold | | 腕 | ダンベル |
-ファットグリップホールド | Fat Grip Hold | | 腕 | ダンベル |
+ケトルベルオーバーヘッドエクステンション | Kettlebell Overhead Triceps Extension |  | 腕 | ケトルベル |  |  | en:https://www.youtube.com/watch?v=bQOEK9NTTWQ
+ファーマーズホールド | Farmer's Hold | ファットグリップホールド | 腕 | ダンベル |  |  | en:https://www.youtube.com/shorts/_69HX08E1aI
 Vバープレスダウン | V-Bar Triceps Pushdown | Vハンドルプレスダウン | 腕 | ケーブル |  | triceps/triceps-pushdown-v-bar
-ダブルバイセップスケーブルカール | Double Cable Biceps Curl | | 腕 | ケーブル |
 スミスマシンJMプレス | Smith Machine JM Press |  | 腕 | スミスマシン,ベンチ |  | triceps/jm-press-on-smith
 スタンディングダンベルフレンチプレス | Standing Dumbbell Overhead Extension |  | 腕 | ダンベル |  | triceps/standing-one-dumbbell-french-press

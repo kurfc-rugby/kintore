@@ -2,39 +2,39 @@
 
 # ---- 首 ----
 ネックフレクション | Plate Neck Flexion | ネックフレクション（プレート）,首の前屈 | 首 | プレート,ベンチ |  | back/neck-curl
-ネックエクステンション | Plate Neck Extension | ネックエクステンション（プレート） | 首 | プレート,ベンチ |
-サイドネックフレクション | Lying Lateral Neck Flexion | ネックラテラルフレクション | 首 | プレート,ベンチ |
-ネックハーネスエクステンション | Neck Harness Extension | ネックハーネス | 首 | プレート |
-ネックブリッジ | Wrestler's Bridge | レスラーブリッジ,首ブリッジ | 首 | |
-フロントネックブリッジ | Front Neck Bridge | | 首 | |
-ネックマシン | 4-Way Neck Machine | 4ウェイネック | 首 | マシン |
-チューブネックフレクション | Band Neck Flexion | | 首 | チューブ |
-チューブネックエクステンション | Band Neck Extension | | 首 | チューブ |
-チューブサイドネックフレクション | Band Lateral Neck Flexion | | 首 | チューブ |
-アイソメトリックネック（前） | Isometric Neck Flexion | ネックアイソメトリック | 首 | |
-アイソメトリックネック（後ろ） | Isometric Neck Extension | | 首 | |
-アイソメトリックネック（横） | Isometric Lateral Neck Hold | | 首 | |
-パートナーネック | Partner Manual Neck Resistance | マニュアルネック | 首 | |
+ネックエクステンション | Plate Neck Extension | ネックエクステンション（プレート） | 首 | プレート,ベンチ |  |  | en:https://www.youtube.com/watch?v=hYqVUHC-GhE
+サイドネックフレクション | Lying Lateral Neck Flexion | ネックラテラルフレクション | 首 | プレート,ベンチ |  |  | en:https://www.youtube.com/watch?v=kydwdUTpmBE
+ネックハーネスエクステンション | Neck Harness Extension | ネックハーネス | 首 | プレート |  |  | en:https://www.youtube.com/watch?v=7GVI8iYUQNY
+ネックブリッジ | Wrestler's Bridge | レスラーブリッジ,首ブリッジ | 首 |  |  |  | ja:https://www.youtube.com/watch?v=snxnhmVj9Fc
+フロントネックブリッジ | Front Neck Bridge |  | 首 |  |  |  | en:https://www.youtube.com/watch?v=z4q61jwvQDo
+ネックマシン | 4-Way Neck Machine | 4ウェイネック | 首 | マシン |  |  | en:https://www.youtube.com/watch?v=4SfJZoy_1vA
+チューブネックフレクション | Band Neck Flexion |  | 首 | チューブ |  |  | en:https://www.youtube.com/watch?v=hoe1nXLHtKI
+チューブネックエクステンション | Band Neck Extension |  | 首 | チューブ |  |  | en:https://www.youtube.com/watch?v=5Lb7zMK3r4U
+チューブサイドネックフレクション | Band Lateral Neck Flexion |  | 首 | チューブ |  |  | en:https://www.youtube.com/watch?v=YA9BB3kGAPs
+アイソメトリックネック（前） | Isometric Neck Flexion | ネックアイソメトリック | 首 |  |  |  | ja:https://www.youtube.com/watch?v=Rwn0bu1YhSU
+アイソメトリックネック（後ろ） | Isometric Neck Extension |  | 首 |  |  |  | ja:https://www.youtube.com/shorts/F5WrkBkwRdw
+アイソメトリックネック（横） | Isometric Lateral Neck Hold |  | 首 |  |  |  | en:https://www.youtube.com/watch?v=OXDTBMXXHVo
+パートナーネック | Partner Manual Neck Resistance | マニュアルネック,タオルネックレジスタンス | 首 |  |  |  | en:https://www.youtube.com/watch?v=p4kSyZ2Rfwc
 # ---- ウエイトリフティング ----
 パワークリーン | Power Clean | ハイクリーン,クリーン | 全身 | バーベル |  | legs/power-clean
 ハングパワークリーン | Hang Power Clean | ハングクリーン,ハングハイクリーン | 全身 | バーベル |  | legs/hang-power-clean
 スクワットクリーン | Squat Clean | フルクリーン | 全身 | バーベル |  | legs/clean-squat
-クリーンプル | Clean Pull | | 全身 | バーベル |
-ハイプル | Clean High Pull | クリーンハイプル | 全身 | バーベル |
-マッスルクリーン | Muscle Clean | | 全身 | バーベル |
-パワースナッチ | Power Snatch | | 全身 | バーベル |
-ハングパワースナッチ | Hang Power Snatch | ハングスナッチ | 全身 | バーベル |
+クリーンプル | Clean Pull |  | 全身 | バーベル |  |  | en:https://www.youtube.com/watch?v=ABV0FNniw9Y
+ハイプル | Clean High Pull | クリーンハイプル | 全身 | バーベル |  |  | ja:https://www.youtube.com/watch?v=bScNIek5a24
+マッスルクリーン | Muscle Clean |  | 全身 | バーベル |  |  | en:https://www.youtube.com/watch?v=0uTo1JUT4KY
+パワースナッチ | Power Snatch |  | 全身 | バーベル |  |  | ja:https://www.youtube.com/watch?v=nlAmEm4AegA
+ハングパワースナッチ | Hang Power Snatch | ハングスナッチ | 全身 | バーベル |  |  | ja:https://www.youtube.com/watch?v=JzLkniPgR_o
 スナッチ | Squat Snatch | フルスナッチ | 全身 | バーベル |  | legs/snatch
 スナッチプル | Snatch Pull |  | 全身 | バーベル |  | legs/snatch-pull
-スナッチハイプル | Snatch High Pull | | 全身 | バーベル |
+スナッチハイプル | Snatch High Pull |  | 全身 | バーベル |  |  | en:https://www.youtube.com/watch?v=9WRp0a5hcb0
 クリーン&ジャーク | Clean and Jerk | C&J | 全身 | バーベル |  | legs/clean-and-jerk
 プッシュプレス | Push Press |  | 肩,脚 | バーベル |  | legs/barbell-push-press
-プッシュジャーク | Push Jerk | ジャーク | 全身 | バーベル |
-スプリットジャーク | Split Jerk | | 全身 | バーベル |
+プッシュジャーク | Push Jerk | ジャーク | 全身 | バーベル |  |  | ja:https://www.youtube.com/watch?v=-dyKJK8I1Dc
+スプリットジャーク | Split Jerk |  | 全身 | バーベル |  |  | ja:https://www.youtube.com/watch?v=dZshrqDUVJI
 スラスター | Barbell Thruster | スクワットプッシュプレス | 全身 | バーベル | sv:スクワットプッシュプレス② | legs/barbell-thruster
 ダンベルスラスター | Dumbbell Thruster | ダンベルスクワットプッシュプレス | 全身 | ダンベル | sv:スクワットプッシュプレス
 ダンベルスナッチ | Dumbbell Snatch | ワンアームダンベルスナッチ | 全身 | ダンベル |  | shoulders/dumbbell-snatch
-ダンベルクリーン | Dumbbell Clean | ダンベルハングクリーン | 全身 | ダンベル |
+ダンベルクリーン | Dumbbell Clean | ダンベルハングクリーン | 全身 | ダンベル |  |  | ja:https://www.youtube.com/watch?v=1fA6cAiRXMk
 ダンベルクリーン&プレス | Dumbbell Clean and Press |  | 全身 | ダンベル |  | shoulders/dumbbell-clean-and-press
 ダンベルプッシュプレス | Dumbbell Push Press |  | 肩,脚 | ダンベル |  | shoulders/dumbbell-push-press
 ケトルベルクリーン | Single-Arm Kettlebell Clean | KBワンアームクリーン,KBクリーン | 全身 | ケトルベル | sv:KBワンアームクリーン | legs/kettelbell-clean
@@ -43,35 +43,35 @@
 ケトルベルワンアームスラスター | Single-Arm Kettlebell Thruster | KBワンアームスラスター | 全身 | ケトルベル | sv:KBワンアームスラスター
 ケトルベルスクワットトゥアップライトロウ | Kettlebell Squat to Upright Row | KBスクワットtoアップライトロウ | 全身 | ケトルベル | sv:KBスクワットtoアップライトロウ
 ターキッシュゲットアップ | Turkish Get-Up | TGU | 全身 | ケトルベル |  | shoulders/turkish-get-up
-ランドマインスラスター | Landmine Thruster | | 全身 | ランドマイン |
-ランドマインクリーン&プレス | Landmine Clean and Press | | 全身 | ランドマイン |
+ランドマインスラスター | Landmine Thruster |  | 全身 | ランドマイン |  |  | en:https://www.youtube.com/watch?v=jLvQenjeus8
+ランドマインクリーン&プレス | Landmine Clean and Press |  | 全身 | ランドマイン |  |  | en:https://www.youtube.com/watch?v=SaPWHa-F0BM
 # ---- 自重・コンディショニング ----
 バーピー | Burpee |  | 全身 |  |  | legs/burpee
 バーピージャンプ | Burpee Jump | | 全身 | | sv:バーピージャンプ
 ジャンピングジャック | Jumping Jack |  | 全身 |  | sv:ジャンピングジャック | legs/jumping-jacks
-マンメーカー | Man Maker | | 全身 | ダンベル |
-ベアクロール | Bear Crawl | | 全身 | |
-クラブウォーク | Crab Walk | | 全身 | |
+マンメーカー | Man Maker |  | 全身 | ダンベル |  |  | en:https://www.youtube.com/watch?v=ni2jUhihLuw
+ベアクロール | Bear Crawl |  | 全身 |  |  |  | en:https://www.youtube.com/watch?v=8ZKAaoZ_jZo
+クラブウォーク | Crab Walk |  | 全身 |  |  |  | ja:https://www.youtube.com/watch?v=xbmKlo4VZHI
 メディシンボールスラム | Medicine Ball Slam | ボールスラム | 全身 | メディシンボール |  | shoulders/medicine-ball-slam
-オーバーヘッドメディシンボールスロー | Overhead Medicine Ball Throw | | 全身 | メディシンボール |
-ウォールボール | Wall Ball | メディシンボールスクワットスロー | 全身 | メディシンボール |
-バトルロープ | Battle Rope Waves | | 全身 | ロープ |
+オーバーヘッドメディシンボールスロー | Overhead Medicine Ball Throw |  | 全身 | メディシンボール |  |  | ja:https://www.youtube.com/watch?v=IKW6DLdE7EU
+ウォールボール | Wall Ball | メディシンボールスクワットスロー | 全身 | メディシンボール |  |  | ja:https://www.youtube.com/watch?v=YVwckKQzMjI
+バトルロープ | Battle Rope Waves |  | 全身 | ロープ |  |  | ja:https://www.youtube.com/watch?v=HnIj0ou48Tg
 縄跳び | Jump Rope | なわとび | 全身 | ロープ |  | legs/jump-rope
-スプリント | Sprint | ダッシュ | 全身 | |
-シャトルラン | Shuttle Run | | 全身 | |
+スプリント | Sprint | ダッシュ | 全身 |  |  |  | ja:https://www.youtube.com/watch?v=ua6wOe69seo
+シャトルラン | Shuttle Run |  | 全身 |  |  |  | ja:https://www.youtube.com/watch?v=Ts2BUu90RGk
 ランニング | Running | ジョグ,ジョギング | 全身 |  |  | legs/running
 # ---- キャリー・ストロングマン・ラグビー ----
 ファーマーズウォーク | Farmer's Walk | ファーマーズキャリー,ファーマーズ | 全身 | ダンベル | sv:ファーマーズウォーク | forearms/farmer-walk
-トラップバーキャリー | Trap Bar Carry | | 全身 | トラップバー |
-ケトルベルラックキャリー | Kettlebell Front Rack Carry | フロントラックキャリー | 全身 | ケトルベル |
-サンドバッグキャリー | Sandbag Carry | | 全身 | サンドバッグ |
-サンドバッグクリーン | Sandbag Clean | | 全身 | サンドバッグ |
-サンドバッグショルダー | Sandbag to Shoulder | | 全身 | サンドバッグ |
+トラップバーキャリー | Trap Bar Carry |  | 全身 | トラップバー |  |  | en:https://www.youtube.com/watch?v=h0OuKzT7FXk
+ケトルベルラックキャリー | Kettlebell Front Rack Carry | フロントラックキャリー | 全身 | ケトルベル |  |  | en:https://www.youtube.com/watch?v=CJ-F_Xg9fJY
+サンドバッグキャリー | Sandbag Carry |  | 全身 | サンドバッグ |  |  | en:https://www.youtube.com/watch?v=HYTgV6CnBqQ
+サンドバッグクリーン | Sandbag Clean |  | 全身 | サンドバッグ |  |  | en:https://www.youtube.com/watch?v=CrWyAfq0DuY
+サンドバッグショルダー | Sandbag to Shoulder |  | 全身 | サンドバッグ |  |  | en:https://www.youtube.com/watch?v=r-4fKCC3RiU
 スレッドプッシュ | Sled Push | プロウラープッシュ | 全身 | スレッド |  | legs/prowler-sled
-スレッドプル | Sled Pull | スレッドドラッグ | 全身 | スレッド |
-バックワードスレッドドラッグ | Backward Sled Drag | | 脚 | スレッド |
-タイヤフリップ | Tire Flip | | 全身 | タイヤ |
-スレッジハンマー | Sledgehammer Tire Slam | ハンマースラム | 全身 | タイヤ |
+スレッドプル | Sled Pull | スレッドドラッグ | 全身 | スレッド |  |  | en:https://www.youtube.com/watch?v=t081dogLJsU
+バックワードスレッドドラッグ | Backward Sled Drag |  | 脚 | スレッド |  |  | en:https://www.youtube.com/watch?v=jSTKNX3WflE
+タイヤフリップ | Tire Flip |  | 全身 | タイヤ |  |  | ja:https://www.youtube.com/watch?v=SVl0nOILZhM
+スレッジハンマー | Sledgehammer Tire Slam | ハンマースラム | 全身 | タイヤ |  |  | ja:https://www.youtube.com/watch?v=4Uo4UCEwc3w
 スクラムマシン | Scrum Machine Push | スクラムマシンプッシュ | 全身 | マシン |
 # ---- 有酸素マシン ----
 トレッドミル | Treadmill | ランニングマシン | 全身 | マシン | lf:トレッドミル | legs/treadmill-run
@@ -82,41 +82,40 @@
 エアバイク | Assault Air Bike | アサルトバイク | 全身 | マシン |  | abs/air-bike
 スキーエルゴ | Ski Ergometer |  | 全身 | マシン |  | back/ski-ergometer
 # ---- 追加：首 ----
-タオルネックレジスタンス | Towel Neck Resistance | | 首 | タオル |
-チューブネックローテーション | Band Neck Rotation | | 首 | チューブ |
-バランスボールネックホールド | Stability Ball Neck Hold | | 首 | バランスボール |
+チューブネックローテーション | Band Neck Rotation |  | 首 | チューブ |  |  | en:https://www.youtube.com/watch?v=9P4cf3OOzsI
+バランスボールネックホールド | Stability Ball Neck Hold |  | 首 | バランスボール |  |  | en:https://www.youtube.com/watch?v=SkhCk_-bXp4
 # ---- 追加：全身 ----
-ケトルベルハイプル | Kettlebell High Pull | | 全身 | ケトルベル |
-ジャンプシュラッグ | Jump Shrug | | 全身 | バーベル |
-ハングスクワットクリーン | Hang Squat Clean | | 全身 | バーベル |
-クリーンデッドリフト | Clean Deadlift | | 背中,脚,尻 | バーベル |
-スナッチバランス | Snatch Balance | | 全身 | バーベル |
-メディシンボールバックスロー | Medicine Ball Backward Throw | | 全身 | メディシンボール |
-ゴブレットキャリー | Goblet Carry | | 全身 | ケトルベル |
-ヨークキャリー | Yoke Carry | | 全身 | マシン |
-ログプレス | Log Press | | 肩,全身 | バーベル |
-アトラスストーン | Atlas Stone | | 全身 | サンドバッグ |
-サンドバッグスロー | Sandbag Throw | | 全身 | サンドバッグ |
-ハンドオーバーハンドスレッドプル | Hand-Over-Hand Sled Pull | ロープスレッドプル | 背中,全身 | スレッド,ロープ |
-レジステッドスプリント | Resisted Sled Sprint | スレッドスプリント | 脚,全身 | スレッド |
-デビルプレス | Devil Press | | 全身 | ダンベル |
-スクワットスラスト | Squat Thrust | | 全身 | |
-階段ダッシュ | Stair Sprint | | 脚,全身 | |
-坂道ダッシュ | Hill Sprint | | 脚,全身 | |
+ケトルベルハイプル | Kettlebell High Pull |  | 全身 | ケトルベル |  |  | en:https://www.youtube.com/watch?v=OkLpueSAKrY
+ジャンプシュラッグ | Jump Shrug |  | 全身 | バーベル |  |  | en:https://www.youtube.com/watch?v=UoEe0Yz9WVA
+ハングスクワットクリーン | Hang Squat Clean |  | 全身 | バーベル |  |  | en:https://www.youtube.com/watch?v=UXE3ObUvsGI
+クリーンデッドリフト | Clean Deadlift |  | 背中,脚,尻 | バーベル |  |  | en:https://www.youtube.com/watch?v=r2X0FLvpqlo
+スナッチバランス | Snatch Balance |  | 全身 | バーベル |  |  | en:https://www.youtube.com/watch?v=XuFaD1sAVGI
+メディシンボールバックスロー | Medicine Ball Backward Throw |  | 全身 | メディシンボール |  |  | en:https://www.youtube.com/watch?v=j2iNY9aLmys
+ゴブレットキャリー | Goblet Carry |  | 全身 | ケトルベル |  |  | en:https://www.youtube.com/watch?v=m1asi2vwlwA
+ヨークキャリー | Yoke Carry |  | 全身 | マシン |  |  | ja:https://www.youtube.com/watch?v=I8f98Pwul1g
+ログプレス | Log Press |  | 肩,全身 | バーベル |  |  | en:https://www.youtube.com/watch?v=zkii1pNsW5o
+アトラスストーン | Atlas Stone |  | 全身 | サンドバッグ |  |  | ja:https://www.youtube.com/watch?v=Xrzp6R--eZ4
+サンドバッグスロー | Sandbag Throw |  | 全身 | サンドバッグ |  |  | en:https://www.youtube.com/watch?v=4LJajIy5KiA
+ハンドオーバーハンドスレッドプル | Hand-Over-Hand Sled Pull | ロープスレッドプル | 背中,全身 | スレッド,ロープ |  |  | en:https://www.youtube.com/watch?v=D7PdhZXG4iI
+レジステッドスプリント | Resisted Sled Sprint | スレッドスプリント | 脚,全身 | スレッド |  |  | ja:https://www.youtube.com/watch?v=mH8p6h6sNqw
+デビルプレス | Devil Press |  | 全身 | ダンベル |  |  | en:https://www.youtube.com/watch?v=gW5Y2jcDtLk
+スクワットスラスト | Squat Thrust |  | 全身 |  |  |  | ja:https://www.youtube.com/watch?v=QbN4Fy020oc
+階段ダッシュ | Stair Sprint |  | 脚,全身 |  |  |  | ja:https://www.youtube.com/watch?v=StdkES6lyZk
+坂道ダッシュ | Hill Sprint |  | 脚,全身 |  |  |  | ja:https://www.youtube.com/watch?v=7pa51ppOKxs
 スタージャンプ | Star Jump |  | 全身 |  |  | legs/star-jump
 フロッグジャンプ | Frog Jump |  | 脚,尻 |  |  | legs/frog-jump
-バーピープルアップ | Burpee Pull-Up | | 全身 | 鉄棒 |
-バーピーボックスジャンプ | Burpee Box Jump | | 全身 | 台 |
-メディシンボールスクープトス | Medicine Ball Scoop Toss | | 全身 | メディシンボール |
-メディシンボールショットプット | Medicine Ball Shot Put Throw | | 全身 | メディシンボール |
-スレッドロウ | Sled Row | | 背中,全身 | スレッド,ロープ |
+バーピープルアップ | Burpee Pull-Up |  | 全身 | 鉄棒 |  |  | en:https://www.youtube.com/watch?v=XYt820xjr84
+バーピーボックスジャンプ | Burpee Box Jump |  | 全身 | 台 |  |  | en:https://www.youtube.com/watch?v=HWkusQYVQAo
+メディシンボールスクープトス | Medicine Ball Scoop Toss |  | 全身 | メディシンボール |  |  | en:https://www.youtube.com/watch?v=woDIxfT4MXU
+メディシンボールショットプット | Medicine Ball Shot Put Throw |  | 全身 | メディシンボール |  |  | ja:https://www.youtube.com/watch?v=4OtIF_Z-sbs
+スレッドロウ | Sled Row |  | 背中,全身 | スレッド,ロープ |  |  | en:https://www.youtube.com/watch?v=sKz1Op4Tph0
 サンドバッグベアハグキャリー | Sandbag Bear Hug Carry |  | 全身 | サンドバッグ |  | abs/sandbag-bear-hug-carry
-バトルロープスラム | Battle Rope Slam | | 全身 | ロープ |
-オルタネイトバトルロープ | Alternating Battle Rope Waves | | 全身 | ロープ |
-バーベルクリーン&プレス | Barbell Clean and Press | | 全身 | バーベル |
-ダブルケトルベルクリーン | Double Kettlebell Clean | | 全身 | ケトルベル |
-ケトルベルアラウンドザボディ | Kettlebell Around the Body | | 腹,全身 | ケトルベル |
+バトルロープスラム | Battle Rope Slam |  | 全身 | ロープ |  |  | en:https://www.youtube.com/watch?v=92rH3m8VM10
+オルタネイトバトルロープ | Alternating Battle Rope Waves |  | 全身 | ロープ |  |  | en:https://www.youtube.com/watch?v=WwojJ5IQVxU
+バーベルクリーン&プレス | Barbell Clean and Press |  | 全身 | バーベル |  |  | en:https://www.youtube.com/watch?v=2S8CQhjfR_o
+ダブルケトルベルクリーン | Double Kettlebell Clean |  | 全身 | ケトルベル |  |  | en:https://www.youtube.com/watch?v=Yaelrl1VN20
+ケトルベルアラウンドザボディ | Kettlebell Around the Body |  | 腹,全身 | ケトルベル |  |  | en:https://www.youtube.com/watch?v=s8Cl9wPX6D4
 ケトルベルクリーン&ジャーク | Kettlebell Clean and Jerk | ケトルベルロングサイクル | 全身 | ケトルベル |  | shoulders/kettlebell-clean-and-jerk
-ケトルベルジャーク | Kettlebell Jerk | | 全身 | ケトルベル |
-ブロードジャンプバーピー | Broad Jump Burpee | | 全身 | |
-スプロール | Sprawl | | 全身 | |
+ケトルベルジャーク | Kettlebell Jerk |  | 全身 | ケトルベル |  |  | ja:https://www.youtube.com/watch?v=LGLV5IwDcY4
+ブロードジャンプバーピー | Broad Jump Burpee |  | 全身 |  |  |  | en:https://www.youtube.com/watch?v=bpCmWSdhw4c
+スプロール | Sprawl |  | 全身 |  |  |  | ja:https://www.youtube.com/watch?v=fbTn4EaN8fs

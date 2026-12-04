@@ -3,7 +3,7 @@
 # ---- クランチ・シットアップ ----
 クランチ | Crunch | 腹筋 | 腹 |  | sv:クランチ | abs/abdominal-crunches
 シットアップ | Sit-Up | 上体起こし | 腹 |  | sv:シットアップ | abs/sit-up
-デクラインシットアップ | Decline Sit-Up | 腹筋台,デクラインクランチ | 腹 | ベンチ |
+デクラインシットアップ | Decline Sit-Up | 腹筋台,デクラインクランチ | 腹 | ベンチ |  |  | ja:https://www.youtube.com/watch?v=P3_VDwl80FY
 加重シットアップ | Weighted Sit-Up |  | 腹 | プレート |  | abs/weighted-sit-up
 ダンベルクランチ（頭） | Dumbbell Crunch Behind Head | | 腹 | ダンベル | sv:ダンベルクランチ(頭)
 ダンベルクランチ（腕伸ばし） | Straight-Arm Dumbbell Crunch | ダンベルクランチ（ストレートアーム） | 腹 | ダンベル | sv:ダンベルクランチ(ストレートアーム)
@@ -24,7 +24,7 @@
 ダンベルスイングクランチ | Dumbbell Swing Crunch | | 腹 | ダンベル | sv:ダンベルスイングクランチ
 ワンアームダンベルツイストクランチ | Single-Arm Dumbbell Twisting Crunch | 1アームダンベルツイストクランチ | 腹 | ダンベル | sv:1アームダンベルツイストクランチ
 Vシットアップ | V-Up | Vアップ,Vシット | 腹 |  | sv:Vシットアップ | abs/v-up
-ジャックナイフ | Jackknife Sit-Up | | 腹 | |
+ジャックナイフ | Jackknife Sit-Up |  | 腹 |  |  |  | ja:https://www.youtube.com/watch?v=-1gtUUz0hdg
 トゥータッチクランチ | Toe-Touch Crunch |  | 腹 |  |  | abs/toe-touch-crunch
 ツイストトゥータッチ | Twisting Toe Touch | | 腹 | | sv:ツイストトゥータッチ
 ニートゥチェスト | Seated Knee Tuck | ニートゥーチェスト | 腹 | | sv:ニートゥチェスト
@@ -34,7 +34,7 @@ Vシットアップ | V-Up | Vアップ,Vシット | 腹 |  | sv:Vシットア�
 サイドベンドニーアップ | Standing Side Crunch |  | 腹 |  | sv:サイドベンドニーアップ | abs/standing-oblique-crunch
 デッドバグ | Dead Bug |  | 腹 |  | sv:デッドバグ | abs/dead-bug
 ホローボディホールド | Hollow Body Hold | ホロウボディ,ホローホールド | 腹 |  |  | abs/hollow-body-hold
-ホローロック | Hollow Body Rock | | 腹 | |
+ホローロック | Hollow Body Rock |  | 腹 |  |  |  | en:https://www.youtube.com/watch?v=LOhLgn0qmi0
 Lシット | L-Sit |  | 腹 |  |  | abs/l-sit
 # ---- レッグレイズ ----
 レッグレイズ | Lying Leg Raise | ライイングレッグレイズ | 腹 |  | sv:レッグレイズ | abs/lying-stright-leg-raise
@@ -44,63 +44,63 @@ Lシット | L-Sit |  | 腹 |  |  | abs/l-sit
 ハンギングニーレイズ | Hanging Knee Raise |  | 腹 | 鉄棒 |  | abs/hanging-knee-raises
 トゥトゥバー | Toes-to-Bar |  | 腹 | 鉄棒 |  | abs/toes-to-bar
 キャプテンズチェアレッグレイズ | Captain's Chair Leg Raise | マシンレッグレイズ,レッグレイズ（マシン） | 腹 | マシン | lf:レッグレイズ（マシン） | abs/capitan's-chair-straight-leg-raises
-デクラインレッグレイズ | Decline Leg Raise | | 腹 | ベンチ |
+デクラインレッグレイズ | Decline Leg Raise |  | 腹 | ベンチ |  |  | en:https://www.youtube.com/watch?v=b_6BdouMVc0
 チェアレッグレイズ | Chair Knee Raise | | 腹 | 椅子 | sv:チェアレッグレイズ
 レッグシザース | Scissor Kicks | シザーズ,シザースキック | 腹,脚 | | sv:レッグシザース
-フラッターキック | Flutter Kicks | バタ足 | 腹 | |
+フラッターキック | Flutter Kicks | バタ足 | 腹 |  |  |  | ja:https://www.youtube.com/watch?v=qsI2B1HKjfU
 シッティングキック | Alternating Seated Knee Tuck | シッティングキック（オルタネイト） | 腹 | | sv:シッティングキック(オルタネイト)
 シッティングツイストキック | Seated Twist Kick | | 腹 | | sv:シッティングツイストキック
 ドラゴンフラッグ | Dragon Flag |  | 腹 | ベンチ | sv:ドラゴンフラッグ | abs/dragon-flag
-ウィンドシールドワイパー | Windshield Wiper | ワイパー | 腹 | 鉄棒 |
+ウィンドシールドワイパー | Windshield Wiper | ワイパー | 腹 | 鉄棒 |  |  | ja:https://www.youtube.com/watch?v=XnTV-t0GmTQ
 ライイングウィンドシールドワイパー | Lying Windshield Wiper |  | 腹 |  |  | abs/lying-windshield-wipers
 # ---- プランク ----
 プランク | Plank | フロントブリッジ,フロントプランク,エルボープランク | 腹 |  | sv:フロントブリッジ | abs/plank
 サイドプランク | Side Plank | サイドブリッジ | 腹 |  | sv:サイドブリッジ | abs/side-plank
 加重プランク | Weighted Plank |  | 腹 | プレート |  | abs/weighted-plank
-RKCプランク | RKC Plank | | 腹 | |
+RKCプランク | RKC Plank |  | 腹 |  |  |  | en:https://www.youtube.com/watch?v=tpN-L82mt90
 ハイプランク | High Plank | ストレートアームプランク | 腹 |  |  | abs/high-plank
 プランクショルダータップ | Plank Shoulder Tap | フロントブリッジショルダータップ | 腹 |  | sv:フロントブリッジショルダータップ | chest/shoulder-tap
 プランクアップダウン | Plank Up-Down | フロントブリッジマーチ | 腹 |  | sv:フロントブリッジマーチ | abs/plank-up-down
 プランクニートゥエルボー | Plank Knee to Elbow | フロントブリッジアウトサイドニーアップ,スパイダープランク | 腹 | | sv:フロントブリッジアウトサイドニーアップ
 プランククロスニー | Plank Cross-Body Knee Drive | フロントブリッジインサイドニーアップ | 腹 | | sv:フロントブリッジインサイドニーアップ
 プランクジャック | Plank Jack |  | 腹 |  |  | abs/plank-jack
-プランクリーチ | Plank Reach | | 腹 | |
+プランクリーチ | Plank Reach |  | 腹 |  |  |  | en:https://www.youtube.com/watch?v=rFwsard85T8
 サイドプランクヒップフレクション | Side Plank with Hip Flexion | サイドブリッジヒップフレクション | 腹 | | sv:サイドブリッジヒップフレクション
 サイドプランクアームスイング | Side Plank Arm Sweep | サイドブリッジアームスイング | 腹 | | sv:サイドブリッジアームスイング
-サイドプランクヒップディップ | Side Plank Hip Dip | | 腹 | |
+サイドプランクヒップディップ | Side Plank Hip Dip |  | 腹 |  |  |  | en:https://www.youtube.com/watch?v=vSM0R4u6yyY
 プランクパイク | Plank Pike | プローンパイククランチ | 腹 | | sv:プローンパイククランチ
 バランスボールパイク | Stability Ball Pike | BBパイククランチ | 腹 | バランスボール | sv:BBパイククランチ
 バランスボールロールアウト | Stability Ball Rollout | BBロールアウト | 腹 | バランスボール | sv:BBロールアウト
-バランスボールスタビライゼーション | Stability Ball Stir the Pot | スターザポット | 腹 | バランスボール |
+バランスボールスタビライゼーション | Stability Ball Stir the Pot | スターザポット | 腹 | バランスボール |  |  | en:https://www.youtube.com/watch?v=kWBUqhVsgRY
 アブローラー | Ab Wheel Rollout | 腹筋ローラー,アブホイール | 腹 | アブローラー |  | abs/ab-wheel-rollout
-膝コロ | Kneeling Ab Wheel Rollout | 膝つきアブローラー | 腹 | アブローラー |
-立ちコロ | Standing Ab Wheel Rollout | | 腹 | アブローラー |
+膝コロ | Kneeling Ab Wheel Rollout | 膝つきアブローラー | 腹 | アブローラー |  |  | ja:https://www.youtube.com/watch?v=3VAl0WNIAOI
+立ちコロ | Standing Ab Wheel Rollout |  | 腹 | アブローラー |  |  | ja:https://www.youtube.com/watch?v=x32dY0wmLH0
 バーベルロールアウト | Barbell Rollout |  | 腹 | バーベル |  | abs/barbell-rollout---kneeling
 インチワーム | Inchworm | スーパーハンドウォーク,ハンドウォーク | 腹,肩 | | sv:スーパーハンドウォーク
 マウンテンクライマー | Mountain Climber |  | 腹,全身 |  | sv:マウンテンクライマー | abs/mountain-climber
 ベアプランク | Bear Plank | ベアホールド | 腹 |  |  | abs/bear-plank
 バードドッグ | Bird Dog | オールフォーススタビリティ,四つばいバランス | 腹,背中 |  | sv:オールフォーススタビリティ | gluteus/bird-dog
 キックスルー | Kick-Through | | 腹,全身 | | sv:キックスルー
-サスペンションパイク | Suspension Pike | TRXパイク | 腹 | サスペンション |
-サスペンションニータック | Suspension Knee Tuck | TRXニータック | 腹 | サスペンション |
+サスペンションパイク | Suspension Pike | TRXパイク | 腹 | サスペンション |  |  | en:https://www.youtube.com/watch?v=xk4FBzaUFE4
+サスペンションニータック | Suspension Knee Tuck | TRXニータック | 腹 | サスペンション |  |  | en:https://www.youtube.com/watch?v=CpHwFIEmQW8
 # ---- アンチローテーション・ひねり ----
 パロフプレス | Pallof Press | ケーブルパロフプレス | 腹 | ケーブル |  | abs/cable-horizontal-pallof-press
 チューブパロフプレス | Band Pallof Press |  | 腹 | チューブ |  | abs/band-pallof-press
-ロシアンツイスト | Russian Twist | | 腹 | |
+ロシアンツイスト | Russian Twist |  | 腹 |  |  |  | ja:https://www.youtube.com/watch?v=pAu2jlou79M
 ケトルベルロシアンツイスト | Kettlebell Russian Twist | KBロシアンツイスト | 腹 | ケトルベル | sv:KBロシアンツイスト
 メディシンボールロシアンツイスト | Medicine Ball Russian Twist |  | 腹 | メディシンボール |  | abs/med-ball-russian-twist
-プレートロシアンツイスト | Plate Russian Twist | | 腹 | プレート |
+プレートロシアンツイスト | Plate Russian Twist |  | 腹 | プレート |  |  | en:https://www.youtube.com/watch?v=i5EqfNJprmI
 バランスボールロシアンツイスト | Stability Ball Russian Twist | BBロシアンツイスト | 腹 | バランスボール | sv:BBロシアンツイスト
 バランスボールリバーストランクツイスト | Stability Ball Reverse Trunk Twist | BBリバーストランクツイスト | 腹 | バランスボール | sv:BBリバーストランクツイスト
 ベントニートランクツイスト | Bent-Knee Trunk Twist | | 腹 | | sv:ベントニートランクツイスト
 ストレートニートランクツイスト | Straight-Leg Trunk Twist | | 腹 | | sv:ストレートニートランクツイスト
 ダンベルトランクツイスト | Dumbbell Trunk Twist | | 腹 | ダンベル | sv:ダンベルトランクツイスト
-ケーブルウッドチョップ | Cable Woodchop | ウッドチョップ,ケーブルウッドチョッパー | 腹 | ケーブル |
-ケーブルリバースウッドチョップ | Cable Reverse Woodchop | ロートゥハイウッドチョップ | 腹 | ケーブル |
-メディシンボールウッドチョップ | Medicine Ball Woodchop | | 腹 | メディシンボール |
+ケーブルウッドチョップ | Cable Woodchop | ウッドチョップ,ケーブルウッドチョッパー | 腹 | ケーブル |  |  | ja:https://www.youtube.com/watch?v=oDH6gFQXZpY
+ケーブルリバースウッドチョップ | Cable Reverse Woodchop | ロートゥハイウッドチョップ | 腹 | ケーブル |  |  | en:https://www.youtube.com/watch?v=iuDaOcZUCXg
+メディシンボールウッドチョップ | Medicine Ball Woodchop |  | 腹 | メディシンボール |  |  | ja:https://www.youtube.com/watch?v=mS2xdPxoEQ8
 ランドマインローテーション | Landmine Rotation | ランドマインツイスト,レインボー | 腹 | ランドマイン |  | abs/landmine-twist
 マシンツイスト | Machine Torso Rotation | ロータリートーソー,トーソーローテーション | 腹 | マシン | lf:ロータリートーソー | abs/seated-machine-trunk-rotation
-メディシンボールローテーショナルスロー | Medicine Ball Rotational Throw | ローテーショナルスロー,サイドスロー | 腹,全身 | メディシンボール |
+メディシンボールローテーショナルスロー | Medicine Ball Rotational Throw | ローテーショナルスロー,サイドスロー | 腹,全身 | メディシンボール |  |  | ja:https://www.youtube.com/watch?v=GP0h6wUFrVc
 # ---- 横・その他 ----
 ダンベルサイドベンド | Dumbbell Side Bend | サイドベンド | 腹 | ダンベル | sv:ダンベルサイドベンド | abs/dumbbell-standing-side-bend
 バランスボールサイドベンド | Stability Ball Side Bend | BBサイドベンド | 腹 | バランスボール | sv:BBサイドベンド
@@ -112,37 +112,37 @@ RKCプランク | RKC Plank | | 腹 | |
 バランスボールアダクションレッグレイズ | Stability Ball Adduction Leg Raise | BBアダクションレッグレイズ | 腹,脚 | バランスボール | sv:BBアダクションレッグレイズ
 バランスボールレッグレイズ&プルオーバー | Stability Ball Leg Raise and Pullover | BBアダクションレッグレイズ&プルオーバー | 腹,脚 | バランスボール | sv:BBアダクションレッグレイズ&プルオーバー
 # ---- 追加：バリエーション ----
-ケーブルサイドベンド | Cable Side Bend | | 腹 | ケーブル |
-メディシンボールVアップ | Medicine Ball V-Up | | 腹 | メディシンボール |
-加重クランチ | Weighted Crunch | プレートクランチ | 腹 | プレート |
-片脚プランク | Single-Leg Plank | | 腹 | |
-片手プランク | Single-Arm Plank | | 腹 | |
-膝つきサイドプランク | Kneeling Side Plank | | 腹 | |
-サイドプランクローテーション | Side Plank Rotation | | 腹 | |
-スターサイドプランク | Star Side Plank | | 腹 | |
-パロフホールド | Pallof Hold | | 腹 | ケーブル |
-ハーフニーリングパロフプレス | Half-Kneeling Pallof Press | | 腹 | ケーブル |
-ボートホールド | Boat Hold | | 腹 | |
-メディシンボールシットアップスロー | Medicine Ball Sit-Up Throw | | 腹 | メディシンボール |
+ケーブルサイドベンド | Cable Side Bend |  | 腹 | ケーブル |  |  | ja:https://www.youtube.com/watch?v=Kk_I822pmB4
+メディシンボールVアップ | Medicine Ball V-Up |  | 腹 | メディシンボール |  |  | en:https://www.youtube.com/watch?v=coFJwGt-48I
+加重クランチ | Weighted Crunch | プレートクランチ | 腹 | プレート |  |  | ja:https://www.youtube.com/watch?v=b5-npV5KQ5o
+片脚プランク | Single-Leg Plank |  | 腹 |  |  |  | ja:https://www.youtube.com/watch?v=Dx4LDGFx_lc
+片手プランク | Single-Arm Plank |  | 腹 |  |  |  | ja:https://www.youtube.com/watch?v=pciTQ-A7pT8
+膝つきサイドプランク | Kneeling Side Plank |  | 腹 |  |  |  | ja:https://www.youtube.com/watch?v=xJgZs_mKyw8
+サイドプランクローテーション | Side Plank Rotation |  | 腹 |  |  |  | en:https://www.youtube.com/watch?v=Tjyc065OE1g
+スターサイドプランク | Star Side Plank |  | 腹 |  |  |  | en:https://www.youtube.com/watch?v=XnPTlqC3HNQ
+パロフホールド | Pallof Hold |  | 腹 | ケーブル |  |  | en:https://www.youtube.com/watch?v=3YAubbqajX0
+ハーフニーリングパロフプレス | Half-Kneeling Pallof Press |  | 腹 | ケーブル |  |  | ja:https://www.youtube.com/watch?v=oAud7N1GY7Q
+ボートホールド | Boat Hold |  | 腹 |  |  |  | ja:https://www.youtube.com/watch?v=R-HIC8FvSq4
+メディシンボールシットアップスロー | Medicine Ball Sit-Up Throw |  | 腹 | メディシンボール |  |  | ja:https://www.youtube.com/watch?v=vCkNidQ0Up4
 GHDシットアップ | GHD Sit-Up |  | 腹 | マシン |  | abs/ghd-sit-up
-ヒールタッチ | Heel Touch | | 腹 | |
-ベンチリバースクランチ | Bench Reverse Crunch | | 腹 | ベンチ |
-ベンチニータック | Bench Knee Tuck | | 腹 | ベンチ |
-クロスボディマウンテンクライマー | Cross-Body Mountain Climber | | 腹,全身 | |
+ヒールタッチ | Heel Touch |  | 腹 |  |  |  | ja:https://www.youtube.com/watch?v=2-VLHfzW63w
+ベンチリバースクランチ | Bench Reverse Crunch |  | 腹 | ベンチ |  |  | ja:https://www.youtube.com/watch?v=XjZ1wDnDD0w
+ベンチニータック | Bench Knee Tuck |  | 腹 | ベンチ |  |  | en:https://www.youtube.com/watch?v=K_lGYuXCO9k
+クロスボディマウンテンクライマー | Cross-Body Mountain Climber |  | 腹,全身 |  |  |  | en:https://www.youtube.com/watch?v=BN2Voyov5bk
 加重デッドバグ | Weighted Dead Bug |  | 腹 | ケトルベル |  | abs/weighted-dead-bug
-ケーブルクランチ（ひねり） | Cable Oblique Crunch | | 腹 | ケーブル |
-デクラインツイストシットアップ | Decline Twisting Sit-Up | | 腹 | ベンチ |
-ケーブルリバースクランチ | Cable Reverse Crunch | | 腹 | ケーブル |
+ケーブルクランチ（ひねり） | Cable Oblique Crunch |  | 腹 | ケーブル |  |  | en:https://www.youtube.com/watch?v=tPAYC-76Q-o
+デクラインツイストシットアップ | Decline Twisting Sit-Up |  | 腹 | ベンチ |  |  | en:https://www.youtube.com/shorts/pXztnjelhBE
+ケーブルリバースクランチ | Cable Reverse Crunch |  | 腹 | ケーブル |  |  | en:https://www.youtube.com/watch?v=b8oUb_6POhQ
 ダンベルロシアンツイスト | Dumbbell Russian Twist |  | 腹 | ダンベル |  | abs/dumbbell-russian-twist
 バランスボールプランク | Stability Ball Plank |  | 腹 | バランスボール |  | abs/swiss-ball-plank
-サイドプランクレッグレイズ | Side Plank Leg Raise | | 腹,尻 | |
-Vシットホールド | V-Sit Hold | | 腹 | |
+サイドプランクレッグレイズ | Side Plank Leg Raise |  | 腹,尻 |  |  |  | ja:https://www.youtube.com/watch?v=jGyInoZlwUg
+Vシットホールド | V-Sit Hold |  | 腹 |  |  |  | en:https://www.youtube.com/shorts/d0BdpnnJVtk
 ダンベルウッドチョップ | Dumbbell Woodchop |  | 腹 | ダンベル |  | shoulders/weighted-woodchopper
-チューブウッドチョップ | Band Woodchop | | 腹 | チューブ |
+チューブウッドチョップ | Band Woodchop |  | 腹 | チューブ |  |  | en:https://www.youtube.com/watch?v=73Zyu5g3GQg
 ヒューマンフラッグ | Human Flag |  | 腹,肩 | 鉄棒 |  | back/flag
 ケーブルトランクローテーション | Cable Torso Rotation |  | 腹 | ケーブル |  | abs/cable-twist-(horizontal)
-サイドメディシンボールスラム | Side Medicine Ball Slam | | 腹,全身 | メディシンボール |
-スライダーマウンテンクライマー | Slider Mountain Climber | | 腹,全身 | タオル |
-ツイスティングシットアップ | Twisting Sit-Up | | 腹 | |
-オルタネイトVアップ | Alternating V-Up | | 腹 | |
-ドローイン | Abdominal Drawing-In | | 腹 | |
+サイドメディシンボールスラム | Side Medicine Ball Slam |  | 腹,全身 | メディシンボール |  |  | en:https://www.youtube.com/watch?v=P5ofVn13rno
+スライダーマウンテンクライマー | Slider Mountain Climber |  | 腹,全身 | タオル |  |  | en:https://www.youtube.com/watch?v=KQiXiK8fke4
+ツイスティングシットアップ | Twisting Sit-Up |  | 腹 |  |  |  | ja:https://www.youtube.com/watch?v=gGwdyTpWaFg
+オルタネイトVアップ | Alternating V-Up |  | 腹 |  |  |  | en:https://www.youtube.com/watch?v=RDKt5lXJnEs
+ドローイン | Abdominal Drawing-In |  | 腹 |  |  |  | ja:https://www.youtube.com/watch?v=LTPyuy35KBc
