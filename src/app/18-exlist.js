@@ -134,8 +134,8 @@
     return (conds.length ? esc(conds.join('・')) + 'で ' : '') + n + '種目';
   }
   function exlListHtml() {
-    if (!DICT) return '<p class="empty small">種目辞典を読み込んでいます…</p>';
-    if (!EXGUIDE) loadGuide().then((d) => { if (d && S.route.name === 'exlist' && !$('#sheet-root').innerHTML) exl2Render(); }); // 説明の1行のため
+    if (!DICT) return dictWait();
+    if (!EXGUIDE && !GUIDE_ERR) loadGuide().then((d) => { if (d && S.route.name === 'exlist' && !$('#sheet-root').innerHTML) exl2Render(); }); // 説明の1行のため
     const x = S.exl, q = x.q.trim(), list = exlSorted();
     const mine = exlMine(), menu = x.sort === 'menu' ? exlMenuCount() : null;
     if (!list.length) return '<p class="empty small">' + (q ? '見つかりません。別の書き方（例：ベンチ→ベンチプレス、RDL）でも探せます。' : 'この組み合わせの種目はありません。') + '</p>';
@@ -160,7 +160,7 @@
   function exl2Render() { const el = $('#exl2'); if (el) el.innerHTML = exlListHtml(); }
 
   function vExList() {
-    if (!DICT) loadDict();
+    dictNeed();
     if (!CAT) loadCat();
     if (exlMineOn() && !Array.isArray(S.wk[me().id]) && S.wk[me().id] !== 'loading' && !S.wkErr[me().id]) {
       loadWk(me().id).then(() => { if (S.route.name === 'exlist' && !$('#sheet-root').innerHTML) exl2Render(); });
@@ -168,7 +168,7 @@
     const x = S.exl, back = x.from && x.from !== '#exlist' ? x.from : '#home';
     if (x.sort === 'mine' && !exlMineOn()) x.sort = 'name';
     let h = '<div class="sub-h"><a class="ibtn" href="' + esc(back) + '" aria-label="戻る">' + icon('back') + '</a><h1>種目一覧</h1></div>';
-    if (!DICT) return h + emptyState('menu', '種目辞典を読み込んでいます', '');
+    if (!DICT) return h + (DICT_ERR && !dictLoading ? dictWait() : emptyState('menu', '種目辞典を読み込んでいます', ''));
     const all = exEntries();
     h += '<p class="note is-top">部で作った種目辞典の ' + all.length + ' 種目です。押すと、フォームの動画・やり方・この種目が入っているメニュー' + (exlMineOn() ? '・自分の記録' : '') + 'が見られます。</p>';
     h += '<div class="fbar exq-bar"><input type="search" class="search exl-q" data-act-input="exl2-q" value="' + esc(x.q) + '" placeholder="種目名・略語で探す（例：ベンチ、RDL、懸垂）" aria-label="種目を探す"></div>';

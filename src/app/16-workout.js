@@ -258,7 +258,7 @@
     if (!m || !mePlayer()) return;
     d = d || S.data.today;
     openSheet('やったメニュー・' + mdw(d), '<p class="empty small loading">読み込んでいます…</p>', { wide: true });
-    if (!DICT) loadDict(); // 種目を辞典から探す
+    dictNeed(); // 種目を辞典から探す
     const list = await loadWk(m.id);
     if (!$('#sheet-root .sheet')) return;
     if (!list) { $('#sheet-root .sheet-b').innerHTML = '<p class="form-err">読み込めませんでした。' + esc(S.wkErr[m.id] || '') + '</p><div class="actions"><button type="button" class="btn" data-act="sheet-close">閉じる</button><button type="button" class="btn primary" data-act="wk-open" data-d="' + d + '">もう一度</button></div>'; return; }
@@ -630,7 +630,7 @@
   }
   function wkBlock(m) {
     if (!wkCanSee(m.id)) return '';
-    if (!DICT) loadDict(); // 種目の同じさ・部位・重さの目安に使う
+    dictNeed(); // 種目の同じさ・部位・重さの目安に使う
     const st = S.wk[m.id], mine = me().id === m.id;
     if (st === undefined && !S.wkErr[m.id]) loadWk(m.id).then(() => { if (S.route.name === 'member') render(); });
     const head = '<section class="block wk-block"><div class="block-h"><h2>やった種目</h2>' + (mine && mePlayer() ? '<span class="bh-a"><button class="btn small" data-act="wk-open" data-d="' + S.data.today + '">' + icon('plus') + '今日の分</button><button class="btn small" data-act="wk-pick">日付を選ぶ</button></span>' : '') + '</div>';

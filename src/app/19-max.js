@@ -89,7 +89,7 @@
   function vRankMax() {
     const ev = S.maxEv || 'bp', grp = S.maxGrp || 'ALL';
     let h = '<div class="fbar"><div class="seg wide3 wide4" role="group" aria-label="種目">' + MAX_EV.map((x) => '<button data-act="max-ev" data-v="' + x[0] + '" aria-pressed="' + (ev === x[0]) + '" aria-label="' + x[1] + '">' + x[2] + '</button>').join('') + '</div></div>' +
-      '<div class="fbar"><div class="seg wide3" role="group" aria-label="絞り込み">' + [['ALL', '全体'], ['FW', 'FW'], ['BK', 'BK']].map((x) => '<button data-act="max-grp" data-v="' + x[0] + '" aria-pressed="' + (grp === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div>';
+      '<div class="fbar"><div class="seg small" role="group" aria-label="グループ">' + [['ALL', '全体'], ['FW', 'FW'], ['BK', 'BK']].map((x) => '<button data-act="max-grp" data-v="' + x[0] + '" aria-pressed="' + (grp === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div>';
     if (can('anyStaff')) h += '<div class="toolbar"><button class="btn" data-act="max-bulk">' + icon('plus') + 'マックスをまとめて入れる</button></div>';
     const rk = maxRank(ev, grp), evName = MAX_EV.find((x) => x[0] === ev)[1];
     if (!rk.length) return h + emptyState('people', 'まだ' + evName + 'の記録がありません', ev === 'total' ? '3種目そろった人が出ます。' : '部員のページの「MAX・体重」から入れられます。');

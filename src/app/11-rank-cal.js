@@ -6,7 +6,7 @@
     const tabs = '<div class="fbar"><div class="seg wide3" role="group" aria-label="表示">' +
       [['list', '順位'], ['max', 'マックス'], ['stats', '分析']].map((x) => '<button data-act="rank-tab" data-v="' + x[0] + '" aria-pressed="' + (tab === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div>';
     if (tab === 'max') return tabs + vRankMax(); // 2.30.0：マックス測定のランキング（期間に関係なく、一人一人のベスト）
-    let h = periodBar() + tabs;
+    let h = tabs + periodBar(); // 2.31.1：切り替えはどの表示でもいちばん上（マックスのときだけ上にずれないように：B-009）
     if (tab === 'stats') return h + rankStats(p);
     const cur = periodStats(d, S.idx, p.from, p.to, d.today, filterOpt());
     const rk = L.rank(cur.rows, S.sort);

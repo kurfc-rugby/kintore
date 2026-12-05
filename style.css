@@ -173,7 +173,6 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .pchip.g-FW { border-color: var(--enji); color: var(--enji); }
 .pchip.g-BK { border-color: var(--bk-line); color: var(--bk-line); border-style: dashed; }
 .pchip[aria-pressed="true"] { background: var(--enji-bg); border-color: var(--enji-bg); border-style: solid; color: #fff; }
-.fnote { font-size: 12px; color: var(--sub); margin: -4px 0 10px; }
 .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
 .note { font-size: 12px; color: var(--sub); margin-top: 10px; line-height: 1.65; }
 .note.is-top { margin: -6px 0 14px; }
@@ -617,8 +616,6 @@ html[data-theme="dark"] .board-streaks { opacity: .8; }
 .self-s.ok { color: var(--done); }
 .self-c { display: block; font-size: 12px; color: var(--text); margin-top: 2px; }
 .selfcard > .ic { color: var(--sub); }
-.self-note { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; color: var(--done); margin: -6px 0 12px; }
-.self-note .ic { width: 16px; height: 16px; }
 .ssum { display: inline-flex; align-items: center; gap: 1px; margin-right: 8px; font-size: 15px; white-space: nowrap; }
 .ssum .num { font-size: 15px; margin-left: 1px; }
 
@@ -669,13 +666,9 @@ html[data-theme="dark"] .board-streaks { opacity: .8; }
 .bv small { font-weight: 600; }
 .badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
 .badge { display: grid; grid-template-columns: 34px minmax(0, 1fr); column-gap: 8px; align-items: center; padding: 8px; border: 1.5px dashed var(--pchip-line); border-radius: 8px; color: var(--sub); }
-.badge-i { grid-row: span 2; width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--soft); }
-.badge-i .ic { width: 20px; height: 20px; opacity: .5; }
 .badge b { font-size: 13px; line-height: 1.3; }
 .badge small { font-size: 10.5px; line-height: 1.35; }
 .badge.on { grid-column: 1 / -1; border: 1.5px solid var(--gold); background: var(--gold-bg); color: var(--text); }
-.badge.on .badge-i { background: var(--gold); color: #fff; }
-.badge.on .badge-i .ic { opacity: 1; }
 .badge .stamps { grid-column: 1 / -1; margin-top: 6px; }
 .badge .stamps .stamp { min-width: 34px; min-height: 28px; font-size: 13px; padding: 0 5px; }
 .cheer-sum { margin-bottom: 6px; }
@@ -695,8 +688,6 @@ html[data-theme="dark"] .board-streaks { opacity: .8; }
 .btable thead th { font-size: 11px; color: var(--sub); border-bottom: 2px solid var(--ink); }
 .btable .num { font-size: 17px; }
 .btable .bd { font-size: 11px; color: var(--sub); }
-.form .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.form .three label { margin-bottom: 8px; }
 .bulk.bodyb .bulk-h, .bulk.bodyb .bulk-r { grid-template-columns: minmax(0, 1fr) 96px; }
 .form .bulk.bodyb input[type="text"] { margin: 0; min-height: 40px; padding: 6px; font-size: 15px; text-align: right; width: 100%; border: 1.5px solid var(--field); border-radius: 6px; background: var(--paper); }
 
@@ -799,7 +790,7 @@ html[data-theme="dark"] .board-streaks { opacity: .8; }
 .pk.swk.swmain b { font-size: 16px; }
 .pmain { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); margin: 4px 0 0; }
 .pushk.swl { border-top: 0; margin-top: 0; }
-.pmain + .form-denied, #push .form-err.denied { margin-top: 10px; }
+#push .form-err.denied { margin-top: 10px; }
 .pstate { font-weight: 700 !important; }
 .pstate.on { color: var(--done) !important; }
 .pstate.ng { color: var(--not) !important; }
@@ -1000,17 +991,6 @@ html[data-vt="prev"]::view-transition-new(root) { animation: vt-from-left-s .32s
 .mvp { position: relative; background: var(--paper); border-top: 4px solid var(--gold); padding: 12px 12px 14px; margin-bottom: 14px; overflow: hidden; }
 .mvp::before { content: ""; position: absolute; inset: 0; background: radial-gradient(120% 90% at 50% 0%, var(--gold-bg), transparent 70%); pointer-events: none; }
 .mvp > * { position: relative; }
-.mvp-h { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
-.mvp-h .ic { width: 22px; height: 22px; color: var(--gold); }
-.mvp-h h2 { font-size: 17px; font-weight: 800; color: var(--ink); }
-.mvp-h .count { margin-left: auto; font-size: 12px; color: var(--sub); }
-.mvp-list { display: flex; justify-content: center; gap: 14px; }
-.mvp-list li { flex: 0 1 112px; }
-.mvp-list.n1 li { flex-basis: 118px; }
-.mvp-list a { display: flex; flex-direction: column; align-items: center; text-align: center; }
-.mvp-list .jersey { width: 100%; filter: drop-shadow(0 3px 0 rgba(0,0,0,.12)); transition: transform .3s var(--spring); }
-.mvp-list a:active .jersey { transform: scale(.95); transition-duration: .08s; }
-.mvp-list b { font-size: 14px; margin-top: 4px; }
 .mvp .stamps { justify-content: center; margin-top: 10px; }
 .mvp .note { text-align: center; margin-top: 4px; }
 
@@ -1231,14 +1211,8 @@ html[data-theme="dark"] .board { box-shadow: 0 -18px 40px -24px rgba(255, 236, 1
 .vp-x:active { background: rgba(255,255,255,.3); }
 
 /* ---------- v2.10：整理（ホームは「いま」、分析はランキング、部員ページは3つに分ける） ---------- */
-.seg.wide2, .seg.wide3 { display: flex; width: 100%; }
-.seg.wide2 button, .seg.wide3 button { flex: 1; }
-.mvp-line { display: flex; align-items: center; gap: 8px; margin: -2px 0 10px; padding: 8px 10px; border-radius: 10px; background: linear-gradient(100deg, var(--gold-bg), transparent 85%); }
-.mvp-line > .ic { width: 22px; height: 22px; color: var(--gold); flex: none; }
-.mvp-line > span { flex: 1; min-width: 0; font-weight: 800; font-size: 14px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mvp-line > span small { display: block; font-size: 11px; font-weight: 700; color: var(--gold); }
-.mvp-line > .num { font-size: 26px; color: var(--enji); line-height: 1; }
-.mvp-line > small.u { font-size: 12px; font-weight: 700; color: var(--sub); }
+.seg.wide3 { display: flex; width: 100%; }
+.seg.wide3 button { flex: 1; }
 .voice .pinch + .slip { margin-top: 14px; padding-top: 4px; border-top: 1px solid var(--line); }
 .voice .sub3:first-of-type { margin-top: 0; }
 .to-stats { display: flex; align-items: center; gap: 12px; padding: 14px 12px; margin-bottom: 14px; background: var(--paper); border-top: 4px solid var(--ink); transition: background-color .25s ease; }
@@ -1403,7 +1377,6 @@ html[data-size="l"] .help-seg button[aria-pressed="true"], html[data-size="xl"] 
 /* v2.15.1 Instagram は動画の部分だけを切り抜いて見せる */
 .fp-box.igcrop { flex: 0 0 auto; position: relative; overflow: hidden; border-radius: 12px; background: #000; max-width: none; max-height: none; }
 .fp-box.igcrop iframe { position: absolute; border-radius: 0; background: transparent; }
-.exalt { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: var(--sub); margin: 6px 0 0; }
 /* v2.16 器具の目印 */
 .gear { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; font-weight: 700; line-height: 1; padding: 2px 6px 2px 4px; border-radius: 4px; border: 1.5px solid var(--ink); color: var(--ink); background: var(--paper); white-space: nowrap; vertical-align: 1px; }
 .gear .ic { width: 13px; height: 13px; }
@@ -1571,9 +1544,6 @@ body.cam-open { overflow: hidden; }
 .times p { margin: 6px 0 2px; }
 .times ul { margin: 0; padding-left: 1.2em; color: var(--muted, #555); }
 
-.qsw { display: flex; flex-direction: column; gap: 8px; }
-.qsw .btn { justify-content: flex-start; text-align: left; flex-wrap: wrap; gap: 2px 10px; min-height: 48px; }
-.qsw .btn small { font-weight: 400; opacity: .8; }
 
 /* ---------- アイコン（一人一人が決める） ---------- */
 .av { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; object-fit: cover; overflow: hidden; vertical-align: middle; line-height: 1; font-size: 16px; background: var(--soft); box-shadow: 0 0 0 1px var(--line); user-select: none; }
@@ -1831,7 +1801,7 @@ html[data-theme="dark"] .wk-segs .sb { background: rgba(255, 255, 255, .15); }
 .lvtab td { font-weight: 700; color: var(--sub); }
 .lvtab td .num { margin-right: 1px; font-size: 17px; color: var(--ink); }
 .lvtab td.mid .num { font-size: 20px; color: var(--enji); }
-.lvtab + .lifts { margin-top: 8px; }
+.lvtab + .lifts, .lvwrap + .lifts { margin-top: 8px; }
 /* 2.29.0 案3：部位ごとのセット数（この7日） */
 .wk-parts-box { margin-bottom: 14px; }
 .wk-parts { list-style: none; margin: 8px 0 6px; padding: 0; display: grid; gap: 7px; }
@@ -2020,3 +1990,39 @@ ul.excaution > li::before { background: var(--not-fill, #c7302a); border-radius:
 /* 最初の暗証番号のままのとき（D-002） */
 .boot.pin-gate p { text-align: center; line-height: 1.7; }
 .boot.pin-gate .btn { min-width: 220px; margin-top: 8px; }
+
+/* ---- 2.31.1 監査の直し：狭い画面・大きい文字でのはみ出し（B-001・B-003・B-004・B-005・B-006・B-007・B-014） ---- */
+/* マックスのベスト：480px より狭いとき・文字が大きいときは2×2（B-001） */
+@media (max-width: 479px) { .maxb .bnow { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+html[data-size="l"] .maxb .bnow, html[data-size="xl"] .maxb .bnow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.maxb .best-v { white-space: nowrap; }
+.maxb .best-v .num { font-size: clamp(22px, 7vw, 30px); }
+/* 重さの目安の表：入りきらないときは表の中だけ横に動かす（ページ全体を横にずらさない：B-003） */
+.lvwrap { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+@media (max-width: 400px) { .lvtab th, .lvtab td { padding: 6px 5px; } .lvtab td .num { font-size: 15px; } .lvtab td.mid .num { font-size: 17px; } }
+/* 使い方ガイドの「だれ向け」：入りきらないときは折り返す（B-004） */
+.help-seg { flex-wrap: wrap; }
+/* ランキング「マックス」の表彰台：重さは回数より桁が多いので、数字を小さく（B-005） */
+.maxrk .pod-val .num { font-size: clamp(16px, 4.8vw, 20px); }
+.maxrk .pod.lead .pod-val .num { font-size: clamp(18px, 5.6vw, 24px); }
+.maxrk .pod-val { white-space: nowrap; }
+/* ホームの「今日のメニュー」：札が長いときは、札を1行目・題名を2行目に（B-006） */
+.today-menus li button { flex-wrap: wrap; }
+.today-menus b { flex: 1 1 8em; }
+/* PC の「週3回 まだの人」：名前が切れないよう少し広く（B-007） */
+@media (min-width: 900px) { .goal-list { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); } }
+/* ダークのとき、筋肉の図だけまぶしく浮かないよう少し暗く（B-014） */
+html[data-theme="dark"] .mfig-c { filter: brightness(.85); }
+/* 幅320px・文字「特大」（約246px 相当）でも横にはみ出さない（B-013） */
+.slip-list { grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); }
+.clip-pbar .plabel { width: auto; flex: 0 1 190px; min-width: 0; }
+.toolbar .btn { max-width: 100%; white-space: normal; text-align: center; line-height: 1.3; }
+.search { min-width: 0; max-width: 100%; }
+/* 設定の「画面の明るさ」「文字の大きさ」：どちらも見出しの下に、同じ幅で左寄せ（B-015） */
+.prefrow.stack { display: block; }
+.prefrow.stack > span { display: block; margin-bottom: 6px; }
+.prefrow.stack .seg { display: flex; width: 100%; max-width: 440px; }
+.prefrow.stack .seg button { flex: 1 1 0; min-width: 0; padding: 2px 6px; line-height: 1.2; }
+/* メニューの一覧：狭い画面では、札（対象）を1行目・題名を2行目に（題名が「BK…」まで切れないように：B-013 の続き） */
+.menu-top { flex-wrap: wrap; row-gap: 4px; }
+.menu-top b { flex: 1 1 8em; min-width: 0; }

@@ -33,6 +33,19 @@
 
   // ---------- 操作 ----------
   let pendingOldPin = '';
+  /** 2回押しで確定する操作：1回目は「もう一度押すと○○」にして4秒で戻す（送っている間は戻さない）。2回目なら true（B-011） */
+  function armTwice(el, again, back) {
+    if (el.dataset.armed === '1') return true;
+    el.dataset.armed = '1'; el.textContent = again;
+    setTimeout(() => { if (el.isConnected && !el.disabled && el.dataset.armed === '1') { el.dataset.armed = ''; el.textContent = back; } }, 4000);
+    return false;
+  }
+  /** 2回目を押したあと：送っている間は押せなくしてくるくるを出す。失敗したらボタンを元に戻す */
+  async function armedRun(el, back, fn) {
+    await busy(el, async () => {
+      try { await fn(); } catch (e) { toast(e.message, 'err'); if (el.isConnected) { el.dataset.armed = ''; setTimeout(() => { if (el.isConnected) el.textContent = back; }, 0); } }
+    });
+  }
   const setFilter = (key) => (el) => {
     const v = el.dataset.v;
     if (key === 'group') { S.group = v; S.position = ''; }
@@ -107,6 +120,12 @@
     login: () => openLogin(),
     logout: async () => {
       if (!recLeaveOk()) return;
+      // 送れていない動画・入れかけのやったメニューは、ログアウトすると端末から消える。消す前に確かめる（B-002。消すのは E-011・A-006 の決定どおり）
+      const qn = (store.get('clipQueue', []) || []).length, wd = !!store.get('wkDraft', null);
+      if (qn || wd) {
+        const what = (qn ? 'まだ送れていない動画が' + qn + '本' : '') + (qn && wd ? '、' : '') + (wd ? '入れかけのやったメニュー' : '');
+        if (!confirm(what + 'があります。ログアウトするとこの端末から消え、' + (qn ? 'その日の「実施した」は付きません。' : '戻せません。') + '\n\nそれでもログアウトしますか？' + (qn ? '\n（先に送るときは「キャンセル」を押して、電波のよい所で開き直してください）' : ''))) return;
+      } else if (!confirm('ログアウトしますか？')) return;
       // この端末の通知の登録も外す（ログアウトしたあと、前の人あての通知が届かないように：A-006）
       try {
         const sub = PWA.reg && pushSupported() ? await PWA.reg.pushManager.getSubscription() : null;
@@ -116,7 +135,7 @@
       try { await api('logout', {}); } catch (e) { /* 通信できなくても端末側は消す */ }
       const all = loginAll();
       S.token = ''; store.del('token'); store.del('navHint'); pendingOldPin = '';
-      if (all) { store.del('state2'); store.del('clipQueue'); CLIPQ.clear(); S.clipCache = {}; S.clipErr = {}; S.clipThumb = {}; S.clipUrl = {}; }
+      if (all) { store.del('state2'); store.del('clipQueue'); store.del('thumbPrune'); CLIPQ.clear(); THUMB.clear(); clipUrlsDrop(); S.clipCache = {}; S.clipErr = {}; S.clipThumb = {}; } // 動画の絵・再生した動画も端末に残さない（F-004・F-005）
       S.wk = {}; S.wkErr = {}; S.wkPR = null; store.del('wkDraft'); // やったメニュー（入れかけの下書きも）は本人と幹部だけのもの。ログアウトしたら端末に残さない
       closeSheet(); await loadState(); render(); toast('ログアウトしました');
     },
@@ -149,16 +168,16 @@
     'exreq-ok': (el) => exReqDecide(el, true),
     'exreq-no': (el) => exReqDecide(el, false),
     'exreq-cancel': async (el) => {
-      if (el.dataset.armed !== '1') { el.dataset.armed = '1'; el.textContent = 'もう一度押すと取り消し'; setTimeout(() => { if (el.isConnected) { el.dataset.armed = ''; el.textContent = '取り消す'; } }, 4000); return; }
-      try { await api('exemptCancel', { id: el.dataset.id }); await loadState(); render(); toast('申し込みを取り消しました'); } catch (e) { toast(e.message, 'err'); }
+      if (!armTwice(el, 'もう一度押すと取り消し', '取り消す')) return;
+      await armedRun(el, '取り消す', async () => { await api('exemptCancel', { id: el.dataset.id }); await loadState(); render(); toast('申し込みを取り消しました'); });
     },
     'exempt-del': async (el) => {
       // 確認のダイアログは使わず、2回押しで確定
-      if (el.dataset.armed !== '1') { el.dataset.armed = '1'; el.textContent = 'もう一度押すと取り消し'; setTimeout(() => { if (el.isConnected) { el.dataset.armed = ''; el.textContent = '取り消す'; } }, 4000); return; }
-      try {
+      if (!armTwice(el, 'もう一度押すと取り消し', '取り消す')) return;
+      await armedRun(el, '取り消す', async () => {
         await api('deleteExempt', { id: el.dataset.id });
         S.hist = {}; closeSheet(); await loadState(); render(); toast('免除を取り消しました'); // S.hist：部員ページの自己ベスト・連続も新しくする（D-008）
-      } catch (e) { toast(e.message, 'err'); }
+      });
     },
     'goal-copy': async (el) => { toast((await copyText(goalText(el.dataset.from))) ? 'コピーしました。LINEに貼り付けてください' : 'コピーできませんでした', 'ok'); },
     'goal-line': (el) => { window.open('https://line.me/R/share?text=' + encodeURIComponent(goalText(el.dataset.from)), '_blank', 'noopener'); },
@@ -323,14 +342,12 @@
     'max-ev': (el) => { S.maxEv = el.dataset.v; render(); },
     'max-grp': (el) => { S.maxGrp = el.dataset.v; render(); },
     'max-del': async (el) => {
-      if (el.dataset.armed !== '1') { el.dataset.armed = '1'; el.textContent = 'もう一度押すと消す'; setTimeout(() => { if (el.isConnected) { el.dataset.armed = ''; el.textContent = '消す'; } }, 4000); return; }
-      try { const r = await api('deleteMax', { id: el.dataset.id }); S.data.maxes = r.maxes; render(); toast('消しました'); }
-      catch (e) { toast(e.message, 'err'); }
+      if (!armTwice(el, 'もう一度押すと消す', '消す')) return;
+      await armedRun(el, '消す', async () => { const r = await api('deleteMax', { id: el.dataset.id }); S.data.maxes = r.maxes; render(); toast('消しました'); });
     },
     'body-del': async (el) => {
-      if (el.dataset.armed !== '1') { el.dataset.armed = '1'; el.textContent = 'もう一度押すと消す'; setTimeout(() => { if (el.isConnected) { el.dataset.armed = ''; el.textContent = '消す'; } }, 4000); return; }
-      try { await api('deleteBody', { id: el.dataset.id }); S.data.body = (S.data.body || []).filter((b) => b[0] !== el.dataset.id); render(); toast('消しました'); }
-      catch (e) { toast(e.message, 'err'); }
+      if (!armTwice(el, 'もう一度押すと消す', '消す')) return;
+      await armedRun(el, '消す', async () => { await api('deleteBody', { id: el.dataset.id }); S.data.body = (S.data.body || []).filter((b) => b[0] !== el.dataset.id); render(); toast('消しました'); });
     },
     'rec-sort': (el) => { S.recSort = el.dataset.v; store.set('recSort', S.recSort); render(); },
     'menu-copy': (el) => openCopy(el.dataset.id),
@@ -522,10 +539,13 @@
         }
       });
     },
-    'clip-cancel-open': () => { const b = $('#clip-cancel'); if (b) { b.hidden = false; const i = $('input[name="reason"]', b); if (i) i.focus(); } },
+    'clip-cancel-open': () => { const b = $('#clip-cancel'); if (b) { b.hidden = false; b.scrollIntoView({ block: 'end', behavior: reduceMotion() ? 'auto' : 'smooth' }); } }, // 理由は任意なので、欄に飛ばずに「取り消す」まで見せる（B-012）
     'clip-cancel-close': () => { const b = $('#clip-cancel'); if (b) b.hidden = true; },
     'regs-open': () => openRegs(),
     'clips-retry': (el) => { delete S.clipErr[el.dataset.key]; render(); },
+    // 種目辞典・説明が読めなかったときの［もう一度］（F-010）
+    'dict-retry': () => { loadDict(); if (EXS) exsRender(); else render(); },
+    'guide-retry': (el) => { loadGuide(); openExEntry(el.dataset.k); },
     'promo-discard': async (el) => {
       const p = S.data.promoPending;
       if (!p || !confirm('進級の続きをやめますか？\n\n済んだ ' + p.done + '人はそのまま（上がったまま）で、残りの ' + (p.total - p.done) + '人は今の学年のままになります。')) return;

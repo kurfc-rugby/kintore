@@ -1671,7 +1671,7 @@ section('画面とサーバーで同じ集計・app.js の作り方（F-012）')
   // サーバーは、週の必要回数・連続・通算の節目・在籍の判定・日付の計算を自分で持たず、logic.js（logic.gs）を使う
   const code = fs.readFileSync(path.join(__dirname, '..', 'gas', 'Code.gs'), 'utf8');
   ok(!/exDays|goalStreakAt_|TOTAL_MARKS_|getUTCDay|setUTCDate|Date\.UTC/.test(code), 'サーバーは週の必要回数・連続・通算の節目・日付の計算を自分では数えない');
-  ok(['KLogic.weekNeed', 'KLogic.weekCount', 'KLogic.streakAt', 'KLogic.inRoster', 'KLogic.goalAt', 'KLogic.TOTAL_MARKS', 'KLogic.doneDates', 'KLogic.addDays', 'KLogic.weekStart', 'KLogic.isDate', 'KLogic.firstMonday'].every((k) => code.indexOf(k) >= 0), 'サーバーの集計は logic.js の関数を使う');
+  ok(['KLogic.weekNeed', 'KLogic.weekCount', 'KLogic.streakAt', 'KLogic.inRoster', 'KLogic.goalAt', 'KLogic.TOTAL_MARKS', 'KLogic.doneDates', 'KLogic.addDays', 'KLogic.weekStart', 'KLogic.isDate'].every((k) => code.indexOf(k) >= 0), 'サーバーの集計は logic.js の関数を使う');
   // 模擬サーバーのデータで：サーバーの「今週あと○回」と、画面の週の数え方が同じ
   const t0 = api({ op: 'state', token: A }).today, st = api({ op: 'state', token: A, from: L.addDays(t0, -700), to: t0 });
   const ix = L.buildIndex(st);

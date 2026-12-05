@@ -10,7 +10,7 @@
  * 最初にやること：スプレッドシートのメニュー「筋トレ管理」→「管理者を登録」
  * 詳しくは 04_ドキュメント/筋トレ管理アプリ_使い方と引き継ぎ.md
  */
-const APP_VERSION = '2.31.0';
+const APP_VERSION = '2.31.1-t1';
 const SCHEMA_VERSION = '14'; // 13：トレーニング内容（やったメニュー）のシート。14：マックス測定のシート
 const TZ = 'Asia/Tokyo';
 const SESSION_DAYS = 90;
@@ -257,7 +257,7 @@ const NO_FLUSH = { clipStart: 1, clipDraft: 1, clipDraftDrop: 1, ping: 1 };
 function handle_(req) {
   REQ_ = { tables: {}, ss: null, roster: null, t0: Date.now(), wantT: !!(req && req.timing) };
   try {
-    if (!req || typeof req !== 'object') throw err_('bad_request', '送信内容が正しくありません。');
+    if (!req || typeof req !== 'object') throw err_('bad_request', '送った内容が正しくありません。画面を読み込み直してから、もう一度試してください。');
     const P = REQ_.pre = {}; let pt = Date.now(); const plap = function (k) { const n = Date.now(); P[k] = n - pt; pt = n; };
     // DV（データの印）を先に読み、表の印はそのあと（D-004）。逆だと、その間に書き込みが終わったとき、
     // 古い表の中身を新しい DV の鍵で作り置きしてしまい、部員の画面が次の書き込みまで古いままになる
@@ -399,7 +399,7 @@ function dispatch_(op, ctx) {
     case 'saveExercise': return opSaveExercise_(ctx);
     case 'deleteExercise': return opDeleteExercise_(ctx);
     case 'importExercises': return opImportExercises_(ctx);
-    default: throw err_('unknown_op', '不明な操作です。');
+    default: throw err_('unknown_op', 'この操作はできません（アプリが古いかもしれません）。画面を読み込み直してください。');
   }
 }
 /** 書いたあとの最新の情報を付けない操作（読むだけ・ログインまわり・動画を送るなど） */
@@ -861,7 +861,6 @@ function goalNum_(v) { v = parseInt(v, 10); return v >= 1 && v <= 7 ? v : DEFAUL
 function countFrom_() { const v = setting_('countFrom') || ''; return isDate_(v) ? v : ''; }
 /** 通知の日付は画面と同じ「11/7」（月日に0を付けない：C-015） */
 function md_(date) { const a = String(date).split('-'); return (+a[1]) + '/' + (+a[2]); }
-function goalFrom_() { const f = countFrom_(); return f ? KLogic.firstMonday(f) : ''; } // 集計を始める日のあとの最初の月曜（画面と同じ）
 function goalHist_() {
   if (REQ_ && REQ_.goalHist) return REQ_.goalHist;
   let list = [];
@@ -2175,7 +2174,7 @@ function opSetMemberActive_(ctx) {
     if (!m || m.gone) throw err_('not_found', 'その部員は見つかりません。');
     if (!active) {
       if (m.id === me.id) throw err_('self', '自分自身は外せません。');
-      if (m.perm === 'admin' && activeAdmins_().length <= 1) throw err_('last_admin', '管理者が1人もいなくなるので外せません。');
+      if (m.perm === 'admin' && activeAdmins_().length <= 1) throw err_('last_admin', '管理者が1人もいなくなるので外せません。先に別の人を管理者にしてください。');
     }
     rosterUpdate_(m.id, { active: active });
     const s = peopleRow_(m);
@@ -3095,7 +3094,6 @@ function opMemberHistory_(ctx) {
   return { ok: true, memberId: m.id, records: recs, exempts: ex };
 }
 /** 部員ごとの通算の実施回数と最初の記録日 { id: [回数, 最初の日] } */
-function lifeWire_() { return lifeAndPast_('').life; }
 /**
  * 通算の回数と、読み込む範囲より前の週ごとの回数。
  * past … { from: いちばん古い週の月曜, to: 範囲の中で最初のまるごとの週の月曜（ここから前の週）, c: { 部員ID: 週ごとの回数を1けたずつ並べた文字 } }
@@ -3177,7 +3175,7 @@ function opSaveMax_(ctx) {
       // replace：「直す」（その日の記録を見せたまま保存）だけ true。ほかは入れた種目だけを書きかえ、空の種目とメモは前の値を残す（A-004・D-003：ユーザーの決定 12/6）
       const d = { memberId: String(r.memberId || ''), date: reqDate_(r.date, '測定日'), note: text_(r.note, 100, 'メモ', false), replace: r.replace === true };
       MAX_KEYS.forEach(function (k) { d[k[0]] = maxNum_(r[k[0]], k[1]); });
-      if (d.date > today) throw err_('future_date', '未来の日付は入れられません。');
+      if (d.date > today) throw err_('future_date', '未来の日付には入れられません。');
       if (d.bp === '' && d.sq === '' && d.dl === '') throw err_('empty', 'ベンチプレス・スクワット・デッドリフトのどれかを入れてください。');
       if (!maxCanEdit_(me, d.memberId)) throw err_('forbidden', 'ほかの人のマックスを入れられるのは幹部だけです。');
       return d;
@@ -3445,7 +3443,7 @@ function opSaveBody_(ctx) {
     try {
       const d = { memberId: String(r.memberId || ''), date: reqDate_(r.date, '測定日'),
         weight: bodyNum_(r.weight, 'weight'), fat: bodyNum_(r.fat, 'fat'), muscle: bodyNum_(r.muscle, 'muscle'), note: text_(r.note, 100, 'メモ', false) };
-      if (d.date > today) throw err_('future_date', '未来の日付は入れられません。');
+      if (d.date > today) throw err_('future_date', '未来の日付には入れられません。');
       if (d.weight === '' && d.fat === '' && d.muscle === '') throw err_('empty', '体重・体脂肪率・筋肉量のどれかを入れてください。');
       if (r.replace === true) Object.defineProperty(d, '_replace', { value: true }); // 書きこむ列には入れない
       return d;
@@ -3681,7 +3679,7 @@ function opBulkPerms_(ctx) {
     if (want[me.id] && want[me.id] !== 'admin') throw err_('self', '自分自身の権限はここでは変えられません。');
     const admins = activeAdmins_().filter(function (m) { return !want[m.id] || want[m.id] === 'admin'; }).length +
       Object.keys(want).filter(function (id) { const m = memberById_(id); return want[id] === 'admin' && m && m.active && !m.gone && m.perm !== 'admin'; }).length;
-    if (admins < 1) throw err_('last_admin', '管理者が1人もいなくなるので変更できません。');
+    if (admins < 1) throw err_('last_admin', '管理者が1人もいなくなるので変更できません。先に別の人を管理者にしてください。');
     const pins = [], changed = [];
     Object.keys(want).forEach(function (id) {
       const m = memberById_(id);
@@ -4102,7 +4100,7 @@ function pushHourly() {
     const hour = +Utilities.formatDate(now, TZ, 'yyyy-MM-dd HH:mm:ss').slice(11, 13);
     const today = today_();
     const dow = dow_(today);
-    // 応援は 2.28.1 から押されたときにすぐ知らせる（notifyCheer_）。1時間ごとのまとめ（pushCheers_）はしない
+    // 応援は 2.28.1 から押されたときにすぐ知らせる（notifyCheer_）。1時間ごとのまとめはしない（使っていなかった pushCheers_ は 2.31.1 で消した）
     const slot = (dow === 6 && hour === 18) ? 'sat' : (dow === 0 && hour === 9) ? 'sun' : '';
     if (slot && setting_('pushGoalSent') !== today + slot) {
       withLock_(function () { setSetting_('pushGoalSent', today + slot); });
@@ -4139,25 +4137,6 @@ function warmTables_() {
 function cheerFrom_(names) {
   return names.length ? names.slice(0, 2).map(function (n) { return n + ' さん'; }).join('・') + (names.length > 2 ? '（ほか' + (names.length - 2) + '人）' : '') + 'から' : 'だれかから';
 }
-function pushCheers_() {
-  const since = setting_('pushCheerAt') || now_();
-  const upto = now_();
-  const by = {};
-  table_('stamps').rows.forEach(function (s) {
-    if (s.at <= since || s.at > upto) return;
-    const o = by[s.target] || (by[s.target] = { c: {}, f: [], n: 0 });
-    o.c[s.kind] = (o.c[s.kind] || 0) + 1; o.n++;
-    if (s.fromId && o.f.indexOf(s.fromId) < 0) o.f.push(s.fromId);
-  });
-  withLock_(function () { setSetting_('pushCheerAt', upto); });
-  if (!Object.keys(by).length) return;
-  sendPush_(pushTargets_('cheer').filter(function (r) { return by[r.memberId] && pushSelfOk_(r); }), function (r) {
-    const o = by[r.memberId];
-    const names = o.f.map(function (id) { const x = memberById_(id); return x ? x.name : ''; }).filter(Boolean);
-    const em = Object.keys(o.c).map(function (k) { return (has_(STAMP_EMOJI, k) ? STAMP_EMOJI[k] : '') + (o.c[k] > 1 ? '×' + o.c[k] : ''); }).join(' ');
-    return { title: withEmoji_(o.f.length === 1 ? pushEmoji_(o.f[0], '📣') : '📣', '応援が届きました ' + em), body: cheerFrom_(names) + 'スタンプが届いています。', url: './#member/' + r.memberId, tag: 'cheer' };
-  });
-}
 function pushGoal_(today, slot) {
   const ws = weekStartOf_(today);
   let idx = null;
@@ -4175,7 +4154,7 @@ function setupPush() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'pushHourly') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('pushHourly').timeBased().everyHours(1).create();
   REQ_ = { tables: {}, ss: null, roster: null };
-  try { ensureSchema_(); vapidKeys_(); withLock_(function () { if (!setting_('pushCheerAt')) setSetting_('pushCheerAt', now_()); }); } finally { REQ_ = null; }
+  try { ensureSchema_(); vapidKeys_(); } finally { REQ_ = null; } // 2.31.1：使っていない pushCheerAt は書かない（F-008）
   return 'ok';
 }
 

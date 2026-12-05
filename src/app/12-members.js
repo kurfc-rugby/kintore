@@ -243,8 +243,8 @@
     if (!w) return '';
     const own = wkOwnLifts(), kg = (r) => Math.round(w * r / 2.5) * 2.5;
     return '<h3 class="sub3">重さの目安<small>体重 ' + w + 'kg のとき・1回を上げる重さ</small></h3>' +
-      '<table class="lvtab"><thead><tr><th></th>' + L.EXRX_LV.map((x, i) => '<th' + (i === 1 ? ' class="mid"' : '') + '>' + x + '</th>').join('') + '</tr></thead><tbody>' +
-      L.EXRX_LIFTS.map((n) => '<tr><th>' + n + '</th>' + L.exrxLevels(n, w).map((v, i) => '<td' + (i === 1 ? ' class="mid"' : '') + '><b class="num">' + v + '</b>kg</td>').join('') + '</tr>').join('') + '</tbody></table>' +
+      '<div class="lvwrap"><table class="lvtab"><thead><tr><th></th>' + L.EXRX_LV.map((x, i) => '<th' + (i === 1 ? ' class="mid"' : '') + '>' + x + '</th>').join('') + '</tr></thead><tbody>' +
+      L.EXRX_LIFTS.map((n) => '<tr><th>' + n + '</th>' + L.exrxLevels(n, w).map((v, i) => '<td' + (i === 1 ? ' class="mid"' : '') + '><b class="num">' + v + '</b>kg</td>').join('') + '</tr>').join('') + '</tbody></table></div>' +
       (own.length ? '<ul class="lifts">' + own.map((x) =>
         '<li><span class="lf-n">' + esc(x.name) + '</span><span class="lf-v"><b class="num">' + kg(x.ratio) + '</b>kg</span><small>体重×' + x.ratio + '</small></li>').join('') + '</ul>' : '') +
       '<p class="note">ベンチプレス・スクワット・デッドリフトは、ExRx（18〜39歳の男性）の基準です（基本＝初心者・目標＝中級・上級＝上級）。' + (own.length ? 'ほかの種目は、部で決めた体重×倍率です。' : '') + '無理はせず、フォームを優先してください。</p>';
@@ -287,7 +287,7 @@
       '<label>測定日<input type="date" name="date" value="' + S.data.today + '" max="' + S.data.today + '" required></label>' +
       bodyInputs('', null) +
       '<label>メモ<span class="opt">任意・幹部だけに見える</span><input type="text" name="note" maxlength="100" placeholder="例：朝・練習前"></label>' +
-      '<p class="hint">数値は部員みんなが見られます。同じ日にもう一度入れると上書きします。</p><p class="form-err" hidden></p>' +
+      '<p class="hint">数値は部員みんなが見られます。同じ日にもう一度入れると、入れた項目だけ書きかえます（空の項目は前のまま）。</p><p class="form-err" hidden></p>' +
       '<div class="actions"><button type="button" class="btn" data-act="sheet-close">やめる</button><button class="btn primary" type="submit">保存</button></div></form>');
   }
   function openBodyGoal(memberId) {
@@ -303,7 +303,7 @@
     const list = sortMembers(S.data.members.filter((m) => m.active && m.player));
     openSheet('体重をまとめて入れる',
       '<form data-form="bodybulk" class="form"><label>測定日<input type="date" name="date" value="' + S.data.today + '" max="' + S.data.today + '" required></label>' +
-      '<p class="hint">測った人だけ入れてください（空の人は保存しません）。同じ日にもう一度入れると上書きします。数値は部員みんなが見られます。</p>' +
+      '<p class="hint">測った人だけ入れてください（空の人は保存しません）。同じ日にもう一度入れると、入れた項目だけ書きかえます。数値は部員みんなが見られます。</p>' +
       '<div class="bulk bodyb"><div class="bulk-h"><span>名前</span><span>体重kg</span></div>' +
       list.map((m) => '<div class="bulk-r" data-id="' + m.id + '"><span class="bulk-n"><b>' + esc(m.name) + '</b><small>' + esc(m.position || m.group || '') + '</small></span>' +
         BODY_K.map((k) => '<input type="text" inputmode="decimal" name="' + k[0] + '_' + m.id + '" aria-label="' + esc(m.name) + 'の' + k[1] + '" autocomplete="off">').join('') + '</div>').join('') +

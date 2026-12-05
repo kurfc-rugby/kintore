@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.31.0';
+  const VERSION = '2.31.1-t1';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -585,7 +585,7 @@
     } finally { clearTimeout(timer); if (fl) INFLIGHT.delete(fl); }
     if (j && typeof j.now === 'number') clockSet(j.now, t0, Date.now());
     else if (j && j._state && typeof j._state.now === 'number') clockSet(j._state.now, t0, Date.now());
-    if (!j.ok) throw { code: j.error, busy: j.error === 'busy', message: j.message || 'エラーが起きました。' };
+    if (!j.ok) throw { code: j.error, busy: j.error === 'busy', message: j.message || 'うまくいきませんでした。少し待ってもう一度試してください。' };
     if (j._state) { if (j._state.ok) S.after = { d: j._state, at: Date.now() }; delete j._state; }
     return j;
   }

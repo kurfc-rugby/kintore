@@ -577,15 +577,25 @@
     return t.replace(/[ーッ]/g, '');
   }
   /** その書き方で始まる種目のうち、いちばん長い名前で合うもの（「スクワット 5×5」→スクワット。「ブルガリアンスクワット」にスクワットは合わない）。くらべ方は exFold */
-  function exMatch(exercises, token) {
-    var k = exFold(token), best = null, bl = 0;
-    (exercises || []).forEach(function (x) {
-      [x.name].concat(x.aliases || []).forEach(function (n) {
-        var nk = exFold(n);
-        if (nk && k.indexOf(nk) === 0 && nk.length > bl) { best = x; bl = nk.length; }
-      });
+  // 2.31.1：一覧ごとに「ゆれをそろえた名前 → 種目」の表を1回だけ作って覚える（前は呼ぶたびに約1,600の名前をそろえ直していた：F-003）。
+  // 同じ一覧（配列）を渡す限り表を使い回す。一覧の中身を書きかえるときは、新しい配列にすること
+  var EXM_CACHE = typeof WeakMap === 'function' ? new WeakMap() : null;
+  function exMatchMap(exercises) {
+    var m = EXM_CACHE ? EXM_CACHE.get(exercises) : null;
+    if (m) return m;
+    m = new Map();
+    exercises.forEach(function (x) {
+      [x.name].concat(x.aliases || []).forEach(function (n) { var nk = exFold(n); if (nk && !m.has(nk)) m.set(nk, x); });
     });
-    return best;
+    if (EXM_CACHE) EXM_CACHE.set(exercises, m);
+    return m;
+  }
+  /** token の頭に、いちばん長く合う名前（別名）の種目。同じ長さなら一覧の前の方 */
+  function exMatch(exercises, token) {
+    if (!exercises || !exercises.length) return null;
+    var k = exFold(token), m = exMatchMap(exercises);
+    for (var i = k.length; i > 0; i--) { var x = m.get(k.slice(0, i)); if (x) return x; }
+    return null;
   }
   /** 内容に出てくる、動画のある種目（出てきた順・重複なし） */
   function exInText(exercises, text) {

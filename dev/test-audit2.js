@@ -163,6 +163,20 @@ section('D-009：「動画」のシートを手で直したら、1日1本の索�
   ok(!E.gas.cache.get('k:clipidx'), '手で直した（onEdit）あとは索引が消え、次に作り直す');
 }
 
+section('F-003：種目の照合（exMatch）を表で引くようにしても、前と同じ種目になる');
+{
+  const d = require('../media/exdict.json');
+  const lib = d.items.map((o) => ({ id: 'd:' + o.id, name: o.n, aliases: o.a || [] }));
+  const old = (exercises, token) => { let k = L.exFold(token), best = null, bl = 0; exercises.forEach((x) => [x.name].concat(x.aliases || []).forEach((n) => { const nk = L.exFold(n); if (nk && k.indexOf(nk) === 0 && nk.length > bl) { best = x; bl = nk.length; } })); return best; };
+  const toks = [];
+  lib.forEach((x) => [x.name].concat(x.aliases).forEach((n) => toks.push(n, n + ' 5×5', n + '（ナロー）', n.slice(0, Math.max(1, n.length - 1)), 'ワイド' + n)));
+  const diff = toks.filter((t) => { const a = old(lib, t), b = L.exMatch(lib, t); return (a && a.id) !== (b && b.id); });
+  ok(toks.length > 5000 && diff.length === 0, toks.length + '通りの書き方で、前のやり方と同じ（違い ' + diff.length + '）');
+  ok(L.exMatch(null, 'ベンチ') === null && L.exMatch([], 'ベンチ') === null, '一覧が空なら null');
+  const t0 = Date.now(); for (let i = 0; i < 2000; i++) L.exMatch(lib, toks[i % toks.length]);
+  ok(Date.now() - t0 < 500, '2,000回でも速い（' + (Date.now() - t0) + 'ms）');
+}
+
 section('A-007：使い終わった特例の関数は無い');
 {
   const code = require('fs').readFileSync(require('path').join(__dirname, '..', 'gas', 'Code.gs'), 'utf8');

@@ -59,9 +59,11 @@
   function openPinChange(forced, oldPin) {
     openSheet(forced ? '新しい暗証番号を決める' : '暗証番号を変更',
       '<form data-form="pin" class="form">' +
-      (forced ? '<p class="lead-line small">最初のログインです。自分だけが知っている暗証番号に変えてください。</p><input type="hidden" name="oldPin" value="' + esc(oldPin || '') + '">'
-        : '<label>今の暗証番号<input type="password" name="oldPin" autocomplete="current-password" required autofocus></label>') +
-      '<label>新しい暗証番号<span class="opt">半角6文字以上（123456 のような番号は不可）</span><input type="password" name="newPin" autocomplete="new-password" minlength="6" required' + (forced ? ' autofocus' : '') + '></label>' +
+      (forced ? '<p class="lead-line small">最初のログインです。自分だけが知っている暗証番号に変えてください。</p>' : '') +
+      // 最初の番号でログインした直後は、その番号を覚えているので聞かない。アプリを開き直したあと（覚えていない）は、もらった番号を入れてもらう（2.31.1：前は空のまま送って「違います」になり、先へ進めなかった）
+      (forced && oldPin ? '<input type="hidden" name="oldPin" value="' + esc(oldPin) + '">'
+        : '<label>今の暗証番号' + (forced ? '<span class="opt">管理者からもらった最初の番号</span>' : '') + '<input type="password" name="oldPin" autocomplete="current-password" required autofocus></label>') +
+      '<label>新しい暗証番号<span class="opt">半角6文字以上（123456 のような番号は不可）</span><input type="password" name="newPin" autocomplete="new-password" minlength="6" required' + (forced && oldPin ? ' autofocus' : '') + '></label>' +
       '<label>もう一度<input type="password" name="newPin2" autocomplete="new-password" minlength="6" required></label>' +
       '<p class="form-err" hidden></p>' +
       '<div class="actions">' + (forced ? '<button type="button" class="btn" data-act="logout">ログアウト</button>' : '<button type="button" class="btn" data-act="sheet-close">やめる</button>') +
@@ -241,7 +243,7 @@
     const histHtml = hist.length > 1 || hist[0].from > '2000-01-01'
       ? '<ul class="goal-hist">' + hist.map((x, i) => '<li><b>週' + x.goal + '回</b><span>' + (x.from <= '2000-01-01' ? 'はじめから' : mdw(x.from) + 'の週から') + (i === 0 && x.from > ws ? '（予定）' : '') + '</span></li>').join('') + '</ul>' : '';
     openSheet('週の目標回数',
-      '<form data-form="goal" class="form"><p class="lead-line small">月曜〜日曜の1週間に、何回以上の筋トレをマストにするか。変える前の週は、その時の回数のまま数えます（達成・連続・称号は変わりません）。</p>' +
+      '<form data-form="goal" class="form"><p class="lead-line small">月曜〜日曜の1週間に、何回以上の筋トレをマストにするか。変える前の週は、そのときの回数のまま数えます（達成・連続・称号は変わりません）。</p>' +
       (plans.length ? '<p class="note goal-plan"><b>予定：' + plans.map((x) => mdw(x.from) + 'の週から週' + x.goal + '回').join('・') + '</b><br>「今週から」で保存しても、この予定はそのままです。予定をやめるときは、「来週から」で今と同じ週' + g + '回を保存してください。</p>' : '') +
       '<label>週の回数<select name="goal">' + [1, 2, 3, 4, 5, 6, 7].map((n) => '<option value="' + n + '"' + (n === g ? ' selected' : '') + '>' + n + '回以上</option>').join('') + '</select></label>' +
       '<fieldset><legend>いつから</legend><div class="radios">' +

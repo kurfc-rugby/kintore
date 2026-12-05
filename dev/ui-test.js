@@ -669,7 +669,7 @@ async function guideOverflow(pg) {
     ok((await q.locator('.bgoal').innerText()).includes('85') && await q.locator('.bchart line.goal').count() === 1, '目標体重を入れると、「あと何kg」とグラフに目標の線が出る');
     const lvt = await q.locator('.lvtab').innerText().catch(() => '');
     ok(await q.locator('.lvtab tbody tr').count() === 3 && /基本[\s\S]*目標[\s\S]*上級/.test(lvt) && /ベンチプレス/.test(lvt) && /デッドリフト/.test(lvt), '体重から ベンチプレス・スクワット・デッドリフトの 基本・目標・上級（ExRx の基準）が出る');
-    ok(await q.locator('.lifts li').count() === 1 && (await q.locator('.lifts').innerText()).includes('パワークリーン') && /ExRx（18〜39歳の男性）/.test(await q.locator('.lvtab ~ .note').first().innerText().catch(() => '')), 'ほかの種目（体重×倍率）も出る。ExRx の基準だと書いてある');
+    ok(await q.locator('.lifts li').count() === 1 && (await q.locator('.lifts').innerText()).includes('パワークリーン') && /ExRx（18〜39歳の男性）/.test(await q.locator('.lvwrap ~ .note').first().innerText().catch(() => '')), 'ほかの種目（体重×倍率）も出る。ExRx の基準だと書いてある');
     ok(await q.locator('.bchart.vs').count() <= 1, '体重と月の実施回数のグラフ（測定が2か月以上あれば）');
     await q.click('[data-act="member-tab"][data-v="best"]'); await q.waitForSelector('.badges', { timeout: 5000 }).catch(() => {});
     ok(await q.locator('.badges .medal').count() >= 1, '称号はメダル（数字入り）で見せる');

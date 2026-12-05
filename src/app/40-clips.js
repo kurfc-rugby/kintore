@@ -256,7 +256,7 @@
   const jstStamp = () => new Date(nowSrv() + 9 * 3600 * 1000).toISOString().replace('T', ' ').slice(0, 19); // サーバーの時計で（D-013）
   async function openCamera() {
     if (!mePlayer()) { toast('動画を出せるのは選手だけです', 'err'); return; }
-    if (dayTaken(S.data.today)) { toast(clipDayLabel(S.data.today) + 'の1本はもう出しました。動画は1日1本です', 'err'); return; } // 2.31.0
+    if (dayTaken(S.data.today)) { toast(clipDayLabel(S.data.today) + 'の1本はもう出しました。動画は1日1本です'); return; } // 正しい状態なので、エラーの赤ではなくふつうの知らせ（B-008） // 2.31.0
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !pickMime()) {
       toast('このブラウザでは撮影できません。iPhone は Safari、Android は Chrome を最新にして開いてください', 'err'); return;
     }
@@ -491,29 +491,42 @@
         } catch (e) { ok(null); }
       });
     },
+    /** 取引が失敗したら reject する（2.31.1：前は成功と同じに扱っていたので、しまえなかった動画を「送り終わった」と見ていた：F-001） */
     async run(mode, fn) {
       const db = await this.open();
       if (!db) return fn(null);
-      return new Promise((ok) => {
+      return new Promise((ok, ng) => {
         try {
           const tx = db.transaction('q', mode), st = tx.objectStore('q');
           const r = fn(st);
           tx.oncomplete = () => ok(r && 'result' in r ? r.result : undefined);
-          tx.onerror = tx.onabort = () => ok(undefined);
-        } catch (e) { ok(undefined); }
+          tx.onerror = tx.onabort = () => ng(tx.error || new Error('idb'));
+        } catch (e) { ng(e); }
       });
     },
-    // ふだんは IndexedDB だけを見る（Service Worker も同じ場所を読み書きする）。使えない端末だけメモリに置く
-    async put(item) { if (!await this.open()) { this.mem[item.at] = item; return; } await this.run('readwrite', (st) => st.put(item)); },
+    // ふだんは IndexedDB だけを見る（Service Worker も同じ場所を読み書きする）。使えない端末と、しまえなかった動画だけメモリに置く
+    /** しまう。IndexedDB に入れられたら true。入れられなかったらメモリに置いて false（画面から送る。閉じると消える） */
+    async put(item) {
+      if (await this.open()) { try { await this.run('readwrite', (st) => st.put(item)); delete this.mem[item.at]; return true; } catch (e) { /* 下でメモリに */ } }
+      this.mem[item.at] = item; return false;
+    },
     /** 1つの取引の中で読んで書く（Service Worker が同じ動画を書きかえていても、取り違えない） */
     async patch(at, fn) {
-      if (!await this.open()) { if (this.mem[at]) this.mem[at] = fn(this.mem[at]); return; }
-      await this.run('readwrite', (st) => { const g = st.get(at); g.onsuccess = () => { if (g.result) st.put(fn(g.result)); }; return null; });
+      if (this.mem[at]) { this.mem[at] = fn(this.mem[at]); return; }
+      if (!await this.open()) return;
+      await this.run('readwrite', (st) => { const g = st.get(at); g.onsuccess = () => { if (g.result) st.put(fn(g.result)); }; return null; }).catch(() => {});
     },
-    async get(at) { if (!await this.open()) return this.mem[at] || null; return (await this.run('readonly', (st) => st.get(at))) || null; },
-    async del(at) { delete this.mem[at]; if (await this.open()) await this.run('readwrite', (st) => st.delete(at)); },
-    async keys() { if (!await this.open()) return Object.keys(this.mem); return (await this.run('readonly', (st) => st.getAllKeys())) || []; },
-    async clear() { this.mem = {}; if (await this.open()) await this.run('readwrite', (st) => st.clear()); }
+    /** 無ければ null。読めなかったときは reject（「無い」＝送り終わった、と取り違えないように） */
+    async get(at) { if (this.mem[at]) return this.mem[at]; if (!await this.open()) return null; return (await this.run('readonly', (st) => st.get(at))) || null; },
+    async del(at) { delete this.mem[at]; if (await this.open()) await this.run('readwrite', (st) => st.delete(at)).catch(() => {}); },
+    /** しまってある動画の時刻の一覧。読めなかったときは reject */
+    async keys() {
+      const mem = Object.keys(this.mem);
+      if (!await this.open()) return mem;
+      const ks = (await this.run('readonly', (st) => st.getAllKeys())) || [];
+      return ks.concat(mem.filter((k) => ks.indexOf(k) < 0));
+    },
+    async clear() { this.mem = {}; if (await this.open()) await this.run('readwrite', (st) => st.clear()).catch(() => {}); }
   };
   /** 動画を送るのは1つずつ（画面と Service Worker が同時に送らないように） */
   const clipLock = (fn) => (navigator.locks && navigator.locks.request) ? navigator.locks.request(SP + 'clip-send', fn) : fn();
@@ -530,7 +543,8 @@
   /** 端末にしまってある動画と、一覧（clipQueue）を合わせる（Service Worker が送った分を消す） */
   async function syncQueueList() {
     if (!qList().length) return;
-    const keys = await CLIPQ.keys();
+    let keys;
+    try { keys = await CLIPQ.keys(); } catch (e) { return; } // 読めないときは消さない
     const l = qList().filter((x) => keys.indexOf(x.at) >= 0);
     if (l.length !== qList().length) { qSet(l); render(); }
   }
@@ -542,15 +556,17 @@
     tlMark(CAM.at, 'press');
     S.qAt = S.qAt || {}; S.qAt[CAM.at] = clipQ();
     CAM.sending = true;
-    let item;
+    let item, stored = false;
     try {
       // token・device も入れておく（Service Worker が画面なしで送るときに使う）
       item = { at: CAM.at, mime: CAM.mime, buf: await CAM.blob.arrayBuffer(), thumb: CAM.thumb, code: CAM.code || S.data.clipCode, token: S.token || '', device: DEVICE, drafting: !!S.drafts[CAM.at], draftRes: S.draftRes[CAM.at] || '' };
-      await CLIPQ.put(item);
+      stored = await CLIPQ.put(item);
       qSet(qList().filter((x) => x.at !== item.at).concat([{ at: item.at }]).slice(-3));
     } finally { CAM.sending = false; }
+    // スマホの空きが無いなどで、端末にしまえなかった：裏の係（Service Worker）には頼めないので、この画面から送る（F-001）
+    if (!stored) toast('この端末に動画をしまえませんでした（空きが少ないかもしれません）。送り終わるまで、この画面を閉じないでください', 'err');
     const pend = markLocal(item);
-    const bg = await bgSync();
+    const bg = stored ? await bgSync() : false;
     // カメラの画面のまま、送り終わるまでメーターを出す（Android は「待たずに戻る」もできる）
     camMeterStart(item, bg, pend);
     if (bg) {
@@ -604,7 +620,7 @@
     // 裏で送る係の「送れた」知らせを受け取り損ねても止まらないよう、しばらくしたら端末にまだあるか見る（無ければ送れている）
     if (M.bg && !t.done && now - (t.press || now) > 8000 && now - (M.peek || 0) > 3000) {
       M.peek = now;
-      CLIPQ.get(M.at).then((x) => { if (!x && CAM.meter === M) { tlMark(M.at, 'done'); camMeterTick(); } });
+      CLIPQ.get(M.at).then((x) => { if (!x && CAM.meter === M) { tlMark(M.at, 'done'); camMeterTick(); } }).catch(() => {}); // 読めなかったときは、まだ送っている途中と見る
     }
     const press = t.press || now;
     const viaDraft = M.drafting && S.draftRes[M.at] !== 'fail';
@@ -829,10 +845,17 @@
     let left = false, leftBusy = false;
     try {
       await clipLock(async () => {
+        let fresh = false;
         for (const q of qList()) {
-          const item = await CLIPQ.get(q.at); // Service Worker が先に送っていたら、もう無い
-          const r = item ? await sendClip(item) : 'gone';
-          if (r === 'gone') tlMark(q.at, 'done'); // 裏の係（Service Worker）がもう送っていた（知らせを受け取り損ねても、メーターを終える）
+          let item;
+          try { item = await CLIPQ.get(q.at); } catch (e) { left = true; tlMark(q.at, 'queued'); break; } // 端末から読めない：消さずに、あとでもう一度
+          let r = item ? await sendClip(item) : 'gone';
+          if (r === 'gone') {
+            // 端末にもう無い：ふつうは裏の係（Service Worker）が送り終えた。サーバーの一覧で確かめてから「送れた」にする（F-001）
+            if (!clipOnServer(q.at) && !fresh) { fresh = true; await loadState().catch(() => {}); }
+            if (clipOnServer(q.at) || !navigator.onLine) tlMark(q.at, 'done'); // 電波が無くて確かめられないときは、前と同じく送れたと見る
+            else { r = 'dropped'; tlMark(q.at, 'dropped'); unmarkLocal(q.at); toast('送る前の動画が端末から消えていて、送れませんでした。撮り直してください', 'err'); }
+          }
           if (r === 'queued') { left = true; leftBusy = !!(S.tl[q.at] && S.tl[q.at].busy); tlMark(q.at, 'queued'); break; }
           await CLIPQ.del(q.at);
           qSet(qList().filter((x) => x.at !== q.at));
@@ -845,6 +868,11 @@
     if (!left) clipAgainN = 0;
   }
   let clipAgainT = 0, clipAgainN = 0;
+  /** サーバーの一覧（state）に、自分のその時刻の動画があるか */
+  function clipOnServer(at) {
+    const m = me();
+    return !!(m && (S.data.clips || []).some((c) => !c.local && c.at === at && c.m === m.id));
+  }
   function queueBanner() {
     const q = qList();
     if (!q.length || !S.data || !S.data.me) return '';
@@ -902,16 +930,41 @@
         try {
           const st = db.transaction('t').objectStore('t');
           let n = ids.length;
-          ids.forEach((id) => { const r = st.get(id); r.onsuccess = () => { if (r.result) out[id] = r.result; if (!--n) ok(out); }; r.onerror = () => { if (!--n) ok(out); }; });
+          // 2.31.1 から { t: 絵, d: 動画の日 } でしまう（古い端末の、文字だけのものも読む）
+          ids.forEach((id) => { const r = st.get(id); r.onsuccess = () => { const v = r.result; if (v) out[id] = typeof v === 'string' ? v : v.t; if (!--n) ok(out); }; r.onerror = () => { if (!--n) ok(out); }; });
         } catch (e) { ok(out); }
       });
     },
     async putMany(map) {
       const db = await this.open();
       if (!db) return;
-      try { const st = db.transaction('t', 'readwrite').objectStore('t'); Object.keys(map).forEach((id) => { if (map[id]) st.put(map[id], id); }); } catch (e) { /* しまえなくても動く */ }
+      try {
+        const st = db.transaction('t', 'readwrite').objectStore('t');
+        Object.keys(map).forEach((id) => { if (!map[id]) return; const c = findClip(id); st.put({ t: map[id], d: (c && c.d) || S.data.today }, id); });
+      } catch (e) { /* しまえなくても動く */ }
+    },
+    /** 1日1回、90日より前の動画の絵（と、日付の無い古い形のもの）を消す。増え続けないように（F-004） */
+    async prune() {
+      const today = S.data && S.data.today;
+      if (!today || store.get('thumbPrune', '') === today) return;
+      const db = await this.open();
+      if (!db) return;
+      store.set('thumbPrune', today);
+      const cut = L.addDays(today, -THUMB_KEEP_DAYS);
+      try {
+        const cur = db.transaction('t', 'readwrite').objectStore('t').openCursor();
+        cur.onsuccess = () => { const c = cur.result; if (!c) return; const v = c.value; if (!v || typeof v === 'string' || !v.d || v.d < cut) c.delete(); c.continue(); };
+      } catch (e) { /* 消せなくても動く */ }
+    },
+    /** ログアウトしたら、この端末の動画の絵を全部消す（ほかの人の動画の絵を残さない） */
+    async clear() {
+      this.asked = {}; this.none = {};
+      const db = await this.open();
+      if (!db) return;
+      try { db.transaction('t', 'readwrite').objectStore('t').clear(); } catch (e) { /* 次に開いたときに上書き */ }
     }
   };
+  const THUMB_KEEP_DAYS = 90;
   function thumbPaint(id) {
     const th = S.clipThumb[id];
     if (!b64ok(th)) return;
@@ -919,6 +972,7 @@
   }
   async function wantThumbs() {
     if (!S.data || !loginAll() || THUMB.old) return;
+    THUMB.prune();
     const ids = [];
     $$('#app .clip-card[data-id] .clip-ph').forEach((ph) => {
       const id = ph.closest('.clip-card').dataset.id, c = findClip(id);
@@ -975,10 +1029,31 @@
     const p = api('clipVideo', { id: c.id }, { bg: !!bg }).then((r) => {
       const bin = atob(r.data), u = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-      return (S.clipUrl[c.id] = URL.createObjectURL(new Blob([u], { type: r.mime })));
+      return clipUrlKeep(c.id, URL.createObjectURL(new Blob([u], { type: r.mime })));
     }).finally(() => { delete S.clipLoad[c.id]; });
     S.clipLoad[c.id] = p;
     return p;
+  }
+  /** 再生できる形（Blob の URL）は最近の10本だけ持つ。あふれたら古いものから手放す（今再生しているものは残す）（F-005） */
+  const CLIP_URL_KEEP = 10;
+  let clipUrlOrder = [];
+  function clipUrlKeep(id, url) {
+    S.clipUrl[id] = url;
+    clipUrlOrder = clipUrlOrder.filter((x) => x !== id).concat([id]);
+    const v = $('#clip-v'), playing = v ? v.getAttribute('src') : '';
+    while (clipUrlOrder.length > CLIP_URL_KEEP) {
+      const old = clipUrlOrder.find((x) => S.clipUrl[x] !== playing);
+      if (!old) break;
+      clipUrlOrder = clipUrlOrder.filter((x) => x !== old);
+      try { URL.revokeObjectURL(S.clipUrl[old]); } catch (e) { /* もう手放した */ }
+      delete S.clipUrl[old];
+    }
+    return url;
+  }
+  /** ログアウトしたときなど：持っている動画を全部手放す */
+  function clipUrlsDrop() {
+    Object.keys(S.clipUrl || {}).forEach((id) => { try { URL.revokeObjectURL(S.clipUrl[id]); } catch (e) { /* もう手放した */ } });
+    S.clipUrl = {}; clipUrlOrder = [];
   }
   /** 一覧を見ていたら、いちばん上の動画を1本だけ裏で先に取っておく（押したらすぐ再生できる）（F-022）。
    *  通信量と「同時に動ける数」を使いすぎないよう、Wi‑Fi のときだけ・一覧を2秒見てから。データセーバーがオンならしない。
@@ -1132,7 +1207,7 @@
       if (!url && c.nv && own) {
         // まだ送っている途中の自分の動画は、スマホにしまってあるものを見せる
         const it = await CLIPQ.get(c.at);
-        if (it && it.buf) url = S.clipUrl[c.id] = URL.createObjectURL(new Blob([it.buf], { type: it.mime }));
+        if (it && it.buf) url = clipUrlKeep(c.id, URL.createObjectURL(new Blob([it.buf], { type: it.mime })));
       }
       if (!url) url = await clipVideoUrl(c);
       const v = $('#clip-v');
