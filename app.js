@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.30.0-t5';
+  const VERSION = '2.30.0-t6';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -1564,18 +1564,22 @@
     const lead = (L.dow(mo.from) + 6) % 7;
     for (let i = 0; i < lead; i++) h += '<span class="mday blank"></span>';
     const hist = [], cmap = clipDayMap(m.id, mo);
+    // 2.30.0：自分のページ（選手）は、日を押すとその日のこと（動画・やったメニューを入れる）。やったメニューを入れた日には印
+    const myCal = loginAll() && !!me() && me().id === m.id && !!mePlayer();
+    if (myCal && S.wk[m.id] === undefined && !S.wkErr[m.id]) loadWk(m.id).then(() => { if (S.route.name === 'member') render(); });
     L.dateList(mo.from, mo.to).forEach((dt) => {
       const st = L.cellState(S.idx, m, dt, today);
       const menus = (S.idx.menusByDate[dt] || []).filter((w) => w.targets.indexOf(m.id) >= 0);
-      const cl = cmap[dt], cls = 'mday s-' + st + (dt === today ? ' today' : '') + (cl ? ' has-clip' : '');
-      const inner = '<span class="mday-n">' + +dt.slice(8, 10) + '</span><span class="mday-m" aria-hidden="true">' + CELL[st][0] + '</span><span class="sr">' + cellOf(st)[1] + '</span>';
+      const cl = cmap[dt], hasWk = myCal && !!wkOf(m.id, dt), cls = 'mday s-' + st + (dt === today ? ' today' : '') + (cl ? ' has-clip' : '') + (hasWk ? ' has-wk' : '') + (myCal && dt <= today ? ' my-day' : '');
+      const inner = '<span class="mday-n">' + +dt.slice(8, 10) + '</span><span class="mday-m" aria-hidden="true">' + CELL[st][0] + '</span><span class="sr">' + cellOf(st)[1] + (hasWk ? '・やったメニューあり' : '') + '</span>' + (hasWk ? '<i class="mday-wk" aria-hidden="true"></i>' : '');
       // その日の動画があれば、押すと開く（動画は3か月で消えるので、それより前の日は出ない）
-      h += cl ? '<button type="button" class="' + cls + '" data-act="clip-open" data-id="' + cl.id + '" aria-label="' + mdw(dt) + '：' + cellOf(st)[1] + '。動画を見る">' + inner + '<i class="mday-cam" aria-hidden="true"></i></button>'
+      h += myCal && dt <= today ? '<button type="button" class="' + cls + '" data-act="my-day" data-d="' + dt + '" aria-label="' + mdw(dt) + '：' + cellOf(st)[1] + (hasWk ? '・やったメニューあり' : '') + '。動画とやったメニュー">' + inner + (cl ? '<i class="mday-cam" aria-hidden="true"></i>' : '') + '</button>'
+        : cl ? '<button type="button" class="' + cls + '" data-act="clip-open" data-id="' + cl.id + '" aria-label="' + mdw(dt) + '：' + cellOf(st)[1] + '。動画を見る">' + inner + '<i class="mday-cam" aria-hidden="true"></i></button>'
         : '<span class="' + cls + '">' + inner + '</span>';
       const r = L.getRec(S.idx, m.id, dt) || (st === 'pre' ? S.idx.pre[m.id + '|' + dt] : null);
       if (r || st === 'not' || st === 'today' || cl) hist.push({ dt: dt, st: st, r: r, menus: menus, clip: cl });
     });
-    h += '</div></div>' + legend() + '</section>';
+    h += '</div></div>' + legend() + (myCal ? '<p class="note mcal-tip">日付を押すと、その日の動画を見たり、<b>やったメニュー</b>を入れたりできます（' + WK_PAST + '日前まで）。<span class="wk-dot-l"><i class="mday-wk" aria-hidden="true"></i>＝やったメニューを入れた日</span></p>' : '') + '</section>';
     // 履歴はカレンダーと同じ中身なので、押したら開く（だれが記録したか・その日のメニュー名を見たいとき用）
     if (!hist.length) return h + memberClips(m.id, mo) + exemptBlock(m);
     h += '<section class="block"><details class="goal-more hist-box"><summary>' + ymLabel(mo.from) + 'の履歴を見る（' + hist.length + '件）</summary>';
@@ -3185,21 +3189,55 @@
       '<div class="actions"><button type="button" class="btn primary" data-act="sheet-close">閉じる</button></div></div>');
   }
 
-  // ---- ホーム：入れる入口（2.28.1：その日の動画を出したあとだけ。出したら「記録しますか？」と聞く） ----
+  // ---- ホーム：入れる入口。2.30.0：その日の動画を出したあとに「今日のトレーニング」のカード（やったメニュー・マックス） ----
   function homeWkCta(posted) {
     const m = me();
     if (!m || !mePlayer() || !loginAll() || !posted) return '';
     const today = S.data.today, st = S.wk[m.id];
     if (st === undefined && !S.wkErr[m.id]) { loadWk(m.id).then(() => { if (S.route.name === 'home') render(); }); return ''; }
     if (st === 'loading') return '';
-    const cur = wkOf(m.id, today);
-    const btn = (t) => '<button type="button" class="textbtn wk-cta" data-act="wk-open" data-d="' + today + '">' + icon('plus') + t + '</button>';
-    if (cur) return btn('今日のやったメニュー（' + wkExCount(cur.items) + '種目）を見る・直す');
-    if (store.get('wkSkip', '') === today) return btn('やったメニューを残す（任意）');
-    return '<div class="wk-ask" role="group" aria-label="やったメニューの記録"><p><b>今日の1本、おつかれさまでした！</b>今日やったメニューも記録しますか？<small>種目・重さ・回数を残すと、自己ベストと重さの推移が見られます（任意）</small></p>' +
-      '<div class="wk-ask-b"><button type="button" class="btn small" data-act="wk-skip">今日はしない</button><button type="button" class="btn primary small" data-act="wk-open" data-d="' + today + '">' + icon('plus') + '記録する</button></div></div>';
+    const cur = wkOf(m.id, today), skip = !cur && store.get('wkSkip', '') === today;
+    const maxBtn = '<button type="button" class="textbtn wk-max" data-act="max-new" data-id="' + m.id + '">' + icon('plus') + 'マックスを入れる</button>';
+    if (skip) return '<div class="wk-cta-row"><button type="button" class="textbtn wk-cta" data-act="wk-open" data-d="' + today + '">' + icon('plus') + 'やったメニューを残す（任意）</button>' + maxBtn + '</div>';
+    let body;
+    if (cur) {
+      const t = wkTotals(cur.items);
+      body = '<p><b>今日のトレーニング</b>やったメニュー：' + wkExCount(cur.items) + '種目・' + t.sets + 'セット</p>' +
+        '<div class="wk-ask-b"><button type="button" class="btn small" data-act="wk-open" data-d="' + today + '">見る・直す</button></div>';
+    } else {
+      body = '<p><b>今日のトレーニング</b>今日の1本、おつかれさまでした！今日やったメニューも記録しますか？<small>種目・重さ・回数を残すと、自己ベストと重さの推移が見られます（任意）</small></p>' +
+        '<div class="wk-ask-b"><button type="button" class="btn small" data-act="wk-skip">今日はしない</button><button type="button" class="btn primary small" data-act="wk-open" data-d="' + today + '">' + icon('plus') + '記録する</button></div>';
+    }
+    return '<div class="wk-ask" role="group" aria-label="今日のトレーニング">' + body + '<div class="wk-max-row"><small>マックスを測った日は</small>' + maxBtn + '</div></div>';
   }
 
+  // ---- 自分のページのカレンダー：日を押すと、その日のこと（動画・やったメニュー）。2.30.0 ----
+  /** やったメニューを入れられる日か（今日から WK_PAST 日前まで） */
+  const wkDayOk = (d) => d <= S.data.today && d >= L.addDays(S.data.today, -WK_PAST);
+  /** やったメニューの入口（その日の分があれば「見る・直す」） */
+  function wkDayBtn(mid, d, cls) {
+    if (!wkDayOk(d)) return '';
+    const cur = wkOf(mid, d);
+    return '<button type="button" class="btn' + (cls || '') + (cur ? '' : ' primary') + '" data-act="wk-open" data-d="' + d + '">' + icon(cur ? 'check' : 'plus') +
+      (cur ? 'やったメニュー（' + wkExCount(cur.items) + '種目）を見る・直す' : 'この日のやったメニューを入れる') + '</button>';
+  }
+  function openMyDay(d) {
+    const m = me();
+    if (!m) return;
+    const st = L.cellState(S.idx, memberById(m.id), d, S.data.today);
+    const cl = clipDayMap(m.id, { from: d, to: d })[d];
+    let h = '<p class="lead-line">' + cellOf(st)[1] + '</p>';
+    if (cl) h += '<div class="toolbar"><button class="btn" data-act="clip-open" data-id="' + esc(cl.id) + '">' + icon('cam') + 'この日の動画を見る</button></div>';
+    if (!Array.isArray(S.wk[m.id])) h += '<p class="empty small loading">やったメニューを読み込んでいます…</p>';
+    else if (wkDayOk(d)) {
+      const cur = wkOf(m.id, d);
+      h += '<h3 class="myday-h">やったメニュー</h3>' + (cur ? '<p>' + wkGroups(cur.items).filter((g) => g.n).map((g) => esc(g.n)).join('、') + '</p>' : '<p class="hint">まだ入れていません（任意）。</p>') +
+        '<div class="toolbar">' + wkDayBtn(m.id, d) + '</div>';
+    } else h += '<p class="hint">やったメニューを入れられるのは、今日から' + WK_PAST + '日前までです。</p>';
+    openSheet(mdw(d), h + '<div class="actions"><button type="button" class="btn" data-act="sheet-close">閉じる</button></div>');
+    if (!Array.isArray(S.wk[m.id])) loadWk(m.id).then(() => { if ($('#sheet-root .sheet') && S.sheetDay === d) openMyDay(d); });
+    S.sheetDay = d;
+  }
   // ---- ホーム（幹部）：この7日で自己ベストを更新した人（2.28.1） ----
   S.wkPR = null; // { at, list, err } か 'loading'
   function loadWkPR() {
@@ -6376,6 +6414,7 @@
     const acts = [], live = c.st !== 'canceled' && !c.gone; // 3か月たって消えた動画には、審議・確認・取り消しをしない（A-003）
     if (m && m.perm !== 'guest' && !own && live && !c.local) acts.push('<button class="btn' + (c.mine ? ' on' : '') + '" data-act="clip-flag" data-id="' + esc(c.id) + '" aria-pressed="' + !!c.mine + '">' + (c.mine ? '審議を取り消す' : '審議') + '</button>');
     if (staff && live && own) acts.push('<p class="clip-own-note">自分の動画は、ほかの幹部が確認します。</p>'); // E-005
+    const wkb = own && mePlayer() && loginAll() && Array.isArray(S.wk[c.m]) && c.st !== 'canceled' ? wkDayBtn(c.m, c.d, ' small') : ''; // 2.30.0：自分の動画から、その日のやったメニューへ
     if (staff && live && !own) {
       if (c.st === 'pending' || c.nf) acts.push('<button class="btn primary" data-act="clip-approve" data-id="' + esc(c.id) + '">' + (c.st === 'pending' ? '確認して「実施した」に' : '問題なし') + '</button>');
       acts.push('<button class="btn danger" data-act="clip-cancel-open" data-id="' + esc(c.id) + '">取り消す</button>');
@@ -6391,6 +6430,7 @@
       '<div class="clip-cancel" id="clip-cancel" hidden><form data-form="clipcancel" class="form"><input type="hidden" name="id" value="' + esc(c.id) + '">' +
       '<label>取り消す理由<span class="opt">任意・本人に届きます</span><input name="reason" maxlength="80" placeholder="例：ジムで撮った動画ではない"></label>' +
       '<p class="form-err" role="alert" hidden></p><div class="actions"><button type="button" class="btn" data-act="clip-cancel-close">やめる</button><button class="btn danger" type="submit">取り消す</button></div></form></div>' +
+      (wkb ? '<div class="toolbar clip-wk">' + wkb + '</div>' : '') +
       '<p class="hint clip-who"><a href="#member/' + encodeURIComponent(c.m) + '">' + avatarOf(c.m, 'av-sm') + esc(name) + ' さんのページへ</a></p>');
     try {
       let url = S.clipUrl[c.id];
@@ -6955,6 +6995,7 @@
     'clip-week': (el) => { const d = L.addDays(L.weekStart(S.clipDay || S.data.today), 7 * +el.dataset.v); if (d > S.data.today) return; S.clipDay = d === L.weekStart(S.data.today) ? S.data.today : d; vt(render, +el.dataset.v < 0 ? 'prev' : 'next'); },
     'clip-day': (el) => { const d = L.addDays(S.clipDay || S.data.today, +el.dataset.v); if (d > S.data.today) return; S.clipDay = d; vt(render, +el.dataset.v < 0 ? 'prev' : 'next'); },
     'clip-open': (el) => openClip(el.dataset.id),
+    'my-day': (el) => openMyDay(el.dataset.d),
     'clip-flag': async (el) => {
       // 押したらすぐ画面に出す（サーバーには裏で送る。送れなかったら元に戻す）
       const c = findClip(el.dataset.id); if (!c || S.flagBusy) return;

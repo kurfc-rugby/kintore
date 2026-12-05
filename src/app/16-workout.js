@@ -490,21 +490,55 @@
       '<div class="actions"><button type="button" class="btn primary" data-act="sheet-close">閉じる</button></div></div>');
   }
 
-  // ---- ホーム：入れる入口（2.28.1：その日の動画を出したあとだけ。出したら「記録しますか？」と聞く） ----
+  // ---- ホーム：入れる入口。2.30.0：その日の動画を出したあとに「今日のトレーニング」のカード（やったメニュー・マックス） ----
   function homeWkCta(posted) {
     const m = me();
     if (!m || !mePlayer() || !loginAll() || !posted) return '';
     const today = S.data.today, st = S.wk[m.id];
     if (st === undefined && !S.wkErr[m.id]) { loadWk(m.id).then(() => { if (S.route.name === 'home') render(); }); return ''; }
     if (st === 'loading') return '';
-    const cur = wkOf(m.id, today);
-    const btn = (t) => '<button type="button" class="textbtn wk-cta" data-act="wk-open" data-d="' + today + '">' + icon('plus') + t + '</button>';
-    if (cur) return btn('今日のやったメニュー（' + wkExCount(cur.items) + '種目）を見る・直す');
-    if (store.get('wkSkip', '') === today) return btn('やったメニューを残す（任意）');
-    return '<div class="wk-ask" role="group" aria-label="やったメニューの記録"><p><b>今日の1本、おつかれさまでした！</b>今日やったメニューも記録しますか？<small>種目・重さ・回数を残すと、自己ベストと重さの推移が見られます（任意）</small></p>' +
-      '<div class="wk-ask-b"><button type="button" class="btn small" data-act="wk-skip">今日はしない</button><button type="button" class="btn primary small" data-act="wk-open" data-d="' + today + '">' + icon('plus') + '記録する</button></div></div>';
+    const cur = wkOf(m.id, today), skip = !cur && store.get('wkSkip', '') === today;
+    const maxBtn = '<button type="button" class="textbtn wk-max" data-act="max-new" data-id="' + m.id + '">' + icon('plus') + 'マックスを入れる</button>';
+    if (skip) return '<div class="wk-cta-row"><button type="button" class="textbtn wk-cta" data-act="wk-open" data-d="' + today + '">' + icon('plus') + 'やったメニューを残す（任意）</button>' + maxBtn + '</div>';
+    let body;
+    if (cur) {
+      const t = wkTotals(cur.items);
+      body = '<p><b>今日のトレーニング</b>やったメニュー：' + wkExCount(cur.items) + '種目・' + t.sets + 'セット</p>' +
+        '<div class="wk-ask-b"><button type="button" class="btn small" data-act="wk-open" data-d="' + today + '">見る・直す</button></div>';
+    } else {
+      body = '<p><b>今日のトレーニング</b>今日の1本、おつかれさまでした！今日やったメニューも記録しますか？<small>種目・重さ・回数を残すと、自己ベストと重さの推移が見られます（任意）</small></p>' +
+        '<div class="wk-ask-b"><button type="button" class="btn small" data-act="wk-skip">今日はしない</button><button type="button" class="btn primary small" data-act="wk-open" data-d="' + today + '">' + icon('plus') + '記録する</button></div>';
+    }
+    return '<div class="wk-ask" role="group" aria-label="今日のトレーニング">' + body + '<div class="wk-max-row"><small>マックスを測った日は</small>' + maxBtn + '</div></div>';
   }
 
+  // ---- 自分のページのカレンダー：日を押すと、その日のこと（動画・やったメニュー）。2.30.0 ----
+  /** やったメニューを入れられる日か（今日から WK_PAST 日前まで） */
+  const wkDayOk = (d) => d <= S.data.today && d >= L.addDays(S.data.today, -WK_PAST);
+  /** やったメニューの入口（その日の分があれば「見る・直す」） */
+  function wkDayBtn(mid, d, cls) {
+    if (!wkDayOk(d)) return '';
+    const cur = wkOf(mid, d);
+    return '<button type="button" class="btn' + (cls || '') + (cur ? '' : ' primary') + '" data-act="wk-open" data-d="' + d + '">' + icon(cur ? 'check' : 'plus') +
+      (cur ? 'やったメニュー（' + wkExCount(cur.items) + '種目）を見る・直す' : 'この日のやったメニューを入れる') + '</button>';
+  }
+  function openMyDay(d) {
+    const m = me();
+    if (!m) return;
+    const st = L.cellState(S.idx, memberById(m.id), d, S.data.today);
+    const cl = clipDayMap(m.id, { from: d, to: d })[d];
+    let h = '<p class="lead-line">' + cellOf(st)[1] + '</p>';
+    if (cl) h += '<div class="toolbar"><button class="btn" data-act="clip-open" data-id="' + esc(cl.id) + '">' + icon('cam') + 'この日の動画を見る</button></div>';
+    if (!Array.isArray(S.wk[m.id])) h += '<p class="empty small loading">やったメニューを読み込んでいます…</p>';
+    else if (wkDayOk(d)) {
+      const cur = wkOf(m.id, d);
+      h += '<h3 class="myday-h">やったメニュー</h3>' + (cur ? '<p>' + wkGroups(cur.items).filter((g) => g.n).map((g) => esc(g.n)).join('、') + '</p>' : '<p class="hint">まだ入れていません（任意）。</p>') +
+        '<div class="toolbar">' + wkDayBtn(m.id, d) + '</div>';
+    } else h += '<p class="hint">やったメニューを入れられるのは、今日から' + WK_PAST + '日前までです。</p>';
+    openSheet(mdw(d), h + '<div class="actions"><button type="button" class="btn" data-act="sheet-close">閉じる</button></div>');
+    if (!Array.isArray(S.wk[m.id])) loadWk(m.id).then(() => { if ($('#sheet-root .sheet') && S.sheetDay === d) openMyDay(d); });
+    S.sheetDay = d;
+  }
   // ---- ホーム（幹部）：この7日で自己ベストを更新した人（2.28.1） ----
   S.wkPR = null; // { at, list, err } か 'loading'
   function loadWkPR() {

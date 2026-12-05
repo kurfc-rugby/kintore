@@ -166,10 +166,10 @@ async function guideOverflow(pg) {
   ok(await p.locator('.home-clips .clip-card').count() >= 1, 'ホームの今日の動画に出る');
   await p.waitForSelector('.home-clips .wk-ask', { timeout: 5000 }).catch(() => {});
   const ask = await p.locator('.home-clips .wk-ask').innerText().catch(() => '');
-  ok(/おつかれさまでした/.test(ask) && /今日やったメニューも記録しますか/.test(ask) && /今日はしない/.test(ask) && /記録する/.test(ask), '動画を出したら「今日やったメニューも記録しますか？［今日はしない］［記録する］」が出る（2.28.1）');
+  ok(/今日のトレーニング/.test(ask) && /おつかれさまでした/.test(ask) && /今日やったメニューも記録しますか/.test(ask) && /今日はしない/.test(ask) && /記録する/.test(ask) && /マックスを入れる/.test(ask), '動画を出したら「今日のトレーニング」のカード：やったメニューを記録しますか？［今日はしない］［記録する］・マックスを入れる（2.30.0）');
   await shot(p, '06-home-after');
   await p.click('.home-clips .wk-ask [data-act="wk-skip"]'); await p.waitForTimeout(300);
-  ok(await p.locator('.home-clips .wk-ask').count() === 0 && /やったメニューを残す（任意）/.test(await p.locator('.home-clips .wk-cta').innerText().catch(() => '')), '「今日はしない」を押すと、聞くのをやめて小さな「やったメニューを残す（任意）」だけになる');
+  ok(await p.locator('.home-clips .wk-ask').count() === 0 && /やったメニューを残す（任意）/.test(await p.locator('.home-clips .wk-cta').innerText().catch(() => '')) && await p.locator('.home-clips .wk-max').count() === 1, '「今日はしない」を押すと、聞くのをやめて小さな「やったメニューを残す（任意）」だけになる');
   await p.evaluate(() => localStorage.removeItem('kintoreTest.wkSkip'));
   await p.evaluate(() => { location.hash = '#settings'; }); await p.waitForTimeout(600);
   const tb = await p.locator('.times').first().innerText().catch(() => '');
@@ -760,8 +760,9 @@ async function guideOverflow(pg) {
     const hc = await pl.p.locator('.mcal button.has-clip').count();
     ok(hc >= 1, '自分のページのカレンダーで、動画がある日に印が出る（' + hc + '日）');
     if (hc) {
-      await pl.p.locator('.mcal button.has-clip').first().click(); await pl.p.waitForTimeout(900);
-      ok(await pl.p.locator('.sheet video, .sheet .clip-player').count() >= 1, 'カレンダーのその日を押すと、その日の動画が開く');
+      await pl.p.locator('.mcal button.has-clip').first().click(); await pl.p.waitForTimeout(600);
+      await pl.p.click('.sheet [data-act="clip-open"]'); await pl.p.waitForTimeout(900);
+      ok(await pl.p.locator('.sheet video, .sheet .clip-player').count() >= 1, '自分のカレンダーのその日を押すと、その日のこと（動画・やったメニュー）が出て、「この日の動画を見る」で動画が開く（2.30.0）');
       await pl.p.click('.sheet [data-act="sheet-close"]').catch(() => pl.p.keyboard.press('Escape')); await pl.p.waitForTimeout(400);
     }
     await pl.p.click('[data-act="exreq-new"]'); await pl.p.waitForSelector('form[data-form="exreq"]');
@@ -885,18 +886,39 @@ async function guideOverflow(pg) {
     ok(/種目 3/.test(tot) && /セット 10/.test(tot) && /レップ 62/.test(tot) && /総負荷量 2,870kg/.test(tot), '合計は入れるたびに変わる（3種目・10セット・62レップ・2,870kg）（' + tot + '）');
     await P.evaluate(() => { document.querySelectorAll('.toast').forEach((t) => t.remove()); const t = document.querySelector('.sheet .wk-tot'); if (t) t.scrollIntoView({ block: 'start' }); }); await shot(P, '40-workout-form');
     await P.click('form[data-form="workout"] button[type="submit"]');
-    await P.waitForFunction(() => !document.querySelector('.sheet') && /今日のやったメニュー/.test((document.querySelector('.home-clips .wk-cta') || {}).textContent || ''), null, { timeout: 5000 }).catch(() => {});
+    await P.waitForFunction(() => !document.querySelector('.sheet') && /やったメニュー：/.test((document.querySelector('.home-clips .wk-ask') || {}).textContent || ''), null, { timeout: 5000 }).catch(() => {});
     const svT = await toastsP();
-    ok(await P.locator('.sheet').count() === 0 && /今日のやったメニュー（3種目）/.test(await P.locator('.home-clips .wk-cta').innerText().catch(() => '')), '保存すると閉じて、ホームが「今日のやったメニュー（3種目）を見る・直す」になる（種目はカードの数）');
+    ok(await P.locator('.sheet').count() === 0 && /今日のトレーニング\s*やったメニュー：3種目・10セット/.test(await P.locator('.home-clips .wk-ask').innerText().catch(() => '')) && /見る・直す/.test(await P.locator('.home-clips .wk-ask [data-act="wk-open"]').innerText().catch(() => '')), '保存すると閉じて、ホームが「今日のやったメニュー（3種目）を見る・直す」になる（種目はカードの数）');
     ok(svT.some((t) => /3種目・10セット・62レップ・総負荷量 2,870kg/.test(t)), '保存したときの知らせに、その日の合計（' + svT.join('／') + '）');
     ok(await P.evaluate(() => !Object.keys(JSON.parse(localStorage.getItem('kintoreTest.wkDraft') || '{}')).length), '保存できたら下書きは消える');
-    await P.click('.home-clips .wk-cta'); await P.waitForSelector('form[data-form="workout"]');
+    await P.click('.home-clips [data-act="wk-open"]'); await P.waitForSelector('form[data-form="workout"]');
     cv = await cardVals();
     ok(cv.length === 3 && cv[0].length === 5 && cv[0][4] === '85/2/89.3' && cv[1][0] === '懸垂' && cv[2][3] === '100/5/112.5' && await P.locator('.sheet textarea[name="note"]').inputValue() === 'ベンチが軽い' && !/入れかけた/.test(await P.locator('.sheet').innerText()), '開き直すと、入れた分がカードとセットのまま出る（直せる）（' + JSON.stringify(cv) + '）');
     await P.click('.sheet .xbtn'); await P.waitForTimeout(300);
     // 自分のページ：やった種目のタブ・日付を選んで前の日の分
     const MO = await P.evaluate(() => JSON.parse(localStorage.getItem('kintoreTest.state2') || '{}').me.id);
     await P.evaluate((id) => { location.hash = '#member/' + id; }, MO); await P.waitForTimeout(800);
+    // 2.30.0：自分のカレンダーの日を押すと、その日の動画とやったメニュー
+    {
+      const td = await P.evaluate(() => JSON.parse(localStorage.getItem('kintoreTest.state2') || '{}').today);
+      const y1 = await P.evaluate((t) => { const d = new Date(t + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); }, td);
+      ok(await P.locator('.mcal .mday.has-wk[data-d="' + td + '"]').count() === 1 && /日付を押すと/.test(await P.locator('.mcal-tip').innerText().catch(() => '')),
+        '自分のカレンダー：やったメニューを入れた日に印。「日付を押すと…やったメニューを入れたり」の案内');
+      await P.click('.mcal [data-act="my-day"][data-d="' + td + '"]'); await P.waitForSelector('.sheet', { timeout: 4000 });
+      const sd = await P.locator('.sheet').innerText();
+      ok(/やったメニュー（3種目）を見る・直す/.test(sd) && /ベンチプレス、懸垂、スクワット/.test(sd) && /この日の動画を見る/.test(sd), '今日を押すと：その日の動画を見る・やったメニュー（3種目）を見る・直す（' + sd.replace(/\s+/g, ' ').slice(0, 90) + '）');
+      await P.click('.sheet [data-act="clip-open"]'); await P.waitForSelector('.sheet .clip-wk', { timeout: 4000 }).catch(() => {});
+      ok(/やったメニュー（3種目）を見る・直す/.test(await P.locator('.sheet .clip-wk').innerText().catch(() => '')), '自分の動画の画面にも、その日のやったメニューの入口');
+      await P.click('.sheet .xbtn'); await P.waitForTimeout(300);
+      await P.click('.mcal [data-act="my-day"][data-d="' + y1 + '"]'); await P.waitForSelector('.sheet', { timeout: 4000 });
+      ok(/まだ入れていません/.test(await P.locator('.sheet').innerText()) && await P.locator('.sheet [data-act="wk-open"]').count() === 1, '入れていない日を押すと「この日のやったメニューを入れる」');
+      await P.click('.sheet [data-act="wk-open"]'); await P.waitForSelector('form[data-form="workout"]');
+      const yl = (+y1.slice(5, 7)) + '/' + (+y1.slice(8, 10)) + '(';
+      ok((await P.locator('.sheet').first().innerText()).indexOf('やったメニュー・' + yl) >= 0, '押すと、その日（' + y1 + '）のやったメニューの画面が開く');
+      await shot(P, '42-my-day');
+      await P.click('.sheet .xbtn'); await P.waitForTimeout(300);
+      await P.evaluate((id) => { location.hash = '#member/' + id; }, MO); await P.waitForTimeout(500);
+    }
     ok(await P.locator('[data-act="member-tab"][data-v="wk"]').count() === 1, '自分のページに「やった種目」のタブ');
     await P.click('[data-act="member-tab"][data-v="wk"]'); await P.waitForTimeout(800);
     let wt = await P.locator('.wk-block').innerText().catch(() => '');
@@ -1039,7 +1061,7 @@ async function guideOverflow(pg) {
     // 自己ベスト更新のお祝い：今日の分を開き、重さを上げて保存
     await P.click('.sheet .xbtn'); await P.waitForTimeout(300);
     await P.evaluate(() => { location.hash = '#home'; }); await P.waitForTimeout(500);
-    await P.click('.home-clips .wk-cta'); await P.waitForSelector('form[data-form="workout"]');
+    await P.click('.home-clips [data-act="wk-open"]'); await P.waitForSelector('form[data-form="workout"]');
     await set(0, 3).locator('input[name="w"]').fill('87.5');
     await P.click('form[data-form="workout"] button[type="submit"]'); await P.waitForSelector('.sheet .wk-cele', { timeout: 4000 }).catch(() => {});
     const cele = await P.locator('.sheet').innerText().catch(() => '');
@@ -1151,7 +1173,7 @@ async function guideOverflow(pg) {
     }
     // 消す（2回押す）
     await P.evaluate(() => { location.hash = '#home'; }); await P.waitForTimeout(500);
-    await P.click('.home-clips .wk-cta'); await P.waitForSelector('form[data-form="workout"]');
+    await P.click('.home-clips [data-act="wk-open"]'); await P.waitForSelector('form[data-form="workout"]');
     await P.click('.sheet [data-act="wk-clear"]'); await P.waitForTimeout(150);
     ok(/もう一度押すと消します/.test(await P.locator('.sheet [data-act="wk-clear"]').innerText()), '「この日の分を消す」は、1回目は確かめるだけ');
     await P.click('.sheet [data-act="wk-clear"]'); await P.waitForTimeout(1500);

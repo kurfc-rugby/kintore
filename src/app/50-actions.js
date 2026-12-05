@@ -490,6 +490,7 @@
     'clip-week': (el) => { const d = L.addDays(L.weekStart(S.clipDay || S.data.today), 7 * +el.dataset.v); if (d > S.data.today) return; S.clipDay = d === L.weekStart(S.data.today) ? S.data.today : d; vt(render, +el.dataset.v < 0 ? 'prev' : 'next'); },
     'clip-day': (el) => { const d = L.addDays(S.clipDay || S.data.today, +el.dataset.v); if (d > S.data.today) return; S.clipDay = d; vt(render, +el.dataset.v < 0 ? 'prev' : 'next'); },
     'clip-open': (el) => openClip(el.dataset.id),
+    'my-day': (el) => openMyDay(el.dataset.d),
     'clip-flag': async (el) => {
       // 押したらすぐ画面に出す（サーバーには裏で送る。送れなかったら元に戻す）
       const c = findClip(el.dataset.id); if (!c || S.flagBusy) return;

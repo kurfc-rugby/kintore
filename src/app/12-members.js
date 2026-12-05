@@ -94,18 +94,22 @@
     const lead = (L.dow(mo.from) + 6) % 7;
     for (let i = 0; i < lead; i++) h += '<span class="mday blank"></span>';
     const hist = [], cmap = clipDayMap(m.id, mo);
+    // 2.30.0：自分のページ（選手）は、日を押すとその日のこと（動画・やったメニューを入れる）。やったメニューを入れた日には印
+    const myCal = loginAll() && !!me() && me().id === m.id && !!mePlayer();
+    if (myCal && S.wk[m.id] === undefined && !S.wkErr[m.id]) loadWk(m.id).then(() => { if (S.route.name === 'member') render(); });
     L.dateList(mo.from, mo.to).forEach((dt) => {
       const st = L.cellState(S.idx, m, dt, today);
       const menus = (S.idx.menusByDate[dt] || []).filter((w) => w.targets.indexOf(m.id) >= 0);
-      const cl = cmap[dt], cls = 'mday s-' + st + (dt === today ? ' today' : '') + (cl ? ' has-clip' : '');
-      const inner = '<span class="mday-n">' + +dt.slice(8, 10) + '</span><span class="mday-m" aria-hidden="true">' + CELL[st][0] + '</span><span class="sr">' + cellOf(st)[1] + '</span>';
+      const cl = cmap[dt], hasWk = myCal && !!wkOf(m.id, dt), cls = 'mday s-' + st + (dt === today ? ' today' : '') + (cl ? ' has-clip' : '') + (hasWk ? ' has-wk' : '') + (myCal && dt <= today ? ' my-day' : '');
+      const inner = '<span class="mday-n">' + +dt.slice(8, 10) + '</span><span class="mday-m" aria-hidden="true">' + CELL[st][0] + '</span><span class="sr">' + cellOf(st)[1] + (hasWk ? '・やったメニューあり' : '') + '</span>' + (hasWk ? '<i class="mday-wk" aria-hidden="true"></i>' : '');
       // その日の動画があれば、押すと開く（動画は3か月で消えるので、それより前の日は出ない）
-      h += cl ? '<button type="button" class="' + cls + '" data-act="clip-open" data-id="' + cl.id + '" aria-label="' + mdw(dt) + '：' + cellOf(st)[1] + '。動画を見る">' + inner + '<i class="mday-cam" aria-hidden="true"></i></button>'
+      h += myCal && dt <= today ? '<button type="button" class="' + cls + '" data-act="my-day" data-d="' + dt + '" aria-label="' + mdw(dt) + '：' + cellOf(st)[1] + (hasWk ? '・やったメニューあり' : '') + '。動画とやったメニュー">' + inner + (cl ? '<i class="mday-cam" aria-hidden="true"></i>' : '') + '</button>'
+        : cl ? '<button type="button" class="' + cls + '" data-act="clip-open" data-id="' + cl.id + '" aria-label="' + mdw(dt) + '：' + cellOf(st)[1] + '。動画を見る">' + inner + '<i class="mday-cam" aria-hidden="true"></i></button>'
         : '<span class="' + cls + '">' + inner + '</span>';
       const r = L.getRec(S.idx, m.id, dt) || (st === 'pre' ? S.idx.pre[m.id + '|' + dt] : null);
       if (r || st === 'not' || st === 'today' || cl) hist.push({ dt: dt, st: st, r: r, menus: menus, clip: cl });
     });
-    h += '</div></div>' + legend() + '</section>';
+    h += '</div></div>' + legend() + (myCal ? '<p class="note mcal-tip">日付を押すと、その日の動画を見たり、<b>やったメニュー</b>を入れたりできます（' + WK_PAST + '日前まで）。<span class="wk-dot-l"><i class="mday-wk" aria-hidden="true"></i>＝やったメニューを入れた日</span></p>' : '') + '</section>';
     // 履歴はカレンダーと同じ中身なので、押したら開く（だれが記録したか・その日のメニュー名を見たいとき用）
     if (!hist.length) return h + memberClips(m.id, mo) + exemptBlock(m);
     h += '<section class="block"><details class="goal-more hist-box"><summary>' + ymLabel(mo.from) + 'の履歴を見る（' + hist.length + '件）</summary>';

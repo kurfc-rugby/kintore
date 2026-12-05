@@ -1978,3 +1978,20 @@ ul.excaution > li::before { background: var(--not-fill, #c7302a); border-radius:
 @media (max-width: 380px) { .bulk.maxbk .bulk-h, .bulk.maxbk .bulk-r { grid-template-columns: minmax(0, 1fr) repeat(3, 56px); } }
 @media (pointer: coarse) { .form .bulk.maxbk input[type="text"] { font-size: 16px; } }
 .maxb .mx-a { display: flex; gap: 12px; white-space: nowrap; }
+/* 2.30.0：今日のトレーニング（ホーム）・自分のカレンダーからやったメニューへ */
+.wk-ask .wk-ask-b { flex-wrap: wrap; align-items: center; }
+.wk-ask .wk-max { font-size: 13px; }
+.wk-max { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; color: var(--enji); }
+.wk-max svg { width: 14px; height: 14px; }
+.wk-cta-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 2px 0 10px; }
+.wk-cta-row .wk-cta { margin: 0; }
+.mday-wk { position: absolute; left: 50%; bottom: 3px; width: 14px; height: 3px; margin-left: -7px; border-radius: 2px; background: currentColor; opacity: .9; }
+.mday.my-day { cursor: pointer; }
+.mcal-tip { margin-top: 8px; }
+.wk-dot-l { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; white-space: nowrap; }
+.wk-dot-l .mday-wk { position: static; display: inline-block; margin: 0; color: var(--enji); }
+.myday-h { margin: 14px 0 4px; font-size: 14px; }
+.clip-wk { margin-top: 8px; }
+.mday.has-wk, .mday.my-day { position: relative; }
+.wk-ask .wk-max-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line); }
+.wk-ask .wk-max-row small { font-size: 11.5px; color: var(--sub); }
