@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.30.0';
+  const VERSION = '2.30.1-t1';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -385,6 +385,8 @@
     if (!m) return false;
     const lead = m.perm === 'leader' || m.perm === 'captain'; // 主将・副主将（メニューを作れる）
     if (what === 'record') return m.perm === 'admin' || m.perm === 'manager';
+    // 手で「実施した」を付ける（「記録」の画面）。2.30.1：動画で記録する形では管理者だけ
+    if (what === 'mark') return m.perm === 'admin' || (m.perm === 'manager' && !loginAll());
     if (what === 'menu') return m.perm === 'admin' || lead;
     if (what === 'admin') return m.perm === 'admin';
     if (what === 'anyStaff') return m.perm === 'admin' || m.perm === 'manager' || lead;

@@ -76,8 +76,8 @@
       '<button class="btn primary" data-act="rec-confirm"' + (n ? '' : ' disabled') + '>' + (n ? '保存する（' + n + '件）' : '変更なし') + '</button>';
   }
   function vRecord() {
-    if (!can('record') && !me() && navHint() && S.loading) return '<p class="empty">読み込んでいます…</p>'; // 開き直した直後（B-011）
-    if (!can('record')) return loginAll() ? '<p class="empty">実施記録をつけられるのは、管理者とマネージャーです。<br>選手は「撮る」で動画を送ると、自動で「実施した」になります。</p>' : '<p class="empty">実施記録をつけられるのは、管理者とマネージャーです。<br><button class="btn primary" data-act="login">ログイン</button></p>';
+    if (!can('mark') && !me() && navHint() && S.loading) return '<p class="empty">読み込んでいます…</p>'; // 開き直した直後（B-011）
+    if (!can('mark')) return loginAll() ? '<p class="empty">実施記録を手でつけられるのは、管理者だけです。<br>選手は「撮る」で動画を送ると、自動で「実施した」になります。</p>' : '<p class="empty">実施記録をつけられるのは、管理者とマネージャーです。<br><button class="btn primary" data-act="login">ログイン</button></p>';
     const d = S.data, today = d.today;
     if (!S.rec.date) S.rec.date = today;
     const date = S.rec.date;
@@ -170,7 +170,7 @@
   }
   function recDirty() { const c = recChanges(); return c.add.length + c.del.length > 0; }
   function recLeaveOk() {
-    if (!S.rec.date || !S.idx || !can('record') || !recDirty()) return true;
+    if (!S.rec.date || !S.idx || !can('mark') || !recDirty()) return true;
     if (confirm('保存していない記録があります。保存しないで移動しますか？')) { S.rec.edits = {}; saveRecDraft(); return true; }
     return false;
   }
@@ -186,7 +186,7 @@
     else store.del('recDraft');
   }
   function draftBanner() {
-    if (!S.idx || !can('record')) return '';
+    if (!S.idx || !can('mark')) return '';
     const d = recDraft();
     if (!d) return '';
     if (S.rec.date === d.date && Object.keys(S.rec.edits).length) return ''; // いま開いている

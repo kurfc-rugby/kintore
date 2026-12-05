@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.30.0';
+  const VERSION = '2.30.1-t1';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -385,6 +385,8 @@
     if (!m) return false;
     const lead = m.perm === 'leader' || m.perm === 'captain'; // 主将・副主将（メニューを作れる）
     if (what === 'record') return m.perm === 'admin' || m.perm === 'manager';
+    // 手で「実施した」を付ける（「記録」の画面）。2.30.1：動画で記録する形では管理者だけ
+    if (what === 'mark') return m.perm === 'admin' || (m.perm === 'manager' && !loginAll());
     if (what === 'menu') return m.perm === 'admin' || lead;
     if (what === 'admin') return m.perm === 'admin';
     if (what === 'anyStaff') return m.perm === 'admin' || m.perm === 'manager' || lead;
@@ -941,7 +943,7 @@
     if (S.kind === 'week') h += goalBlock(cur.rows, isNow, p);
     if (S.kind === 'week' && isNow) h += voiceBlock();
     h += '<section class="block"><div class="block-h"><h2>ランキング</h2><a class="more" href="#rank">すべて見る</a></div>';
-    if (!ranked.length) h += emptyState('rank', 'この期間の記録はまだありません', can('record') ? 'やった人の「実施した」を押すと、ここに順位が出ます。' : (loginAll() ? '動画を送ると、ここに順位が出ます。' : 'マネージャーが記録すると、ここに順位が出ます。'), can('record') ? '<div class="toolbar center"><a class="btn primary" href="#record">' + icon('check') + '記録をつける</a></div>' : '');
+    if (!ranked.length) h += emptyState('rank', 'この期間の記録はまだありません', can('mark') ? 'やった人の「実施した」を押すと、ここに順位が出ます。' : (loginAll() ? '動画を送ると、ここに順位が出ます。' : 'マネージャーが記録すると、ここに順位が出ます。'), can('record') ? '<div class="toolbar center"><a class="btn primary" href="#record">' + icon('check') + '記録をつける</a></div>' : '');
     else {
       const pod = podiumPeople(ranked);
       // ホームは表彰台だけ（4位から下はランキングで）。表彰台に乗せきれないときは上位3行
@@ -1034,9 +1036,9 @@
     const d = S.data, today = d.today;
     const ds = L.dayStatus(d, S.idx, today);
     const menus = S.idx.menusByDate[today] || [];
-    if (!menus.length && !can('record')) return '';
+    if (!menus.length && !can('mark')) return '';
     let h = '<section class="todaycard"><div class="today-h"><h2><span>今日</span>' + mdw(today) + '</h2>' +
-      (can('record') ? '<a class="btn small primary" href="#record">' + icon('check') + '記録する</a>' : '') + '</div>';
+      (can('mark') ? '<a class="btn small primary" href="#record">' + icon('check') + '記録する</a>' : '') + '</div>';
     if (menus.length) {
       h += '<ul class="today-menus">' + menus.map((w) => '<li><button data-act="menu-open" data-id="' + w.id + '">' + targetChip(w) + '<b>' + esc(w.title) + '</b><span>対象' + w.targets.length + '人</span></button></li>').join('') + '</ul>';
       h += '<p class="today-s">メニュー対象者のうち <b>' + ds.targetDone + '/' + ds.targets + '人</b> が実施' + (ds.targets > ds.targetDone ? (loginAll() ? '。動画を出していない人は明日から「実施していない」になります' : '。記録のない人は明日から「実施していない」になります') : '') + '</p>';
@@ -2446,8 +2448,8 @@
       '<button class="btn primary" data-act="rec-confirm"' + (n ? '' : ' disabled') + '>' + (n ? '保存する（' + n + '件）' : '変更なし') + '</button>';
   }
   function vRecord() {
-    if (!can('record') && !me() && navHint() && S.loading) return '<p class="empty">読み込んでいます…</p>'; // 開き直した直後（B-011）
-    if (!can('record')) return loginAll() ? '<p class="empty">実施記録をつけられるのは、管理者とマネージャーです。<br>選手は「撮る」で動画を送ると、自動で「実施した」になります。</p>' : '<p class="empty">実施記録をつけられるのは、管理者とマネージャーです。<br><button class="btn primary" data-act="login">ログイン</button></p>';
+    if (!can('mark') && !me() && navHint() && S.loading) return '<p class="empty">読み込んでいます…</p>'; // 開き直した直後（B-011）
+    if (!can('mark')) return loginAll() ? '<p class="empty">実施記録を手でつけられるのは、管理者だけです。<br>選手は「撮る」で動画を送ると、自動で「実施した」になります。</p>' : '<p class="empty">実施記録をつけられるのは、管理者とマネージャーです。<br><button class="btn primary" data-act="login">ログイン</button></p>';
     const d = S.data, today = d.today;
     if (!S.rec.date) S.rec.date = today;
     const date = S.rec.date;
@@ -2540,7 +2542,7 @@
   }
   function recDirty() { const c = recChanges(); return c.add.length + c.del.length > 0; }
   function recLeaveOk() {
-    if (!S.rec.date || !S.idx || !can('record') || !recDirty()) return true;
+    if (!S.rec.date || !S.idx || !can('mark') || !recDirty()) return true;
     if (confirm('保存していない記録があります。保存しないで移動しますか？')) { S.rec.edits = {}; saveRecDraft(); return true; }
     return false;
   }
@@ -2556,7 +2558,7 @@
     else store.del('recDraft');
   }
   function draftBanner() {
-    if (!S.idx || !can('record')) return '';
+    if (!S.idx || !can('mark')) return '';
     const d = recDraft();
     if (!d) return '';
     if (S.rec.date === d.date && Object.keys(S.rec.edits).length) return ''; // いま開いている
@@ -4285,15 +4287,15 @@
       loginAll() ? ['clipcheck', 'manager', '動画を確認する', '確認待ち・審議・取り消す',
         steps(['ホームの<b>「確認が要る動画」</b>を押す（または「今日の動画」→「すべて見る」→上の<b>「確認」</b>。数字は確認が要る本数）', '<b>確認待ち</b>（取り消された日に撮り直した動画）は、見て<b>「確認して『実施した』に」</b>', '部員が<b>「審議」</b>を押した動画は、見て<b>「問題なし」</b>か<b>「取り消す」</b>（理由は本人に届きます）']) +
         '<ul class="dots"><li>取り消すと、その日の「実施した」が外れます</li><li>動画が24時間届かなかった日は、自動で取り消されます</li></ul>'] : null,
-      ['record', 'manager', '実施記録をつける', '押すだけ・まとめて・確認して保存',
+      ['record', loginAll() ? 'admin' : 'manager', '実施記録をつける', '押すだけ・まとめて・確認して保存',
         steps(['下の <b>「記録」</b> を開く（日付は今日。' + kbd('‹') + ' で前の日にもつけられます）', 'やった人の <b>「実施した」</b> を押す（もう一度押すと戻る）', '<b>「保存する」</b>→ 内容を確かめて <b>「この内容で保存」</b>']) +
         '<ul class="dots"><li>押していない人は「実施していない」になります（メニューの対象日だけ。翌日から）</li>' +
         '<li>並び順：ポジション・学年・名前・<b>最近やった順</b>（よくやる人が上）</li>' +
         '<li>ほかのマネージャーがつけた記録は鍵マーク（変えるのは管理者）</li>' + (loginAll() ? '<li>動画を送った人は自動で「実施した」になっています（<b>動画</b>の印）。ここでは、動画を送れなかった人の分などをつけます。動画の「実施した」を外すときは、動画を取り消します</li>' : '') + '</ul>'],
-      ['week', 'manager', '1週間まとめて記録・修正', '表で7日分を一度に',
+      ['week', loginAll() ? 'admin' : 'manager', '1週間まとめて記録・修正', '表で7日分を一度に',
         steps(['「記録」の画面の <b>' + icon('more') + 'その他</b> →<b>「1週間まとめて記録」</b>', '部員×7日の表のマスを押すと「実施した」⇔「なし」が切り替わる（青い枠は未保存）', '<b>保存する</b>。週' + g + '回に届いた人がいると紙吹雪が出ます']) +
         tip('記録し忘れた日をあとからまとめて入れるときに便利です。左右の矢印で前の週に移れます。')],
-      ['trash', 'manager', 'まちがえて取り消したとき', '取り消した記録を戻す',
+      ['trash', loginAll() ? 'admin' : 'manager', 'まちがえて取り消したとき', '取り消した記録を戻す',
         steps(['「記録」の上の <b>「その他」</b>→<b>「取り消した記録」</b>', '戻したい記録の <b>「戻す」</b>']) + tip('マネージャーは自分が取り消したものだけ戻せます。ほかは管理者へ。')],
       ['exreg', 'manager', '免除を登録する', 'けが・病気の期間',
         steps(['部員のページを開く →「免除」の <b>「免除を追加」</b>', '開始日・終了日・理由（メモは任意）を入れて <b>「登録する」</b>']) +
@@ -4554,13 +4556,13 @@
     ] },
     manager: { name: 'マネージャー', perm: 'record', steps: [
       { r: 'clips', arg: () => 'queue', login: 1, sel: '.view-clips .seg', t: '動画の確認', p: '取り消された日に撮り直した<b>確認待ち</b>と、部員が<b>「審議」</b>を押した動画はここ。見て「問題なし」か「取り消す」を押します。' },
-      { r: 'home', sel: ['.nav a.rec', '.nav a[href="#record"]'], t: '記録をつける', p: () => '記録はここから。マネージャーと管理者にだけ出ます。' + (loginAll() ? '動画を送った人は自動で「実施した」なので、ここは<b>動画を送れなかった人の分</b>などです。' : '') },
-      { r: 'record', sel: '.rec-date', t: '記録する日', p: 'ふだんは<b>今日</b>。矢印や日付を押すと、前の日の分もつけられます。' },
-      { r: 'record', sel: '.rec-menus', t: 'その日のメニュー', p: 'その日のメニューです。対象の人が上にまとまって出ます。' },
-      { r: 'record', sel: '.rec-list .rec-btn', t: '「実施した」を押すだけ', p: 'やった人の<b>「実施した」</b>を押します。もう一度押すと取り消せます。押していない対象者は「実施していない」になります。' },
-      { r: 'record', sel: '.rec-bar', t: '保存する', p: '押し終わったら<b>「保存する」</b>。保存するまでは反映されません。' },
-      { r: 'record', sel: '.rec-more', t: 'その他', p: '<b>1週間まとめて記録・修正</b>（表）と、<b>取り消した記録</b>はここです。' },
-      { r: 'record', sel: segOf('[data-act="rec-sort"]'), t: '並び順', p: '名前順・ポジション順などに並べ替えられます。FW・BKの絞り込みも上にあります。' },
+      { r: 'home', need: 'mark', sel: ['.nav a.rec', '.nav a[href="#record"]'], t: '記録をつける', p: () => '記録はここから。' + (loginAll() ? '手で記録できるのは管理者だけです。' : 'マネージャーと管理者にだけ出ます。') + (loginAll() ? '動画を送った人は自動で「実施した」なので、ここは<b>動画を送れなかった人の分</b>などです。' : '') },
+      { r: 'record', need: 'mark', sel: '.rec-date', t: '記録する日', p: 'ふだんは<b>今日</b>。矢印や日付を押すと、前の日の分もつけられます。' },
+      { r: 'record', need: 'mark', sel: '.rec-menus', t: 'その日のメニュー', p: 'その日のメニューです。対象の人が上にまとまって出ます。' },
+      { r: 'record', need: 'mark', sel: '.rec-list .rec-btn', t: '「実施した」を押すだけ', p: 'やった人の<b>「実施した」</b>を押します。もう一度押すと取り消せます。押していない対象者は「実施していない」になります。' },
+      { r: 'record', need: 'mark', sel: '.rec-bar', t: '保存する', p: '押し終わったら<b>「保存する」</b>。保存するまでは反映されません。' },
+      { r: 'record', need: 'mark', sel: '.rec-more', t: 'その他', p: '<b>1週間まとめて記録・修正</b>（表）と、<b>取り消した記録</b>はここです。' },
+      { r: 'record', need: 'mark', sel: segOf('[data-act="rec-sort"]'), t: '並び順', p: '名前順・ポジション順などに並べ替えられます。FW・BKの絞り込みも上にあります。' },
       { r: 'home', sel: '.share-row', t: 'LINEで知らせる', p: '「まだの人」の一覧を、<b>LINE用の文章</b>にしてコピー・送信できます。' },
       { r: 'member', arg: firstPlayer, sel: '[data-act="exempt-new"][data-id]', t: '免除', p: () => 'けが・試験などで今週休む人は、その人のページで<b>「免除を追加」</b>。免除の日数に合わせて、その週に必要な回数が減ります（例：3日免除なら週' + Math.ceil(goal() * 4 / 7) + '回）。' }
     ] },
@@ -4589,7 +4591,7 @@
   };
   const TOUR_FOR = { manager: 'manager', leader: 'leader', captain: 'leader', admin: 'admin' };
   let TOUR = null;
-  function tourSteps(key) { return ((TOURS[key] && TOURS[key].steps) || []).filter((st) => (!st.login || loginAll()) && (!st.arg || st.arg())); }
+  function tourSteps(key) { return ((TOURS[key] && TOURS[key].steps) || []).filter((st) => (!st.login || loginAll()) && (!st.need || can(st.need)) && (!st.arg || st.arg())); } // need：その権限がある人だけ（2.30.1：手で記録するのは管理者だけ）
   function tourFind(st) {
     const list = typeof st.sel === 'function' ? [st.sel()] : [].concat(st.sel).map((q) => $(q));
     return list.find((el) => el && el.getClientRects().length) || null;
@@ -5231,7 +5233,7 @@
     const r = S.route.name, m = me(), hint = m ? null : navHint(); // 確かめている間は、前回の並びのまま（B-011）
     const navOn = r === 'member' ? 'members' : (r === 'logs' || r === 'help' || r === 'feedback') ? 'settings' : r === 'archive' ? 'menus' : r === 'exlist' ? (/^#menus/.test(S.exl.from || '') ? 'menus' : 'home') : r;
     const shoot = loginAll() && (m ? !!mePlayer() : !!(hint && hint.player));
-    const canRec = m ? can('record') : !!(hint && (hint.perm === 'admin' || hint.perm === 'manager'));
+    const canRec = m ? can('mark') : !!(hint && (hint.perm === 'admin' || (hint.perm === 'manager' && !loginAll())));
     // 選手は真ん中が「撮る」。記録もつける人（選手でもある管理者・マネージャー）は「記録」も残す（「撮る」を真ん中に）
     const items = shoot ? (canRec ? NAV.slice(0, 2).concat([['record', '記録', 'check'], ['shoot', '撮る', 'cam']], NAV.slice(3)) : NAV.map((n) => (n[0] === 'record' ? ['shoot', '撮る', 'cam'] : n)))
       : NAV.filter((n) => n[0] !== 'record' || canRec);
@@ -7537,7 +7539,7 @@
   });
   window.addEventListener('hashchange', onHash);
   window.addEventListener('beforeunload', (ev) => {
-    if (S.route.name === 'record' && S.idx && can('record') && recDirty()) { ev.preventDefault(); ev.returnValue = ''; }
+    if (S.route.name === 'record' && S.idx && can('mark') && recDirty()) { ev.preventDefault(); ev.returnValue = ''; }
   });
   // 表示に戻ったとき：本当に画面に出ているときだけ通信する（通知でロック画面が点いただけのときは何もしない：2.28.1）
   document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && S.data && S.data.loginAll && await onScreen()) syncQueueList().then(() => retryClips()); });
@@ -7546,7 +7548,7 @@
   async function midnightTick() {
     if (!S.data || S.loading || S.data.today === todaySrv() || document.visibilityState !== 'visible') return false;
     if (!(await onScreen())) return false; // 画面に出ていない（止められる直前など）：戻ったときに読み直す
-    if ($('#sheet-root').innerHTML || (S.route.name === 'record' && S.idx && can('record') && recDirty())) { toast('日付が変わりました。入力が終わったら、画面を下に引っぱって読み直してください'); return false; }
+    if ($('#sheet-root').innerHTML || (S.route.name === 'record' && S.idx && can('mark') && recDirty())) { toast('日付が変わりました。入力が終わったら、画面を下に引っぱって読み直してください'); return false; }
     await loadState(); render(); return true;
   }
   (function armMidnight() {
@@ -7562,7 +7564,7 @@
     if (PWA.reg) PWA.reg.update().catch(() => {});
     if (!S.data || S.loading) return;
     if (Date.now() - S.lastLoad < 60000) return;
-    if ($('#sheet-root').innerHTML || (S.route.name === 'record' && S.idx && can('record') && recDirty())) return;
+    if ($('#sheet-root').innerHTML || (S.route.name === 'record' && S.idx && can('mark') && recDirty())) return;
     await loadState(); render();
     // 戻った直後に読めなかったときは、15秒後に1回だけ自分で読み直す（「再読み込み」を押さなくても直るように）
     if (S.loadError && /^(timeout|network|busy)$/.test(S.loadCode || '')) {

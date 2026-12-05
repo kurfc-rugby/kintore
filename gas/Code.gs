@@ -10,7 +10,7 @@
  * 最初にやること：スプレッドシートのメニュー「筋トレ管理」→「管理者を登録」
  * 詳しくは 04_ドキュメント/筋トレ管理アプリ_使い方と引き継ぎ.md
  */
-const APP_VERSION = '2.30.0';
+const APP_VERSION = '2.30.1-t1';
 const SCHEMA_VERSION = '14'; // 13：トレーニング内容（やったメニュー）のシート。14：マックス測定のシート
 const TZ = 'Asia/Tokyo';
 const SESSION_DAYS = 90;
@@ -1718,8 +1718,10 @@ function cacheGetBig_(key) {
 // ---------------------------------------------------------------------------
 // 実施記録（管理者・マネージャー）。「実施した」だけを記録する。記録の無い対象日は、翌日から「実施していない」になる
 // ---------------------------------------------------------------------------
+/** 手で「実施した」を付ける・取り消した記録を見る・戻すのはだれか。2.30.1：動画で記録する形では管理者だけ（マネージャーは付けない） */
+function markRoles_() { return setlogOn_() ? ['admin'] : ['admin', 'manager']; }
 function opSaveRecords_(ctx) {
-  const me = requireRole_(ctx, ['admin', 'manager']);
+  const me = requireRole_(ctx, markRoles_());
   const date = reqDate_(ctx.req.date);
   if (date > today_()) throw err_('future_date', '未来の日付は記録できません。');
   const items = Array.isArray(ctx.req.items) ? ctx.req.items : [];
@@ -1739,7 +1741,7 @@ function opSaveRecords_(ctx) {
 }
 /** 1週間ぶんをまとめて記録・修正する（マネージャー・管理者）。days … [{ date, items }]（7日まで） */
 function opSaveRecordsWeek_(ctx) {
-  const me = requireRole_(ctx, ['admin', 'manager']);
+  const me = requireRole_(ctx, markRoles_());
   const days = Array.isArray(ctx.req.days) ? ctx.req.days : [];
   if (!days.length) throw err_('empty', '記録する内容がありません。');
   if (days.length > 7) throw err_('too_many', 'まとめて記録できるのは7日分までです。');
@@ -3035,7 +3037,7 @@ function trashRow_(r, me, now) {
     createdBy: r.createdBy, createdAt: r.createdAt, removedBy: me.id, removedAt: now, restoredBy: '', restoredAt: '' };
 }
 function opTrash_(ctx) {
-  requireRole_(ctx, ['admin', 'manager']);
+  requireRole_(ctx, markRoles_());
   const rows = table_('trash').rows;
   const out = [];
   for (let i = rows.length - 1; i >= 0 && out.length < TRASH_LIST; i--) {
@@ -3048,7 +3050,7 @@ function opTrash_(ctx) {
   return { ok: true, trash: out };
 }
 function opRestoreRecord_(ctx) {
-  const me = requireRole_(ctx, ['admin', 'manager']);
+  const me = requireRole_(ctx, markRoles_());
   const id = String(ctx.req.id || '');
   return withLock_(function () {
     const x = table_('trash').rows.filter(function (t) { return t.id === id && !t.restoredAt; })[0];
