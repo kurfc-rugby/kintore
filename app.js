@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.30.0';
+  const VERSION = '2.30.0-t2';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -2924,9 +2924,12 @@
     wkDraftTimer = setTimeout(() => { if (WK && $('#sheet-root form[data-form="workout"]')) { wkRead(); wkDraftSave(); } }, 300);
   });
 
-  // ---- 入力（シート）。2.29.0：種目ごとのカードに、セットを1行ずつ（＋で前のセットと同じ重さ・回数を足す・↑↓で並べ替え） ----
+  // ---- 入力（シート）。2.29.0：種目ごとのカードに、セットを1行ずつ（↑↓で並べ替え）。2.30.0：空のセット3つから・＋は空のセットを足す ----
   let WK = null; // { d, ex:[{ n, sets:[{w, r}] }], note, had, moreEx, restored }
-  const wkBlank = () => ({ n: '', sets: [{ w: null, r: null }] });
+  const WK_DEF_SETS = 3; // 2.30.0：種目のカードは空のセット3つから
+  const wkBlankSets = (k) => Array.from({ length: k }, () => ({ w: null, r: null }));
+  // auto：セットの行が最初のまま（足す・消すをしていない）。数のないカードを保存するとき、この行の数は「◯セット」と数えない
+  const wkBlank = (k) => ({ n: '', sets: wkBlankSets(k || WK_DEF_SETS), auto: true });
   const wkFilledSet = (x) => x.w !== null || x.r !== null;
   /** 行（サーバーの形）→ 種目カード。s が2以上の行は、その数だけセットの行に分ける（20まで） */
   function wkToEx(items) {
@@ -2938,7 +2941,8 @@
       const w = wkN(it.w), r = wkN(it.r), k = Math.min(Math.max(1, Math.round(wkN(it.s) || 1)), WK_SPLIT_MAX);
       for (let i = 0; i < k; i++) c.sets.push({ w: w, r: r });
     });
-    ex.forEach((c) => { if (!c.sets.length) c.sets.push({ w: null, r: null }); });
+    // 数もセット数もない行（種目名だけ）は、空のセット3つのカードに
+    ex.forEach((c) => { if (c.sets.length <= 1 && !c.sets.some(wkFilledSet)) { c.sets = wkBlankSets(WK_DEF_SETS); c.auto = true; } });
     return ex;
   }
   /** 種目カード → 行（保存する形）。空のセットは捨てる。数のないカードは「種目名（＋セット数）」の1行。空のカードは捨てる */
@@ -2947,7 +2951,7 @@
     (ex || []).forEach((c) => {
       const n = String(c.n || '').trim(), filled = (c.sets || []).filter(wkFilledSet);
       if (!n && !filled.length) return;
-      if (!filled.length) { out.push({ n: n, w: null, r: null, s: c.sets.length > 1 ? c.sets.length : null }); return; }
+      if (!filled.length) { out.push({ n: n, w: null, r: null, s: !c.auto && c.sets.length > 1 ? c.sets.length : null }); return; }
       const z = (v) => (v === 0 ? null : v), before = out.length; // 0kg・0回は「なし」（自重の種目など）
       filled.forEach((x) => { if (z(x.w) !== null || z(x.r) !== null) out.push({ n: n, w: z(x.w), r: z(x.r), s: 1 }); });
       if (out.length === before) out.push({ n: n, w: null, r: null, s: filled.length > 1 ? filled.length : null });
@@ -2969,7 +2973,7 @@
     // 入れかけの下書きがあり、保存した中身と違えば、それを戻す（2.28.1 の下書き＝行の形も読める）
     const dr = wkDraftGet(d);
     if (dr) {
-      const dex = Array.isArray(dr.ex) ? dr.ex.map((c) => ({ n: String(c.n || ''), sets: (Array.isArray(c.sets) && c.sets.length ? c.sets : [{}]).map((x) => ({ w: wkN(x.w), r: wkN(x.r) })) })) : wkToEx(dr.items);
+      const dex = Array.isArray(dr.ex) ? dr.ex.map((c) => ({ n: String(c.n || ''), sets: (Array.isArray(c.sets) && c.sets.length ? c.sets : [{}]).map((x) => ({ w: wkN(x.w), r: wkN(x.r) })), auto: !!c.auto })) : wkToEx(dr.items);
       if (wkSig(dex, dr.note) !== wkSig(WK.ex, WK.note) && wkFromEx(dex).length + (String(dr.note || '').trim() ? 1 : 0) > 0) { WK.ex = dex; WK.note = dr.note || ''; WK.restored = true; }
       else wkDraftDrop(d);
     }
@@ -2999,7 +3003,7 @@
   }
   function wkCardHtml(c, ci, n) {
     const p = c.n ? wkPrevOf(c.n, WK.d) : null, ps = wkPrevSets(p);
-    return '<li class="wk-ex" data-c="' + ci + '" data-pk="' + esc(c.n ? wkCanon(c.n) : '') + '">' +
+    return '<li class="wk-ex" data-c="' + ci + '"' + (c.auto ? ' data-auto="1"' : '') + ' data-pk="' + esc(c.n ? wkCanon(c.n) : '') + '">' +
       '<div class="wk-exh"><input type="text" class="wk-n" name="n" maxlength="40" placeholder="種目（例：ベンチ・スクワット）" value="' + esc(c.n || '') + '" aria-label="種目名（辞典から探せます）" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false">' +
       '<button type="button" class="wk-mv up" data-act="wk-ex-up" data-c="' + ci + '" aria-label="この種目を上へ"' + (ci === 0 ? ' disabled' : '') + '>' + icon('next') + '</button>' +
       '<button type="button" class="wk-mv dn" data-act="wk-ex-down" data-c="' + ci + '" aria-label="この種目を下へ"' + (ci === n - 1 ? ' disabled' : '') + '>' + icon('next') + '</button>' +
@@ -3008,7 +3012,7 @@
       wkPrevHtml(c, ci, p) +
       '<div class="wk-sh" aria-hidden="true"><span>セット</span><span>重さ（kg）</span><span>回数</span><span>推定1RM</span><span></span></div>' +
       '<ol class="wk-sets">' + c.sets.map((x, si) => wkSetHtml(x, ci, si, ps)).join('') + '</ol>' + wkCmpHtml(c, p) +
-      '<button type="button" class="wk-sadd" data-act="wk-set-add" data-c="' + ci + '">' + icon('plus') + 'セットを足す<small>（前のセットと同じ重さ・回数）</small></button></li>';
+      '<button type="button" class="wk-sadd" data-act="wk-set-add" data-c="' + ci + '">' + icon('plus') + 'セットを足す</button></li>';
   }
   function wkTotHtml() {
     const t = wkTotals(wkFromEx(WK.ex));
@@ -3053,7 +3057,7 @@
     if (!cards.length) return;
     const num = (x) => { x = String(x || '').trim(); return x === '' ? null : Number(x.normalize('NFKC')); };
     const val = (el, n) => { const x = el.querySelector('[name="' + n + '"]'); return x ? x.value : ''; };
-    WK.ex = cards.map((li) => ({ n: val(li, 'n').trim(), sets: Array.from(li.querySelectorAll('.wk-set')).map((row) => ({ w: num(val(row, 'w')), r: num(val(row, 'r')) })) }));
+    WK.ex = cards.map((li) => ({ n: val(li, 'n').trim(), sets: Array.from(li.querySelectorAll('.wk-set')).map((row) => ({ w: num(val(row, 'w')), r: num(val(row, 'r')) })), auto: li.dataset.auto === '1' }));
     const nt = $('#sheet-root textarea[name="note"]');
     if (nt) WK.note = nt.value;
   }
@@ -3087,18 +3091,18 @@
   function wkAdd() {
     wkRead();
     if (WK.ex.length >= WK_MAX_EX) { toast('種目は' + WK_MAX_EX + 'までです', 'err'); return; }
-    if (wkSetCount() >= WK_MAX) { toast('セットは全部で' + WK_MAX + 'までです', 'err'); return; }
-    WK.ex.push(wkBlank()); wkAfter();
+    const room = WK_MAX - wkSetCount();
+    if (room < 1) { toast('セットは全部で' + WK_MAX + 'までです', 'err'); return; }
+    WK.ex.push(wkBlank(Math.min(WK_DEF_SETS, room))); wkAfter();
     const l = $$('#sheet-root .wk-n'); if (l.length) l[l.length - 1].focus();
   }
-  /** セットを足す：前のセットと同じ重さ・回数で（違うときは数字を直す） */
+  /** セットを足す：空のセットを1つ（2.30.0。前は前のセットの数を写していた）。うすい数字は前回の分 */
   function wkSetAdd(ci) {
     wkRead();
     const c = WK.ex[ci];
     if (!c) return;
     if (wkSetCount() >= WK_MAX) { toast('セットは全部で' + WK_MAX + 'までです', 'err'); return; }
-    const last = c.sets[c.sets.length - 1] || { w: null, r: null };
-    c.sets.push({ w: last.w, r: last.r });
+    c.sets.push({ w: null, r: null }); c.auto = false;
     wkAfter();
   }
   function wkSetDel(ci, si) {
@@ -3106,6 +3110,7 @@
     const c = WK.ex[ci];
     if (!c) return;
     if (c.sets.length > 1) c.sets.splice(si, 1); else c.sets = [{ w: null, r: null }];
+    c.auto = false;
     wkAfter();
   }
   /** 「前回と同じを入れる」：空いているセットに前回の数を入れ、前回のほうが多ければセットを足す（入れてあるセットはそのまま） */
@@ -3120,7 +3125,7 @@
     while (out.length > ps.length && out.length > 1 && !wkFilledSet(out[out.length - 1])) out.pop();
     if (wkSetCount() - c.sets.length + out.length > WK_MAX) { toast('セットは全部で' + WK_MAX + 'までです', 'err'); return; }
     const same = JSON.stringify(out) === JSON.stringify(c.sets);
-    c.sets = out;
+    c.sets = out; c.auto = false;
     wkAfter();
     toast(same ? '前回の分は、もう入っています' : '前回（' + mdw(p.d) + '）と同じ数を入れました。違うところは直してください');
   }
@@ -3151,7 +3156,7 @@
     let added = 0;
     wkToEx(x.items).forEach((c) => {
       const same = keep.find((e) => e.n && L.exKey(e.n) === L.exKey(c.n));
-      if (same) { if (!same.sets.some(wkFilledSet) && c.sets.some(wkFilledSet)) { same.sets = c.sets; added++; } return; }
+      if (same) { if (!same.sets.some(wkFilledSet) && c.sets.some(wkFilledSet)) { same.sets = c.sets; same.auto = false; added++; } return; }
       if (keep.length < WK_MAX_EX && keep.reduce((a, e) => a + e.sets.length, 0) + c.sets.length <= WK_MAX) { keep.push(c); added++; }
     });
     WK.ex = keep.length ? keep : [wkBlank()];
