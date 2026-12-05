@@ -1576,6 +1576,23 @@ section('版の数字がそろっている（F-024）');
   ok(v0 && !bad.length, '版の数字がすべて ' + v0 + ' でそろっている' + (bad.length ? '：違う所 ' + bad.map((x) => x[0] + '=' + x[1]).join('・') : ''));
   ok(api({ op: 'ping' }).version === v0, 'サーバーが返す版も同じ');
 }
+section('種目の説明と「効く筋肉」の図（2.30.0・第7弾）');
+{
+  const fs = require('fs'), path = require('path'), cp = require('child_process');
+  let okBuild = true;
+  try { cp.execFileSync(process.execPath, [path.join(__dirname, 'exguide-build.js'), '--check'], { stdio: 'pipe' }); } catch (e) { okBuild = false; }
+  ok(okBuild, 'media/exguide.json は dev/exguide/*.txt から作ったものと同じ（直すときは txt を直して node dev/exguide-build.js）');
+  const items = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'media', 'exguide.json'), 'utf8')).items;
+  const dict = new Set(JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'media', 'exdict.json'), 'utf8')).items.map((x) => x.id));
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'app', '17-exdict.js'), 'utf8');
+  const keys = (src.match(/const MUSCLES = \[([\s\S]*?)\];/) || ['', ''])[1].match(/\['([a-z_]+)'/g).map((x) => x.slice(2, -1));
+  const bkeys = (fs.readFileSync(path.join(__dirname, 'exguide-build.js'), 'utf8').match(/const KEYS = \[([\s\S]*?)\];/) || ['', ''])[1].match(/'([a-z_]+)'/g).map((x) => x.slice(1, -1));
+  ok(keys.length === 28 && JSON.stringify(keys) === JSON.stringify(bkeys), '筋肉のキー（28 か所）は、画面と作るスクリプトで同じ順');
+  const ids = Object.keys(items), bad = ids.filter((id) => !dict.has(id) || !Object.keys(items[id].m).length || Object.keys(items[id].m).some((k) => keys.indexOf(k) < 0 || [1, 2].indexOf(items[id].m[k]) < 0) || !Object.values(items[id].m).includes(2) || items[id].s.length < 2);
+  ok(ids.length >= 100 && !bad.length, '説明はどれも辞典の種目で、メインの筋肉とやり方がある（' + ids.length + '種目）' + (bad.length ? '：' + bad.slice(0, 5).join('、') : ''));
+  const png = fs.readFileSync(path.join(__dirname, '..', 'muscle-map.png')), webp = fs.readFileSync(path.join(__dirname, '..', 'muscle-base.webp'));
+  ok(png.readUInt32BE(16) === 640 && png.readUInt32BE(20) === 606 && webp.slice(0, 4).toString() === 'RIFF' && webp.length < 60000 && png.length < 40000, '図の2枚（土台 webp・筋肉の見分け png）は 640×606 で軽い（' + Math.round(webp.length / 1024) + 'KB・' + Math.round(png.length / 1024) + 'KB）');
+}
 section('種目辞典（2.29.0）：部の独自の約1000種目・名前のゆれ・メニューの種目');
 {
   const fs = require('fs'), path = require('path'), cp = require('child_process');
