@@ -355,6 +355,11 @@ section('週の目標回数（週3回以上がマスト）');
   const sm = L.goalSummary(ix, m, '2026-11-01', '2026-11-30', '2026-11-13', 3);
   ok(sm.closed === 1 && sm.hit === 1 && sm.every && sm.now.left === 1, '終わった週1つで達成、今週はあと1回');
   eq(L.streakWeeks(ix, m, '2026-11-13', '2026-01-01', 3), 1, '連続達成：今週が未達なら先週から数える');
+  // 2.30.2：週の途中で退部した週は、まだの人・達成率に入れない（その前の週はそのまま）
+  const mL = Object.assign({}, m, { active: false, left: '2026-11-11' });
+  eq(L.goalWeeks(ix, mL, '2026-11-01', '2026-11-30', '2026-11-13', 3).map((w) => w.from), ['2026-11-02'], '週の途中（11/11 水）で退部した週は数えない。前の週は残る');
+  const mL2 = Object.assign({}, m, { active: false, left: '2026-11-16' });
+  eq(L.goalWeeks(ix, mL2, '2026-11-01', '2026-11-30', '2026-11-20', 3).map((w) => w.from), ['2026-11-02', '2026-11-09'], '週が終わった次の月曜に退部なら、その前の週は数える');
   eq(L.streakWeeks(ix, m, '2026-11-13', '2026-01-01', 2), 2, '目標2回なら今週も入れて2週連続');
   const ps = L.periodStats(s, ix, '2026-10-26', '2026-11-01', '2026-11-13', { goal: 3 });
   ok(ps.team.goalClosed === 1 && ps.team.goalHit === 0 && ps.rows[0].goal.weeks[0].left === 2, '過去の週で足りなければ未達');
