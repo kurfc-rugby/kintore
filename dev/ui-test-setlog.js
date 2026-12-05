@@ -1140,13 +1140,13 @@ async function guideOverflow(pg) {
     ok(await ot.p.locator('[data-act="member-tab"][data-v="wk"]').count() === 0 && await ot.p.locator('[data-act="member-tab"]').count() === 3, 'ほかの選手には、森さんの「やった種目」のタブは出ない');
     await ot.p.evaluate(() => { location.hash = '#home'; }); await ot.p.waitForTimeout(800);
     ok(await ot.p.locator('.wk-prs').count() === 0, '選手のホームには「自己ベストを更新した人」は出ない');
-    // 2.29.0 種目一覧：ホームのいちばん下から開く。探す・部位・器具で絞る・並べ替え（名前順・メニューによく出る順・自分がよくやる順）・自分がやった種目の印
+    // 2.29.0 種目一覧：ホームのいちばん下から開く。探す・部位・器具で絞る・並べ替え（名前順・メニューに多い順・自分がよくやる順）・自分がやった種目の印
     {
       await P.evaluate(() => { location.hash = '#home'; }); await P.waitForTimeout(600);
       ok(await P.locator('#main .exl-link[href="#exlist"]').count() === 1, 'ホームのいちばん下に「種目一覧」');
       await P.click('#main .exl-link'); await P.waitForSelector('#exl2 .exlib li', { timeout: 8000 }).catch(() => {});
       const rows = async () => (await P.locator('#exl2 .exlib-t > b').allInnerTexts()).map((t) => t.trim());
-      const cnt = async () => +((await P.locator('#exl2 .exl-count').innerText().catch(() => '')).match(/^(\d+)種目/) || [0, 0])[1];
+      const cnt = async () => +((await P.locator('#exl2 .exl-count').innerText().catch(() => '')).match(/(\d+)種目/) || [0, 0])[1];
       const n0 = await cnt();
       ok(await P.evaluate(() => location.hash) === '#exlist' && /種目一覧/.test(await P.locator('.sub-h h1').innerText()) && n0 >= 970 && await P.locator('#exl2 .exlib li').count() === 100, // 2.29.0-t8：第6弾で6種目をまとめた・消した（974）
         '種目一覧が開く（' + n0 + '種目。はじめは100まで）');
@@ -1156,17 +1156,31 @@ async function guideOverflow(pg) {
       await P.click('.exl-sort [data-v="mine"]'); await P.waitForSelector('#exl2 .exl-mine', { timeout: 6000 }).catch(() => {});
       let r = await rows();
       const top = await P.locator('#exl2 .exlib li').first().innerText();
-      ok(r[0] === 'ベンチプレス' && /\d+日/.test(top) && await P.locator('#exl2 .exlib li').first().locator('.exl-mine').count() === 1 && /やった種目 \d+/.test(await P.locator('#exl2 .exl-count').innerText()),
+      ok(r[0] === 'ベンチプレス' && /\d+日/.test(top) && await P.locator('#exl2 .exlib li').first().locator('.exl-mine').count() === 1 && (await P.locator('#exl2 .exl-sec').first().innerText()).indexOf('よくやる種目') === 0,
         '「自分がよくやる順」：いちばん上はベンチプレスで、やった日数の印（' + r.slice(0, 3).join('・') + '／' + top.replace(/\s+/g, ' ').slice(0, 40) + '）');
       ok(await P.evaluate(() => Object.keys(localStorage).some((k) => /exlSort$/.test(k) && /mine/.test(localStorage.getItem(k)))), '並べ替えは、次に開いたときも同じ（このスマホに残す）');
+      { // 2.31.0：やった種目を上にまとめ、まだやっていない種目は名前順（ア行から）。前は回数0の種目が文字コード順（21カール…）だった
+        const secs = (await P.locator('#exl2 .exl-sec').allInnerTexts()).map((t) => t.replace(/\s+/g, ''));
+        const order = await P.evaluate(() => Array.from(document.querySelectorAll('#exl2 .exl-sec, #exl2 .exl-row')).map((x) => x.className.indexOf('exl-sec') >= 0 ? 'S' : x.textContent));
+        ok(secs.length === 2 && /^よくやる種目\d+$/.test(secs[0]) && secs[1] === 'まだやっていない種目名前順' && order[0] === 'S' && order[1] === 'S' && order[2] === 'ア行',
+          '「自分がよくやる順」：やった種目（見出し「よくやる種目」）の下に「まだやっていない種目（名前順）」がア行から（' + secs.join('／') + '・' + order.slice(0, 4).join(',') + '）');
+        const first = await P.evaluate(() => { const r = document.querySelectorAll('#exl2 .exl-row'); const ul = r[0] && r[0].nextElementSibling; const b = ul && ul.querySelector('.exlib-t > b'); return b ? b.textContent : ''; });
+        ok(/^[ァ-ヶア-ンｱ-ﾝぁ-ゖ]/.test(first) && !/^\d|^[A-Za-z]/.test(first), 'まだやっていない種目の先頭は、数字や英字の種目ではない（' + first + '）');
+        const w = await P.locator('.exl-sort button').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().width)));
+        ok(w.length === 3 && Math.max(...w) - Math.min(...w) <= 1 && /メニューに多い順/.test(await P.locator('.exl-sort').innerText()), '並べ替えの3つのボタンは同じ幅（' + w.join('・') + '）・「メニューに多い順」');
+        const li = P.locator('#exl2 .exlib li').first();
+        ok(await P.locator('#exl2 .exlib-play').count() === 0 && await li.locator('.exl-desc').count() === 1 && (await li.locator('.exl-desc').innerText()).length > 10, '行の左の丸いアイコンはなく、部で書いた説明（やり方の最初）が出る');
+        ok(await P.locator('#exl2 .exl-media.vid').count() > 0 && /フォームの動画/.test(await P.locator('#exl2 .exl-media.vid').first().innerText()) && /YouTube|SmartWorkout/.test((await P.locator('#exl2 .exl-media:not(.vid)').allInnerTexts()).join(' ')), '動画があるかは文字で（「フォームの動画」「YouTube の動画（英語）」など）');
+      }
       await shot(P, '55-exlist-mine');
       await P.click('.exl-sort [data-v="name"]'); await P.waitForTimeout(200);
       await P.click('.exl-gear [data-v="バーベル"]'); await P.waitForTimeout(250);
       const nb = await cnt(), gears = await P.locator('#exl2 .exlib li .gear').allInnerTexts();
+      ok(/^バーベルで \d+種目/.test(await P.locator('#exl2 .exl-count').innerText()), '絞っているときは「バーベルで ○種目」');
       ok(nb > 50 && nb < n0 && gears.length === await P.locator('#exl2 .exlib li').count() && gears.every((t) => /バーベル|EZバー|トラップバー/.test(t)), '器具（バーベル）で絞る：' + nb + '種目。どれもバーベルを使う');
       await P.click('.exl-parts [data-v="胸"]'); await P.waitForTimeout(250);
       const nc = await cnt(), parts = await P.locator('#exl2 .exlib li .exparts').allInnerTexts();
-      ok(nc > 5 && nc < nb && parts.every((t) => /胸/.test(t)), '部位（胸）と器具（バーベル）を両方で絞る：' + nc + '種目');
+      ok(nc > 5 && nc < nb && parts.every((t) => /胸/.test(t)) && /^胸・バーベルで \d+種目/.test(await P.locator('#exl2 .exl-count').innerText()), '部位（胸）と器具（バーベル）を両方で絞る：' + nc + '種目（「胸・バーベルで」）');
       await P.click('.exl-gear [data-v="none"]'); await P.waitForTimeout(250);
       const nn = await cnt(), r2 = await rows();
       ok(nn > 5 && await P.locator('#exl2 .exlib li .gear').evaluateAll((els) => els.every((e) => !/ダンベル|バーベル|マシン|ケーブル|ケトルベル|チューブ|鉄棒/.test(e.textContent))) && r2.indexOf('プッシュアップ') >= 0,
@@ -1177,7 +1191,8 @@ async function guideOverflow(pg) {
       r = await rows();
       ok(r[0] === 'ルーマニアンデッドリフト' && await P.locator('#exl2 .exl-row').count() === 0, '探す（rdl）：いちばん上はルーマニアンデッドリフト。探しているときは見出しなし');
       await P.click('.exl-sort [data-v="menu"]'); await P.fill('.exl-q', ''); await P.waitForTimeout(400);
-      ok(await P.locator('#exl2 .exlib li').first().locator('.exl-menu').count() === 1, '「メニューによく出る順」：いちばん上の種目に「メニュー○回」');
+      ok(await P.locator('#exl2 .exlib li').first().locator('.exl-menu').count() === 1 && /^メニューに出た種目/.test(await P.locator('#exl2 .exl-sec').first().innerText()) && /メニューに出ていない種目/.test((await P.locator('#exl2 .exl-sec').allInnerTexts()).join(' ')), '「メニューに多い順」：いちばん上の種目に「メニュー○回」。出た種目と出ていない種目に分かれる');
+      await shot(P, '55b-exlist-menu');
       await P.click('.exl-sort [data-v="name"]'); await P.fill('.exl-q', 'ベンチプレス'); await P.waitForTimeout(400);
       await P.locator('#exl2 .exlib-v').first().click(); await P.waitForSelector('.sheet .exl-myrec', { timeout: 4000 }).catch(() => {});
       const my = await P.locator('.sheet .exl-myrec').innerText().catch(() => '');
