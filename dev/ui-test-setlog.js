@@ -811,11 +811,13 @@ async function guideOverflow(pg) {
       tot: window.__wkTotals([{ n: 'ベンチ', w: 60, r: 10, s: 1 }, { n: 'ベンチ', w: 60, r: 9, s: 1 }, { n: '懸垂', w: null, r: 10, s: 3 }, { n: 'スクワット', w: 100, r: 5, s: 2 }]),
       ex: window.__wkToEx([{ n: 'ベンチプレス', w: 80, r: 5, s: 3 }, { n: 'ベンチプレス', w: 85, r: 2, s: 1 }, { n: 'プランク', w: null, r: null, s: null }, { n: '懸垂', w: null, r: 10, s: 2 }]),
       back: window.__wkFromEx([{ n: 'ベンチプレス', sets: [{ w: 80, r: 5 }, { w: 80, r: 5 }, { w: null, r: null }] }, { n: 'プランク', sets: [{ w: null, r: null }, { w: null, r: null }] }, { n: '腕立て', sets: [{ w: 0, r: 20 }] }, { n: '', sets: [{ w: null, r: null }] }]),
+      auto: window.__wkFromEx([{ n: 'プランク', sets: [{ w: null, r: null }, { w: null, r: null }, { w: null, r: null }], auto: true }, { n: '懸垂', sets: [{ w: null, r: null }, { w: null, r: null }, { w: null, r: null }] }]),
       lines: window.__wkLines([{ n: 'a', w: 80, r: 5, s: 1 }, { n: 'a', w: 80, r: 5, s: 1 }, { n: 'a', w: 85, r: 2, s: 1 }, { n: 'a', w: 80, r: 5, s: 2 }])
     }));
     ok(JSON.stringify(calc.rm) === JSON.stringify(['60.0', '75.0', '73.5', '1.56', '90.0', null, null]), '推定1RM は「重さ×(1＋回数÷40)」（50kg×8回→60.0・60×10→75.0・60×9→73.5・1.25×10→1.56。重さか回数がないときは出さない）（' + JSON.stringify(calc.rm) + '）');
     ok(calc.tot.ex === 3 && calc.tot.sets === 7 && calc.tot.reps === 59 && calc.tot.vol === 2140, 'その日の合計：種目3・セット7・レップ59・総負荷量2140kg（重さ×回数の合計。重さのない種目は0）（' + JSON.stringify(calc.tot) + '）');
-    ok(calc.ex.length === 3 && calc.ex[0].sets.length === 4 && calc.ex[0].sets[3].w === 85 && calc.ex[1].sets.length === 1 && calc.ex[2].sets.length === 2 && calc.ex[2].sets[1].r === 10, '前の版の「80kg×5回×3セット」の行は、開くと3つのセットの行になる（続く同じ種目は1つのカード）');
+    ok(calc.ex.length === 3 && calc.ex[0].sets.length === 4 && calc.ex[0].sets[3].w === 85 && calc.ex[1].sets.length === 3 && calc.ex[1].auto === true && calc.ex[2].sets.length === 2 && calc.ex[2].sets[1].r === 10, '前の版の「80kg×5回×3セット」の行は、開くと3つのセットの行になる（続く同じ種目は1つのカード）。種目名だけの行は空のセット3つ（2.30.0）');
+    ok(calc.auto[0].s === null && calc.auto[1].s === 3, '最初のままの空のセット3つは「3セット」と数えない。足したり消したりして3つにしたときは数える（2.30.0）（' + JSON.stringify(calc.auto) + '）');
     ok(calc.back.length === 4 && calc.back[0].w === 80 && calc.back[1].s === 1 && calc.back[2].n === 'プランク' && calc.back[2].s === 2 && calc.back[2].w === null && calc.back[3].w === null && calc.back[3].r === 20,
       '保存する形：1セット＝1行・空のセットは捨てる・数のない種目は種目名とセット数だけ・0kg は「重さなし」・空のカードは捨てる（' + JSON.stringify(calc.back) + '）');
     ok(calc.lines === '80kg × 5回 × 2セット → 85kg × 2回 → 80kg × 5回 × 2セット', '同じ重さ・回数が続くセットはまとめて書く（' + calc.lines + '）');
@@ -825,23 +827,26 @@ async function guideOverflow(pg) {
     const cardVals = () => P.evaluate(() => Array.from(document.querySelectorAll('.sheet .wk-ex')).map((c) => [c.querySelector('input[name="n"]').value].concat(Array.from(c.querySelectorAll('.wk-set')).map((r) => r.querySelector('input[name="w"]').value + '/' + r.querySelector('input[name="r"]').value + '/' + r.querySelector('.wk-rm').textContent))));
     const toastsP = () => P.evaluate(() => Array.from(document.querySelectorAll('#toast-root .toast:not(.out)')).map((x) => x.textContent));
     const sh = await card(0).locator('.wk-sh').innerText().catch(() => '');
-    ok(await P.locator('.sheet .wk-ex').count() === 1 && await card(0).locator('.wk-set').count() === 1 && /セット/.test(sh) && /重さ/.test(sh) && /回数/.test(sh) && /推定1RM/.test(sh), 'はじめは種目のカードが1つ・セットが1行（見出し：セット・重さ・回数・推定1RM）');
+    ok(await P.locator('.sheet .wk-ex').count() === 1 && await card(0).locator('.wk-set').count() === 3 && /セット/.test(sh) && /重さ/.test(sh) && /回数/.test(sh) && /推定1RM/.test(sh), 'はじめは種目のカードが1つ・空のセットが3つ（2.30.0。見出し：セット・重さ・回数・推定1RM）');
     await card(0).locator('input[name="n"]').fill('ベンチプレス');
     await set(0, 0).locator('input[name="w"]').fill('80');
     await set(0, 0).locator('input[name="r"]').fill('5');
     ok(await set(0, 0).locator('.wk-rm').innerText() === '90.0', '打つとすぐ、そのセットの推定1RM が出る（80kg×5回→90.0）');
-    await card(0).locator('[data-act="wk-set-add"]').click(); await P.waitForTimeout(120);
-    await card(0).locator('[data-act="wk-set-add"]').click(); await P.waitForTimeout(120);
+    await set(0, 0).locator('input[name="r"]').blur(); await P.waitForTimeout(150);
     let cv = await cardVals();
-    ok(cv.length === 1 && cv[0].length === 4 && cv[0].slice(1).every((x) => x === '80/5/90.0'), '「セットを足す」で、前のセットと同じ重さ・回数のセットが1タップで増える（' + JSON.stringify(cv) + '）');
+    ok(cv.length === 1 && cv[0].length === 4 && cv[0].slice(1).every((x) => x === '80/5/90.0'), '1セット目に入れると、下の空いている2つにも同じ重さ・回数が入る（' + JSON.stringify(cv) + '）');
+    await card(0).locator('[data-act="wk-set-add"]').click(); await P.waitForTimeout(120);
+    cv = await cardVals();
+    const addT = await card(0).locator('[data-act="wk-set-add"]').innerText();
+    ok(cv[0].length === 5 && cv[0][4] === '//—' && /セットを足す/.test(addT) && !/前のセットと同じ/.test(addT), '「セットを足す」は空のセットを1つ足す（前のセットの数は写さない。2.30.0）（' + JSON.stringify(cv) + '）');
     let tot = (await P.locator('.sheet .wk-tot').innerText()).replace(/\s+/g, ' ');
-    ok(/種目 1/.test(tot) && /セット 3/.test(tot) && /レップ 15/.test(tot) && /総負荷量 1,200kg/.test(tot), '上に、その日の合計（種目・セット・レップ・総負荷量）（' + tot + '）');
+    ok(/種目 1/.test(tot) && /セット 3/.test(tot) && /レップ 15/.test(tot) && /総負荷量 1,200kg/.test(tot), '上に、その日の合計（種目・セット・レップ・総負荷量）。空のセットは数えない（' + tot + '）');
+    await set(0, 3).locator('[data-act="wk-set-del"]').click(); await P.waitForTimeout(120);
     await P.click('.sheet [data-act="wk-add"]'); await P.waitForTimeout(150);
     ok(await P.locator('.sheet .wk-ex').count() === 2 && await set(0, 2).locator('input[name="w"]').inputValue() === '80', '「種目を足す」でカードが増える（入れかけの分は消えない）');
     await card(1).locator('input[name="n"]').fill('懸垂');
     await set(1, 0).locator('input[name="r"]').fill('10');
-    await card(1).locator('[data-act="wk-set-add"]').click(); await P.waitForTimeout(120);
-    await card(1).locator('[data-act="wk-set-add"]').click(); await P.waitForTimeout(120);
+    await set(1, 0).locator('input[name="r"]').blur(); await P.waitForTimeout(150);
     ok(await set(1, 0).locator('.wk-rm').innerText() === '—', '重さのないセットは推定1RM を出さない');
     await P.fill('.sheet textarea[name="note"]', 'ベンチが軽い');
     // 入れかけの下書き：閉じても、開き直すと戻る（2.28.1。2.29.0 はカードとセットのまま）
@@ -855,11 +860,10 @@ async function guideOverflow(pg) {
     await set(0, 3).locator('input[name="w"]').fill('85');
     await set(0, 3).locator('input[name="r"]').fill('2');
     ok(await set(0, 3).locator('.wk-rm').innerText() === '89.3', '重さを変えたセットにも推定1RM（85kg×2回→89.3）');
-    // 3つ目の種目：先にセットを足しておき、1セット目に数を入れると、下の空いているセットにも入る
+    // 3つ目の種目：足したカードも空のセット3つ。1セット目に数を入れると、下の空いているセットにも入る
     await P.click('.sheet [data-act="wk-add"]'); await P.waitForTimeout(150);
+    ok(await card(2).locator('.wk-set').count() === 3, '「種目を足す」で足したカードも、空のセットが3つ（2.30.0）');
     await card(2).locator('input[name="n"]').fill('スクワット');
-    await card(2).locator('[data-act="wk-set-add"]').click(); await P.waitForTimeout(120);
-    await card(2).locator('[data-act="wk-set-add"]').click(); await P.waitForTimeout(120);
     await set(2, 0).locator('input[name="w"]').fill('100');
     await set(2, 0).locator('input[name="r"]').fill('5');
     await set(2, 0).locator('input[name="r"]').blur(); await P.waitForTimeout(150);
@@ -904,8 +908,7 @@ async function guideOverflow(pg) {
     await card(0).locator('input[name="n"]').fill('ベンチプレス');
     await set(0, 0).locator('input[name="w"]').fill('75');
     await set(0, 0).locator('input[name="r"]').fill('8');
-    await card(0).locator('[data-act="wk-set-add"]').click(); await P.waitForTimeout(120);
-    await card(0).locator('[data-act="wk-set-add"]').click(); await P.waitForTimeout(120);
+    await set(0, 0).locator('input[name="r"]').blur(); await P.waitForTimeout(150);
     await P.click('form[data-form="workout"] button[type="submit"]'); await P.waitForTimeout(1500);
     ok(await P.locator('.sheet .wk-cele').count() === 0, '前の日に入れた分は、あとの日のベストより軽いので「自己ベスト更新」は出ない');
     await P.click('.sheet .xbtn').catch(() => {}); await P.waitForTimeout(200);
