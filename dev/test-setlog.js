@@ -1245,6 +1245,34 @@ section('応援の通知はすぐ届く（2.28.1。前は1時間ごとにまと�
   ok(!gas.push.sent.some((x) => x.url === EP), '1時間ごとの処理では、もう応援をまとめて送らない（二重に届かない）');
 }
 
+section('マックス測定（2.30.0）：本人と幹部が入れる。数値はみんなが見られる。メモは本人と幹部だけ');
+{
+  const lg = (name, pin) => { const x = api({ op: 'login', memberId: id[name], pin: pin }); return x && x.token; };
+  const MR = lg('森 健太', 'mori-pin-1'), IH = lg('石川 大地', 'ishi-pin-1'), MGt = lg('マネ 花子', 'manager-pin-1'), AD = lg('橋本 侑青', 'admin-pin-01');
+  const MO = id['森 健太'], IS = id['石川 大地'], today = api({ op: 'ping' }).today;
+  ok(gas.sheet('マックス測定') && gas.sheet('マックス測定').data[0].join() === 'ID,部員ID,測定日,ベンチプレス(kg),スクワット(kg),デッドリフト(kg),メモ,記録者ID,記録日時,修正者ID,修正日時,削除者ID,削除日時', 'シート「マックス測定」ができる（列の見出し）');
+  let r = api({ op: 'saveMax', token: MR, rows: [{ memberId: MO, date: L.addDays(today, -7), bp: '', sq: '１４０', dl: 180, note: 'ベルトあり' }] });
+  ok(r.ok && r.added === 1 && r.maxes.some((x) => x[1] === MO && x[3] === null && x[4] === 140 && x[5] === 180 && x[6] === 'ベルトあり'), '本人は自分のマックスを入れられる（全角の数字も読む・空の種目は「なし」）・本人にはメモが見える');
+  r = api({ op: 'saveMax', token: MR, rows: [{ memberId: MO, date: L.addDays(today, -7), bp: 90, sq: 145, dl: 180, note: 'ベルトあり' }] });
+  ok(r.ok && r.added === 0 && r.updated === 1 && gas.sheet('マックス測定').data.length === 2, '同じ人・同じ測定日は上書き（1行のまま）');
+  ok(api({ op: 'saveMax', token: MR, rows: [{ memberId: IS, date: today, sq: 100 }] }).error === 'forbidden', '選手はほかの人のマックスを入れられない');
+  ok(api({ op: 'saveMax', token: MR, rows: [{ memberId: MO, date: L.addDays(today, 1), sq: 100 }] }).error === 'future_date', '未来の日は入れられない');
+  ok(api({ op: 'saveMax', token: MR, rows: [{ memberId: MO, date: today, bp: '', sq: '', dl: '' }] }).error === 'empty', '3種目とも空はエラー');
+  ok(api({ op: 'saveMax', token: MR, rows: [{ memberId: MO, date: today, sq: 600 }] }).error === 'bad_number', '500kg より重い・数でないものはエラー');
+  r = api({ op: 'saveMax', token: MGt, rows: [{ memberId: IS, date: today, bp: 80, sq: 120, dl: 160, note: '腰に違和感' }, { memberId: MO, date: today, sq: 150 }] });
+  ok(r.ok && r.added === 2, '幹部（マネージャー）は全員分をまとめて入れられる');
+  const seen = api({ op: 'state', token: IH }).maxes;
+  ok(seen.length === 3 && seen.some((x) => x[1] === MO && x[4] === 150) && seen.find((x) => x[1] === MO && x[2] === L.addDays(today, -7))[6] === '' && seen.find((x) => x[1] === IS)[6] === '腰に違和感',
+    'ほかの選手にも数値は見える。メモは本人と幹部だけ（石川さんには森さんのメモは見えない・自分のメモは見える）');
+  ok(api({ op: 'state', token: MGt }).maxes.find((x) => x[1] === MO && x[2] === L.addDays(today, -7))[6] === 'ベルトあり', '幹部には全員のメモが見える');
+  const mid = seen.find((x) => x[1] === IS)[0];
+  ok(api({ op: 'deleteMax', token: MR, id: mid }).error === 'forbidden', '選手はほかの人の記録を消せない');
+  r = api({ op: 'deleteMax', token: IH, id: mid });
+  ok(r.ok && !r.maxes.some((x) => x[0] === mid), '本人は自分の記録を消せる');
+  ok(api({ op: 'saveMax', rows: [{ memberId: MO, date: today, sq: 100 }] }).error === 'auth', 'ログインしていないと入れられない');
+  ok(api({ op: 'saveMax', token: AD, rows: [{ memberId: 'nope', date: today, sq: 100 }] }).error === 'forbidden' || api({ op: 'saveMax', token: AD, rows: [{ memberId: 'nope', date: today, sq: 100 }] }).error === 'not_found', '名簿にいない人は入れられない');
+}
+
 section('シートのキャッシュ');
 ok(afChecks > 10 && !afBad.length, '書いたあとに一緒に返す最新の情報は、読み直したものと同じ（' + afChecks + '回）' + (afBad.length ? '：違い ' + afBad.slice(0, 6).join(' / ') : ''));
 ok(tcChecks > 20 && !tcBad.length, 'キャッシュから読んだ state は、シートから読んだものと同じ（' + tcChecks + '回）' + (tcBad.length ? '：違い ' + tcBad.slice(0, 5).join(' / ') : ''));

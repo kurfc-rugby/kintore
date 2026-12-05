@@ -336,12 +336,15 @@ async function guideOverflow(pg) {
   await page.click('.sheet [data-act="ex-edit"]'); await page.waitForSelector('[data-act="ex-del"]');
   await page.click('[data-act="ex-del"]'); await page.waitForTimeout(900);
   ok(await count('.exlib li') === 4, '消せる（動画なしの種目）');
-  // ポイントが空でも、動画元（SAVAS）の動画なら説明の要約が出る
+  // 辞典にある種目は、部で書いた説明が出る（動画元の説明の要約は出さない）
   await page.click('[data-act="ex-new"]'); await page.waitForSelector('form[data-form="exercise"]');
   await page.fill('form[data-form="exercise"] input[name="name"]', 'ダンベルショルダープレス'); await page.fill('form[data-form="exercise"] input[name="video"]', 'https://www.instagram.com/reel/Cqo7qphAcu1/');
   await page.click('form[data-form="exercise"] button[type="submit"]'); await page.waitForTimeout(900);
   await page.locator('[data-act="ex-open"]', { hasText: 'ダンベルショルダープレス' }).click(); await page.waitForSelector('.sheet .exgo');
-  ok(/前腕/.test(await text('.sheet .expoints')) && /SAVAS/.test(await text('.sheet .exsrc')), 'ポイントが空でも、SAVASの動画なら「やり方とポイント」に動画元の説明の要約が出る（出どころも表示）');
+  await page.waitForSelector('.sheet .mfig', { timeout: 8000 }).catch(() => {});
+  const dsp = [await count('.sheet .mfig'), await count('.sheet .exsteps li'), await count('.sheet .exsrc'), await count('.sheet .expoints'), await count('.sheet .exguide-wait')];
+  ok(dsp[0] === 1 && dsp[1] >= 2 && dsp[2] === 0 && dsp[3] === 0,
+    '辞典にある種目は、部で書いた説明（効く筋肉・やり方）が出て、動画元（SAVAS）の説明の要約は出さない（2.30.0）（' + dsp.join('・') + '）');
   await page.click('.sheet [data-act="ex-edit"]'); await page.waitForSelector('[data-act="ex-del"]');
   await page.click('[data-act="ex-del"]'); await page.waitForTimeout(900);
   await page.locator('[data-act="ex-open"]', { hasText: 'スクラムマシン' }).click(); await page.waitForSelector('.sheet [data-act="ex-edit"]');

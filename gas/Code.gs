@@ -10,8 +10,8 @@
  * 最初にやること：スプレッドシートのメニュー「筋トレ管理」→「管理者を登録」
  * 詳しくは 04_ドキュメント/筋トレ管理アプリ_使い方と引き継ぎ.md
  */
-const APP_VERSION = '2.29.1';
-const SCHEMA_VERSION = '13'; // 13：トレーニング内容（やったメニュー）のシート
+const APP_VERSION = '2.30.0';
+const SCHEMA_VERSION = '14'; // 13：トレーニング内容（やったメニュー）のシート。14：マックス測定のシート
 const TZ = 'Asia/Tokyo';
 const SESSION_DAYS = 90;
 const VIEW_SESSION_DAYS = 180;
@@ -71,6 +71,11 @@ const DEF = {
     ['restoredBy', '戻した人ID'], ['restoredAt', '戻した日時']] },
   body: { name: '体組成', cols: [
     ['id', 'ID'], ['memberId', '部員ID'], ['date', '測定日'], ['weight', '体重(kg)'], ['fat', '体脂肪率(%)'], ['muscle', '筋肉量(kg)'], ['note', 'メモ'],
+    ['createdBy', '記録者ID'], ['createdAt', '記録日時'], ['updatedBy', '修正者ID'], ['updatedAt', '修正日時'],
+    ['deletedBy', '削除者ID'], ['deletedAt', '削除日時']] },
+  // 2.30.0：マックス測定（ベンチプレス・スクワット・デッドリフト。入れるのは本人と幹部。数値はログインした人みんなが見られる。メモは本人と幹部だけ）
+  maxes: { name: 'マックス測定', cols: [
+    ['id', 'ID'], ['memberId', '部員ID'], ['date', '測定日'], ['bp', 'ベンチプレス(kg)'], ['sq', 'スクワット(kg)'], ['dl', 'デッドリフト(kg)'], ['note', 'メモ'],
     ['createdBy', '記録者ID'], ['createdAt', '記録日時'], ['updatedBy', '修正者ID'], ['updatedAt', '修正日時'],
     ['deletedBy', '削除者ID'], ['deletedAt', '削除日時']] },
   stamps: { name: '応援', cols: [
@@ -229,7 +234,7 @@ let REQ_ = null; // 1回のリクエストの間だけ使う読み取りキャ�
 
 /** 押し直しても二重にしない操作（作るもの。A-012）。画面（app.js の ONCE_OPS）と同じ */
 // 2.28.1：書く操作は全部（対策③。画面が時間切れ・混雑のときに自動で送り直すため）
-const ONCE_OPS = { saveMenu: 1, copyMenu: 1, saveTemplate: 1, saveExempt: 1, saveExercise: 1, importExercises: 1, guestSave: 1, feedback: 1, exemptRequest: 1, saveBody: 1,
+const ONCE_OPS = { saveMenu: 1, copyMenu: 1, saveTemplate: 1, saveExempt: 1, saveExercise: 1, importExercises: 1, guestSave: 1, feedback: 1, exemptRequest: 1, saveBody: 1, saveMax: 1, deleteMax: 1,
   register: 1, login: 1, changePin: 1, unregister: 1, regsAck: 1, clipFlag: 1, clipCancel: 1, clipApprove: 1, setIcon: 1, resetIcon: 1,
   exemptDecide: 1, exemptCancel: 1, guestDelete: 1, deleteRecord: 1, restoreRecord: 1, deleteMenu: 1, deleteTemplate: 1, saveMember: 1, bulkMembers: 1,
   importMembers: 1, setMemberActive: 1, promote: 1, deleteExempt: 1, resetPin: 1, saveSettings: 1, deleteBody: 1, saveBodyGoal: 1, deleteExercise: 1,
@@ -357,6 +362,8 @@ function dispatch_(op, ctx) {
     case 'wkPRs': return opWkPRs_(ctx);
     case 'wkNames': return opWkNames_(ctx);
     case 'deleteBody': return opDeleteBody_(ctx);
+    case 'saveMax': return opSaveMax_(ctx);
+    case 'deleteMax': return opDeleteMax_(ctx);
     case 'stamp': return opStamp_(ctx);
     case 'pinRequest': return opPinRequest_(ctx);
     case 'dismissPinRequest': return opDismissPinRequest_(ctx);
@@ -1597,6 +1604,11 @@ function opState_(ctx) {
   if (ctx.me && !STAFF[ctx.me.perm] && dflt) {
     const r = pubState_({ req: ctx.req, me: null, view: true }, today); lap_('pub');
     r.me = ctx.me;
+    if (r.maxes) { // 作り置きには、だれのメモも入っていない。本人のマックスのメモだけ足す（2.30.0）
+      const own = {};
+      table_('maxes').rows.forEach(function (x) { if (!x.deletedAt && x.memberId === ctx.me.id && x.note) own[x.id] = x.note; });
+      if (Object.keys(own).length) r.maxes = r.maxes.map(function (x) { return own[x[0]] ? x.slice(0, 6).concat([own[x[0]], x[7]]) : x; });
+    }
     if (setlogOn_()) { Object.assign(r, clipState_(ctx, today)); lap_('clip'); Object.assign(r, exReqState_(ctx, today)); lap_('exreq'); }
     return r;
   }
@@ -1650,6 +1662,7 @@ function buildState_(ctx, today, pub) {
   base.life = lp.life;
   if (lp.past) base.pastWeeks = lp.past;
   base.body = bodyWire_(me);
+  base.maxes = maxWire_(me);
   let mine = null;
   if (pub) { const sw = stampsAll_(addDays_(today, -STAMP_DAYS)); base.stamps = sw.list; mine = sw.mine; }
   else base.stamps = stampsWire_(addDays_(today, -STAMP_DAYS), ctx.req.device);
@@ -3125,6 +3138,135 @@ function bodyWire_(me) {
   return table_('body').rows.filter(function (b) { return !b.deletedAt; })
     .map(function (b) { return [b.id, b.memberId, b.date, b.weight === '' ? null : Number(b.weight), b.fat === '' ? null : Number(b.fat), b.muscle === '' ? null : Number(b.muscle), staff ? b.note : '', staff ? b.createdBy : '']; });
 }
+// ---- マックス測定（2.30.0）。入れる・直す・消すのは本人と幹部。数値はみんなが見られる。メモは本人と幹部だけ ----
+const MAX_KEYS = [['bp', 'ベンチプレス'], ['sq', 'スクワット'], ['dl', 'デッドリフト']];
+function maxNum_(v, label) {
+  const s = String(v == null ? '' : v).trim().replace(/[０-９．]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xfee0); });
+  if (!s) return '';
+  const n = Number(s);
+  if (!isFinite(n) || n < 1 || n > 500) throw err_('bad_number', label + 'は 1〜500 の数（kg）で入れてください。');
+  return String(Math.round(n * 10) / 10);
+}
+function maxWire_(me) {
+  const staff = !!(me && STAFF[me.perm]);
+  return table_('maxes').rows.filter(function (x) { return !x.deletedAt; }).map(function (x) {
+    const mine = !!(me && me.id === x.memberId);
+    return [x.id, x.memberId, x.date, x.bp === '' ? null : Number(x.bp), x.sq === '' ? null : Number(x.sq), x.dl === '' ? null : Number(x.dl), staff || mine ? x.note : '', staff ? x.createdBy : ''];
+  });
+}
+function maxCanEdit_(me, memberId) { return !!me && me.perm !== 'guest' && (me.id === String(memberId) || !!STAFF[me.perm]); }
+/** 入れる（同じ人・同じ測定日は上書き）。本人は自分の分だけ。幹部は全員分（まとめて入れるのも） */
+function opSaveMax_(ctx) {
+  const me = requireRole_(ctx, ['admin', 'manager', 'leader', 'member']);
+  const rows = Array.isArray(ctx.req.rows) ? ctx.req.rows : [];
+  if (!rows.length) throw err_('empty', '入力がありません。');
+  if (rows.length > 200) throw err_('too_many', '一度に入れられるのは200人分までです。');
+  const today = today_();
+  const input = rows.map(function (r) {
+    const d = { memberId: String(r.memberId || ''), date: reqDate_(r.date, '測定日'), note: text_(r.note, 100, 'メモ', false) };
+    MAX_KEYS.forEach(function (k) { d[k[0]] = maxNum_(r[k[0]], k[1]); });
+    if (d.date > today) throw err_('future_date', '未来の日付は入れられません。');
+    if (d.bp === '' && d.sq === '' && d.dl === '') throw err_('empty', 'ベンチプレス・スクワット・デッドリフトのどれかを入れてください。');
+    if (!maxCanEdit_(me, d.memberId)) throw err_('forbidden', 'ほかの人のマックスを入れられるのは幹部だけです。');
+    return d;
+  });
+  return withLock_(function () {
+    const now = now_(), cur = {};
+    table_('maxes').rows.forEach(function (x) { if (!x.deletedAt) cur[x.memberId + '|' + x.date] = x; });
+    const missing = [];
+    input.forEach(function (d) {
+      const m = memberById_(d.memberId);
+      if (!m || m.gone) { const n = m ? m.name : 'ID ' + d.memberId; if (missing.indexOf(n) < 0) missing.push(n); }
+    });
+    if (missing.length) throw err_('not_found', '名簿に見つからない人がいます（' + missing.join('、') + '）。だれのマックスも変えていません。画面を開き直してから入れ直してください。');
+    const ins = [], names = [];
+    let upd = 0;
+    input.forEach(function (d) {
+      const m = memberOrThrow_(d.memberId), ex = cur[d.memberId + '|' + d.date];
+      if (ex) {
+        Object.assign(ex, { bp: d.bp, sq: d.sq, dl: d.dl, note: d.note, updatedBy: me.id, updatedAt: now });
+        update_('maxes', ex); upd++;
+      } else {
+        const row = Object.assign({ id: newId_('x') }, d, { createdBy: me.id, createdAt: now, updatedBy: '', updatedAt: '', deletedBy: '', deletedAt: '' });
+        ins.push(row); cur[d.memberId + '|' + d.date] = row;
+      }
+      names.push(m.name);
+    });
+    insert_('maxes', ins);
+    log_(me, 'マックスを記録', names.length + '人（' + names.slice(0, 10).join('、') + (names.length > 10 ? 'ほか' : '') + '）');
+    return { ok: true, added: ins.length, updated: upd, maxes: maxWire_(me) };
+  });
+}
+function opDeleteMax_(ctx) {
+  const me = requireRole_(ctx, ['admin', 'manager', 'leader', 'member']);
+  const id = String(ctx.req.id || '');
+  return withLock_(function () {
+    const x = table_('maxes').rows.filter(function (r) { return r.id === id && !r.deletedAt; })[0];
+    if (!x) throw err_('not_found', 'その記録は見つかりません。');
+    if (!maxCanEdit_(me, x.memberId)) throw err_('forbidden', 'ほかの人のマックスを消せるのは幹部だけです。');
+    x.deletedBy = me.id; x.deletedAt = now_();
+    update_('maxes', x);
+    log_(me, 'マックスを削除', ((memberById_(x.memberId) || {}).name || x.memberId) + ' ' + x.date);
+    return { ok: true, id: id, maxes: maxWire_(me) };
+  });
+}
+/**
+ * 前の「筋トレMAX記録」（Googleフォーム）の記録を取りこむ（エディタから1回だけ動かす）。
+ * ssId：筋トレMAX記録のスプレッドシートのID。sheetName：回答のシート（空なら「フォームの回答」で始まるシート）。
+ * 名前は名簿と空白を除いて合わせる。同じ人・同じ測定日がもうあれば、空いている種目だけ埋める。dryRun が true なら書かずに結果だけ返す
+ */
+function importMaxFromForm(ssId, sheetName, dryRun) {
+  const src = SpreadsheetApp.openById(ssId);
+  const sh = sheetName ? src.getSheetByName(sheetName) : src.getSheets().filter(function (x) { return /^フォームの回答/.test(x.getName()); })[0];
+  if (!sh) throw new Error('回答のシートが見つかりません');
+  const v = sh.getDataRange().getValues(), head = v[0].map(function (h) { return String(h).trim(); });
+  const col = function (re) { for (let i = 0; i < head.length; i++) if (re.test(head[i])) return i; return -1; };
+  const ci = { name: col(/氏名|名前/), date: col(/測定日/), bp: col(/ベンチ/), sq: col(/スクワット/), dl: col(/デッド/), ts: col(/タイムスタンプ/) }; // 前のフォームにベンチの欄はない（ハイクリーンは取りこまない）
+  if (ci.name < 0 || ci.date < 0) throw new Error('「氏名」「測定日」の列が見つかりません：' + head.join(','));
+  const byName = {};
+  members_().forEach(function (m) { if (!m.gone) byName[nameKey_(m.name)] = m; });
+  const fmt = function (d) { return d instanceof Date ? Utilities.formatDate(d, TZ, 'yyyy-MM-dd') : String(d || '').trim().replace(/\//g, '-').replace(/-(\d)(?!\d)/g, '-0$1'); };
+  const num = function (i, r) { if (i < 0) return ''; const x = r[i]; if (x === '' || x === null) return ''; const n = Number(String(x).replace(/[^0-9.]/g, '')); return n > 0 && n <= 500 ? String(Math.round(n * 10) / 10) : ''; };
+  const picked = {}, unknown = {};
+  v.slice(1).sort(function (a, b) { return ci.ts >= 0 ? (a[ci.ts] < b[ci.ts] ? -1 : 1) : 0; }).forEach(function (r) {
+    const n = String(r[ci.name] || '').trim(), date = fmt(r[ci.date]);
+    if (!n || !isDate_(date)) return;
+    const m = byName[nameKey_(n)];
+    if (!m) { unknown[n] = (unknown[n] || 0) + 1; return; }
+    const d = { memberId: m.id, date: date, bp: num(ci.bp, r), sq: num(ci.sq, r), dl: num(ci.dl, r) };
+    if (d.bp === '' && d.sq === '' && d.dl === '') return;
+    picked[m.id + '|' + date] = d; // 同じ人・同じ日はあとの回答（送り直し）で上書き
+  });
+  const list = Object.keys(picked).map(function (k) { return picked[k]; });
+  const res = { rows: list.length, added: 0, filled: 0, unknown: unknown };
+  if (dryRun) { Logger.log(JSON.stringify(res)); return res; }
+  withLock_(function () {
+    const now = now_(), cur = {}, ins = [];
+    table_('maxes').rows.forEach(function (x) { if (!x.deletedAt) cur[x.memberId + '|' + x.date] = x; });
+    list.forEach(function (d) {
+      const ex = cur[d.memberId + '|' + d.date];
+      if (ex) {
+        let ch = false;
+        MAX_KEYS.forEach(function (k) { if (ex[k[0]] === '' && d[k[0]] !== '') { ex[k[0]] = d[k[0]]; ch = true; } });
+        if (ch) { ex.updatedBy = 'import'; ex.updatedAt = now; update_('maxes', ex); res.filled++; }
+        return;
+      }
+      ins.push(Object.assign({ id: newId_('x') }, d, { note: '', createdBy: 'import', createdAt: now, updatedBy: '', updatedAt: '', deletedBy: '', deletedAt: '' }));
+    });
+    insert_('maxes', ins); res.added = ins.length;
+    bumpDataVersion_();
+  });
+  Logger.log(JSON.stringify(res));
+  return res;
+}
+
+/** エディタで選んで動かす用（引数なし）。前の「筋トレMAX記録」のスプレッドシート */
+const MAX_FORM_SS = '17zg5Z8I55v0IF90Kfi926vEEgkjhbU5yiDFg4szsGzE';
+/** ① 書きこまずに、取りこむ件数と名簿に合わなかった名前だけ見る（実行ログに出る） */
+function importMaxFromFormDry() { return importMaxFromForm(MAX_FORM_SS, '', true); }
+/** ② 取りこむ（同じ人・同じ測定日がもうあれば、空いている種目だけ埋める） */
+function importMaxFromFormRun() { return importMaxFromForm(MAX_FORM_SS, '', false); }
+
 // ---- やったメニュー（トレーニング内容。任意） ----
 // 2.29.0：画面は1セット＝1行で送る（同じ種目が続く行が1つの種目）。行は100まで・種目（続く行のまとまり）は30まで
 const WK_MAX_ITEMS = 100, WK_MAX_EX = 30, WK_PAST_DAYS = 60;

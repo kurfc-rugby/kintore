@@ -1468,13 +1468,13 @@ section('版のちがい（F-004・F-005・F-008）');
   ok(L.newerVersion('2.27.3-t12', '2.27.3-t11') && L.newerVersion('2.28.0', '2.27.9') && L.newerVersion('2.27.10', '2.27.9'), '版の比べ方：数字のかたまりを数として比べる（2.27.10 は 2.27.9 より新しい）');
   ok(!L.newerVersion('2.27.3', '2.27.3') && !L.newerVersion('2.27.2', '2.27.3') && !L.newerVersion('', '2.27.3'), '同じ版・古い版・空のときは「新しい」としない');
   const sv = gas.props.getProperty('SCHEMA');
-  ok(sv === '13', 'シートの形の版が記録されている');
+  ok(sv === '14', 'シートの形の版が記録されている');
   gas.props.setProperty('SCHEMA', '99'); gas.forget();
   api({ op: 'state' });
   ok(gas.props.getProperty('SCHEMA') === '99', 'シートの形の版が、このコードより新しいときは、作り直さない（古い版のコードに戻したとき：F-004）');
-  gas.props.setProperty('SCHEMA', '12'); gas.forget();
+  gas.props.setProperty('SCHEMA', '13'); gas.forget();
   api({ op: 'state' });
-  ok(gas.props.getProperty('SCHEMA') === '13', 'シートの形の版が古いときは、いまの版に直す');
+  ok(gas.props.getProperty('SCHEMA') === '14', 'シートの形の版が古いときは、いまの版に直す');
   // 知らせの TTL は受け箱（6時間）に合わせる
   const t = api({ op: 'state', token: A }).today;
   gas.push.sent.length = 0;
@@ -1575,6 +1575,23 @@ section('版の数字がそろっている（F-024）');
   ok(vs.filter((x) => x[0] === 'index.html').length === 4, 'index.html の版の数字は4か所（style.css・config.js・logic.js・app.js）');
   ok(v0 && !bad.length, '版の数字がすべて ' + v0 + ' でそろっている' + (bad.length ? '：違う所 ' + bad.map((x) => x[0] + '=' + x[1]).join('・') : ''));
   ok(api({ op: 'ping' }).version === v0, 'サーバーが返す版も同じ');
+}
+section('種目の説明と「効く筋肉」の図（2.30.0・第7弾）');
+{
+  const fs = require('fs'), path = require('path'), cp = require('child_process');
+  let okBuild = true;
+  try { cp.execFileSync(process.execPath, [path.join(__dirname, 'exguide-build.js'), '--check'], { stdio: 'pipe' }); } catch (e) { okBuild = false; }
+  ok(okBuild, 'media/exguide.json は dev/exguide/*.txt から作ったものと同じ（直すときは txt を直して node dev/exguide-build.js）');
+  const items = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'media', 'exguide.json'), 'utf8')).items;
+  const dict = new Set(JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'media', 'exdict.json'), 'utf8')).items.map((x) => x.id));
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'app', '17-exdict.js'), 'utf8');
+  const keys = (src.match(/const MUSCLES = \[([\s\S]*?)\];/) || ['', ''])[1].match(/\['([a-z_]+)'/g).map((x) => x.slice(2, -1));
+  const bkeys = (fs.readFileSync(path.join(__dirname, 'exguide-build.js'), 'utf8').match(/const KEYS = \[([\s\S]*?)\];/) || ['', ''])[1].match(/'([a-z_]+)'/g).map((x) => x.slice(1, -1));
+  ok(keys.length === 28 && JSON.stringify(keys) === JSON.stringify(bkeys), '筋肉のキー（28 か所）は、画面と作るスクリプトで同じ順');
+  const ids = Object.keys(items), bad = ids.filter((id) => !dict.has(id) || !Object.keys(items[id].m).length || Object.keys(items[id].m).some((k) => keys.indexOf(k) < 0 || [1, 2].indexOf(items[id].m[k]) < 0) || !Object.values(items[id].m).includes(2) || items[id].s.length < 2);
+  ok(ids.length >= 100 && !bad.length, '説明はどれも辞典の種目で、メインの筋肉とやり方がある（' + ids.length + '種目）' + (bad.length ? '：' + bad.slice(0, 5).join('、') : ''));
+  const png = fs.readFileSync(path.join(__dirname, '..', 'muscle-map.png')), webp = fs.readFileSync(path.join(__dirname, '..', 'muscle-base.webp'));
+  ok(png.readUInt32BE(16) === 640 && png.readUInt32BE(20) === 606 && webp.slice(0, 4).toString() === 'RIFF' && webp.length < 60000 && png.length < 40000, '図の2枚（土台 webp・筋肉の見分け png）は 640×606 で軽い（' + Math.round(webp.length / 1024) + 'KB・' + Math.round(png.length / 1024) + 'KB）');
 }
 section('種目辞典（2.29.0）：部の独自の約1000種目・名前のゆれ・メニューの種目');
 {

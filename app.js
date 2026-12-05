@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.29.1';
+  const VERSION = '2.30.0';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -419,7 +419,7 @@
   // 押し直しても二重にできない操作（作るもの：A-012）。同じ中身で送り直すときは同じ印（rid）を付け、サーバーは2回目に1回目の結果を返す。
   // 返事が来たら（うまくいった・中身のまちがい）印を捨てる。時間切れ・通信のエラー・混雑のときだけ残す（押し直しのため）。サーバーの ONCE_OPS と同じ
   // 2.28.1：書く操作は全部この印を付ける（対策③）。印があるので、時間切れ・混雑のときは自動で送り直す（二重にならない）
-  const ONCE_OPS = { saveMenu: 1, copyMenu: 1, saveTemplate: 1, saveExempt: 1, saveExercise: 1, importExercises: 1, guestSave: 1, feedback: 1, exemptRequest: 1, saveBody: 1,
+  const ONCE_OPS = { saveMenu: 1, copyMenu: 1, saveTemplate: 1, saveExempt: 1, saveExercise: 1, importExercises: 1, guestSave: 1, feedback: 1, exemptRequest: 1, saveBody: 1, saveMax: 1, deleteMax: 1,
     register: 1, login: 1, changePin: 1, unregister: 1, regsAck: 1, clipFlag: 1, clipCancel: 1, clipApprove: 1, setIcon: 1, resetIcon: 1,
     exemptDecide: 1, exemptCancel: 1, guestDelete: 1, deleteRecord: 1, restoreRecord: 1, deleteMenu: 1, deleteTemplate: 1, saveMember: 1, bulkMembers: 1,
     importMembers: 1, setMemberActive: 1, promote: 1, deleteExempt: 1, resetPin: 1, saveSettings: 1, deleteBody: 1, saveBodyGoal: 1, deleteExercise: 1,
@@ -1060,10 +1060,10 @@
     // 同率がなければ 2位・1位・3位 の並び。同率があれば順位の順に同じ大きさで並べる
     const order = !tie && top.length === 3 ? [top[1], top[0], top[2]] : top;
     return '<ol class="podium n' + top.length + (tie ? ' tie' + (top.length > 3 ? ' many' : '') : '') + '">' + order.map((r) =>
-      '<li class="pod r' + r.rank + (r.rank === 1 ? ' lead' : '') + '"><a href="#member/' + r.id + '" aria-label="' + r.rank + '位 ' + esc(r.name) + ' ' + r.done + '回">' +
+      '<li class="pod r' + r.rank + (r.rank === 1 ? ' lead' : '') + '"><a href="#member/' + r.id + '" aria-label="' + r.rank + '位 ' + esc(r.name) + ' ' + (r.podLabel || r.done + '回') + '">' +
       '<span class="pod-j">' + jersey({ num: r.rank, suffix: '位', name: r.name.split(/\s+/)[0], shine: r.rank === 1 && top.filter((x) => x.rank === 1).length === 1 }) + avatarOf(r.id, 'av-badge') + '</span>' +
       '<span class="pod-name">' + esc(r.name) + '</span>' +
-      '<span class="pod-val"><span class="num">' + r.done + '</span>回' + (r.rate !== null ? '<small>' + Math.round(r.rate * 100) + '%</small>' : '') + '</span>' +
+      '<span class="pod-val">' + (r.podVal || '<span class="num">' + r.done + '</span>回' + (r.rate !== null ? '<small>' + Math.round(r.rate * 100) + '%</small>' : '')) + '</span>' +
       '</a></li>').join('') + '</ol>';
   }
   function rankRow(r) {
@@ -1386,8 +1386,10 @@
   function vRank() {
     const d = S.data, p = curPeriod();
     const tab = S.rankTab || 'list';
-    let h = periodBar() + '<div class="fbar"><div class="seg wide2" role="group" aria-label="表示">' +
-      [['list', '順位'], ['stats', '分析']].map((x) => '<button data-act="rank-tab" data-v="' + x[0] + '" aria-pressed="' + (tab === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div>';
+    const tabs = '<div class="fbar"><div class="seg wide3" role="group" aria-label="表示">' +
+      [['list', '順位'], ['max', 'マックス'], ['stats', '分析']].map((x) => '<button data-act="rank-tab" data-v="' + x[0] + '" aria-pressed="' + (tab === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div>';
+    if (tab === 'max') return tabs + vRankMax(); // 2.30.0：マックス測定のランキング（期間に関係なく、一人一人のベスト）
+    let h = periodBar() + tabs;
     if (tab === 'stats') return h + rankStats(p);
     const cur = periodStats(d, S.idx, p.from, p.to, d.today, filterOpt());
     const rk = L.rank(cur.rows, S.sort);
@@ -1544,7 +1546,7 @@
       '<div class="tile"><div class="tile-k">週' + g + '回の連続達成</div><div class="tile-v"><span class="num">' + streak + '</span>週</div></div></div>';
     // 3つに分けて見せる：記録（カレンダー・履歴・免除）／実績（自己ベスト・称号・応援）／体（体重）
     // やった種目（任意のトレーニング内容）は、本人と幹部にだけタブを出す
-    const tabs = [['rec', '記録']].concat(loginAll() && wkCanSee(m.id) ? [['wk', 'やった種目']] : [], [['best', '実績'], ['body', '体重']]);
+    const tabs = [['rec', '記録']].concat(loginAll() && wkCanSee(m.id) ? [['wk', 'やった種目']] : [], [['best', '実績'], ['body', 'MAX・体重']]);
     const tab = tabs.some((x) => x[0] === S.memberTab) ? S.memberTab : 'rec';
     h += '<div class="fbar"><div class="seg wide3' + (tabs.length > 3 ? ' wide4' : '') + '" role="group" aria-label="表示">' + tabs.map((x) =>
       '<button data-act="member-tab" data-v="' + x[0] + '" aria-pressed="' + (tab === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div>';
@@ -1553,7 +1555,7 @@
       const pers = personalOf(m);
       return h + bestsBlock(m, pers) + badgesBlock(m, pers) + cheerBlock(m);
     }
-    if (tab === 'body') return h + (bodyBlock(m) || emptyState('list', '体重の記録はまだありません', '幹部が測定した値を入れると、ここに変化が出ます。'));
+    if (tab === 'body') return h + ((maxBlock(m) + bodyBlock(m)) || emptyState('list', 'マックスと体重の記録はまだありません', '測定した値を入れると、ここに出ます。'));
     const atNow = mo.from === tm.from;
     // カレンダーを先に、その月の動画は下に（動画の一覧があとから読み込まれても、カレンダーが動かないように）
     h += '<section class="block"><div class="mcal-nav"><button class="ibtn" data-act="mmonth" data-v="-1" aria-label="前の月">' + icon('back') + '</button>' +
@@ -1562,18 +1564,22 @@
     const lead = (L.dow(mo.from) + 6) % 7;
     for (let i = 0; i < lead; i++) h += '<span class="mday blank"></span>';
     const hist = [], cmap = clipDayMap(m.id, mo);
+    // 2.30.0：自分のページ（選手）は、日を押すとその日のこと（動画・やったメニューを入れる）。やったメニューを入れた日には印
+    const myCal = loginAll() && !!me() && me().id === m.id && !!mePlayer();
+    if (myCal && S.wk[m.id] === undefined && !S.wkErr[m.id]) loadWk(m.id).then(() => { if (S.route.name === 'member') render(); });
     L.dateList(mo.from, mo.to).forEach((dt) => {
       const st = L.cellState(S.idx, m, dt, today);
       const menus = (S.idx.menusByDate[dt] || []).filter((w) => w.targets.indexOf(m.id) >= 0);
-      const cl = cmap[dt], cls = 'mday s-' + st + (dt === today ? ' today' : '') + (cl ? ' has-clip' : '');
-      const inner = '<span class="mday-n">' + +dt.slice(8, 10) + '</span><span class="mday-m" aria-hidden="true">' + CELL[st][0] + '</span><span class="sr">' + cellOf(st)[1] + '</span>';
+      const cl = cmap[dt], hasWk = myCal && !!wkOf(m.id, dt), cls = 'mday s-' + st + (dt === today ? ' today' : '') + (cl ? ' has-clip' : '') + (hasWk ? ' has-wk' : '') + (myCal && dt <= today ? ' my-day' : '');
+      const inner = '<span class="mday-n">' + +dt.slice(8, 10) + '</span><span class="mday-m" aria-hidden="true">' + CELL[st][0] + '</span><span class="sr">' + cellOf(st)[1] + (hasWk ? '・やったメニューあり' : '') + '</span>' + (hasWk ? '<i class="mday-wk" aria-hidden="true"></i>' : '');
       // その日の動画があれば、押すと開く（動画は3か月で消えるので、それより前の日は出ない）
-      h += cl ? '<button type="button" class="' + cls + '" data-act="clip-open" data-id="' + cl.id + '" aria-label="' + mdw(dt) + '：' + cellOf(st)[1] + '。動画を見る">' + inner + '<i class="mday-cam" aria-hidden="true"></i></button>'
+      h += myCal && dt <= today ? '<button type="button" class="' + cls + '" data-act="my-day" data-d="' + dt + '" aria-label="' + mdw(dt) + '：' + cellOf(st)[1] + (hasWk ? '・やったメニューあり' : '') + '。動画とやったメニュー">' + inner + (cl ? '<i class="mday-cam" aria-hidden="true"></i>' : '') + '</button>'
+        : cl ? '<button type="button" class="' + cls + '" data-act="clip-open" data-id="' + cl.id + '" aria-label="' + mdw(dt) + '：' + cellOf(st)[1] + '。動画を見る">' + inner + '<i class="mday-cam" aria-hidden="true"></i></button>'
         : '<span class="' + cls + '">' + inner + '</span>';
       const r = L.getRec(S.idx, m.id, dt) || (st === 'pre' ? S.idx.pre[m.id + '|' + dt] : null);
       if (r || st === 'not' || st === 'today' || cl) hist.push({ dt: dt, st: st, r: r, menus: menus, clip: cl });
     });
-    h += '</div></div>' + legend() + '</section>';
+    h += '</div></div>' + legend() + (myCal ? '<p class="note mcal-tip">日付を押すと、その日の動画を見たり、<b>やったメニュー</b>を入れたりできます（' + WK_PAST + '日前まで）。<span class="wk-dot-l"><i class="mday-wk" aria-hidden="true"></i>＝やったメニューを入れた日</span></p>' : '') + '</section>';
     // 履歴はカレンダーと同じ中身なので、押したら開く（だれが記録したか・その日のメニュー名を見たいとき用）
     if (!hist.length) return h + memberClips(m.id, mo) + exemptBlock(m);
     h += '<section class="block"><details class="goal-more hist-box"><summary>' + ymLabel(mo.from) + 'の履歴を見る（' + hist.length + '件）</summary>';
@@ -2903,20 +2909,7 @@
   function wkDraftDrop(d) { const o = wkDraftAll(), k = wkDraftKey(d); if (o[k]) { delete o[k]; store.set('wkDraft', o); } }
   const wkSig = (ex, note) => JSON.stringify([wkFromEx(ex).map((it) => [it.n || '', wkNum(it.w), wkNum(it.r), wkNum(it.s)]), String(note || '').trim()]);
   let wkDraftTimer = 0;
-  // 重さか回数を入れ終えたら、その種目の下のセットで空いているところに同じ数を入れる（メニューから入れて重さが空のときに、1回で済むように）
-  document.addEventListener('change', (ev) => {
-    const el = ev.target;
-    if (!WK || !el || !el.closest || !el.closest('form[data-form="workout"]') || (el.name !== 'w' && el.name !== 'r') || String(el.value).trim() === '') return;
-    const row = el.closest('.wk-set'), card = el.closest('.wk-ex');
-    if (!row || !card) return;
-    let after = false, n = 0;
-    card.querySelectorAll('.wk-set').forEach((r) => {
-      if (r === row) { after = true; return; }
-      const x = after && r.querySelector('input[name="' + el.name + '"]');
-      if (x && String(x.value).trim() === '') { x.value = el.value; n++; }
-    });
-    if (n) { wkLive(); wkRead(); wkDraftSave(); }
-  });
+  // 2.30.0：1セット目に入れた数を下のセットに写すのはやめた（セットごとに自分で入れる）
   document.addEventListener('input', (ev) => {
     if (!WK || !ev.target || !ev.target.closest || !ev.target.closest('form[data-form="workout"]')) return;
     wkLive(); // セットごとの推定1RMと、その日の合計をすぐ直す
@@ -2924,9 +2917,12 @@
     wkDraftTimer = setTimeout(() => { if (WK && $('#sheet-root form[data-form="workout"]')) { wkRead(); wkDraftSave(); } }, 300);
   });
 
-  // ---- 入力（シート）。2.29.0：種目ごとのカードに、セットを1行ずつ（＋で前のセットと同じ重さ・回数を足す・↑↓で並べ替え） ----
+  // ---- 入力（シート）。2.29.0：種目ごとのカードに、セットを1行ずつ（↑↓で並べ替え）。2.30.0：空のセット3つから・＋は空のセットを足す ----
   let WK = null; // { d, ex:[{ n, sets:[{w, r}] }], note, had, moreEx, restored }
-  const wkBlank = () => ({ n: '', sets: [{ w: null, r: null }] });
+  const WK_DEF_SETS = 3; // 2.30.0：種目のカードは空のセット3つから
+  const wkBlankSets = (k) => Array.from({ length: k }, () => ({ w: null, r: null }));
+  // auto：セットの行が最初のまま（足す・消すをしていない）。数のないカードを保存するとき、この行の数は「◯セット」と数えない
+  const wkBlank = (k) => ({ n: '', sets: wkBlankSets(k || WK_DEF_SETS), auto: true });
   const wkFilledSet = (x) => x.w !== null || x.r !== null;
   /** 行（サーバーの形）→ 種目カード。s が2以上の行は、その数だけセットの行に分ける（20まで） */
   function wkToEx(items) {
@@ -2938,7 +2934,8 @@
       const w = wkN(it.w), r = wkN(it.r), k = Math.min(Math.max(1, Math.round(wkN(it.s) || 1)), WK_SPLIT_MAX);
       for (let i = 0; i < k; i++) c.sets.push({ w: w, r: r });
     });
-    ex.forEach((c) => { if (!c.sets.length) c.sets.push({ w: null, r: null }); });
+    // 数もセット数もない行（種目名だけ）は、空のセット3つのカードに
+    ex.forEach((c) => { if (c.sets.length <= 1 && !c.sets.some(wkFilledSet)) { c.sets = wkBlankSets(WK_DEF_SETS); c.auto = true; } });
     return ex;
   }
   /** 種目カード → 行（保存する形）。空のセットは捨てる。数のないカードは「種目名（＋セット数）」の1行。空のカードは捨てる */
@@ -2947,7 +2944,7 @@
     (ex || []).forEach((c) => {
       const n = String(c.n || '').trim(), filled = (c.sets || []).filter(wkFilledSet);
       if (!n && !filled.length) return;
-      if (!filled.length) { out.push({ n: n, w: null, r: null, s: c.sets.length > 1 ? c.sets.length : null }); return; }
+      if (!filled.length) { out.push({ n: n, w: null, r: null, s: !c.auto && c.sets.length > 1 ? c.sets.length : null }); return; }
       const z = (v) => (v === 0 ? null : v), before = out.length; // 0kg・0回は「なし」（自重の種目など）
       filled.forEach((x) => { if (z(x.w) !== null || z(x.r) !== null) out.push({ n: n, w: z(x.w), r: z(x.r), s: 1 }); });
       if (out.length === before) out.push({ n: n, w: null, r: null, s: filled.length > 1 ? filled.length : null });
@@ -2969,7 +2966,7 @@
     // 入れかけの下書きがあり、保存した中身と違えば、それを戻す（2.28.1 の下書き＝行の形も読める）
     const dr = wkDraftGet(d);
     if (dr) {
-      const dex = Array.isArray(dr.ex) ? dr.ex.map((c) => ({ n: String(c.n || ''), sets: (Array.isArray(c.sets) && c.sets.length ? c.sets : [{}]).map((x) => ({ w: wkN(x.w), r: wkN(x.r) })) })) : wkToEx(dr.items);
+      const dex = Array.isArray(dr.ex) ? dr.ex.map((c) => ({ n: String(c.n || ''), sets: (Array.isArray(c.sets) && c.sets.length ? c.sets : [{}]).map((x) => ({ w: wkN(x.w), r: wkN(x.r) })), auto: !!c.auto })) : wkToEx(dr.items);
       if (wkSig(dex, dr.note) !== wkSig(WK.ex, WK.note) && wkFromEx(dex).length + (String(dr.note || '').trim() ? 1 : 0) > 0) { WK.ex = dex; WK.note = dr.note || ''; WK.restored = true; }
       else wkDraftDrop(d);
     }
@@ -2999,7 +2996,7 @@
   }
   function wkCardHtml(c, ci, n) {
     const p = c.n ? wkPrevOf(c.n, WK.d) : null, ps = wkPrevSets(p);
-    return '<li class="wk-ex" data-c="' + ci + '" data-pk="' + esc(c.n ? wkCanon(c.n) : '') + '">' +
+    return '<li class="wk-ex" data-c="' + ci + '"' + (c.auto ? ' data-auto="1"' : '') + ' data-pk="' + esc(c.n ? wkCanon(c.n) : '') + '">' +
       '<div class="wk-exh"><input type="text" class="wk-n" name="n" maxlength="40" placeholder="種目（例：ベンチ・スクワット）" value="' + esc(c.n || '') + '" aria-label="種目名（辞典から探せます）" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false">' +
       '<button type="button" class="wk-mv up" data-act="wk-ex-up" data-c="' + ci + '" aria-label="この種目を上へ"' + (ci === 0 ? ' disabled' : '') + '>' + icon('next') + '</button>' +
       '<button type="button" class="wk-mv dn" data-act="wk-ex-down" data-c="' + ci + '" aria-label="この種目を下へ"' + (ci === n - 1 ? ' disabled' : '') + '>' + icon('next') + '</button>' +
@@ -3008,7 +3005,7 @@
       wkPrevHtml(c, ci, p) +
       '<div class="wk-sh" aria-hidden="true"><span>セット</span><span>重さ（kg）</span><span>回数</span><span>推定1RM</span><span></span></div>' +
       '<ol class="wk-sets">' + c.sets.map((x, si) => wkSetHtml(x, ci, si, ps)).join('') + '</ol>' + wkCmpHtml(c, p) +
-      '<button type="button" class="wk-sadd" data-act="wk-set-add" data-c="' + ci + '">' + icon('plus') + 'セットを足す<small>（前のセットと同じ重さ・回数）</small></button></li>';
+      '<button type="button" class="wk-sadd" data-act="wk-set-add" data-c="' + ci + '">' + icon('plus') + 'セットを足す</button></li>';
   }
   function wkTotHtml() {
     const t = wkTotals(wkFromEx(WK.ex));
@@ -3041,7 +3038,7 @@
       '<ul class="wk-exs">' + WK.ex.map((c, ci) => wkCardHtml(c, ci, WK.ex.length)).join('') + '</ul>' +
       '<button type="button" class="btn small wk-add" data-act="wk-add"' + (WK.ex.length >= WK_MAX_EX || sc >= WK_MAX ? ' disabled' : '') + '>' + icon('plus') + '種目を足す</button>' +
       '<label>メモ（任意）<textarea name="note" rows="2" maxlength="300" placeholder="例：ベンチが軽く感じた／肩に違和感">' + esc(WK.note || '') + '</textarea></label>' +
-      '<p class="hint">重さ・回数は、わかるところだけで大丈夫です。重さや回数を入れると、その下の空いているセットにも同じ数が入ります。空いているセットのうすい数字は前回の分です（そのまま入れるときは「前回と同じを入れる」）。推定1RM は「重さ×(1＋回数÷40)」です。見られるのは自分と幹部（管理者・マネージャー・主将・副主将）だけです。</p>' +
+      '<p class="hint">重さ・回数は、わかるところだけで大丈夫です。空いているセットは保存しません（3つのうち2セットだけ入れれば2セット）。空いているセットのうすい数字は前回の分です（そのまま入れるときは「前回と同じを入れる」）。推定1RM は「重さ×(1＋回数÷40)」です。見られるのは自分と幹部（管理者・マネージャー・主将・副主将）だけです。</p>' +
       '<p class="form-err" role="alert" hidden></p>' +
       '<div class="actions">' + (WK.had ? '<button type="button" class="btn danger" data-act="wk-clear">この日の分を消す</button>' : '<button type="button" class="btn" data-act="sheet-close">やめる</button>') +
       '<button class="btn primary" type="submit">保存</button></div></form>';
@@ -3053,7 +3050,7 @@
     if (!cards.length) return;
     const num = (x) => { x = String(x || '').trim(); return x === '' ? null : Number(x.normalize('NFKC')); };
     const val = (el, n) => { const x = el.querySelector('[name="' + n + '"]'); return x ? x.value : ''; };
-    WK.ex = cards.map((li) => ({ n: val(li, 'n').trim(), sets: Array.from(li.querySelectorAll('.wk-set')).map((row) => ({ w: num(val(row, 'w')), r: num(val(row, 'r')) })) }));
+    WK.ex = cards.map((li) => ({ n: val(li, 'n').trim(), sets: Array.from(li.querySelectorAll('.wk-set')).map((row) => ({ w: num(val(row, 'w')), r: num(val(row, 'r')) })), auto: li.dataset.auto === '1' }));
     const nt = $('#sheet-root textarea[name="note"]');
     if (nt) WK.note = nt.value;
   }
@@ -3087,18 +3084,18 @@
   function wkAdd() {
     wkRead();
     if (WK.ex.length >= WK_MAX_EX) { toast('種目は' + WK_MAX_EX + 'までです', 'err'); return; }
-    if (wkSetCount() >= WK_MAX) { toast('セットは全部で' + WK_MAX + 'までです', 'err'); return; }
-    WK.ex.push(wkBlank()); wkAfter();
+    const room = WK_MAX - wkSetCount();
+    if (room < 1) { toast('セットは全部で' + WK_MAX + 'までです', 'err'); return; }
+    WK.ex.push(wkBlank(Math.min(WK_DEF_SETS, room))); wkAfter();
     const l = $$('#sheet-root .wk-n'); if (l.length) l[l.length - 1].focus();
   }
-  /** セットを足す：前のセットと同じ重さ・回数で（違うときは数字を直す） */
+  /** セットを足す：空のセットを1つ（2.30.0。前は前のセットの数を写していた）。うすい数字は前回の分 */
   function wkSetAdd(ci) {
     wkRead();
     const c = WK.ex[ci];
     if (!c) return;
     if (wkSetCount() >= WK_MAX) { toast('セットは全部で' + WK_MAX + 'までです', 'err'); return; }
-    const last = c.sets[c.sets.length - 1] || { w: null, r: null };
-    c.sets.push({ w: last.w, r: last.r });
+    c.sets.push({ w: null, r: null }); c.auto = false;
     wkAfter();
   }
   function wkSetDel(ci, si) {
@@ -3106,6 +3103,7 @@
     const c = WK.ex[ci];
     if (!c) return;
     if (c.sets.length > 1) c.sets.splice(si, 1); else c.sets = [{ w: null, r: null }];
+    c.auto = false;
     wkAfter();
   }
   /** 「前回と同じを入れる」：空いているセットに前回の数を入れ、前回のほうが多ければセットを足す（入れてあるセットはそのまま） */
@@ -3120,7 +3118,7 @@
     while (out.length > ps.length && out.length > 1 && !wkFilledSet(out[out.length - 1])) out.pop();
     if (wkSetCount() - c.sets.length + out.length > WK_MAX) { toast('セットは全部で' + WK_MAX + 'までです', 'err'); return; }
     const same = JSON.stringify(out) === JSON.stringify(c.sets);
-    c.sets = out;
+    c.sets = out; c.auto = false;
     wkAfter();
     toast(same ? '前回の分は、もう入っています' : '前回（' + mdw(p.d) + '）と同じ数を入れました。違うところは直してください');
   }
@@ -3151,7 +3149,7 @@
     let added = 0;
     wkToEx(x.items).forEach((c) => {
       const same = keep.find((e) => e.n && L.exKey(e.n) === L.exKey(c.n));
-      if (same) { if (!same.sets.some(wkFilledSet) && c.sets.some(wkFilledSet)) { same.sets = c.sets; added++; } return; }
+      if (same) { if (!same.sets.some(wkFilledSet) && c.sets.some(wkFilledSet)) { same.sets = c.sets; same.auto = false; added++; } return; }
       if (keep.length < WK_MAX_EX && keep.reduce((a, e) => a + e.sets.length, 0) + c.sets.length <= WK_MAX) { keep.push(c); added++; }
     });
     WK.ex = keep.length ? keep : [wkBlank()];
@@ -3191,21 +3189,55 @@
       '<div class="actions"><button type="button" class="btn primary" data-act="sheet-close">閉じる</button></div></div>');
   }
 
-  // ---- ホーム：入れる入口（2.28.1：その日の動画を出したあとだけ。出したら「記録しますか？」と聞く） ----
+  // ---- ホーム：入れる入口。2.30.0：その日の動画を出したあとに「今日のトレーニング」のカード（やったメニュー・マックス） ----
   function homeWkCta(posted) {
     const m = me();
     if (!m || !mePlayer() || !loginAll() || !posted) return '';
     const today = S.data.today, st = S.wk[m.id];
     if (st === undefined && !S.wkErr[m.id]) { loadWk(m.id).then(() => { if (S.route.name === 'home') render(); }); return ''; }
     if (st === 'loading') return '';
-    const cur = wkOf(m.id, today);
-    const btn = (t) => '<button type="button" class="textbtn wk-cta" data-act="wk-open" data-d="' + today + '">' + icon('plus') + t + '</button>';
-    if (cur) return btn('今日のやったメニュー（' + wkExCount(cur.items) + '種目）を見る・直す');
-    if (store.get('wkSkip', '') === today) return btn('やったメニューを残す（任意）');
-    return '<div class="wk-ask" role="group" aria-label="やったメニューの記録"><p><b>今日の1本、おつかれさまでした！</b>今日やったメニューも記録しますか？<small>種目・重さ・回数を残すと、自己ベストと重さの推移が見られます（任意）</small></p>' +
-      '<div class="wk-ask-b"><button type="button" class="btn small" data-act="wk-skip">今日はしない</button><button type="button" class="btn primary small" data-act="wk-open" data-d="' + today + '">' + icon('plus') + '記録する</button></div></div>';
+    const cur = wkOf(m.id, today), skip = !cur && store.get('wkSkip', '') === today;
+    const maxBtn = '<button type="button" class="textbtn wk-max" data-act="max-new" data-id="' + m.id + '">' + icon('plus') + 'マックスを入れる</button>';
+    if (skip) return '<div class="wk-cta-row"><button type="button" class="textbtn wk-cta" data-act="wk-open" data-d="' + today + '">' + icon('plus') + 'やったメニューを残す（任意）</button>' + maxBtn + '</div>';
+    let body;
+    if (cur) {
+      const t = wkTotals(cur.items);
+      body = '<p><b>今日のトレーニング</b>やったメニュー：' + wkExCount(cur.items) + '種目・' + t.sets + 'セット</p>' +
+        '<div class="wk-ask-b"><button type="button" class="btn small" data-act="wk-open" data-d="' + today + '">見る・直す</button></div>';
+    } else {
+      body = '<p><b>今日のトレーニング</b>今日の1本、おつかれさまでした！今日やったメニューも記録しますか？<small>種目・重さ・回数を残すと、自己ベストと重さの推移が見られます（任意）</small></p>' +
+        '<div class="wk-ask-b"><button type="button" class="btn small" data-act="wk-skip">今日はしない</button><button type="button" class="btn primary small" data-act="wk-open" data-d="' + today + '">' + icon('plus') + '記録する</button></div>';
+    }
+    return '<div class="wk-ask" role="group" aria-label="今日のトレーニング">' + body + '<div class="wk-max-row"><small>マックスを測った日は</small>' + maxBtn + '</div></div>';
   }
 
+  // ---- 自分のページのカレンダー：日を押すと、その日のこと（動画・やったメニュー）。2.30.0 ----
+  /** やったメニューを入れられる日か（今日から WK_PAST 日前まで） */
+  const wkDayOk = (d) => d <= S.data.today && d >= L.addDays(S.data.today, -WK_PAST);
+  /** やったメニューの入口（その日の分があれば「見る・直す」） */
+  function wkDayBtn(mid, d, cls) {
+    if (!wkDayOk(d)) return '';
+    const cur = wkOf(mid, d);
+    return '<button type="button" class="btn' + (cls || '') + (cur ? '' : ' primary') + '" data-act="wk-open" data-d="' + d + '">' + icon(cur ? 'check' : 'plus') +
+      (cur ? 'やったメニュー（' + wkExCount(cur.items) + '種目）を見る・直す' : 'この日のやったメニューを入れる') + '</button>';
+  }
+  function openMyDay(d) {
+    const m = me();
+    if (!m) return;
+    const st = L.cellState(S.idx, memberById(m.id), d, S.data.today);
+    const cl = clipDayMap(m.id, { from: d, to: d })[d];
+    let h = '<p class="lead-line">' + cellOf(st)[1] + '</p>';
+    if (cl) h += '<div class="toolbar"><button class="btn" data-act="clip-open" data-id="' + esc(cl.id) + '">' + icon('cam') + 'この日の動画を見る</button></div>';
+    if (!Array.isArray(S.wk[m.id])) h += '<p class="empty small loading">やったメニューを読み込んでいます…</p>';
+    else if (wkDayOk(d)) {
+      const cur = wkOf(m.id, d);
+      h += '<h3 class="myday-h">やったメニュー</h3>' + (cur ? '<p>' + wkGroups(cur.items).filter((g) => g.n).map((g) => esc(g.n)).join('、') + '</p>' : '<p class="hint">まだ入れていません（任意）。</p>') +
+        '<div class="toolbar">' + wkDayBtn(m.id, d) + '</div>';
+    } else h += '<p class="hint">やったメニューを入れられるのは、今日から' + WK_PAST + '日前までです。</p>';
+    openSheet(mdw(d), h + '<div class="actions"><button type="button" class="btn" data-act="sheet-close">閉じる</button></div>');
+    if (!Array.isArray(S.wk[m.id])) loadWk(m.id).then(() => { if ($('#sheet-root .sheet') && S.sheetDay === d) openMyDay(d); });
+    S.sheetDay = d;
+  }
   // ---- ホーム（幹部）：この7日で自己ベストを更新した人（2.28.1） ----
   S.wkPR = null; // { at, list, err } か 'loading'
   function loadWkPR() {
@@ -3429,6 +3461,84 @@
     }
     return dictLoading;
   }
+  // ---------- 種目の説明（部で書いたもの）と「効く筋肉」の図（2.30.0・第7弾） ----------
+  // media/exguide.json（作り方は dev/exguide-build.js）：辞典の ID → { m: {筋肉のキー: 2（メイン）| 1（サブ）}, s: やり方, p: ポイント, c: 気をつけること }
+  // 図：muscle-base.webp（ChatGPT で作った前と後ろの体。灰色の筋肉）＋ muscle-map.png（どの画素がどの筋肉か。値＝番号×9、255＝筋肉でない）。
+  // 効く筋肉だけ、灰色の濃さ（筋の線）を残したまま、メイン＝赤・サブ＝うすい赤にぬる（画面の canvas で）
+  const MUSCLES = [['neck', '首'], ['traps_u', '僧帽筋（上部）'], ['traps_m', '僧帽筋（中部・下部）'], ['delt_f', '三角筋（前部）'], ['delt_s', '三角筋（中部）'], ['delt_r', '三角筋（後部）'],
+    ['chest_u', '大胸筋（上部）'], ['chest_l', '大胸筋（中部・下部）'], ['serratus', '前鋸筋'], ['biceps', '上腕二頭筋'], ['brachialis', '上腕筋'], ['triceps', '上腕三頭筋'],
+    ['forearm_f', '前腕（手のひら側）'], ['forearm_e', '前腕（手の甲側）'], ['abs', '腹直筋'], ['obliques', '腹斜筋'], ['lats', '広背筋'], ['teres', '棘下筋・大円筋'], ['erectors', '脊柱起立筋'],
+    ['glute_max', '大殿筋'], ['glute_med', '中殿筋'], ['hipflex', '腸腰筋・大腿筋膜張筋'], ['adductors', '内転筋'], ['quads', '大腿四頭筋'], ['hams', 'ハムストリングス'],
+    ['calves', '腓腹筋'], ['soleus', 'ヒラメ筋'], ['tibialis', '前脛骨筋']];
+  const MUSCLE_IX = {}; MUSCLES.forEach((m, i) => { MUSCLE_IX[m[0]] = i; });
+  // 同じ筋肉の部分が全部そろったら、まとめた名前で書く（例：大胸筋（上部）＋（中部・下部）→ 大胸筋）
+  const MUSCLE_JOIN = [[['chest_u', 'chest_l'], '大胸筋'], [['traps_u', 'traps_m'], '僧帽筋'], [['delt_f', 'delt_s', 'delt_r'], '三角筋'], [['forearm_f', 'forearm_e'], '前腕'], [['calves', 'soleus'], 'ふくらはぎ（腓腹筋・ヒラメ筋）']];
+  /** 筋肉のキーの並び → 「大胸筋・上腕三頭筋」 */
+  function muscleNames(keys) {
+    const left = keys.slice(), out = [];
+    MUSCLE_JOIN.forEach((j) => { if (j[0].every((k) => left.indexOf(k) >= 0)) { out.push({ at: Math.min.apply(null, j[0].map((k) => MUSCLE_IX[k])), t: j[1] }); j[0].forEach((k) => left.splice(left.indexOf(k), 1)); } });
+    left.forEach((k) => out.push({ at: MUSCLE_IX[k], t: MUSCLES[MUSCLE_IX[k]][1] }));
+    return out.sort((a, b) => a.at - b.at).map((x) => x.t).join('・');
+  }
+  let EXGUIDE = null, exGuideLoading = null, MIMG = null;
+  function loadGuide() {
+    if (EXGUIDE) return Promise.resolve(EXGUIDE);
+    if (!exGuideLoading) {
+      exGuideLoading = fetch('media/exguide.json?v=' + VERSION).then((r) => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
+        .then((d) => { EXGUIDE = d.items || {}; const k = $('#sheet-root .exguide-wait'); if (k) openExEntry(k.dataset.k); return EXGUIDE; })
+        .catch(() => { exGuideLoading = null; return null; });
+    }
+    return exGuideLoading;
+  }
+  /** 図の2枚を読み、画素の値を覚える（1回だけ） */
+  function muscleImgs() {
+    if (!MIMG) {
+      const one = (src) => new Promise((ok, ng) => { const im = new Image(); im.onload = () => ok(im); im.onerror = ng; im.src = src; });
+      MIMG = Promise.all([one('muscle-base.webp?v=1'), one('muscle-map.png?v=1')]).then((a) => {
+        const w = a[0].naturalWidth, h = a[0].naturalHeight, c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        const x = c.getContext('2d', { willReadFrequently: true });
+        x.drawImage(a[0], 0, 0); const base = x.getImageData(0, 0, w, h);
+        x.clearRect(0, 0, w, h); x.drawImage(a[1], 0, 0, w, h); const map = x.getImageData(0, 0, w, h).data;
+        const lab = new Uint8Array(w * h);
+        for (let i = 0; i < w * h; i++) { const v = map[i * 4]; lab[i] = v >= 250 ? 255 : Math.round(v / 9); }
+        return { w: w, h: h, base: base, lab: lab };
+      }).catch((e) => { MIMG = null; throw e; });
+    }
+    return MIMG;
+  }
+  /** 効く筋肉をぬった図を canvas に描く */
+  function paintMuscles(cv) {
+    let lv = {};
+    try { lv = JSON.parse(cv.dataset.lv || '{}'); } catch (e) { /* 空のまま */ }
+    const want = new Uint8Array(MUSCLES.length);
+    Object.keys(lv).forEach((k) => { if (MUSCLE_IX[k] != null) want[MUSCLE_IX[k]] = lv[k]; });
+    muscleImgs().then((M) => {
+      if (!cv.isConnected) return;
+      cv.width = M.w; cv.height = M.h;
+      const x = cv.getContext('2d'), img = x.createImageData(M.w, M.h), o = img.data, b = M.base.data;
+      for (let i = 0; i < M.w * M.h; i++) {
+        const g = b[i * 4], l = M.lab[i], w = l < want.length ? want[l] : 0, j = i * 4;
+        if (w) { const f = g / 185, c = w === 2 ? [208, 24, 44] : [240, 140, 150]; o[j] = Math.min(255, c[0] * f); o[j + 1] = Math.min(255, c[1] * f); o[j + 2] = Math.min(255, c[2] * f); }
+        else { o[j] = o[j + 1] = o[j + 2] = g; }
+        o[j + 3] = 255;
+      }
+      x.putImageData(img, 0, 0);
+      cv.classList.add('ready');
+    }).catch(() => { cv.closest('.mfig') && cv.closest('.mfig').classList.add('nofig'); });
+  }
+  /** 種目のページに出す「効く筋肉」「やり方」「ポイント」「気をつけること」 */
+  function exGuideHtml(g) {
+    const keys = (lv) => MUSCLES.map((m) => m[0]).filter((k) => g.m[k] === lv);
+    const main = keys(2), sub = keys(1);
+    return '<h3>効く筋肉</h3><figure class="mfig"><canvas class="mfig-c" width="640" height="606" data-lv="' + esc(JSON.stringify(g.m)) + '" role="img" aria-label="効く筋肉の図：メイン ' + esc(muscleNames(main)) + (sub.length ? '、サブ ' + esc(muscleNames(sub)) : '') + '"></canvas>' +
+      '<figcaption><span class="mf-k"><i class="mf-main"></i>メイン</span>' + esc(muscleNames(main)) + (sub.length ? '<br><span class="mf-k"><i class="mf-sub"></i>サブ</span>' + esc(muscleNames(sub)) : '') + '</figcaption></figure>' +
+      '<h3>やり方</h3><ol class="exsteps">' + g.s.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ol>' +
+      (g.p && g.p.length ? '<h3>ポイント</h3><ul class="dots exgpoints">' + g.p.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ul>' : '') +
+      (g.c && g.c.length ? '<h3>気をつけること</h3><ul class="dots excaution">' + g.c.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ul>' : '') +
+      '<p class="hint exgnote">部で書いた説明です。体に合わないときは無理をせず、幹部に相談してください。</p>';
+  }
+
   /** 辞典が届いたら、使っている所を新しくする（入力中のシートは作り直さない） */
   function exdAfterLoad() {
     if (EXS) exsRender();
@@ -3645,8 +3755,11 @@
     if (!e) return;
     const d = S.data, list = [{ id: e.key, name: e.name, aliases: e.aliases }];
     const menus = d.menus.filter((w) => w.date >= d.today && L.exInText(list, w.content).length).sort((a, b) => (a.date < b.date ? -1 : 1)).slice(0, 5);
-    const cat = !e.points && e.videos.length && CAT ? e.videos.map((v) => CAT.get(v.vid)).find(Boolean) : null;
-    const points = e.points || (cat ? cat.t : ''), psrc = cat ? cat.src : e.psrc;
+    const guide = e.dict && EXGUIDE ? EXGUIDE[e.dict.id] || null : null;
+    if (e.dict && !EXGUIDE) loadGuide();
+    const cat = !e.points && !guide && e.videos.length && CAT ? e.videos.map((v) => CAT.get(v.vid)).find(Boolean) : null; // 部で書いた説明があれば、動画元の説明の要約は出さない
+    const own = guide && e.psrc ? '' : e.points; // 部で書いた説明があれば、動画元の説明で補ったポイントも出さない（部で書いたポイントだけ「部のポイント」に）
+    const points = own || (cat ? cat.t : ''), psrc = cat ? cat.src : own ? e.psrc : '';
     openSheet(e.name,
       '<div class="detail"><p class="detail-meta exparts">' + e.parts.map((p) => '<i>' + p + '</i>').join('') + (e.gear.length ? gearTag(e.gear) : '<span class="nogear">器具なし（自重）</span>') +
       (e.reg ? '<i class="exs-club">部で登録</i>' : '') + '</p>' +
@@ -3654,7 +3767,8 @@
       '<div class="exbtns">' + exVideoButtons(e) + '</div>' +
       (!e.videos.length && !e.sw && e.yt ? '<p class="hint exythint">YouTube にある、この種目のやり方の動画です（' + (e.ytEn ? '英語。日本語の動画は見つかりませんでした' : '日本語') + '）。部で作った動画ではありません。</p>' :
         !e.videos.length && !e.sw ? '<p class="hint">この種目はまだ部の動画がないので、YouTube の検索を開きます。</p>' : '') +
-      (points ? '<h3>やり方とポイント</h3><ul class="dots expoints">' + points.split('\n').filter((t) => t.trim()).map((t) => '<li>' + esc(t.trim()) + '</li>').join('') + '</ul>' +
+      (guide ? exGuideHtml(guide) : e.dict && !EXGUIDE ? '<p class="hint exguide-wait" data-k="' + esc(e.key) + '">説明を読み込んでいます…</p>' : '') +
+      (points ? '<h3>' + (guide ? '部のポイント' : 'やり方とポイント') + '</h3><ul class="dots expoints">' + points.split('\n').filter((t) => t.trim()).map((t) => '<li>' + esc(t.trim()) + '</li>').join('') + '</ul>' +
         (psrc ? '<p class="hint exsrc">' + esc(psrc) + 'の説明を短くまとめたものです。</p>' : '') : '') +
       exlMineHtml(e) +
       (e.aliases.length ? '<h3>別の書き方・略語</h3><p>' + e.aliases.map(esc).join('、') + '</p>' : '') +
@@ -3662,6 +3776,7 @@
       (can('menu') ? '<div class="actions">' + (e.reg ? '<button class="btn" data-act="ex-edit" data-id="' + e.reg.id + '">編集</button>' :
         '<button class="btn" data-act="exd-reg" data-k="' + esc(e.key) + '">部の種目として登録</button>') + '</div>' +
         (e.reg ? '' : '<p class="hint">部の種目にすると、部の動画・やり方・別の書き方を決められます（動画は任意）。</p>') : '') + '</div>');
+    $$('#sheet-root .mfig-c').forEach(paintMuscles);
   }
   /** 辞典の種目を、部の種目として登録する画面（名前・部位・器具・別名・動画を入れておく） */
   function exdRegister(key, alias) {
@@ -3905,6 +4020,94 @@
     if (!my) return '';
     return '<h3>自分の記録</h3><p class="exl-myrec">' + my.days + '日' + (my.last ? '・最後 ' + mdw(my.last) + '（' + wkAgoText(my.last) + '）' : '') + (my.best ? '・いちばん ' + esc(exlBestText(my.best)) : '') + '</p>';
   }
+  // ===== src/app/19-max.js：マックス測定（2.30.0） =====
+  // 入れる・直す・消すのは本人と幹部。数値とランキングはログインした人みんなが見られる。メモは本人と幹部だけ
+  // S.data.maxes の1行：[id, 部員ID, 測定日, ベンチプレス, スクワット, デッドリフト, メモ, 記録者ID]
+  const MAX_K = [['bp', 'ベンチプレス', 3], ['sq', 'スクワット', 4], ['dl', 'デッドリフト', 5]];
+  const maxCanEdit = (mid) => { const m = me(); return !!m && m.perm !== 'guest' && (m.id === mid || can('anyStaff')); };
+  function maxOf(id) { return (S.data.maxes || []).filter((x) => x[1] === id).sort((a, b) => (a[2] < b[2] ? -1 : a[2] > b[2] ? 1 : 0)); }
+  /** 一人一人の種目ごとのベスト（いちばん重い記録。同じ重さなら早い日）→ { bp:{v,d}, sq, dl, total } */
+  function maxBests(list) {
+    const b = {};
+    MAX_K.forEach((k) => {
+      list.forEach((x) => { const v = x[k[2]]; if (v !== null && v !== undefined && (!b[k[0]] || v > b[k[0]].v)) b[k[0]] = { v: v, d: x[2] }; });
+    });
+    if (MAX_K.every((k) => b[k[0]])) b.total = { v: Math.round(MAX_K.reduce((a, k) => a + b[k[0]].v, 0) * 10) / 10, d: MAX_K.map((k) => b[k[0]].d).sort().pop() };
+    return b;
+  }
+  const maxKg = (v) => (Math.round(v * 10) / 10).toLocaleString('ja-JP', { maximumFractionDigits: 1 });
+  // ---------- 部員のページ（「MAX・体重」のタブ） ----------
+  function maxBlock(m) {
+    const list = maxOf(m.id), edit = maxCanEdit(m.id);
+    if (!list.length && !edit) return '';
+    let h = '<section class="block maxb"><div class="block-h"><h2>マックス</h2>' + (edit ? '<span class="bh-a"><button class="btn small" data-act="max-new" data-id="' + m.id + '">' + icon('plus') + '入れる</button></span>' : '') + '</div>';
+    if (!list.length) return h + '<p class="empty small">まだ記録がありません。測ったら「入れる」から入れてください。</p></section>';
+    const b = maxBests(list);
+    h += '<div class="bnow">' + MAX_K.concat([['total', '合計']]).map((k) => {
+      const x = b[k[0]];
+      return '<div class="bv"><span class="best-k">' + k[1] + '</span><span class="best-v">' + (x ? '<b class="num">' + maxKg(x.v) + '</b>kg' : '<span class="dash">－</span>') + '</span>' +
+        (x && k[0] !== 'total' ? '<small>' + md(x.d) + '</small>' : '') + '</div>';
+    }).join('') + '</div><p class="note is-top">種目ごとのいちばん重い記録です。合計は3種目のベストを足した数（3種目そろったときだけ）。</p>';
+    h += '<details class="goal-more"' + (list.length <= 3 ? ' open' : '') + '><summary>これまでの測定（' + list.length + '回）</summary><ul class="blist">' + list.slice().reverse().map((x) =>
+      '<li><span class="ex-d">' + x[2].replace(/-/g, '/') + '</span><span>' + MAX_K.map((k) => (x[k[2]] === null ? '' : k[1] + ' ' + maxKg(x[k[2]]) + 'kg')).filter(Boolean).join('・') + (x[6] ? '<small>' + esc(x[6]) + '</small>' : '') + '</span>' +
+      (edit ? '<span class="mx-a"><button class="textbtn" data-act="max-edit" data-id="' + esc(x[0]) + '">直す</button><button class="textbtn" data-act="max-del" data-id="' + esc(x[0]) + '">消す</button></span>' : '') + '</li>').join('') + '</ul></details>';
+    return h + '</section>';
+  }
+  function openMax(memberId, id) {
+    // 今日の分がもうあれば、それを直す形で開く（入れ直すと上書きなので、空の種目で消してしまわないように）
+    const m = memberById(memberId), x = id ? (S.data.maxes || []).find((r) => r[0] === id) : (S.data.maxes || []).find((r) => r[1] === memberId && r[2] === S.data.today) || null;
+    const v = (i) => (x && x[i] !== null && x[i] !== undefined ? x[i] : '');
+    openSheet('マックス（' + m.name + '）',
+      '<form data-form="max1" class="form"><input type="hidden" name="memberId" value="' + esc(memberId) + '">' +
+      '<label>測定日<input type="date" name="date" value="' + (x ? x[2] : S.data.today) + '" max="' + S.data.today + '" required></label>' +
+      MAX_K.map((k) => '<label>' + k[1] + '<span class="opt">kg・測った種目だけ</span><input type="text" inputmode="decimal" name="' + k[0] + '" value="' + v(k[2]) + '" autocomplete="off" aria-label="' + k[1] + '（kg）"></label>').join('') +
+      '<label>メモ<span class="opt">任意・本人と幹部だけに見える</span><input type="text" name="note" maxlength="100" value="' + esc(x ? x[6] || '' : '') + '" placeholder="例：ベルトあり"></label>' +
+      '<p class="hint">数値とランキングは部員みんなが見られます。同じ測定日にもう一度入れると上書きします。</p><p class="form-err" hidden></p>' +
+      '<div class="actions"><button type="button" class="btn" data-act="sheet-close">やめる</button><button class="btn primary" type="submit">保存</button></div></form>');
+  }
+  /** 幹部：測定の日に、全員分をまとめて入れる */
+  function openMaxBulk() {
+    const list = sortMembers(S.data.members.filter((m) => m.active && m.player));
+    openSheet('マックスをまとめて入れる',
+      '<form data-form="maxbulk" class="form"><label>測定日<input type="date" name="date" value="' + S.data.today + '" max="' + S.data.today + '" required></label>' +
+      '<p class="hint">測った人・測った種目だけ入れてください（空の人は保存しません）。同じ測定日にもう一度入れると上書きします。数値は部員みんなが見られます。</p>' +
+      '<div class="bulk maxbk"><div class="bulk-h"><span>名前</span>' + MAX_K.map((k) => '<span>' + k[1].replace('リフト', '').replace('プレス', '') + '</span>').join('') + '</div>' +
+      list.map((m) => '<div class="bulk-r" data-id="' + m.id + '"><span class="bulk-n"><b>' + esc(m.name) + '</b><small>' + esc(m.position || m.group || '') + '</small></span>' +
+        MAX_K.map((k) => '<input type="text" inputmode="decimal" name="' + k[0] + '_' + m.id + '" aria-label="' + esc(m.name) + 'の' + k[1] + '（kg）" autocomplete="off">').join('') + '</div>').join('') +
+      '</div><p class="form-err" hidden></p>' +
+      '<div class="actions sticky"><button type="button" class="btn" data-act="sheet-close">やめる</button><button class="btn primary" type="submit">保存</button></div></form>', { wide: true });
+  }
+  // ---------- ランキング（「マックス」のタブ） ----------
+  const MAX_EV = [['bp', 'ベンチプレス', 'ベンチ'], ['sq', 'スクワット', 'スクワット'], ['dl', 'デッドリフト', 'デッド'], ['total', '合計', '合計']]; // [鍵, 名前, ボタンの短い名前]
+  /** その種目のランキング：在籍中の選手で、記録のある人だけ。同じ重さは同じ順位 */
+  function maxRank(ev, grp) {
+    const by = {};
+    (S.data.maxes || []).forEach((x) => { (by[x[1]] || (by[x[1]] = [])).push(x); });
+    const rows = S.data.members.filter((m) => m.active && m.player && by[m.id] && (grp === 'ALL' || m.group === grp)).map((m) => {
+      const b = maxBests(by[m.id])[ev];
+      return b ? { id: m.id, name: m.name, group: m.group, position: m.position, subPositions: m.subPositions, v: b.v, d: b.d } : null;
+    }).filter(Boolean).sort((a, b) => b.v - a.v || (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
+    rows.forEach((r, i) => { r.rank = i && rows[i - 1].v === r.v ? rows[i - 1].rank : i + 1; });
+    return rows;
+  }
+  function vRankMax() {
+    const ev = S.maxEv || 'bp', grp = S.maxGrp || 'ALL';
+    let h = '<div class="fbar"><div class="seg wide3 wide4" role="group" aria-label="種目">' + MAX_EV.map((x) => '<button data-act="max-ev" data-v="' + x[0] + '" aria-pressed="' + (ev === x[0]) + '" aria-label="' + x[1] + '">' + x[2] + '</button>').join('') + '</div></div>' +
+      '<div class="fbar"><div class="seg wide3" role="group" aria-label="絞り込み">' + [['ALL', '全体'], ['FW', 'FW'], ['BK', 'BK']].map((x) => '<button data-act="max-grp" data-v="' + x[0] + '" aria-pressed="' + (grp === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div>';
+    if (can('anyStaff')) h += '<div class="toolbar"><button class="btn" data-act="max-bulk">' + icon('plus') + 'マックスをまとめて入れる</button></div>';
+    const rk = maxRank(ev, grp), evName = MAX_EV.find((x) => x[0] === ev)[1];
+    if (!rk.length) return h + emptyState('people', 'まだ' + evName + 'の記録がありません', ev === 'total' ? '3種目そろった人が出ます。' : '部員のページの「MAX・体重」から入れられます。');
+    const top = podiumPeople(rk).map((r) => Object.assign({}, r, { podVal: '<span class="num">' + maxKg(r.v) + '</span>kg', podLabel: maxKg(r.v) + 'kg' }));
+    h += '<section class="block maxrk">';
+    if (top.length) h += podium(top);
+    h += '<div class="rhead"><span>順位</span><span>名前</span><span>' + evName + '</span><span>測定日</span></div><ol class="rlist full">' + rk.map((r) =>
+      '<li class="rrank' + (r.rank <= 3 ? ' is-top' : '') + '"><a href="#member/' + r.id + '">' +
+      '<span class="rk">' + r.rank + '<small>位</small></span>' +
+      (iconsOn() ? '<span class="rname has-av">' + avatarOf(r.id, 'av-sm') + '<span>' : '<span class="rname">') + '<b>' + esc(r.name) + '</b><small><span class="pos-tag g-' + (r.group || 'X') + '">' + posLabel(r) + '</span></small></span>' + (iconsOn() ? '</span>' : '') +
+      '<span class="rcount"><span class="num">' + maxKg(r.v) + '</span>kg</span><span class="rrate"><small>' + md(r.d) + '</small></span></a></li>').join('') + '</ol>' +
+      '<p class="note">一人一人のいちばん重い記録で並べます（同じ重さは同じ順位）。合計は3種目のベストを足した数で、3種目そろった人だけ出ます。在籍中の選手だけです。</p></section>';
+    return h;
+  }
   // ===== src/app/20-guide.js：使い方ガイド・はじめのガイド・ツアー・はじめの設定 =====
   // ---------- 使い方（くわしいガイド） ----------
   const HELP_ROLES = [['all', 'みんな'], ['manager', 'マネージャー'], ['leader', '主将・副主将'], ['admin', '管理者']];
@@ -4106,7 +4309,7 @@
       ['exvideo', 'all', '種目のフォーム動画', '部位別に探す・やり方とポイント・登録（主将・副主将）',
         '<ul class="dots"><li>メニューを開くと、動画のある種目の行に <b>' + icon('play') + 'フォーム</b> ボタンがあります。押すと<b>アプリの中で</b>動画が流れます（Instagram・YouTube。ほかのサイトの動画はそのサイトで開きます）</li>' +
         '<li>器具（ダンベル・バーベル・ケトルベル・チューブ・ベンチ・椅子など）を使う種目には <span class="gear">' + icon('menu') + 'ダンベル</span> のような目印が付きます。目印がなければ自重でできます</li>' +
-        '<li>「メニュー」→ <b>「種目の動画」</b>で、<b>部位別</b>（胸・肩・背中・腕・腹・脚・尻・首・全身）に探せます。種目を押すと、動画・<b>やり方とポイント</b>・その種目が入っている今後のメニューが見られます。SAVAS・マシンの動画から登録した種目には、動画元の説明を短くまとめたものが最初から入っています</li>' +
+        '<li>「メニュー」→ <b>「種目の動画」</b>で、<b>部位別</b>（胸・肩・背中・腕・腹・脚・尻・首・全身）に探せます。種目を押すと、動画・<b>効く筋肉の図</b>・<b>やり方・ポイント・気をつけること</b>（部で書いた説明）・その種目が入っている今後のメニューが見られます。SAVAS・マシンの動画から登録した種目には、動画元の説明を短くまとめたものが最初から入っています</li>' +
         '<li><b>「種目一覧」</b>（ホームのいちばん下・「種目の動画」の上）：種目辞典の約970種目を、<b>部位・器具</b>で絞ったり、<b>名前順・メニューによく出る順・自分がよくやる順</b>に並べたりできます。自分が記録したことのある種目には、記録した日数の印が付きます。種目のページには<b>自分の記録</b>（日数・最後の日・いちばん重い回）も出ます</li></ul>' +
         '<h4>登録する（主将・副主将・管理者）</h4>' +
         steps(['「メニュー」→ <b>「種目の動画」</b>→ <b>「SAVASの動画から選ぶ」</b>で、明治 SAVAS「筋トレ辞典」の動画（365本）からまとめて登録できます。同じ名前で別の動画があるものは「②」「③」が付いています。部のメニューに出てくる種目は最初から選んであります', 'ジムのマシン（チェストプレス・ラットプルダウン・レッグプレス・ハックスクワットなど37台）は <b>「マシンの動画から選ぶ」</b>で、LIFE FIT「マシンの使い方」の動画と、やり方とポイントをまとめて登録できます', '1つずつ入れるときは <b>「種目の動画を登録」</b>（「動画がまだない種目」を押すと名前が入ります）', '種目名・動画のURL・<b>部位</b>・<b>器具</b>・<b>やり方とポイント</b>（1行に1つ）を入れて保存。「SQ」などの <b>別の書き方</b> も入れておくと、その書き方のメニューにも出ます']) +
@@ -4644,8 +4847,12 @@
   // ---------- 新しくなったこと（2.28.1）：本番に新しい機能を出したとき、前から使っている人に1回だけ知らせる ----------
   // 新しい機能を出すたびに NEWS の先頭に1つ足して NEWS_REV を上げる。はじめて使う人（紹介を見る人）には出さない
   // who：'player'＝選手だけ・'staff'＝幹部だけ・'all'＝全員（見るだけの人を除く）
-  const NEWS_REV = 2;
+  const NEWS_REV = 3;
   const NEWS = [
+    { rev: 3, date: '2026-12', title: 'マックス測定と、種目の「効く筋肉」の図が入りました', items: [
+      { who: 'all', i: 'crown', t: 'マックス測定とランキング', p: 'ベンチプレス・スクワット・デッドリフトのマックスを、自分のページの「<b>MAX・体重</b>」から入れられます（幹部は全員分をまとめて入れられます）。「ランキング」の「<b>マックス</b>」で、種目ごと・合計の順位が見られます（全体・FW・BK）。' },
+      { who: 'all', i: 'menu', t: '効く筋肉の図・やり方・気をつけること', p: '辞典の約970種目すべてに、<b>効く筋肉の図</b>（メインは赤・サブはうすい赤）と、部で書いた<b>やり方・ポイント・気をつけること</b>が付きました。「種目一覧」や記録の種目名から開けます。' }
+    ] },
     { rev: 2, date: '2026-12', title: 'やったメニューと種目辞典が新しくなりました', items: [
       { who: 'player', i: 'check', t: '1セットずつ記録・前回の数字・推定1RM', p: 'やったメニューは<b>1セットずつ</b>重さと回数を入れられます。<b>前回の数字</b>がうすく出て、「前回と同じを入れる」でまとめて入ります。<b>推定1RM</b>・合計・総負荷量も出ます。' },
       { who: 'player', i: 'rank', t: '重さの目安', p: 'ベンチプレス・スクワット・デッドリフトなどは、体重から<b>基本・目標・上級</b>の目安（ExRx の基準）が出ます。' },
@@ -6207,6 +6414,7 @@
     const acts = [], live = c.st !== 'canceled' && !c.gone; // 3か月たって消えた動画には、審議・確認・取り消しをしない（A-003）
     if (m && m.perm !== 'guest' && !own && live && !c.local) acts.push('<button class="btn' + (c.mine ? ' on' : '') + '" data-act="clip-flag" data-id="' + esc(c.id) + '" aria-pressed="' + !!c.mine + '">' + (c.mine ? '審議を取り消す' : '審議') + '</button>');
     if (staff && live && own) acts.push('<p class="clip-own-note">自分の動画は、ほかの幹部が確認します。</p>'); // E-005
+    const wkb = own && mePlayer() && loginAll() && Array.isArray(S.wk[c.m]) && c.st !== 'canceled' ? wkDayBtn(c.m, c.d, ' small') : ''; // 2.30.0：自分の動画から、その日のやったメニューへ
     if (staff && live && !own) {
       if (c.st === 'pending' || c.nf) acts.push('<button class="btn primary" data-act="clip-approve" data-id="' + esc(c.id) + '">' + (c.st === 'pending' ? '確認して「実施した」に' : '問題なし') + '</button>');
       acts.push('<button class="btn danger" data-act="clip-cancel-open" data-id="' + esc(c.id) + '">取り消す</button>');
@@ -6222,6 +6430,7 @@
       '<div class="clip-cancel" id="clip-cancel" hidden><form data-form="clipcancel" class="form"><input type="hidden" name="id" value="' + esc(c.id) + '">' +
       '<label>取り消す理由<span class="opt">任意・本人に届きます</span><input name="reason" maxlength="80" placeholder="例：ジムで撮った動画ではない"></label>' +
       '<p class="form-err" role="alert" hidden></p><div class="actions"><button type="button" class="btn" data-act="clip-cancel-close">やめる</button><button class="btn danger" type="submit">取り消す</button></div></form></div>' +
+      (wkb ? '<div class="toolbar clip-wk">' + wkb + '</div>' : '') +
       '<p class="hint clip-who"><a href="#member/' + encodeURIComponent(c.m) + '">' + avatarOf(c.m, 'av-sm') + esc(name) + ' さんのページへ</a></p>');
     try {
       let url = S.clipUrl[c.id];
@@ -6612,6 +6821,16 @@
     },
     'lifts-open': () => openLifts(),
     'body-bulk': () => openBodyBulk(),
+    'max-new': (el) => openMax(el.dataset.id),
+    'max-edit': (el) => { const x = (S.data.maxes || []).find((r) => r[0] === el.dataset.id); if (x) openMax(x[1], x[0]); },
+    'max-bulk': () => openMaxBulk(),
+    'max-ev': (el) => { S.maxEv = el.dataset.v; render(); },
+    'max-grp': (el) => { S.maxGrp = el.dataset.v; render(); },
+    'max-del': async (el) => {
+      if (el.dataset.armed !== '1') { el.dataset.armed = '1'; el.textContent = 'もう一度押すと消す'; setTimeout(() => { if (el.isConnected) { el.dataset.armed = ''; el.textContent = '消す'; } }, 4000); return; }
+      try { const r = await api('deleteMax', { id: el.dataset.id }); S.data.maxes = r.maxes; render(); toast('消しました'); }
+      catch (e) { toast(e.message, 'err'); }
+    },
     'body-del': async (el) => {
       if (el.dataset.armed !== '1') { el.dataset.armed = '1'; el.textContent = 'もう一度押すと消す'; setTimeout(() => { if (el.isConnected) { el.dataset.armed = ''; el.textContent = '消す'; } }, 4000); return; }
       try { await api('deleteBody', { id: el.dataset.id }); S.data.body = (S.data.body || []).filter((b) => b[0] !== el.dataset.id); render(); toast('消しました'); }
@@ -6776,6 +6995,7 @@
     'clip-week': (el) => { const d = L.addDays(L.weekStart(S.clipDay || S.data.today), 7 * +el.dataset.v); if (d > S.data.today) return; S.clipDay = d === L.weekStart(S.data.today) ? S.data.today : d; vt(render, +el.dataset.v < 0 ? 'prev' : 'next'); },
     'clip-day': (el) => { const d = L.addDays(S.clipDay || S.data.today, +el.dataset.v); if (d > S.data.today) return; S.clipDay = d; vt(render, +el.dataset.v < 0 ? 'prev' : 'next'); },
     'clip-open': (el) => openClip(el.dataset.id),
+    'my-day': (el) => openMyDay(el.dataset.d),
     'clip-flag': async (el) => {
       // 押したらすぐ画面に出す（サーバーには裏で送る。送れなかったら元に戻す）
       const c = findClip(el.dataset.id); if (!c || S.flagBusy) return;
@@ -7092,6 +7312,27 @@
       const row = { memberId: f.memberId.value, date: f.date.value, weight: f.weight.value, fat: '', muscle: '', note: f.note.value };
       await busy(btn, async () => {
         try { const r = await api('saveBody', { rows: [row] }); S.data.body = r.body; closeSheet(); render(); toast('保存しました'); }
+        catch (e) { sheetError(e.message); }
+      });
+    },
+    max1: async (f, btn) => {
+      const row = { memberId: f.memberId.value, date: f.date.value, bp: f.bp.value, sq: f.sq.value, dl: f.dl.value, note: f.note.value };
+      if (!row.bp.trim() && !row.sq.trim() && !row.dl.trim()) { sheetError('ベンチプレス・スクワット・デッドリフトのどれかを入れてください。'); return; }
+      await busy(btn, async () => {
+        try { const r = await api('saveMax', { rows: [row] }); S.data.maxes = r.maxes; closeSheet(); render(); toast('保存しました'); }
+        catch (e) { sheetError(e.message); }
+      });
+    },
+    maxbulk: async (f, btn) => {
+      const rows = [];
+      $$('.bulk-r', f).forEach((el) => {
+        const id = el.dataset.id, v = { memberId: id, date: f.date.value };
+        ['bp', 'sq', 'dl'].forEach((k) => { v[k] = f[k + '_' + id].value.trim(); });
+        if (v.bp || v.sq || v.dl) rows.push(v);
+      });
+      if (!rows.length) { sheetError('1人以上入れてください。'); return; }
+      await busy(btn, async () => {
+        try { const r = await api('saveMax', { rows: rows }); S.data.maxes = r.maxes; closeSheet(); render(); toast(rows.length + '人分を保存しました'); }
         catch (e) { sheetError(e.message); }
       });
     },

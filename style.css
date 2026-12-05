@@ -1952,3 +1952,46 @@ html[data-theme="dark"] .bchart.wk-vol rect { fill: #3a2025; }
 .exbtn.sw, .exbtn.yt { background: var(--paper); color: var(--enji); border: 1.5px solid var(--enji); }
 .chip-btn small { margin-left: 4px; font-size: 10px; color: var(--sub); }
 .dayhead small { margin-left: 6px; font-size: 12px; color: var(--sub); }
+
+/* ---------- 種目の説明と「効く筋肉」の図（2.30.0） ---------- */
+.mfig { margin: 6px 0 4px; }
+.mfig-c { display: block; width: 100%; max-width: 360px; height: auto; aspect-ratio: 640 / 606; margin: 0 auto; border-radius: 12px; background: #fff; opacity: 0; transition: opacity .2s; }
+.mfig-c.ready { opacity: 1; }
+.mfig.nofig .mfig-c { display: none; }
+.mfig figcaption { margin-top: 6px; font-size: 13px; line-height: 1.7; }
+.mf-k { display: inline-flex; align-items: center; gap: 4px; min-width: 4.6em; margin-right: 4px; color: var(--sub); font-size: 12px; }
+.mf-k i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.mf-main { background: rgb(208, 24, 44); }
+.mf-sub { background: rgb(240, 140, 150); }
+ol.exsteps { list-style: decimal; padding-left: 1.5em; margin: 4px 0 10px; }
+ol.exsteps > li { margin-bottom: 4px; padding-left: 2px; }
+ol.exsteps > li::marker { color: var(--enji); font-weight: 700; }
+ul.excaution > li::before { background: var(--not-fill, #c7302a); border-radius: 1px; }
+/* 2.30.0：マックス測定（まとめて入れる・ランキング） */
+.bulk.maxbk .bulk-h, .bulk.maxbk .bulk-r { grid-template-columns: minmax(0, 1fr) repeat(3, 64px); }
+.bulk.maxbk .bulk-h span:nth-child(n+2) { text-align: center; }
+.maxb .bnow { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.maxb .bv { padding: 8px 6px; }
+.maxb .best-k { font-size: 11px; }
+.maxrk .rhead span:nth-child(4), .maxrk .rrate { font-weight: 500; }
+.form .bulk.maxbk input[type="text"] { margin: 0; min-height: 40px; padding: 6px; font-size: 15px; text-align: right; width: 100%; border: 1.5px solid var(--field); border-radius: 6px; background: var(--paper); }
+@media (max-width: 380px) { .bulk.maxbk .bulk-h, .bulk.maxbk .bulk-r { grid-template-columns: minmax(0, 1fr) repeat(3, 56px); } }
+@media (pointer: coarse) { .form .bulk.maxbk input[type="text"] { font-size: 16px; } }
+.maxb .mx-a { display: flex; gap: 12px; white-space: nowrap; }
+/* 2.30.0：今日のトレーニング（ホーム）・自分のカレンダーからやったメニューへ */
+.wk-ask .wk-ask-b { flex-wrap: wrap; align-items: center; }
+.wk-ask .wk-max { font-size: 13px; }
+.wk-max { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; color: var(--enji); }
+.wk-max svg { width: 14px; height: 14px; }
+.wk-cta-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 2px 0 10px; }
+.wk-cta-row .wk-cta { margin: 0; }
+.mday-wk { position: absolute; left: 50%; bottom: 3px; width: 14px; height: 3px; margin-left: -7px; border-radius: 2px; background: currentColor; opacity: .9; }
+.mday.my-day { cursor: pointer; }
+.mcal-tip { margin-top: 8px; }
+.wk-dot-l { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; white-space: nowrap; }
+.wk-dot-l .mday-wk { position: static; display: inline-block; margin: 0; color: var(--enji); }
+.myday-h { margin: 14px 0 4px; font-size: 14px; }
+.clip-wk { margin-top: 8px; }
+.mday.has-wk, .mday.my-day { position: relative; }
+.wk-ask .wk-max-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line); }
+.wk-ask .wk-max-row small { font-size: 11.5px; color: var(--sub); }
