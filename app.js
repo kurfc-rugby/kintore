@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.31.0-t4';
+  const VERSION = '2.31.0-t5';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -4010,7 +4010,8 @@
     if (ranked) {
       const isMine = x.sort === 'mine', nHit = list.filter((e) => e._hit).length;
       const hit = shown.filter((e) => e._hit), rest = shown.filter((e) => !e._hit);
-      if (!nHit) h += '<p class="note exl-none">' + (isMine ? 'まだ記録した種目がありません。やったメニューを記録すると、ここに多い順に並びます。' : 'まだメニューに出た種目がありません。') + '</p>';
+      if (!nHit) h += '<div class="exl-none" role="note"><span class="exl-none-i" aria-hidden="true">' + icon(isMine ? 'check' : 'menu') + '</span><div><b>' + (isMine ? 'まだ記録した種目がありません' : 'まだメニューに出た種目がありません') + '</b>' +
+        '<p>' + (isMine ? 'やったメニューを記録すると、ここに多い順に並びます。' : 'メニューに種目が出ると、ここに多い順に並びます。') + '下は名前順です。</p></div></div>';
       if (hit.length) h += '<h3 class="sub3 exl-sec">' + (isMine ? 'よくやる種目' : 'メニューに出た種目') + '<small>' + nHit + '</small></h3>' + exlRowsHtml(hit, mine, menu, false);
       if (rest.length) {
         if (nHit) h += '<h3 class="sub3 exl-sec">' + (isMine ? 'まだやっていない種目' : 'メニューに出ていない種目') + (q ? '' : '<small>名前順</small>') + '</h3>';

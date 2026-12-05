@@ -2006,4 +2006,8 @@ ul.excaution > li::before { background: var(--not-fill, #c7302a); border-radius:
 .exl-media.vid { color: var(--enji); }
 .exl-sec { display: flex; align-items: baseline; gap: 6px; margin: 14px 0 4px; padding: 0 2px; }
 .exl-sec small { font-size: 12px; font-weight: 400; color: var(--sub); }
-.exl-none { margin: 4px 0 8px; }
+.exl-none { display: flex; gap: 10px; align-items: flex-start; margin: 6px 0 10px; padding: 12px 14px; border: 1.5px solid var(--enji); border-radius: 10px; background: var(--enji-tint, #f6e9ea); color: var(--ink); }
+.exl-none-i { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--enji); color: #fff; display: grid; place-items: center; }
+.exl-none-i .ic { width: 15px; height: 15px; }
+.exl-none b { display: block; font-size: 15px; color: var(--enji); }
+.exl-none p { margin: 2px 0 0; font-size: 13px; line-height: 1.55; }
