@@ -10,7 +10,7 @@
  * 最初にやること：スプレッドシートのメニュー「筋トレ管理」→「管理者を登録」
  * 詳しくは 04_ドキュメント/筋トレ管理アプリ_使い方と引き継ぎ.md
  */
-const APP_VERSION = '2.30.0-t6';
+const APP_VERSION = '2.30.0';
 const SCHEMA_VERSION = '14'; // 13：トレーニング内容（やったメニュー）のシート。14：マックス測定のシート
 const TZ = 'Asia/Tokyo';
 const SESSION_DAYS = 90;
@@ -3259,6 +3259,13 @@ function importMaxFromForm(ssId, sheetName, dryRun) {
   Logger.log(JSON.stringify(res));
   return res;
 }
+
+/** エディタで選んで動かす用（引数なし）。前の「筋トレMAX記録」のスプレッドシート */
+const MAX_FORM_SS = '17zg5Z8I55v0IF90Kfi926vEEgkjhbU5yiDFg4szsGzE';
+/** ① 書きこまずに、取りこむ件数と名簿に合わなかった名前だけ見る（実行ログに出る） */
+function importMaxFromFormDry() { return importMaxFromForm(MAX_FORM_SS, '', true); }
+/** ② 取りこむ（同じ人・同じ測定日がもうあれば、空いている種目だけ埋める） */
+function importMaxFromFormRun() { return importMaxFromForm(MAX_FORM_SS, '', false); }
 
 // ---- やったメニュー（トレーニング内容。任意） ----
 // 2.29.0：画面は1セット＝1行で送る（同じ種目が続く行が1つの種目）。行は100まで・種目（続く行のまとまり）は30まで
