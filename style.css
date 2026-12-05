@@ -1952,3 +1952,18 @@ html[data-theme="dark"] .bchart.wk-vol rect { fill: #3a2025; }
 .exbtn.sw, .exbtn.yt { background: var(--paper); color: var(--enji); border: 1.5px solid var(--enji); }
 .chip-btn small { margin-left: 4px; font-size: 10px; color: var(--sub); }
 .dayhead small { margin-left: 6px; font-size: 12px; color: var(--sub); }
+
+/* ---------- 種目の説明と「効く筋肉」の図（2.30.0） ---------- */
+.mfig { margin: 6px 0 4px; }
+.mfig-c { display: block; width: 100%; max-width: 360px; height: auto; aspect-ratio: 640 / 606; margin: 0 auto; border-radius: 12px; background: #fff; opacity: 0; transition: opacity .2s; }
+.mfig-c.ready { opacity: 1; }
+.mfig.nofig .mfig-c { display: none; }
+.mfig figcaption { margin-top: 6px; font-size: 13px; line-height: 1.7; }
+.mf-k { display: inline-flex; align-items: center; gap: 4px; min-width: 4.6em; margin-right: 4px; color: var(--sub); font-size: 12px; }
+.mf-k i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.mf-main { background: rgb(208, 24, 44); }
+.mf-sub { background: rgb(240, 140, 150); }
+ol.exsteps { list-style: decimal; padding-left: 1.5em; margin: 4px 0 10px; }
+ol.exsteps > li { margin-bottom: 4px; padding-left: 2px; }
+ol.exsteps > li::marker { color: var(--enji); font-weight: 700; }
+ul.excaution > li::before { background: var(--not-fill, #c7302a); border-radius: 1px; }

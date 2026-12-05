@@ -25,6 +25,84 @@
     }
     return dictLoading;
   }
+  // ---------- 種目の説明（部で書いたもの）と「効く筋肉」の図（2.30.0・第7弾） ----------
+  // media/exguide.json（作り方は dev/exguide-build.js）：辞典の ID → { m: {筋肉のキー: 2（メイン）| 1（サブ）}, s: やり方, p: ポイント, c: 気をつけること }
+  // 図：muscle-base.webp（ChatGPT で作った前と後ろの体。灰色の筋肉）＋ muscle-map.png（どの画素がどの筋肉か。値＝番号×9、255＝筋肉でない）。
+  // 効く筋肉だけ、灰色の濃さ（筋の線）を残したまま、メイン＝赤・サブ＝うすい赤にぬる（画面の canvas で）
+  const MUSCLES = [['neck', '首'], ['traps_u', '僧帽筋（上部）'], ['traps_m', '僧帽筋（中部・下部）'], ['delt_f', '三角筋（前部）'], ['delt_s', '三角筋（中部）'], ['delt_r', '三角筋（後部）'],
+    ['chest_u', '大胸筋（上部）'], ['chest_l', '大胸筋（中部・下部）'], ['serratus', '前鋸筋'], ['biceps', '上腕二頭筋'], ['brachialis', '上腕筋'], ['triceps', '上腕三頭筋'],
+    ['forearm_f', '前腕（手のひら側）'], ['forearm_e', '前腕（手の甲側）'], ['abs', '腹直筋'], ['obliques', '腹斜筋'], ['lats', '広背筋'], ['teres', '棘下筋・大円筋'], ['erectors', '脊柱起立筋'],
+    ['glute_max', '大殿筋'], ['glute_med', '中殿筋'], ['hipflex', '腸腰筋・大腿筋膜張筋'], ['adductors', '内転筋'], ['quads', '大腿四頭筋'], ['hams', 'ハムストリングス'],
+    ['calves', '腓腹筋'], ['soleus', 'ヒラメ筋'], ['tibialis', '前脛骨筋']];
+  const MUSCLE_IX = {}; MUSCLES.forEach((m, i) => { MUSCLE_IX[m[0]] = i; });
+  // 同じ筋肉の部分が全部そろったら、まとめた名前で書く（例：大胸筋（上部）＋（中部・下部）→ 大胸筋）
+  const MUSCLE_JOIN = [[['chest_u', 'chest_l'], '大胸筋'], [['traps_u', 'traps_m'], '僧帽筋'], [['delt_f', 'delt_s', 'delt_r'], '三角筋'], [['forearm_f', 'forearm_e'], '前腕'], [['calves', 'soleus'], 'ふくらはぎ（腓腹筋・ヒラメ筋）']];
+  /** 筋肉のキーの並び → 「大胸筋・上腕三頭筋」 */
+  function muscleNames(keys) {
+    const left = keys.slice(), out = [];
+    MUSCLE_JOIN.forEach((j) => { if (j[0].every((k) => left.indexOf(k) >= 0)) { out.push({ at: Math.min.apply(null, j[0].map((k) => MUSCLE_IX[k])), t: j[1] }); j[0].forEach((k) => left.splice(left.indexOf(k), 1)); } });
+    left.forEach((k) => out.push({ at: MUSCLE_IX[k], t: MUSCLES[MUSCLE_IX[k]][1] }));
+    return out.sort((a, b) => a.at - b.at).map((x) => x.t).join('・');
+  }
+  let EXGUIDE = null, exGuideLoading = null, MIMG = null;
+  function loadGuide() {
+    if (EXGUIDE) return Promise.resolve(EXGUIDE);
+    if (!exGuideLoading) {
+      exGuideLoading = fetch('media/exguide.json?v=' + VERSION).then((r) => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
+        .then((d) => { EXGUIDE = d.items || {}; const k = $('#sheet-root .exguide-wait'); if (k) openExEntry(k.dataset.k); return EXGUIDE; })
+        .catch(() => { exGuideLoading = null; return null; });
+    }
+    return exGuideLoading;
+  }
+  /** 図の2枚を読み、画素の値を覚える（1回だけ） */
+  function muscleImgs() {
+    if (!MIMG) {
+      const one = (src) => new Promise((ok, ng) => { const im = new Image(); im.onload = () => ok(im); im.onerror = ng; im.src = src; });
+      MIMG = Promise.all([one('muscle-base.webp?v=1'), one('muscle-map.png?v=1')]).then((a) => {
+        const w = a[0].naturalWidth, h = a[0].naturalHeight, c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        const x = c.getContext('2d', { willReadFrequently: true });
+        x.drawImage(a[0], 0, 0); const base = x.getImageData(0, 0, w, h);
+        x.clearRect(0, 0, w, h); x.drawImage(a[1], 0, 0, w, h); const map = x.getImageData(0, 0, w, h).data;
+        const lab = new Uint8Array(w * h);
+        for (let i = 0; i < w * h; i++) { const v = map[i * 4]; lab[i] = v >= 250 ? 255 : Math.round(v / 9); }
+        return { w: w, h: h, base: base, lab: lab };
+      }).catch((e) => { MIMG = null; throw e; });
+    }
+    return MIMG;
+  }
+  /** 効く筋肉をぬった図を canvas に描く */
+  function paintMuscles(cv) {
+    let lv = {};
+    try { lv = JSON.parse(cv.dataset.lv || '{}'); } catch (e) { /* 空のまま */ }
+    const want = new Uint8Array(MUSCLES.length);
+    Object.keys(lv).forEach((k) => { if (MUSCLE_IX[k] != null) want[MUSCLE_IX[k]] = lv[k]; });
+    muscleImgs().then((M) => {
+      if (!cv.isConnected) return;
+      cv.width = M.w; cv.height = M.h;
+      const x = cv.getContext('2d'), img = x.createImageData(M.w, M.h), o = img.data, b = M.base.data;
+      for (let i = 0; i < M.w * M.h; i++) {
+        const g = b[i * 4], l = M.lab[i], w = l < want.length ? want[l] : 0, j = i * 4;
+        if (w) { const f = g / 185, c = w === 2 ? [208, 24, 44] : [240, 140, 150]; o[j] = Math.min(255, c[0] * f); o[j + 1] = Math.min(255, c[1] * f); o[j + 2] = Math.min(255, c[2] * f); }
+        else { o[j] = o[j + 1] = o[j + 2] = g; }
+        o[j + 3] = 255;
+      }
+      x.putImageData(img, 0, 0);
+      cv.classList.add('ready');
+    }).catch(() => { cv.closest('.mfig') && cv.closest('.mfig').classList.add('nofig'); });
+  }
+  /** 種目のページに出す「効く筋肉」「やり方」「ポイント」「気をつけること」 */
+  function exGuideHtml(g) {
+    const keys = (lv) => MUSCLES.map((m) => m[0]).filter((k) => g.m[k] === lv);
+    const main = keys(2), sub = keys(1);
+    return '<h3>効く筋肉</h3><figure class="mfig"><canvas class="mfig-c" width="640" height="606" data-lv="' + esc(JSON.stringify(g.m)) + '" role="img" aria-label="効く筋肉の図：メイン ' + esc(muscleNames(main)) + (sub.length ? '、サブ ' + esc(muscleNames(sub)) : '') + '"></canvas>' +
+      '<figcaption><span class="mf-k"><i class="mf-main"></i>メイン</span>' + esc(muscleNames(main)) + (sub.length ? '<br><span class="mf-k"><i class="mf-sub"></i>サブ</span>' + esc(muscleNames(sub)) : '') + '</figcaption></figure>' +
+      '<h3>やり方</h3><ol class="exsteps">' + g.s.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ol>' +
+      (g.p && g.p.length ? '<h3>ポイント</h3><ul class="dots exgpoints">' + g.p.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ul>' : '') +
+      (g.c && g.c.length ? '<h3>気をつけること</h3><ul class="dots excaution">' + g.c.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ul>' : '') +
+      '<p class="hint exgnote">部で書いた説明です。体に合わないときは無理をせず、幹部に相談してください。</p>';
+  }
+
   /** 辞典が届いたら、使っている所を新しくする（入力中のシートは作り直さない） */
   function exdAfterLoad() {
     if (EXS) exsRender();
@@ -241,8 +319,11 @@
     if (!e) return;
     const d = S.data, list = [{ id: e.key, name: e.name, aliases: e.aliases }];
     const menus = d.menus.filter((w) => w.date >= d.today && L.exInText(list, w.content).length).sort((a, b) => (a.date < b.date ? -1 : 1)).slice(0, 5);
-    const cat = !e.points && e.videos.length && CAT ? e.videos.map((v) => CAT.get(v.vid)).find(Boolean) : null;
-    const points = e.points || (cat ? cat.t : ''), psrc = cat ? cat.src : e.psrc;
+    const guide = e.dict && EXGUIDE ? EXGUIDE[e.dict.id] || null : null;
+    if (e.dict && !EXGUIDE) loadGuide();
+    const cat = !e.points && !guide && e.videos.length && CAT ? e.videos.map((v) => CAT.get(v.vid)).find(Boolean) : null; // 部で書いた説明があれば、動画元の説明の要約は出さない
+    const own = guide && e.psrc ? '' : e.points; // 部で書いた説明があれば、動画元の説明で補ったポイントも出さない（部で書いたポイントだけ「部のポイント」に）
+    const points = own || (cat ? cat.t : ''), psrc = cat ? cat.src : own ? e.psrc : '';
     openSheet(e.name,
       '<div class="detail"><p class="detail-meta exparts">' + e.parts.map((p) => '<i>' + p + '</i>').join('') + (e.gear.length ? gearTag(e.gear) : '<span class="nogear">器具なし（自重）</span>') +
       (e.reg ? '<i class="exs-club">部で登録</i>' : '') + '</p>' +
@@ -250,7 +331,8 @@
       '<div class="exbtns">' + exVideoButtons(e) + '</div>' +
       (!e.videos.length && !e.sw && e.yt ? '<p class="hint exythint">YouTube にある、この種目のやり方の動画です（' + (e.ytEn ? '英語。日本語の動画は見つかりませんでした' : '日本語') + '）。部で作った動画ではありません。</p>' :
         !e.videos.length && !e.sw ? '<p class="hint">この種目はまだ部の動画がないので、YouTube の検索を開きます。</p>' : '') +
-      (points ? '<h3>やり方とポイント</h3><ul class="dots expoints">' + points.split('\n').filter((t) => t.trim()).map((t) => '<li>' + esc(t.trim()) + '</li>').join('') + '</ul>' +
+      (guide ? exGuideHtml(guide) : e.dict && !EXGUIDE ? '<p class="hint exguide-wait" data-k="' + esc(e.key) + '">説明を読み込んでいます…</p>' : '') +
+      (points ? '<h3>' + (guide ? '部のポイント' : 'やり方とポイント') + '</h3><ul class="dots expoints">' + points.split('\n').filter((t) => t.trim()).map((t) => '<li>' + esc(t.trim()) + '</li>').join('') + '</ul>' +
         (psrc ? '<p class="hint exsrc">' + esc(psrc) + 'の説明を短くまとめたものです。</p>' : '') : '') +
       exlMineHtml(e) +
       (e.aliases.length ? '<h3>別の書き方・略語</h3><p>' + e.aliases.map(esc).join('、') + '</p>' : '') +
@@ -258,6 +340,7 @@
       (can('menu') ? '<div class="actions">' + (e.reg ? '<button class="btn" data-act="ex-edit" data-id="' + e.reg.id + '">編集</button>' :
         '<button class="btn" data-act="exd-reg" data-k="' + esc(e.key) + '">部の種目として登録</button>') + '</div>' +
         (e.reg ? '' : '<p class="hint">部の種目にすると、部の動画・やり方・別の書き方を決められます（動画は任意）。</p>') : '') + '</div>');
+    $$('#sheet-root .mfig-c').forEach(paintMuscles);
   }
   /** 辞典の種目を、部の種目として登録する画面（名前・部位・器具・別名・動画を入れておく） */
   function exdRegister(key, alias) {
