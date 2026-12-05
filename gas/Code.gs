@@ -3262,6 +3262,34 @@ function importMaxFromForm(ssId, sheetName, dryRun) {
   return res;
 }
 
+/**
+ * 2026-12-05 特例（エディタから1回だけ）：12/1 に在籍を外した9人の退部日を 11/8 にする（ユーザーの指示）。
+ * 退部日が 12/1 のままの人だけ書きかえる（ほかの値ならそのまま）。dryRun が true なら書かない
+ */
+const LEFT_FIX_1205 = { ids: ['M0001', 'M0002', 'M0003', 'M0004', 'M0005', 'M0006', 'M0007', 'M0009', 'M0010'], from: '2026-12-01', to: '2026-11-08' };
+function fixLeftDate1205(dryRun) {
+  const res = { changed: [], skipped: [] };
+  withLock_(function () {
+    const now = now_();
+    table_('people').rows.forEach(function (row) {
+      if (LEFT_FIX_1205.ids.indexOf(String(row.id)) < 0) return;
+      const cur = row.left instanceof Date ? Utilities.formatDate(row.left, TZ, 'yyyy-MM-dd') : String(row.left || '');
+      if (cur !== LEFT_FIX_1205.from) { res.skipped.push(row.id + ' ' + row.nameMemo + '（退部日 ' + (cur || 'なし') + '）'); return; }
+      res.changed.push(row.id + ' ' + row.nameMemo);
+      if (dryRun === true) return;
+      row.left = LEFT_FIX_1205.to; row.updatedAt = now; update_('people', row);
+    });
+    if (dryRun !== true && res.changed.length) {
+      log_(null, '退部日を直す（特例）', res.changed.length + '人：' + LEFT_FIX_1205.from + ' → ' + LEFT_FIX_1205.to + '（' + res.changed.map(function (x) { return x.split(' ').slice(1).join(' '); }).join('、') + '）');
+      bumpDataVersion_();
+    }
+  });
+  Logger.log(JSON.stringify(res));
+  return res;
+}
+function fixLeftDate1205Dry() { return fixLeftDate1205(true); }
+function fixLeftDate1205Run() { return fixLeftDate1205(false); }
+
 /** エディタで選んで動かす用（引数なし）。前の「筋トレMAX記録」のスプレッドシート */
 const MAX_FORM_SS = '17zg5Z8I55v0IF90Kfi926vEEgkjhbU5yiDFg4szsGzE';
 /** ① 書きこまずに、取りこむ件数と名簿に合わなかった名前だけ見る（実行ログに出る） */
