@@ -810,8 +810,8 @@
       });
     },
     max1: async (f, btn) => {
-      const row = { memberId: f.memberId.value, date: f.date.value, sq: f.sq.value, dl: f.dl.value, cl: f.cl.value, note: f.note.value };
-      if (!row.sq.trim() && !row.dl.trim() && !row.cl.trim()) { sheetError('スクワット・デッドリフト・ハイクリーンのどれかを入れてください。'); return; }
+      const row = { memberId: f.memberId.value, date: f.date.value, bp: f.bp.value, sq: f.sq.value, dl: f.dl.value, note: f.note.value };
+      if (!row.bp.trim() && !row.sq.trim() && !row.dl.trim()) { sheetError('ベンチプレス・スクワット・デッドリフトのどれかを入れてください。'); return; }
       await busy(btn, async () => {
         try { const r = await api('saveMax', { rows: [row] }); S.data.maxes = r.maxes; closeSheet(); render(); toast('保存しました'); }
         catch (e) { sheetError(e.message); }
@@ -821,8 +821,8 @@
       const rows = [];
       $$('.bulk-r', f).forEach((el) => {
         const id = el.dataset.id, v = { memberId: id, date: f.date.value };
-        ['sq', 'dl', 'cl'].forEach((k) => { v[k] = f[k + '_' + id].value.trim(); });
-        if (v.sq || v.dl || v.cl) rows.push(v);
+        ['bp', 'sq', 'dl'].forEach((k) => { v[k] = f[k + '_' + id].value.trim(); });
+        if (v.bp || v.sq || v.dl) rows.push(v);
       });
       if (!rows.length) { sheetError('1人以上入れてください。'); return; }
       await busy(btn, async () => {

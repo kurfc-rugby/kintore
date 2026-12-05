@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.30.0-t4';
+  const VERSION = '2.30.0-t5';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -3984,11 +3984,11 @@
   }
   // ===== src/app/19-max.js：マックス測定（2.30.0） =====
   // 入れる・直す・消すのは本人と幹部。数値とランキングはログインした人みんなが見られる。メモは本人と幹部だけ
-  // S.data.maxes の1行：[id, 部員ID, 測定日, スクワット, デッドリフト, ハイクリーン, メモ, 記録者ID]
-  const MAX_K = [['sq', 'スクワット', 3], ['dl', 'デッドリフト', 4], ['cl', 'ハイクリーン', 5]];
+  // S.data.maxes の1行：[id, 部員ID, 測定日, ベンチプレス, スクワット, デッドリフト, メモ, 記録者ID]
+  const MAX_K = [['bp', 'ベンチプレス', 3], ['sq', 'スクワット', 4], ['dl', 'デッドリフト', 5]];
   const maxCanEdit = (mid) => { const m = me(); return !!m && m.perm !== 'guest' && (m.id === mid || can('anyStaff')); };
   function maxOf(id) { return (S.data.maxes || []).filter((x) => x[1] === id).sort((a, b) => (a[2] < b[2] ? -1 : a[2] > b[2] ? 1 : 0)); }
-  /** 一人一人の種目ごとのベスト（いちばん重い記録。同じ重さなら早い日）→ { sq:{v,d}, dl, cl, total } */
+  /** 一人一人の種目ごとのベスト（いちばん重い記録。同じ重さなら早い日）→ { bp:{v,d}, sq, dl, total } */
   function maxBests(list) {
     const b = {};
     MAX_K.forEach((k) => {
@@ -4033,14 +4033,14 @@
     openSheet('マックスをまとめて入れる',
       '<form data-form="maxbulk" class="form"><label>測定日<input type="date" name="date" value="' + S.data.today + '" max="' + S.data.today + '" required></label>' +
       '<p class="hint">測った人・測った種目だけ入れてください（空の人は保存しません）。同じ測定日にもう一度入れると上書きします。数値は部員みんなが見られます。</p>' +
-      '<div class="bulk maxbk"><div class="bulk-h"><span>名前</span>' + MAX_K.map((k) => '<span>' + k[1].replace('リフト', '').replace('ハイ', '') + '</span>').join('') + '</div>' +
+      '<div class="bulk maxbk"><div class="bulk-h"><span>名前</span>' + MAX_K.map((k) => '<span>' + k[1].replace('リフト', '').replace('プレス', '') + '</span>').join('') + '</div>' +
       list.map((m) => '<div class="bulk-r" data-id="' + m.id + '"><span class="bulk-n"><b>' + esc(m.name) + '</b><small>' + esc(m.position || m.group || '') + '</small></span>' +
         MAX_K.map((k) => '<input type="text" inputmode="decimal" name="' + k[0] + '_' + m.id + '" aria-label="' + esc(m.name) + 'の' + k[1] + '（kg）" autocomplete="off">').join('') + '</div>').join('') +
       '</div><p class="form-err" hidden></p>' +
       '<div class="actions sticky"><button type="button" class="btn" data-act="sheet-close">やめる</button><button class="btn primary" type="submit">保存</button></div></form>', { wide: true });
   }
   // ---------- ランキング（「マックス」のタブ） ----------
-  const MAX_EV = [['sq', 'スクワット', 'スクワット'], ['dl', 'デッドリフト', 'デッド'], ['cl', 'ハイクリーン', 'クリーン'], ['total', '合計', '合計']]; // [鍵, 名前, ボタンの短い名前]
+  const MAX_EV = [['bp', 'ベンチプレス', 'ベンチ'], ['sq', 'スクワット', 'スクワット'], ['dl', 'デッドリフト', 'デッド'], ['total', '合計', '合計']]; // [鍵, 名前, ボタンの短い名前]
   /** その種目のランキング：在籍中の選手で、記録のある人だけ。同じ重さは同じ順位 */
   function maxRank(ev, grp) {
     const by = {};
@@ -4053,7 +4053,7 @@
     return rows;
   }
   function vRankMax() {
-    const ev = S.maxEv || 'sq', grp = S.maxGrp || 'ALL';
+    const ev = S.maxEv || 'bp', grp = S.maxGrp || 'ALL';
     let h = '<div class="fbar"><div class="seg wide3 wide4" role="group" aria-label="種目">' + MAX_EV.map((x) => '<button data-act="max-ev" data-v="' + x[0] + '" aria-pressed="' + (ev === x[0]) + '" aria-label="' + x[1] + '">' + x[2] + '</button>').join('') + '</div></div>' +
       '<div class="fbar"><div class="seg wide3" role="group" aria-label="絞り込み">' + [['ALL', '全体'], ['FW', 'FW'], ['BK', 'BK']].map((x) => '<button data-act="max-grp" data-v="' + x[0] + '" aria-pressed="' + (grp === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div>';
     if (can('anyStaff')) h += '<div class="toolbar"><button class="btn" data-act="max-bulk">' + icon('plus') + 'マックスをまとめて入れる</button></div>';
@@ -4812,7 +4812,7 @@
   const NEWS_REV = 3;
   const NEWS = [
     { rev: 3, date: '2026-12', title: 'マックス測定と、種目の「効く筋肉」の図が入りました', items: [
-      { who: 'all', i: 'crown', t: 'マックス測定とランキング', p: 'スクワット・デッドリフト・ハイクリーンのマックスを、自分のページの「<b>MAX・体重</b>」から入れられます（幹部は全員分をまとめて入れられます）。「ランキング」の「<b>マックス</b>」で、種目ごと・合計の順位が見られます（全体・FW・BK）。' },
+      { who: 'all', i: 'crown', t: 'マックス測定とランキング', p: 'ベンチプレス・スクワット・デッドリフトのマックスを、自分のページの「<b>MAX・体重</b>」から入れられます（幹部は全員分をまとめて入れられます）。「ランキング」の「<b>マックス</b>」で、種目ごと・合計の順位が見られます（全体・FW・BK）。' },
       { who: 'all', i: 'menu', t: '効く筋肉の図・やり方・気をつけること', p: '辞典の約970種目すべてに、<b>効く筋肉の図</b>（メインは赤・サブはうすい赤）と、部で書いた<b>やり方・ポイント・気をつけること</b>が付きました。「種目一覧」や記録の種目名から開けます。' }
     ] },
     { rev: 2, date: '2026-12', title: 'やったメニューと種目辞典が新しくなりました', items: [
@@ -7275,8 +7275,8 @@
       });
     },
     max1: async (f, btn) => {
-      const row = { memberId: f.memberId.value, date: f.date.value, sq: f.sq.value, dl: f.dl.value, cl: f.cl.value, note: f.note.value };
-      if (!row.sq.trim() && !row.dl.trim() && !row.cl.trim()) { sheetError('スクワット・デッドリフト・ハイクリーンのどれかを入れてください。'); return; }
+      const row = { memberId: f.memberId.value, date: f.date.value, bp: f.bp.value, sq: f.sq.value, dl: f.dl.value, note: f.note.value };
+      if (!row.bp.trim() && !row.sq.trim() && !row.dl.trim()) { sheetError('ベンチプレス・スクワット・デッドリフトのどれかを入れてください。'); return; }
       await busy(btn, async () => {
         try { const r = await api('saveMax', { rows: [row] }); S.data.maxes = r.maxes; closeSheet(); render(); toast('保存しました'); }
         catch (e) { sheetError(e.message); }
@@ -7286,8 +7286,8 @@
       const rows = [];
       $$('.bulk-r', f).forEach((el) => {
         const id = el.dataset.id, v = { memberId: id, date: f.date.value };
-        ['sq', 'dl', 'cl'].forEach((k) => { v[k] = f[k + '_' + id].value.trim(); });
-        if (v.sq || v.dl || v.cl) rows.push(v);
+        ['bp', 'sq', 'dl'].forEach((k) => { v[k] = f[k + '_' + id].value.trim(); });
+        if (v.bp || v.sq || v.dl) rows.push(v);
       });
       if (!rows.length) { sheetError('1人以上入れてください。'); return; }
       await busy(btn, async () => {

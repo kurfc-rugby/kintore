@@ -10,7 +10,7 @@
  * 最初にやること：スプレッドシートのメニュー「筋トレ管理」→「管理者を登録」
  * 詳しくは 04_ドキュメント/筋トレ管理アプリ_使い方と引き継ぎ.md
  */
-const APP_VERSION = '2.30.0-t4';
+const APP_VERSION = '2.30.0-t5';
 const SCHEMA_VERSION = '14'; // 13：トレーニング内容（やったメニュー）のシート。14：マックス測定のシート
 const TZ = 'Asia/Tokyo';
 const SESSION_DAYS = 90;
@@ -73,9 +73,9 @@ const DEF = {
     ['id', 'ID'], ['memberId', '部員ID'], ['date', '測定日'], ['weight', '体重(kg)'], ['fat', '体脂肪率(%)'], ['muscle', '筋肉量(kg)'], ['note', 'メモ'],
     ['createdBy', '記録者ID'], ['createdAt', '記録日時'], ['updatedBy', '修正者ID'], ['updatedAt', '修正日時'],
     ['deletedBy', '削除者ID'], ['deletedAt', '削除日時']] },
-  // 2.30.0：マックス測定（スクワット・デッドリフト・ハイクリーン。入れるのは本人と幹部。数値はログインした人みんなが見られる。メモは本人と幹部だけ）
+  // 2.30.0：マックス測定（ベンチプレス・スクワット・デッドリフト。入れるのは本人と幹部。数値はログインした人みんなが見られる。メモは本人と幹部だけ）
   maxes: { name: 'マックス測定', cols: [
-    ['id', 'ID'], ['memberId', '部員ID'], ['date', '測定日'], ['sq', 'スクワット(kg)'], ['dl', 'デッドリフト(kg)'], ['cl', 'ハイクリーン(kg)'], ['note', 'メモ'],
+    ['id', 'ID'], ['memberId', '部員ID'], ['date', '測定日'], ['bp', 'ベンチプレス(kg)'], ['sq', 'スクワット(kg)'], ['dl', 'デッドリフト(kg)'], ['note', 'メモ'],
     ['createdBy', '記録者ID'], ['createdAt', '記録日時'], ['updatedBy', '修正者ID'], ['updatedAt', '修正日時'],
     ['deletedBy', '削除者ID'], ['deletedAt', '削除日時']] },
   stamps: { name: '応援', cols: [
@@ -3139,7 +3139,7 @@ function bodyWire_(me) {
     .map(function (b) { return [b.id, b.memberId, b.date, b.weight === '' ? null : Number(b.weight), b.fat === '' ? null : Number(b.fat), b.muscle === '' ? null : Number(b.muscle), staff ? b.note : '', staff ? b.createdBy : '']; });
 }
 // ---- マックス測定（2.30.0）。入れる・直す・消すのは本人と幹部。数値はみんなが見られる。メモは本人と幹部だけ ----
-const MAX_KEYS = [['sq', 'スクワット'], ['dl', 'デッドリフト'], ['cl', 'ハイクリーン']];
+const MAX_KEYS = [['bp', 'ベンチプレス'], ['sq', 'スクワット'], ['dl', 'デッドリフト']];
 function maxNum_(v, label) {
   const s = String(v == null ? '' : v).trim().replace(/[０-９．]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xfee0); });
   if (!s) return '';
@@ -3151,7 +3151,7 @@ function maxWire_(me) {
   const staff = !!(me && STAFF[me.perm]);
   return table_('maxes').rows.filter(function (x) { return !x.deletedAt; }).map(function (x) {
     const mine = !!(me && me.id === x.memberId);
-    return [x.id, x.memberId, x.date, x.sq === '' ? null : Number(x.sq), x.dl === '' ? null : Number(x.dl), x.cl === '' ? null : Number(x.cl), staff || mine ? x.note : '', staff ? x.createdBy : ''];
+    return [x.id, x.memberId, x.date, x.bp === '' ? null : Number(x.bp), x.sq === '' ? null : Number(x.sq), x.dl === '' ? null : Number(x.dl), staff || mine ? x.note : '', staff ? x.createdBy : ''];
   });
 }
 function maxCanEdit_(me, memberId) { return !!me && me.perm !== 'guest' && (me.id === String(memberId) || !!STAFF[me.perm]); }
@@ -3166,7 +3166,7 @@ function opSaveMax_(ctx) {
     const d = { memberId: String(r.memberId || ''), date: reqDate_(r.date, '測定日'), note: text_(r.note, 100, 'メモ', false) };
     MAX_KEYS.forEach(function (k) { d[k[0]] = maxNum_(r[k[0]], k[1]); });
     if (d.date > today) throw err_('future_date', '未来の日付は入れられません。');
-    if (d.sq === '' && d.dl === '' && d.cl === '') throw err_('empty', 'スクワット・デッドリフト・ハイクリーンのどれかを入れてください。');
+    if (d.bp === '' && d.sq === '' && d.dl === '') throw err_('empty', 'ベンチプレス・スクワット・デッドリフトのどれかを入れてください。');
     if (!maxCanEdit_(me, d.memberId)) throw err_('forbidden', 'ほかの人のマックスを入れられるのは幹部だけです。');
     return d;
   });
@@ -3184,7 +3184,7 @@ function opSaveMax_(ctx) {
     input.forEach(function (d) {
       const m = memberOrThrow_(d.memberId), ex = cur[d.memberId + '|' + d.date];
       if (ex) {
-        Object.assign(ex, { sq: d.sq, dl: d.dl, cl: d.cl, note: d.note, updatedBy: me.id, updatedAt: now });
+        Object.assign(ex, { bp: d.bp, sq: d.sq, dl: d.dl, note: d.note, updatedBy: me.id, updatedAt: now });
         update_('maxes', ex); upd++;
       } else {
         const row = Object.assign({ id: newId_('x') }, d, { createdBy: me.id, createdAt: now, updatedBy: '', updatedAt: '', deletedBy: '', deletedAt: '' });
@@ -3221,7 +3221,7 @@ function importMaxFromForm(ssId, sheetName, dryRun) {
   if (!sh) throw new Error('回答のシートが見つかりません');
   const v = sh.getDataRange().getValues(), head = v[0].map(function (h) { return String(h).trim(); });
   const col = function (re) { for (let i = 0; i < head.length; i++) if (re.test(head[i])) return i; return -1; };
-  const ci = { name: col(/氏名|名前/), date: col(/測定日/), sq: col(/スクワット/), dl: col(/デッド/), cl: col(/クリーン/), ts: col(/タイムスタンプ/) };
+  const ci = { name: col(/氏名|名前/), date: col(/測定日/), bp: col(/ベンチ/), sq: col(/スクワット/), dl: col(/デッド/), ts: col(/タイムスタンプ/) }; // 前のフォームにベンチの欄はない（ハイクリーンは取りこまない）
   if (ci.name < 0 || ci.date < 0) throw new Error('「氏名」「測定日」の列が見つかりません：' + head.join(','));
   const byName = {};
   members_().forEach(function (m) { if (!m.gone) byName[nameKey_(m.name)] = m; });
@@ -3233,8 +3233,8 @@ function importMaxFromForm(ssId, sheetName, dryRun) {
     if (!n || !isDate_(date)) return;
     const m = byName[nameKey_(n)];
     if (!m) { unknown[n] = (unknown[n] || 0) + 1; return; }
-    const d = { memberId: m.id, date: date, sq: num(ci.sq, r), dl: num(ci.dl, r), cl: num(ci.cl, r) };
-    if (d.sq === '' && d.dl === '' && d.cl === '') return;
+    const d = { memberId: m.id, date: date, bp: num(ci.bp, r), sq: num(ci.sq, r), dl: num(ci.dl, r) };
+    if (d.bp === '' && d.sq === '' && d.dl === '') return;
     picked[m.id + '|' + date] = d; // 同じ人・同じ日はあとの回答（送り直し）で上書き
   });
   const list = Object.keys(picked).map(function (k) { return picked[k]; });

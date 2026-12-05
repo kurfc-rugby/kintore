@@ -1,10 +1,10 @@
   // ===== src/app/19-max.js：マックス測定（2.30.0） =====
   // 入れる・直す・消すのは本人と幹部。数値とランキングはログインした人みんなが見られる。メモは本人と幹部だけ
-  // S.data.maxes の1行：[id, 部員ID, 測定日, スクワット, デッドリフト, ハイクリーン, メモ, 記録者ID]
-  const MAX_K = [['sq', 'スクワット', 3], ['dl', 'デッドリフト', 4], ['cl', 'ハイクリーン', 5]];
+  // S.data.maxes の1行：[id, 部員ID, 測定日, ベンチプレス, スクワット, デッドリフト, メモ, 記録者ID]
+  const MAX_K = [['bp', 'ベンチプレス', 3], ['sq', 'スクワット', 4], ['dl', 'デッドリフト', 5]];
   const maxCanEdit = (mid) => { const m = me(); return !!m && m.perm !== 'guest' && (m.id === mid || can('anyStaff')); };
   function maxOf(id) { return (S.data.maxes || []).filter((x) => x[1] === id).sort((a, b) => (a[2] < b[2] ? -1 : a[2] > b[2] ? 1 : 0)); }
-  /** 一人一人の種目ごとのベスト（いちばん重い記録。同じ重さなら早い日）→ { sq:{v,d}, dl, cl, total } */
+  /** 一人一人の種目ごとのベスト（いちばん重い記録。同じ重さなら早い日）→ { bp:{v,d}, sq, dl, total } */
   function maxBests(list) {
     const b = {};
     MAX_K.forEach((k) => {
@@ -49,14 +49,14 @@
     openSheet('マックスをまとめて入れる',
       '<form data-form="maxbulk" class="form"><label>測定日<input type="date" name="date" value="' + S.data.today + '" max="' + S.data.today + '" required></label>' +
       '<p class="hint">測った人・測った種目だけ入れてください（空の人は保存しません）。同じ測定日にもう一度入れると上書きします。数値は部員みんなが見られます。</p>' +
-      '<div class="bulk maxbk"><div class="bulk-h"><span>名前</span>' + MAX_K.map((k) => '<span>' + k[1].replace('リフト', '').replace('ハイ', '') + '</span>').join('') + '</div>' +
+      '<div class="bulk maxbk"><div class="bulk-h"><span>名前</span>' + MAX_K.map((k) => '<span>' + k[1].replace('リフト', '').replace('プレス', '') + '</span>').join('') + '</div>' +
       list.map((m) => '<div class="bulk-r" data-id="' + m.id + '"><span class="bulk-n"><b>' + esc(m.name) + '</b><small>' + esc(m.position || m.group || '') + '</small></span>' +
         MAX_K.map((k) => '<input type="text" inputmode="decimal" name="' + k[0] + '_' + m.id + '" aria-label="' + esc(m.name) + 'の' + k[1] + '（kg）" autocomplete="off">').join('') + '</div>').join('') +
       '</div><p class="form-err" hidden></p>' +
       '<div class="actions sticky"><button type="button" class="btn" data-act="sheet-close">やめる</button><button class="btn primary" type="submit">保存</button></div></form>', { wide: true });
   }
   // ---------- ランキング（「マックス」のタブ） ----------
-  const MAX_EV = [['sq', 'スクワット', 'スクワット'], ['dl', 'デッドリフト', 'デッド'], ['cl', 'ハイクリーン', 'クリーン'], ['total', '合計', '合計']]; // [鍵, 名前, ボタンの短い名前]
+  const MAX_EV = [['bp', 'ベンチプレス', 'ベンチ'], ['sq', 'スクワット', 'スクワット'], ['dl', 'デッドリフト', 'デッド'], ['total', '合計', '合計']]; // [鍵, 名前, ボタンの短い名前]
   /** その種目のランキング：在籍中の選手で、記録のある人だけ。同じ重さは同じ順位 */
   function maxRank(ev, grp) {
     const by = {};
@@ -69,7 +69,7 @@
     return rows;
   }
   function vRankMax() {
-    const ev = S.maxEv || 'sq', grp = S.maxGrp || 'ALL';
+    const ev = S.maxEv || 'bp', grp = S.maxGrp || 'ALL';
     let h = '<div class="fbar"><div class="seg wide3 wide4" role="group" aria-label="種目">' + MAX_EV.map((x) => '<button data-act="max-ev" data-v="' + x[0] + '" aria-pressed="' + (ev === x[0]) + '" aria-label="' + x[1] + '">' + x[2] + '</button>').join('') + '</div></div>' +
       '<div class="fbar"><div class="seg wide3" role="group" aria-label="絞り込み">' + [['ALL', '全体'], ['FW', 'FW'], ['BK', 'BK']].map((x) => '<button data-act="max-grp" data-v="' + x[0] + '" aria-pressed="' + (grp === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div>';
     if (can('anyStaff')) h += '<div class="toolbar"><button class="btn" data-act="max-bulk">' + icon('plus') + 'マックスをまとめて入れる</button></div>';

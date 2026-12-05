@@ -1716,17 +1716,17 @@ async function guideOverflow(pg) {
     await x.goto(BASE + '#rank'); await x.waitForSelector('[data-act="rank-tab"][data-v="max"]', { timeout: 10000 });
     await x.click('[data-act="rank-tab"][data-v="max"]'); await x.waitForTimeout(300);
     ok(await x.locator('[data-act="max-ev"]').count() === 4 && await x.locator('[data-act="max-grp"]').count() === 3 && await x.locator('[data-act="max-bulk"]').count() === 1,
-      'ランキングに「マックス」のタブ：種目（スクワット・デッドリフト・ハイクリーン・合計）と全体・FW・BK。幹部には「まとめて入れる」');
+      'ランキングに「マックス」のタブ：種目（ベンチ・スクワット・デッド・合計）と全体・FW・BK。幹部には「まとめて入れる」');
     await x.click('[data-act="max-bulk"]'); await x.waitForSelector('form[data-form="maxbulk"]');
     const rows = x.locator('form[data-form="maxbulk"] .bulk-r');
     const nm = await rows.evaluateAll((els) => els.slice(0, 3).map((e) => [e.dataset.id, e.querySelector('.bulk-n b').textContent]));
-    const vals = [[150, 190, 95], [150, 170, ''], [120, 160, 80]];
+    const vals = [[150, 95, 190], [150, '', 170], [120, 80, 160]]; // ベンチ・スクワット・デッド
     for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) if (vals[i][j] !== '') await rows.nth(i).locator('input').nth(j).fill(String(vals[i][j]));
     await x.click('form[data-form="maxbulk"] button[type="submit"]');
     await x.waitForFunction(() => !document.querySelector('form[data-form="maxbulk"]'), null, { timeout: 8000 }).catch(() => {});
     let list = await x.evaluate(() => Array.from(document.querySelectorAll('.maxrk .rlist .rrank')).map((li) => li.querySelector('.rk').textContent + '|' + li.querySelector('.rname b').textContent + '|' + li.querySelector('.rcount').textContent));
     ok(list.length === 3 && list[0] === '1位|' + nm[0][1] + '|150kg' && list[1] === '1位|' + nm[1][1] + '|150kg' && list[2] === '3位|' + nm[2][1] + '|120kg',
-      'まとめて入れると、スクワットの順位が出る（同じ重さは同じ順位）（' + list.join(' / ') + '）');
+      'まとめて入れると、ベンチの順位が出る（はじめはベンチ）（同じ重さは同じ順位）（' + list.join(' / ') + '）');
     await x.click('[data-act="max-ev"][data-v="total"]'); await x.waitForTimeout(200);
     list = await x.evaluate(() => Array.from(document.querySelectorAll('.maxrk .rlist .rrank')).map((li) => li.querySelector('.rname b').textContent + '|' + li.querySelector('.rcount').textContent));
     ok(list.length === 2 && list[0] === nm[0][1] + '|435kg' && list[1] === nm[2][1] + '|360kg', '合計：3種目のベストを足した数。3種目そろった人だけ（' + list.join(' / ') + '）');
@@ -1738,13 +1738,13 @@ async function guideOverflow(pg) {
     ok(/MAX・体重/.test(await x.locator('[data-act="member-tab"][data-v="body"]').innerText()), '部員のページのタブは「MAX・体重」');
     await x.click('[data-act="member-tab"][data-v="body"]'); await x.waitForTimeout(300);
     const mb = (await x.locator('.maxb').innerText().catch(() => '')).replace(/\s+/g, ' ');
-    ok(/スクワット 150kg/.test(mb) && /デッドリフト 190kg/.test(mb) && /ハイクリーン 95kg/.test(mb) && /合計 435kg/.test(mb) && /これまでの測定（1回）/.test(mb), '部員のページに、種目ごとのベストと合計・これまでの測定（' + mb.slice(0, 120) + '）');
+    ok(/ベンチプレス 150kg/.test(mb) && /スクワット 95kg/.test(mb) && /デッドリフト 190kg/.test(mb) && /合計 435kg/.test(mb) && /これまでの測定（1回）/.test(mb), '部員のページに、種目ごとのベストと合計・これまでの測定（' + mb.slice(0, 120) + '）');
     await x.click('.maxb [data-act="max-new"]'); await x.waitForSelector('form[data-form="max1"]');
-    await x.fill('form[data-form="max1"] input[name="sq"]', '160');
+    await x.fill('form[data-form="max1"] input[name="bp"]', '160');
     await x.click('form[data-form="max1"] button[type="submit"]');
     await x.waitForFunction(() => !document.querySelector('form[data-form="max1"]'), null, { timeout: 8000 }).catch(() => {});
     const mb2 = (await x.locator('.maxb').innerText().catch(() => '')).replace(/\s+/g, ' ');
-    ok(/スクワット 160kg/.test(mb2) && /合計 445kg/.test(mb2), '同じ日に入れ直すと上書きされ、ベストと合計が変わる（' + mb2.slice(0, 80) + '）');
+    ok(/ベンチプレス 160kg/.test(mb2) && /合計 445kg/.test(mb2), '同じ日に入れ直すと上書きされ、ベストと合計が変わる（' + mb2.slice(0, 80) + '）');
     await shot(x, '61-max-member');
     await c.close();
   }
