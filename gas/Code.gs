@@ -10,7 +10,7 @@
  * 最初にやること：スプレッドシートのメニュー「筋トレ管理」→「管理者を登録」
  * 詳しくは 04_ドキュメント/筋トレ管理アプリ_使い方と引き継ぎ.md
  */
-const APP_VERSION = '2.30.2';
+const APP_VERSION = '2.31.0-t1';
 const SCHEMA_VERSION = '14'; // 13：トレーニング内容（やったメニュー）のシート。14：マックス測定のシート
 const TZ = 'Asia/Tokyo';
 const SESSION_DAYS = 90;
@@ -398,7 +398,8 @@ function err_(code, message) {
 // ---------------------------------------------------------------------------
 // 日付・時刻
 // ---------------------------------------------------------------------------
-function today_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'); }
+// 2.31.0：アプリの「今日」は朝4時で切り替わる（夜中0〜3時台は前の日。logic.js の todayJST と同じ）
+function today_() { return Utilities.formatDate(new Date(Date.now() - KLogic.DAY_START_H * 3600000), TZ, 'yyyy-MM-dd'); }
 function now_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm:ss'); }
 function nowPlusMin_(min) { return Utilities.formatDate(new Date(Date.now() + min * 60000), TZ, 'yyyy-MM-dd HH:mm:ss'); }
 // 日付の計算・週の必要回数・連続・在籍の判定は、画面と同じ logic.js（このプロジェクトの「logic.gs」）を使う（F-012：ルールを1か所に）
@@ -1677,7 +1678,7 @@ function buildState_(ctx, today, pub) {
     if (ppend) base.promoPending = ppend;
     const berr = backupErr_();
     if (berr) base.backupErr = berr;
-    try { const rt = JSON.parse(prop_('RL_TRIP') || 'null'); if (rt && String(rt.at).slice(0, 10) === today_()) base.rateTrip = rt; } catch (x) { /* noop */ }
+    try { const rt = JSON.parse(prop_('RL_TRIP') || 'null'); if (rt && KLogic.dayOfAt(rt.at) === today_()) base.rateTrip = rt; } catch (x) { /* noop */ }
     base.pinRequests = pinRequests_(); base.feedbackOpen = table_('feedback').rows.filter(function (f) { return !f.doneAt; }).length;
     base.backup = backupInfo_();
   }
@@ -3289,6 +3290,42 @@ function fixLeftDate1205(dryRun) {
 }
 function fixLeftDate1205Dry() { return fixLeftDate1205(true); }
 function fixLeftDate1205Run() { return fixLeftDate1205(false); }
+
+/**
+ * 2026-12-05 特例（エディタから1回だけ）：2.31.0 で1日の切り替えを朝4時にしたので、それより前に夜中（0〜3時台）に撮った
+ * 「実施した」の動画を、前の日の分に付け替える（ユーザーの指示）。
+ * - 動画の行の「日付」を前の日にする。前の日に「実施した」を付ける（本人が動画で付けた形）
+ * - もとの日に、ほかの「実施した」の動画が無ければ、動画で付いた「実施した」を外す（手で付けた記録は残す）
+ * - 前の日にもう別の動画があるときは付け替えない（1日1本）。dryRun が true なら書かない
+ */
+function fixNightClips(dryRun) {
+  const res = { moved: [], skipped: [] };
+  const str = function (v) { return v instanceof Date ? Utilities.formatDate(v, TZ, 'yyyy-MM-dd') : String(v || ''); };
+  withLock_(function () {
+    const now = now_(), clips = table_('clips').rows;
+    clips.filter(function (c) { return c.status === 'ok' && !c.deletedAt && KLogic.dayOfAt(c.recordedAt) !== str(c.date); }).forEach(function (c) {
+      const from = str(c.date), to = KLogic.dayOfAt(c.recordedAt), m = memberById_(c.memberId), who = (m ? m.name : c.memberId) + ' ' + c.recordedAt;
+      if (clips.some(function (x) { return x !== c && x.memberId === c.memberId && str(x.date) === to && (x.status === 'ok' || x.status === 'pending'); })) { res.skipped.push(who + '（' + to + ' にもう動画がある）'); return; }
+      const others = clips.some(function (x) { return x !== c && x.memberId === c.memberId && str(x.date) === from && x.status === 'ok'; });
+      const old = table_('records').rows.filter(function (r) { return r.memberId === c.memberId && str(r.date) === from && r.status === 'done'; })[0];
+      const drop = !others && old && recByVideo_(old);
+      res.moved.push(who + '：' + from + ' → ' + to + (others ? '（' + from + ' はほかの動画で実施したのまま）' : drop ? '（' + from + ' の実施したを外す）' : old ? '（' + from + ' は手で付けた記録なので残す）' : ''));
+      if (dryRun === true) return;
+      c.date = to; update_('clips', c);
+      saveDay_({ id: c.memberId, name: m ? m.name : '', perm: 'admin' }, to, [{ memberId: c.memberId, done: true }]);
+      if (drop) { insertTrash_([old], CLIP_SYS, now); remove_('records', old); }
+    });
+    if (dryRun !== true && res.moved.length) {
+      log_(CLIP_SYS, '夜中の動画を前の日に付け替え（特例）', res.moved.join('／'));
+      saveClipIndex_();
+      bumpDataVersion_();
+    }
+  });
+  Logger.log(JSON.stringify(res));
+  return res;
+}
+function fixNightClipsDry() { return fixNightClips(true); }
+function fixNightClipsRun() { return fixNightClips(false); }
 
 /** エディタで選んで動かす用（引数なし）。前の「筋トレMAX記録」のスプレッドシート */
 const MAX_FORM_SS = '17zg5Z8I55v0IF90Kfi926vEEgkjhbU5yiDFg4szsGzE';
@@ -4904,10 +4941,20 @@ function clipCheck_(ctx, me) {
   if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(at)) throw err_('bad_time', '撮った時刻が正しくありません。');
   if (at > nowPlusMin_(10)) throw err_('bad_time', 'スマホの時計がずれています。時刻を合わせてから撮り直してください。');
   if (at < nowPlusMin_(-CLIP_LATE_HOURS * 60)) throw err_('too_late', '撮ってから24時間以上たった動画は送れません。');
-  const date = at.slice(0, 10);
+  const date = KLogic.dayOfAt(at); // 2.31.0：夜中0〜3時台に撮った動画は前の日の分
   if (Number(ctx.req.code) !== clipCode_(date)) throw err_('bad_code', 'アプリの中のカメラで撮った動画だけ送れます。');
   if (!inRoster_(m, date)) throw err_('not_in_roster', 'この日は記録の対象ではありません。');
+  if (clipDayTaken_(me.id, date, at)) throw err_('too_many', md_(date) + 'の動画はもう出しています。動画は1日1本です。');
   return { m: m, mime: mime, at: at, date: date };
+}
+/** 2.31.0：動画は1日1本（4時区切り）。その日に、ほかの動画（取り消されていないもの）をもう出しているか。
+ *  同じ撮影時刻の動画（送り直し）は数えない。取り消された日は撮り直せる（確認待ちになる） */
+function clipDayTaken_(memberId, date, at) {
+  const pre = memberId + '|', ix = clipIndex_();
+  const same = function (key, d) { const a = key.slice(pre.length); return a !== at && (d || KLogic.dayOfAt(a)) === date; };
+  if (Object.keys(ix.r).some(function (key) { const e = ix.r[key]; return key.indexOf(pre) === 0 && (e[0] === 'ok' || e[0] === 'pending') && same(key, e[3]); })) return true;
+  const cms = commitAll_();
+  return Object.keys(cms).some(function (key) { return key.indexOf(pre) === 0 && cms[key].st !== 'canceled' && same(key, cms[key].d); });
 }
 function clipThumbArg_(ctx) {
   const thumb = String(ctx.req.thumb || '');
@@ -4915,14 +4962,14 @@ function clipThumbArg_(ctx) {
   return thumb;
 }
 /** 「送る」・下書きの確認に使う小さな索引（ここ2日分の動画の行だけ）。シートの動画の一覧を毎回読まずに済ませる。
- *  r：「部員ID|撮影時刻」→ [状態, 動画あり(1/0), 行の数]、c：取り消しがある「部員ID|日付」。
+ *  r：「部員ID|撮影時刻」→ [状態, 動画あり(1/0), 行の数, その日]、c：取り消しがある「部員ID|日付」。
  *  動画の行を書いたら、ロックの中で作り直す（withLock_）。キャッシュに無ければシートから作る */
 function clipIndexBuild_() {
   const lim = addDays_(today_(), -2), r = {}, c = {};
   table_('clips').rows.forEach(function (x) {
     if (x.date < lim) return;
     const k = x.memberId + '|' + x.recordedAt, e = r[k];
-    if (!e || (e[0] === 'draft' && x.status !== 'draft')) r[k] = [x.status, x.fileId ? 1 : 0, (e ? e[2] : 0) + 1];
+    if (!e || (e[0] === 'draft' && x.status !== 'draft')) r[k] = [x.status, x.fileId ? 1 : 0, (e ? e[2] : 0) + 1, x.date];
     else e[2]++;
     if (x.status === 'canceled') c[x.memberId + '|' + x.date] = 1;
   });

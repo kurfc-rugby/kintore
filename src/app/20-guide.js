@@ -737,8 +737,12 @@
   // ---------- 新しくなったこと（2.28.1）：本番に新しい機能を出したとき、前から使っている人に1回だけ知らせる ----------
   // 新しい機能を出すたびに NEWS の先頭に1つ足して NEWS_REV を上げる。はじめて使う人（紹介を見る人）には出さない
   // who：'player'＝選手だけ・'staff'＝幹部だけ・'all'＝全員（見るだけの人を除く）
-  const NEWS_REV = 3;
+  const NEWS_REV = 4;
   const NEWS = [
+    { rev: 4, date: '2026-12', title: '動画は1日1本・日付は朝4時で切り替わります', items: [
+      { who: 'player', i: 'cam', t: '夜中の動画は前の日の分', p: '1日の切り替えを<b>朝4時</b>にしました。夜0時をまわってから4時までに撮った動画は、<b>前の日の分</b>になります（夜の筋トレが0時をまたいでも、その日の1回です）。撮影画面にも「○/○の分」と出ます。' },
+      { who: 'player', i: 'check', t: '動画は1日1本', p: '「実施した」は1日1回なので、動画も<b>1日1本</b>だけ出せます。幹部に取り消された日は、今までどおり撮り直せます。' }
+    ] },
     { rev: 3, date: '2026-12', title: 'マックス測定と、種目の「効く筋肉」の図が入りました', items: [
       { who: 'all', i: 'crown', t: 'マックス測定とランキング', p: 'ベンチプレス・スクワット・デッドリフトのマックスを、自分のページの「<b>MAX・体重</b>」から入れられます（幹部は全員分をまとめて入れられます）。「ランキング」の「<b>マックス</b>」で、種目ごと・合計の順位が見られます（全体・FW・BK）。' },
       { who: 'all', i: 'menu', t: '効く筋肉の図・やり方・気をつけること', p: '辞典の約970種目すべてに、<b>効く筋肉の図</b>（メインは赤・サブはうすい赤）と、部で書いた<b>やり方・ポイント・気をつけること</b>が付きました。「種目一覧」や記録の種目名から開けます。' }
@@ -770,7 +774,7 @@
     return true;
   }
   function openNews(n) {
-    n = n || NEWS[0];
+    n = n || newsLatest() || NEWS[0];
     const items = newsItems(n);
     $('#guide-root').innerHTML = '<div class="guide-bg"></div><section class="guide news" role="dialog" aria-modal="true" aria-label="新しくなったこと">' +
       '<div class="guide-i" aria-hidden="true">' + icon('star') + '</div><h2>' + esc(n.title) + '</h2>' +
@@ -785,7 +789,9 @@
   }
   window.__news = () => openNews();
   /** 設定に「新しくなったこと」を出すか（その人に見せる中身があるときだけ） */
-  const newsAny = () => !!(loginAll() && me() && me().perm !== 'guest' && newsItems(NEWS[0]).length);
+  /** その人に見せる中身がある、いちばん新しい「新しくなったこと」（選手だけ向けの回は、マネージャーには前の回を出す） */
+  const newsLatest = () => NEWS.find((x) => newsItems(x).length) || null;
+  const newsAny = () => !!(loginAll() && me() && me().perm !== 'guest' && newsLatest());
   function maybeIconAsk() {
     const m = me(), mm = m && memberById(m.id);
     if (!iconsOn() || !m || m.perm === 'guest' || !mm || mm.ic || store.get('iconAsk', 0) || TOUR || SETUP || gated() || $('#guide-root').innerHTML || $('#sheet-root').innerHTML) return false;

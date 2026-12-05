@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.30.2';
+  const VERSION = '2.31.0-t1';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -2634,7 +2634,7 @@
     // 5. サポート
     h += '<section class="block" id="feedback"><div class="block-h"><h2>サポート</h2></div><ul class="links">' +
       '<li><a href="#help">' + icon('help') + '使い方ガイド<small>' + howtoLen() + 'の動画と、立場ごとの使い方</small></a></li>' +
-      (newsAny() ? '<li><button data-act="news-open">' + icon('star') + '新しくなったこと<small>' + esc(NEWS[0].title) + '（' + esc(NEWS[0].date.replace('-', '年').replace(/^(\d+年)0?/, '$1')) + '月）</small></button></li>' : '') +
+      (newsAny() ? '<li><button data-act="news-open">' + icon('star') + '新しくなったこと<small>' + esc(newsLatest().title) + '（' + esc(newsLatest().date.replace('-', '年').replace(/^(\d+年)0?/, '$1')) + '月）</small></button></li>' : '') +
       '<li><button data-act="guide">' + icon('play') + '使い方の案内をもう一度<small>はじめて開いたときの紹介と、実際の画面を見ながらの案内（1分）</small></button></li>' +
       '<li><button data-act="fb-open">' + icon('send') + '要望・不具合を送る<small>「こうしてほしい」「ここがおかしい」を管理者に' + (loginAll() ? '' : '。ログインはいりません') + '</small></button></li></ul></section>';
     h +=
@@ -4850,8 +4850,12 @@
   // ---------- 新しくなったこと（2.28.1）：本番に新しい機能を出したとき、前から使っている人に1回だけ知らせる ----------
   // 新しい機能を出すたびに NEWS の先頭に1つ足して NEWS_REV を上げる。はじめて使う人（紹介を見る人）には出さない
   // who：'player'＝選手だけ・'staff'＝幹部だけ・'all'＝全員（見るだけの人を除く）
-  const NEWS_REV = 3;
+  const NEWS_REV = 4;
   const NEWS = [
+    { rev: 4, date: '2026-12', title: '動画は1日1本・日付は朝4時で切り替わります', items: [
+      { who: 'player', i: 'cam', t: '夜中の動画は前の日の分', p: '1日の切り替えを<b>朝4時</b>にしました。夜0時をまわってから4時までに撮った動画は、<b>前の日の分</b>になります（夜の筋トレが0時をまたいでも、その日の1回です）。撮影画面にも「○/○の分」と出ます。' },
+      { who: 'player', i: 'check', t: '動画は1日1本', p: '「実施した」は1日1回なので、動画も<b>1日1本</b>だけ出せます。幹部に取り消された日は、今までどおり撮り直せます。' }
+    ] },
     { rev: 3, date: '2026-12', title: 'マックス測定と、種目の「効く筋肉」の図が入りました', items: [
       { who: 'all', i: 'crown', t: 'マックス測定とランキング', p: 'ベンチプレス・スクワット・デッドリフトのマックスを、自分のページの「<b>MAX・体重</b>」から入れられます（幹部は全員分をまとめて入れられます）。「ランキング」の「<b>マックス</b>」で、種目ごと・合計の順位が見られます（全体・FW・BK）。' },
       { who: 'all', i: 'menu', t: '効く筋肉の図・やり方・気をつけること', p: '辞典の約970種目すべてに、<b>効く筋肉の図</b>（メインは赤・サブはうすい赤）と、部で書いた<b>やり方・ポイント・気をつけること</b>が付きました。「種目一覧」や記録の種目名から開けます。' }
@@ -4883,7 +4887,7 @@
     return true;
   }
   function openNews(n) {
-    n = n || NEWS[0];
+    n = n || newsLatest() || NEWS[0];
     const items = newsItems(n);
     $('#guide-root').innerHTML = '<div class="guide-bg"></div><section class="guide news" role="dialog" aria-modal="true" aria-label="新しくなったこと">' +
       '<div class="guide-i" aria-hidden="true">' + icon('star') + '</div><h2>' + esc(n.title) + '</h2>' +
@@ -4898,7 +4902,9 @@
   }
   window.__news = () => openNews();
   /** 設定に「新しくなったこと」を出すか（その人に見せる中身があるときだけ） */
-  const newsAny = () => !!(loginAll() && me() && me().perm !== 'guest' && newsItems(NEWS[0]).length);
+  /** その人に見せる中身がある、いちばん新しい「新しくなったこと」（選手だけ向けの回は、マネージャーには前の回を出す） */
+  const newsLatest = () => NEWS.find((x) => newsItems(x).length) || null;
+  const newsAny = () => !!(loginAll() && me() && me().perm !== 'guest' && newsLatest());
   function maybeIconAsk() {
     const m = me(), mm = m && memberById(m.id);
     if (!iconsOn() || !m || m.perm === 'guest' || !mm || mm.ic || store.get('iconAsk', 0) || TOUR || SETUP || gated() || $('#guide-root').innerHTML || $('#sheet-root').innerHTML) return false;
@@ -5228,7 +5234,7 @@
   /** 保存した時刻を「今日 10:36」「11/16 21:05」の形に */
   function savedLabel(ms) {
     const j = new Date(ms + 9 * 3600 * 1000).toISOString();
-    return (j.slice(0, 10) === todaySrv() ? '今日 ' : (+j.slice(5, 7)) + '/' + (+j.slice(8, 10)) + ' ') + j.slice(11, 16);
+    return (L.dayOfAt(j.slice(0, 19).replace('T', ' ')) === todaySrv() ? '今日 ' : (+j.slice(5, 7)) + '/' + (+j.slice(8, 10)) + ' ') + j.slice(11, 16);
   }
   function shell(inner) {
     const r = S.route.name, m = me(), hint = m ? null : navHint(); // 確かめている間は、前回の並びのまま（B-011）
@@ -5580,6 +5586,7 @@
   const jstStamp = () => new Date(nowSrv() + 9 * 3600 * 1000).toISOString().replace('T', ' ').slice(0, 19); // サーバーの時計で（D-013）
   async function openCamera() {
     if (!mePlayer()) { toast('動画を出せるのは選手だけです', 'err'); return; }
+    if (dayTaken(S.data.today)) { toast(clipDayLabel(S.data.today) + 'の1本はもう出しました。動画は1日1本です', 'err'); return; } // 2.31.0
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !pickMime()) {
       toast('このブラウザでは撮影できません。iPhone は Safari、Android は Chrome を最新にして開いてください', 'err'); return;
     }
@@ -5600,9 +5607,18 @@
     document.body.classList.add('cam-open');
     await camStart();
   }
+  /** 2.31.0：動画は1日1本。その日（4時区切り）に自分の動画（取り消されていないもの・送っている途中のもの）があるか */
+  function dayTaken(day) {
+    const id = me() && me().id;
+    if (!id || (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && store.get('noOneClip', 0))) return false; // 開発用サーバーのテストで止めるとき（同じ人が何本も送る仕組みのテスト）
+    return (S.data.clips || []).some((c) => c.m === id && c.d === day && c.st !== 'canceled') || qList().some((x) => L.dayOfAt(x.at) === day);
+  }
+  /** 「今日」または、夜中（0〜3時台）なら「12/2（火）」 */
+  const clipDayLabel = (day) => (L.dayOfAt(jstStamp()) !== jstStamp().slice(0, 10) ? mdw(day) : '今日');
   function camHtml() {
+    const night = L.dayOfAt(jstStamp()) !== jstStamp().slice(0, 10); // 夜中に撮ると前の日の分（2.31.0）
     return '<div class="cam" role="dialog" aria-modal="true" aria-label="動画を撮る">' +
-      '<div class="cam-top"><button class="cam-x" data-act="cam-close" aria-label="閉じる">×</button><b>今日の1本<small>（' + CLIP_SEC + '秒・音なし）</small></b>' +
+      '<div class="cam-top"><button class="cam-x" data-act="cam-close" aria-label="閉じる">×</button><b>' + (night ? mdw(S.data.today) + 'の分' : '今日の1本') + '<small>（' + CLIP_SEC + '秒・音なし）</small></b>' +
       '<button class="cam-flip" data-act="cam-flip" aria-label="カメラを切りかえる">' + icon('reload') + '</button></div>' +
       '<div class="cam-stage"><canvas id="cam-canvas" width="' + CW + '" height="' + CH + '"></canvas><video id="cam-preview" class="cam-preview" playsinline muted loop hidden></video>' +
       '<div class="cam-ring" aria-hidden="true"></div><p class="cam-msg" id="cam-msg"></p></div>' +
@@ -5610,7 +5626,7 @@
       '<video id="cam-v" playsinline muted autoplay hidden></video></div>';
   }
   function camButtons(stage) {
-    if (stage === 'ready') return '<p class="cam-hint">押すと' + CLIP_SEC + '秒撮ります。日時と今日の数字は自動で入ります</p><button class="cam-shoot" data-act="cam-shoot" aria-label="撮る"><span></span></button>';
+    if (stage === 'ready') return '<p class="cam-hint">' + (L.dayOfAt(jstStamp()) !== jstStamp().slice(0, 10) ? '夜中の4時までに撮った動画は、前の日（' + mdw(S.data.today) + '）の分になります。' : '') + '押すと' + CLIP_SEC + '秒撮ります。日時と今日の数字は自動で入ります</p><button class="cam-shoot" data-act="cam-shoot" aria-label="撮る"><span></span></button>';
     if (stage === 'rec') return '<p class="cam-hint">撮っています…</p><button class="cam-shoot on" disabled aria-label="撮っています"><span></span></button>';
     if (stage === 'paused') return '<button class="btn primary cam-resume" data-act="cam-resume">' + icon('cam') + 'カメラをつける</button>';
     if (stage === 'done') return '<div class="cam-actions"><button class="btn" data-act="cam-retake">撮り直す</button><button class="btn primary" data-act="cam-send">送る</button></div>';
@@ -5977,7 +5993,7 @@
   }
   function markLocal(item) {
     const m = me(); if (!m) return false;
-    const d = item.at.slice(0, 10), lid = 'local:' + item.at;
+    const d = L.dayOfAt(item.at), lid = 'local:' + item.at; // 2.31.0：夜中0〜3時台は前の日の分
     S.marked[item.at] = 1;
     const list = S.data.clips || (S.data.clips = []);
     const pend = list.some((c) => c.m === m.id && c.d === d && c.st === 'canceled');
@@ -6043,7 +6059,7 @@
   /** 送れたあとの画面（自分で送ったとき・Service Worker が送ったとき）
    *  stage：start（先に送った小さいデータが届いた＝「実施した」）／ video（動画も届いた） */
   function clipSentUI(item, r, stage) {
-    if (r.records) { replaceDay(item.at.slice(0, 10), r.records); setData(S.data); }
+    if (r.records) { replaceDay(L.dayOfAt(item.at), r.records); setData(S.data); }
     S.data.clips = (S.data.clips || []).filter((c) => c.id !== 'local:' + item.at); // 仮の行は、サーバーの行に置きかえる
     const list = S.data.clips;
     if (r.clip) {
@@ -6053,7 +6069,7 @@
       clipUpdated(r.clip);
     }
     if (r.clip && item.thumb) { S.clipThumb = S.clipThumb || {}; S.clipThumb[r.clip.id] = item.thumb; }
-    const day = item.at.slice(0, 10) === S.data.today ? '今日' : mdw(item.at.slice(0, 10));
+    const day = L.dayOfAt(item.at) === S.data.today ? '今日' : mdw(L.dayOfAt(item.at));
     if (stage === 'video') { if (!(CAM.meter && CAM.meter.at === item.at)) toast('動画も送り終わりました'); return; }
     // 「実施した」は押したときに画面で出してあるので、ここでは言わない（前に開いたときの動画を送り直したときだけ言う）
     if (r.again || S.marked[item.at]) return;
@@ -6371,13 +6387,13 @@
     const list = clipsNow('d:' + today, today, today);
     const own = me() ? (S.data.clips || []).filter((c) => c.m === me().id && c.d === today && c.st !== 'canceled') : [];
     const mine = own.some((c) => c.st === 'ok'), wait = !mine && own.length > 0;
-    const held = !mine && !wait && qList().some((x) => x.at.slice(0, 10) === today);
+    const held = !mine && !wait && qList().some((x) => L.dayOfAt(x.at) === today);
     // 送っている途中の自分の動画（仮の行）も先頭に出す
     const lst = Array.isArray(list) ? list : [];
     const strip = (S.data.clips || []).filter((c) => c.local && c.d === today && !lst.some((x) => x.id === c.id)).concat(lst);
     const q = can('anyStaff') && S.data.clipQueue ? '<a class="banner warn" href="#clips/queue">' + icon('alert') + '<span>確認が要る動画が' + S.data.clipQueue + '本あります</span></a>' : '';
     return q + '<section class="block home-clips"><div class="block-h"><h2>今日の動画</h2><a class="more" href="#clips">すべて見る</a></div>' +
-      (mePlayer() ? (mine ? '<p class="clip-done">' + icon('check') + '今日の1本は出しました' + (qList().some((x) => x.at.slice(0, 10) === today) ? '<small>' + (S.clipSending ? '<span class="spin"></span>動画を送っています…' : '動画はまだ送れていません') + '</small>' : '') + '</p>' : wait ? '<p class="clip-done wait">確認待ちです。幹部が確認すると「実施した」になります</p>' : held ? '<p class="clip-done wait">' + (S.clipSending ? '<span class="spin"></span>今日の1本を送っています…' : '今日の1本はまだ送れていません。電波のよい所で「送る」を押してください') + '</p>' : '<button class="btn primary wide cam-cta" data-act="cam-open">' + icon('cam') + '今日の1本を撮る（' + CLIP_SEC + '秒）</button>') : '') +
+      (mePlayer() ? (mine ? '<p class="clip-done">' + icon('check') + '今日の1本は出しました' + (qList().some((x) => L.dayOfAt(x.at) === today) ? '<small>' + (S.clipSending ? '<span class="spin"></span>動画を送っています…' : '動画はまだ送れていません') + '</small>' : '') + '</p>' : wait ? '<p class="clip-done wait">確認待ちです。幹部が確認すると「実施した」になります</p>' : held ? '<p class="clip-done wait">' + (S.clipSending ? '<span class="spin"></span>今日の1本を送っています…' : '今日の1本はまだ送れていません。電波のよい所で「送る」を押してください') + '</p>' : '<button class="btn primary wide cam-cta" data-act="cam-open">' + icon('cam') + '今日の1本を撮る（' + CLIP_SEC + '秒）</button>') : '') +
       homeWkCta(mine || wait || held) +
       (strip.length ? '<div class="clip-strip">' + strip.slice(0, 12).map((c) => clipCard(c)).join('') + '</div>' : Array.isArray(list) ? '<p class="empty small">まだだれも出していません。</p>' : '') + '</section>';
   }
@@ -7544,7 +7560,7 @@
   });
   // 表示に戻ったとき：本当に画面に出ているときだけ通信する（通知でロック画面が点いただけのときは何もしない：2.28.1）
   document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && S.data && S.data.loginAll && await onScreen()) syncQueueList().then(() => retryClips()); });
-  // 開いたまま0時（日本時間）をまたいだら読み直す（前の日が「今日」のままにならないように：B-007）。
+  // 開いたまま日付の切り替え（2.31.0 から朝4時）をまたいだら読み直す（前の日が「今日」のままにならないように：B-007）。
   // 入力の途中（シートを開いている・記録をつけている途中）なら読み直さずに知らせる。見ていないときは、戻ったときに下で読み直す
   async function midnightTick() {
     if (!S.data || S.loading || S.data.today === todaySrv() || document.visibilityState !== 'visible') return false;
@@ -7553,7 +7569,7 @@
     await loadState(); render(); return true;
   }
   (function armMidnight() {
-    const jst = nowSrv() + 9 * 3600000;
+    const jst = nowSrv() + (9 - L.DAY_START_H) * 3600000; // 朝4時の切り替えに合わせる（2.31.0）
     setTimeout(() => { armMidnight(); midnightTick(); }, 86400000 - (jst % 86400000) + 3000);
   })();
   if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {

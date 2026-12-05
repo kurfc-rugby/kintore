@@ -321,6 +321,19 @@ ok(api({ op: 'clipUpload', token: ISHI, mime: 'video/mp4', data: vid, thumb, rec
 ok(!gas.push.sent.some((x) => x.url === NEP), 'あとから動画がついても、通知は1回だけ');
 ok(api({ op: 'pushRegister', token: ISHI, sub: { endpoint: N3EP }, memberId: IS, kinds: [] }).ok, '（本人の「みんなの動画」をオフに戻す）');
 
+section('動画は1日1本（2.31.0）');
+{
+  const atx2 = jst(0.8);
+  r = api({ op: 'clipStart', token: ISHI, mime: 'video/mp4', thumb, recordedAt: atx2, code });
+  ok(r.error === 'too_many' && /1日1本/.test(r.message), 'その日にもう動画を出していたら、2本目は受け取らない：' + r.message);
+  ok(api({ op: 'clipUpload', token: ISHI, mime: 'video/mp4', data: vid, thumb, recordedAt: atx2, code }).error === 'too_many', '動画だけ送ってきても受け取らない');
+  ok(api({ op: 'clipDraft', token: ISHI, mime: 'video/mp4', data: vid, thumb, recordedAt: atx2, code }).error === 'too_many', '下書きも受け取らない');
+  ok(api({ op: 'clipStart', token: ISHI, mime: 'video/mp4', thumb, recordedAt: at3, code }).again, '同じ動画の送り直しは、今までどおり通る');
+  ok(!api({ op: 'state', token: ISHI }).clips.some((c) => c.at === atx2), '2本目は一覧に出ない');
+}
+// ここから先は、下書き・送り直しなどの仕組みを確かめるため、同じ人が同じ日に何本も出す（1日1本の決まりは最後の節で確かめる）
+gas.oneClipPerDay(false);
+
 { // 大きなサムネイル（9KBを超える）も、分けて置いておける
   const big = 'A'.repeat(30000), atb = jst(0.7);
   const rb = api({ op: 'clipStart', token: ISHI, mime: 'video/mp4', thumb: big, recordedAt: atb, code });
@@ -1271,6 +1284,70 @@ section('マックス測定（2.30.0）：本人と幹部が入れる。数値�
   ok(r.ok && !r.maxes.some((x) => x[0] === mid), '本人は自分の記録を消せる');
   ok(api({ op: 'saveMax', rows: [{ memberId: MO, date: today, sq: 100 }] }).error === 'auth', 'ログインしていないと入れられない');
   ok(api({ op: 'saveMax', token: AD, rows: [{ memberId: 'nope', date: today, sq: 100 }] }).error === 'forbidden' || api({ op: 'saveMax', token: AD, rows: [{ memberId: 'nope', date: today, sq: 100 }] }).error === 'not_found', '名簿にいない人は入れられない');
+}
+
+section('日付の切り替えは朝4時（2.31.0）');
+{
+  gas.oneClipPerDay(true);
+  const off0 = gas.clock.offset, T0 = gas.run('today_');
+  const setNow = (d, hm) => { gas.clock.offset = new Date(d + 'T' + hm + ':00+09:00').getTime() - Date.now(); gas.forget(); };
+  const cd = (d) => gas.run('withReq', (f) => f.clipCode_(d));
+  const tk = api({ op: 'login', memberId: id['石川 大地'], pin: 'ishi-pin-1' }).token;
+  const d = L.addDays(T0, 3), d1 = L.addDays(d, 1);
+  setNow(d1, '01:30');
+  ok(gas.run('today_') === d, '夜中1時半の「今日」は前の日（' + gas.run('today_') + '）');
+  ok(api({ op: 'ping' }).today === d, 'ping の today も前の日');
+  const a1 = jst(1);
+  ok(a1.slice(0, 10) === d1 && a1.slice(11, 13) === '01', '撮った時刻は ' + a1);
+  ok(api({ op: 'clipUpload', token: tk, mime: 'video/mp4', data: vid, thumb, recordedAt: a1, code: cd(d1) }).error === 'bad_code', '夜中は、前の日の「今日の数字」');
+  r = api({ op: 'clipUpload', token: tk, mime: 'video/mp4', data: vid, thumb, recordedAt: a1, code: cd(d) });
+  ok(r.ok && r.clip.d === d && r.recorded && r.records.some((x) => x[0] === id['石川 大地'] && x[1] === d && x[2] === 1), '夜中1時半に撮った動画は前の日の分（' + (r.clip && r.clip.d) + '）で「実施した」');
+  const nightId = r.clip && r.clip.id;
+  r = api({ op: 'clipStart', token: tk, mime: 'video/mp4', thumb, recordedAt: jst(0.5), code: cd(d) });
+  ok(r.error === 'too_many' && r.message.indexOf((+d.slice(5, 7)) + '/' + (+d.slice(8, 10)) + 'の動画') === 0, '夜中にもう1本は出せない：' + r.message);
+  ok(api({ op: 'clipUpload', token: tk, mime: 'video/mp4', data: vid, thumb, recordedAt: a1, code: cd(d) }).again, '同じ動画の送り直しは通る');
+  // 取り消された日は撮り直せる（確認待ち）
+  ok(api({ op: 'clipCancel', token: MG, id: nightId, reason: 'テスト' }).ok, '幹部が取り消す');
+  r = api({ op: 'clipStart', token: tk, mime: 'video/mp4', thumb, recordedAt: jst(0.2), code: cd(d) });
+  ok(r.ok && r.pending && r.clip.st === 'pending', '取り消された日は撮り直せる（確認待ち）');
+  ok(api({ op: 'clipStart', token: tk, mime: 'video/mp4', thumb, recordedAt: jst(0.1), code: cd(d) }).error === 'too_many', '撮り直しの確認待ちがあれば、それ以上は出せない');
+  // 朝4時を過ぎたら次の日
+  setNow(d1, '04:05');
+  ok(gas.run('today_') === d1, '朝4時5分の「今日」はその日');
+  r = api({ op: 'clipUpload', token: tk, mime: 'video/mp4', data: vid, thumb, recordedAt: jst(1), code: cd(d1) });
+  ok(r.ok && r.clip.d === d1 && r.clip.st === 'ok', '4時を過ぎて撮った動画はその日の分（前の日に出していても出せる）');
+
+  // 特例：前に夜中に撮って、その日の分になっていた動画を、前の日に付け替える
+  const sh = gas.sheet('動画'), H = sh.data[0], iAt = H.indexOf('撮影日時'), iId = H.indexOf('動画ID');
+  const setAt = (cid, at) => { sh.data.find((row) => row[iId] === cid)[iAt] = at; gas.forget(); };
+  const recOf = (mid, dd) => api({ op: 'state', token: MG }).records.find((x) => x[0] === mid && x[1] === dd);
+  // ① その日に動画が1本だけ（稲田さんの形）：もとの日の「実施した」は外れる
+  const e = L.addDays(d, 5), e1 = L.addDays(e, 1);
+  setNow(e1, '12:00');
+  const r1 = api({ op: 'clipUpload', token: tk, mime: 'video/mp4', data: vid, thumb, recordedAt: jst(1), code: cd(e1) });
+  setAt(r1.clip.id, e1 + ' 01:10:00');
+  // ② その日にほかの動画もある（寺原さんの形）：もとの日の「実施した」は残る
+  const f = L.addDays(e, 3), f1 = L.addDays(f, 1);
+  setNow(f1, '18:00');
+  const MOt = api({ op: 'login', memberId: id['森 健太'], pin: 'mori-pin-1' }).token, MOid = id['森 健太'];
+  const r2 = api({ op: 'clipUpload', token: MOt, mime: 'video/mp4', data: vid, thumb, recordedAt: jst(1), code: cd(f1) });
+  gas.oneClipPerDay(false);
+  const r3 = api({ op: 'clipUpload', token: MOt, mime: 'video/mp4', data: vid, thumb, recordedAt: jst(2), code: cd(f1) });
+  gas.oneClipPerDay(true);
+  setAt(r3.clip.id, f1 + ' 01:05:00');
+  ok(r1.ok && r2.ok && r3.ok && recOf(IS, e1) && recOf(MOid, f1) && !recOf(IS, e) && !recOf(MOid, f), '（付け替える前の形を作る）');
+  const dry = gas.run('fixNightClipsDry');
+  ok(dry.moved.length === 2 && dry.moved.some((x) => x.indexOf(e1 + ' → ' + e) >= 0 && /実施したを外す/.test(x)) && dry.moved.some((x) => x.indexOf(f1 + ' → ' + f) >= 0 && /ほかの動画/.test(x)), '試しに動かすと、付け替える2本と、もとの日の扱いが分かる：' + JSON.stringify(dry.moved));
+  ok(api({ op: 'clips', token: MG }).clips.find((c) => c.id === r1.clip.id).d === e1, '試しでは書きかえない');
+  const run = gas.run('fixNightClipsRun');
+  ok(run.moved.length === 2, '本番で動かすと2本付け替える');
+  const cl = api({ op: 'clips', token: MG }).clips;
+  ok(cl.find((c) => c.id === r1.clip.id).d === e && cl.find((c) => c.id === r3.clip.id).d === f && cl.find((c) => c.id === r2.clip.id).d === f1, '動画の日付が前の日になる（18時の動画はそのまま）');
+  ok(recOf(IS, e) && recOf(IS, e)[2] === 1 && !recOf(IS, e1), '①：前の日に「実施した」、もとの日の「実施した」は外れる');
+  ok(recOf(MOid, f) && recOf(MOid, f)[2] === 1 && recOf(MOid, f1) && recOf(MOid, f1)[2] === 1, '②：前の日に「実施した」、もとの日はほかの動画で「実施した」のまま');
+  ok(gas.sheet('操作履歴').data.some((row) => row.join('|').indexOf('夜中の動画を前の日に付け替え（特例）') >= 0), '操作履歴に残る');
+  ok(!gas.run('fixNightClipsDry').moved.length, 'もう一度動かしても、何も変わらない');
+  gas.clock.offset = off0; gas.forget();
 }
 
 section('シートのキャッシュ');
