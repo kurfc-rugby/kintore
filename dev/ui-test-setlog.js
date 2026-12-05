@@ -834,7 +834,10 @@ async function guideOverflow(pg) {
     ok(await set(0, 0).locator('.wk-rm').innerText() === '90.0', '打つとすぐ、そのセットの推定1RM が出る（80kg×5回→90.0）');
     await set(0, 0).locator('input[name="r"]').blur(); await P.waitForTimeout(150);
     let cv = await cardVals();
-    ok(cv.length === 1 && cv[0].length === 4 && cv[0].slice(1).every((x) => x === '80/5/90.0'), '1セット目に入れると、下の空いている2つにも同じ重さ・回数が入る（' + JSON.stringify(cv) + '）');
+    ok(cv.length === 1 && cv[0].length === 4 && cv[0][1] === '80/5/90.0' && cv[0][2] === '//—' && cv[0][3] === '//—', '1セット目に入れても、下のセットには写らない（2.30.0）（' + JSON.stringify(cv) + '）');
+    const fillSet = async (i, j, w, r) => { if (w !== null) await set(i, j).locator('input[name="w"]').fill(w); if (r !== null) await set(i, j).locator('input[name="r"]').fill(r); };
+    await fillSet(0, 1, '80', '5'); await fillSet(0, 2, '80', '5');
+    cv = await cardVals();
     await card(0).locator('[data-act="wk-set-add"]').click(); await P.waitForTimeout(120);
     cv = await cardVals();
     const addT = await card(0).locator('[data-act="wk-set-add"]').innerText();
@@ -846,7 +849,7 @@ async function guideOverflow(pg) {
     ok(await P.locator('.sheet .wk-ex').count() === 2 && await set(0, 2).locator('input[name="w"]').inputValue() === '80', '「種目を足す」でカードが増える（入れかけの分は消えない）');
     await card(1).locator('input[name="n"]').fill('懸垂');
     await set(1, 0).locator('input[name="r"]').fill('10');
-    await set(1, 0).locator('input[name="r"]').blur(); await P.waitForTimeout(150);
+    await fillSet(1, 1, null, '10'); await fillSet(1, 2, null, '10');
     ok(await set(1, 0).locator('.wk-rm').innerText() === '—', '重さのないセットは推定1RM を出さない');
     await P.fill('.sheet textarea[name="note"]', 'ベンチが軽い');
     // 入れかけの下書き：閉じても、開き直すと戻る（2.28.1。2.29.0 はカードとセットのまま）
@@ -860,15 +863,13 @@ async function guideOverflow(pg) {
     await set(0, 3).locator('input[name="w"]').fill('85');
     await set(0, 3).locator('input[name="r"]').fill('2');
     ok(await set(0, 3).locator('.wk-rm').innerText() === '89.3', '重さを変えたセットにも推定1RM（85kg×2回→89.3）');
-    // 3つ目の種目：足したカードも空のセット3つ。1セット目に数を入れると、下の空いているセットにも入る
+    // 3つ目の種目：足したカードも空のセット3つ
     await P.click('.sheet [data-act="wk-add"]'); await P.waitForTimeout(150);
     ok(await card(2).locator('.wk-set').count() === 3, '「種目を足す」で足したカードも、空のセットが3つ（2.30.0）');
     await card(2).locator('input[name="n"]').fill('スクワット');
-    await set(2, 0).locator('input[name="w"]').fill('100');
-    await set(2, 0).locator('input[name="r"]').fill('5');
-    await set(2, 0).locator('input[name="r"]').blur(); await P.waitForTimeout(150);
+    await fillSet(2, 0, '100', '5'); await fillSet(2, 1, '100', '5'); await fillSet(2, 2, '100', '5');
     cv = await cardVals();
-    ok(JSON.stringify(cv[2]) === JSON.stringify(['スクワット', '100/5/112.5', '100/5/112.5', '100/5/112.5']), '重さ・回数を入れ終えると、その下の空いているセットにも同じ数が入る（' + JSON.stringify(cv[2]) + '）');
+    ok(JSON.stringify(cv[2]) === JSON.stringify(['スクワット', '100/5/112.5', '100/5/112.5', '100/5/112.5']), '足したカードにも、セットごとに入れられる（' + JSON.stringify(cv[2]) + '）');
     // 並べ替え（↑↓）
     ok(await card(0).locator('[data-act="wk-ex-up"]').isDisabled() && await card(2).locator('[data-act="wk-ex-down"]').isDisabled(), 'いちばん上の↑と、いちばん下の↓は押せない');
     await card(0).locator('[data-act="wk-ex-down"]').click(); await P.waitForTimeout(150);
@@ -908,7 +909,8 @@ async function guideOverflow(pg) {
     await card(0).locator('input[name="n"]').fill('ベンチプレス');
     await set(0, 0).locator('input[name="w"]').fill('75');
     await set(0, 0).locator('input[name="r"]').fill('8');
-    await set(0, 0).locator('input[name="r"]').blur(); await P.waitForTimeout(150);
+    await set(0, 1).locator('input[name="w"]').fill('75'); await set(0, 1).locator('input[name="r"]').fill('8');
+    await set(0, 2).locator('input[name="w"]').fill('75'); await set(0, 2).locator('input[name="r"]').fill('8');
     await P.click('form[data-form="workout"] button[type="submit"]'); await P.waitForTimeout(1500);
     ok(await P.locator('.sheet .wk-cele').count() === 0, '前の日に入れた分は、あとの日のベストより軽いので「自己ベスト更新」は出ない');
     await P.click('.sheet .xbtn').catch(() => {}); await P.waitForTimeout(200);

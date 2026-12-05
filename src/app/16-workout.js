@@ -210,20 +210,7 @@
   function wkDraftDrop(d) { const o = wkDraftAll(), k = wkDraftKey(d); if (o[k]) { delete o[k]; store.set('wkDraft', o); } }
   const wkSig = (ex, note) => JSON.stringify([wkFromEx(ex).map((it) => [it.n || '', wkNum(it.w), wkNum(it.r), wkNum(it.s)]), String(note || '').trim()]);
   let wkDraftTimer = 0;
-  // 重さか回数を入れ終えたら、その種目の下のセットで空いているところに同じ数を入れる（メニューから入れて重さが空のときに、1回で済むように）
-  document.addEventListener('change', (ev) => {
-    const el = ev.target;
-    if (!WK || !el || !el.closest || !el.closest('form[data-form="workout"]') || (el.name !== 'w' && el.name !== 'r') || String(el.value).trim() === '') return;
-    const row = el.closest('.wk-set'), card = el.closest('.wk-ex');
-    if (!row || !card) return;
-    let after = false, n = 0;
-    card.querySelectorAll('.wk-set').forEach((r) => {
-      if (r === row) { after = true; return; }
-      const x = after && r.querySelector('input[name="' + el.name + '"]');
-      if (x && String(x.value).trim() === '') { x.value = el.value; n++; }
-    });
-    if (n) { wkLive(); wkRead(); wkDraftSave(); }
-  });
+  // 2.30.0：1セット目に入れた数を下のセットに写すのはやめた（セットごとに自分で入れる）
   document.addEventListener('input', (ev) => {
     if (!WK || !ev.target || !ev.target.closest || !ev.target.closest('form[data-form="workout"]')) return;
     wkLive(); // セットごとの推定1RMと、その日の合計をすぐ直す
@@ -352,7 +339,7 @@
       '<ul class="wk-exs">' + WK.ex.map((c, ci) => wkCardHtml(c, ci, WK.ex.length)).join('') + '</ul>' +
       '<button type="button" class="btn small wk-add" data-act="wk-add"' + (WK.ex.length >= WK_MAX_EX || sc >= WK_MAX ? ' disabled' : '') + '>' + icon('plus') + '種目を足す</button>' +
       '<label>メモ（任意）<textarea name="note" rows="2" maxlength="300" placeholder="例：ベンチが軽く感じた／肩に違和感">' + esc(WK.note || '') + '</textarea></label>' +
-      '<p class="hint">重さ・回数は、わかるところだけで大丈夫です。重さや回数を入れると、その下の空いているセットにも同じ数が入ります。空いているセットのうすい数字は前回の分です（そのまま入れるときは「前回と同じを入れる」）。推定1RM は「重さ×(1＋回数÷40)」です。見られるのは自分と幹部（管理者・マネージャー・主将・副主将）だけです。</p>' +
+      '<p class="hint">重さ・回数は、わかるところだけで大丈夫です。空いているセットは保存しません（3つのうち2セットだけ入れれば2セット）。空いているセットのうすい数字は前回の分です（そのまま入れるときは「前回と同じを入れる」）。推定1RM は「重さ×(1＋回数÷40)」です。見られるのは自分と幹部（管理者・マネージャー・主将・副主将）だけです。</p>' +
       '<p class="form-err" role="alert" hidden></p>' +
       '<div class="actions">' + (WK.had ? '<button type="button" class="btn danger" data-act="wk-clear">この日の分を消す</button>' : '<button type="button" class="btn" data-act="sheet-close">やめる</button>') +
       '<button class="btn primary" type="submit">保存</button></div></form>';
