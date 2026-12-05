@@ -307,6 +307,7 @@
       if (ws < from) continue; // 月の初めの週は、月曜が前の月なら前の月に入れる
       var we = addDays(ws, 6);
       if (!inRosterRange(m, ws, we)) continue;
+      if (m.left && m.left <= we) continue; // 2.30.2：週の途中で退部した週は数えない（まだの人・達成率に入れない）
       if (idx.goalFrom && ws < idx.goalFrom) continue; // 集計を始める前の週は数えない
       if (!m.start && m.start0 && we < m.start0) continue; // 開始日が空の人：部で最初に記録した日より前の週は数えない（D-001）
       var c = weekCount(idx, m, ws), n = weekNeed(idx, m, ws, goal);

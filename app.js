@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.30.1';
+  const VERSION = '2.30.2-t1';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -1441,7 +1441,8 @@
   function sortMembers(list) {
     const ord = {};
     positions().forEach((p, i) => { ord[p.code] = i; });
-    return list.slice().sort((a, b) => ((a.group === 'BK') - (b.group === 'BK')) || ((ord[a.position] ?? 99) - (ord[b.position] ?? 99)) || (a.sort - b.sort) || (a.name < b.name ? -1 : 1));
+    // 2.30.2：退部した人（在籍が外れた人）は、現役の人より下にまとめる
+    return list.slice().sort((a, b) => ((a.active === false) - (b.active === false)) || ((a.group === 'BK') - (b.group === 'BK')) || ((ord[a.position] ?? 99) - (ord[b.position] ?? 99)) || (a.sort - b.sort) || (a.name < b.name ? -1 : 1));
   }
   function vCal() {
     const d = S.data, p = curPeriod(), today = d.today;

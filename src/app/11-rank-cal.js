@@ -56,7 +56,8 @@
   function sortMembers(list) {
     const ord = {};
     positions().forEach((p, i) => { ord[p.code] = i; });
-    return list.slice().sort((a, b) => ((a.group === 'BK') - (b.group === 'BK')) || ((ord[a.position] ?? 99) - (ord[b.position] ?? 99)) || (a.sort - b.sort) || (a.name < b.name ? -1 : 1));
+    // 2.30.2：退部した人（在籍が外れた人）は、現役の人より下にまとめる
+    return list.slice().sort((a, b) => ((a.active === false) - (b.active === false)) || ((a.group === 'BK') - (b.group === 'BK')) || ((ord[a.position] ?? 99) - (ord[b.position] ?? 99)) || (a.sort - b.sort) || (a.name < b.name ? -1 : 1));
   }
   function vCal() {
     const d = S.data, p = curPeriod(), today = d.today;
