@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.31.0-t1';
+  const VERSION = '2.31.0-t2';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -4852,9 +4852,10 @@
   // who：'player'＝選手だけ・'staff'＝幹部だけ・'all'＝全員（見るだけの人を除く）
   const NEWS_REV = 4;
   const NEWS = [
-    { rev: 4, date: '2026-12', title: '動画は1日1本・日付は朝4時で切り替わります', items: [
+    { rev: 4, date: '2026-12', title: '動画は1日1本に・種目一覧が新しくなりました', items: [
       { who: 'player', i: 'cam', t: '夜中の動画は前の日の分', p: '1日の切り替えを<b>朝4時</b>にしました。夜0時をまわってから4時までに撮った動画は、<b>前の日の分</b>になります（夜の筋トレが0時をまたいでも、その日の1回です）。撮影画面にも「○/○の分」と出ます。' },
-      { who: 'player', i: 'check', t: '動画は1日1本', p: '「実施した」は1日1回なので、動画も<b>1日1本</b>だけ出せます。幹部に取り消された日は、今までどおり撮り直せます。' }
+      { who: 'player', i: 'check', t: '動画は1日1本', p: '「実施した」は1日1回なので、動画も<b>1日1本</b>だけ出せます。幹部に取り消された日は、今までどおり撮り直せます。' },
+      { who: 'all', i: 'menu', t: '種目一覧', p: 'ホームのいちばん下の<b>「種目一覧」</b>で、約970種目を<b>部位・器具で絞ったり</b>、<b>名前順・メニューによく出る順・自分がよくやる順</b>に並べたりできます。種目を押すと、<b>効く筋肉の図</b>・やり方・ポイント・気をつけること・自分の記録・「YouTube で見る」が出ます。', go: ['#exlist', '種目一覧を開く'] }
     ] },
     { rev: 3, date: '2026-12', title: 'マックス測定と、種目の「効く筋肉」の図が入りました', items: [
       { who: 'all', i: 'crown', t: 'マックス測定とランキング', p: 'ベンチプレス・スクワット・デッドリフトのマックスを、自分のページの「<b>MAX・体重</b>」から入れられます（幹部は全員分をまとめて入れられます）。「ランキング」の「<b>マックス</b>」で、種目ごと・合計の順位が見られます（全体・FW・BK）。' },
@@ -4880,19 +4881,25 @@
     const m = me();
     if (!loginAll() || !m || m.perm === 'guest' || m.mustChange || TOUR || SETUP || gated() || $('#guide-root').innerHTML || $('#sheet-root').innerHTML) return false;
     if (!+store.get('guided', 0)) return false; // はじめて使う人には出さない（紹介を閉じたときに見たことにする）
-    if ((+store.get('newsSeen', 0) || 0) >= NEWS_REV) return false;
-    const n = NEWS.find((x) => x.rev > (+store.get('newsSeen', 0) || 0) && newsItems(x).length);
-    if (!n) { store.set('newsSeen', NEWS_REV); return false; }
-    openNews(n);
+    const seen = +store.get('newsSeen', 0) || 0;
+    if (seen >= NEWS_REV) return false;
+    // まだ見ていない回を、まとめて1枚で出す（2.31.0。前は いちばん新しい回だけで、間の回を見ないままになっていた）
+    const list = NEWS.filter((x) => x.rev > seen && newsItems(x).length);
+    if (!list.length) { store.set('newsSeen', NEWS_REV); return false; }
+    openNews(list);
     return true;
   }
+  const newsMonth = (n) => esc(n.date.replace('-', '年').replace(/^(\d+年)0?/, '$1')) + '月';
+  const newsList = (items) => '<ul class="news-l">' + items.map((x) => '<li><span class="news-ic" aria-hidden="true">' + icon(x.i) + '</span><div><b>' + esc(x.t) + '</b><p>' + x.p + '</p>' +
+    (x.go ? '<button class="btn small news-go" data-act="news-go" data-v="' + esc(x.go[0]) + '">' + icon('next') + esc(x.go[1]) + '</button>' : '') + '</div></li>').join('') + '</ul>';
+  /** n：1回分、または まだ見ていない回の並び（新しい順） */
   function openNews(n) {
-    n = n || newsLatest() || NEWS[0];
-    const items = newsItems(n);
+    const list = Array.isArray(n) ? n : [n || newsLatest() || NEWS[0]];
+    const one = list.length === 1, n0 = list[0];
     $('#guide-root').innerHTML = '<div class="guide-bg"></div><section class="guide news" role="dialog" aria-modal="true" aria-label="新しくなったこと">' +
-      '<div class="guide-i" aria-hidden="true">' + icon('star') + '</div><h2>' + esc(n.title) + '</h2>' +
-      '<p class="news-v">アプリが新しくなりました（' + esc(n.date.replace('-', '年').replace(/^(\d+年)0?/, '$1')) + '月）</p>' +
-      '<ul class="news-l">' + items.map((x) => '<li><span class="news-ic" aria-hidden="true">' + icon(x.i) + '</span><div><b>' + esc(x.t) + '</b><p>' + x.p + '</p></div></li>').join('') + '</ul>' +
+      '<div class="guide-i" aria-hidden="true">' + icon('star') + '</div><h2>' + (one ? esc(n0.title) : 'アプリが新しくなりました（' + list.length + '回分）') + '</h2>' +
+      (one ? '<p class="news-v">アプリが新しくなりました（' + newsMonth(n0) + '）</p>' + newsList(newsItems(n0))
+        : '<p class="news-v">前に開いてから、' + list.length + '回新しくなりました</p>' + list.map((x) => '<h3 class="news-h">' + esc(x.title) + '<small>' + newsMonth(x) + '</small></h3>' + newsList(newsItems(x))).join('')) +
       '<div class="actions"><button class="btn primary" data-act="news-close" autofocus>わかりました</button></div>' +
       '<p class="guide-n">あとからでも「設定」→「新しくなったこと」で見られます</p></section>';
     document.body.classList.add('sheet-open');
@@ -6740,6 +6747,7 @@
     'setup-prev': () => setupGo(-1),
     'icon-ask-later': () => clearGuideRoot(),
     'news-open': () => openNews(),
+    'news-go': (el) => { clearGuideRoot(); location.hash = el.dataset.v; }, // 「新しくなったこと」から、その画面へ（2.31.0）
     'news-close': () => { clearGuideRoot(); setTimeout(() => { if (!maybeIconAsk()) maybeRoleTour(); }, 400); },
     'icon-ask-go': () => { clearGuideRoot(); openIconEditor(); },
     'tour-next': () => { if (TOUR) tourGo(TOUR.i + 1, 1); },

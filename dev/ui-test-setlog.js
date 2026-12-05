@@ -1205,12 +1205,12 @@ async function guideOverflow(pg) {
     await pl.c.close(); await ad.c.close(); await ot.c.close();
   }
 
-  console.log('■ 新しくなったこと（2.28.1〜2.31.0）：前から使っている人に1回だけ');
+  console.log('■ 新しくなったこと（2.28.1〜2.31.0）：前から使っている人に1回だけ。見ていない回はまとめて');
   {
-    const ctxNews = async (who, pin) => {
+    const ctxNews = async (who, pin, seen) => {
       const c = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
       await c.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
-      await c.addInitScript(() => { localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); });
+      await c.addInitScript((sn) => { if (!sessionStorage.getItem('nx')) { sessionStorage.setItem('nx', '1'); localStorage.setItem('kintoreTest.newsSeen', String(sn)); } localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); }, seen);
       const p = await c.newPage(); p.on('pageerror', (e) => errors.push(e.message));
       await p.goto(BASE); await p.waitForSelector('.login-gate');
       await pick(p, who); await p.fill('form[data-form="mlogin"] input[name="pin"]', pin);
@@ -1218,26 +1218,30 @@ async function guideOverflow(pg) {
       await p.waitForSelector('.guide.news', { timeout: 6000 }).catch(() => {});
       return { c, p };
     };
-    const pl = await ctxNews('森 健太', 'mori-pin-1');
+    // 前回（2.30.0）より前から見ていない選手：2.31.0 と 2.30.0 の2回分が1枚に出る
+    const pl = await ctxNews('森 健太', 'mori-pin-1', 2);
     const nt = await pl.p.locator('.guide.news').innerText().catch(() => '');
-    ok(/新しくなりました/.test(nt) && /動画は1日1本・日付は朝4時で切り替わります/.test(nt) && /夜中の動画は前の日の分/.test(nt) && /朝4時/.test(nt) && !/マックス測定とランキング/.test(nt) && await pl.p.locator('.news-l li').count() === 2 && await pl.p.locator('.guide.news .btn').count() === 1,
-      '前から使っている選手には、いちばん新しい「新しくなったこと」（2.31.0：1日1本・朝4時）が1回出る（' + nt.replace(/\s+/g, ' ').slice(0, 80) + '）');
+    ok(/2回分/.test(nt) && await pl.p.locator('.guide.news .news-h').count() === 2 && /動画は1日1本に・種目一覧が新しくなりました/.test(nt) && /マックス測定と、種目の「効く筋肉」の図が入りました/.test(nt) && !/1セットずつ記録/.test(nt),
+      '見ていない回が2つある選手には、2回分をまとめて1枚で出す（新しい順・見た回は出さない）（' + nt.replace(/\s+/g, ' ').slice(0, 90) + '）');
+    ok(/夜中の動画は前の日の分/.test(nt) && /朝4時/.test(nt) && /動画は1日1本/.test(nt) && /種目一覧/.test(nt) && /部位・器具で絞ったり/.test(nt) && /マックス測定とランキング/.test(nt) && await pl.p.locator('.guide.news .news-l li').count() === 5, '中身：2.31.0 の3つ（夜中・1日1本・種目一覧）と 2.30.0 の2つ');
+    ok(await pl.p.locator('.guide.news [data-act="news-go"]').count() === 1 && /種目一覧を開く/.test(await pl.p.locator('.guide.news [data-act="news-go"]').innerText()), '種目一覧の項目に「種目一覧を開く」');
     await shot(pl.p, '45-news-player');
-    await pl.p.click('.guide.news [data-act="news-close"]'); await pl.p.waitForTimeout(300);
-    ok(await pl.p.locator('.guide.news').count() === 0, '「わかりました」で閉じる');
+    await pl.p.click('.guide.news [data-act="news-go"]'); await pl.p.waitForTimeout(600);
+    ok(await pl.p.locator('.guide.news').count() === 0 && /#exlist/.test(pl.p.url()) && /種目一覧/.test(await pl.p.locator('#main').innerText().catch(() => '')), '「種目一覧を開く」で、閉じて種目一覧へ');
     await pl.p.reload(); await pl.p.waitForSelector('#main'); await pl.p.waitForTimeout(2500);
     ok(await pl.p.locator('.guide.news').count() === 0, '1回見たら、開き直しても出ない');
     await pl.p.evaluate(() => { location.hash = '#settings'; }); await pl.p.waitForTimeout(500);
+    ok(/動画は1日1本に・種目一覧が新しくなりました/.test(await pl.p.locator('[data-act="news-open"]').innerText().catch(() => '')), '「設定」→「新しくなったこと」の題は、いちばん新しい回');
     await pl.p.click('[data-act="news-open"]'); await pl.p.waitForSelector('.guide.news');
-    ok(await pl.p.locator('.news-l li').count() === 2, '「設定」→「新しくなったこと」で、もう一度見られる');
+    ok(await pl.p.locator('.news-l li').count() === 3 && await pl.p.locator('.guide.news .news-h').count() === 0, '「設定」→「新しくなったこと」で、いちばん新しい回をもう一度見られる（3つ）');
     await pl.p.click('.guide.news [data-act="news-close"]'); await pl.p.waitForTimeout(300);
-    const mg = await ctxNews('マネ 花子', 'test-mgr-01');
+    ok(await pl.p.locator('.guide.news').count() === 0, '「わかりました」で閉じる');
+    // 前回まで見ているマネージャー：2.31.0 のうち、全員向けの「種目一覧」だけが出る
+    const mg = await ctxNews('マネ 花子', 'test-mgr-01', 3);
     await mg.p.waitForTimeout(1500);
     const mt = await mg.p.locator('.guide.news').innerText().catch(() => '');
-    ok(/効く筋肉の図/.test(mt) && await mg.p.locator('.news-l li').count() === 2, 'マネージャー（選手でない幹部）には、選手だけ向けの 2.31.0 ではなく、全員向けの前の回が出る（' + mt.replace(/\s+/g, ' ').slice(0, 80) + '）');
+    ok(/動画は1日1本に・種目一覧が新しくなりました/.test(mt) && /種目一覧/.test(mt) && !/夜中の動画/.test(mt) && await mg.p.locator('.news-l li').count() === 1 && await mg.p.locator('.guide.news .news-h').count() === 0, 'マネージャー（選手でない幹部）には、2.31.0 のうち全員向けの「種目一覧」だけ（' + mt.replace(/\s+/g, ' ').slice(0, 80) + '）');
     await mg.p.click('.guide.news [data-act="news-close"]'); await mg.p.waitForTimeout(300);
-    await mg.p.evaluate(() => { location.hash = '#settings'; }); await mg.p.waitForTimeout(500);
-    ok(/マックス測定と、種目の「効く筋肉」の図が入りました/.test(await mg.p.locator('[data-act="news-open"]').innerText().catch(() => '')), 'マネージャーの「設定」にも「新しくなったこと」（題は、マネージャーに中身がある 2.30.0 のもの）');
     await pl.c.close(); await mg.c.close();
   }
 
