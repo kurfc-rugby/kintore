@@ -734,23 +734,28 @@
       '<p class="hint">' + (on ? '届くもの' : 'オンにすると届くもの') + '：' + kinds.map((k) => k[1]).join('・') + '。いらないものは「設定」→「通知」で外せます。' + (kinds.some((k) => k[0] === 'clipnew') ? '<b>みんなの動画</b>は、だれかが出すたびに届くので数が多くなります。多いと感じたら、これだけ外してください。' : '') + '</p>';
   }
   /** もう登録している人で、アイコンがまだの人に1回だけ聞く（この端末で1回） */
-  // ---------- 新しくなったこと（2.28.1）：本番に新しい機能を出したとき、前から使っている人に1回だけ知らせる ----------
+  // ---------- アップデート情報（2.28.1。2.31.0 で「新しくなったこと」から名前を変えた）：本番に新しい機能を出したとき、前から使っている人に1回だけ知らせる ----------
   // 新しい機能を出すたびに NEWS の先頭に1つ足して NEWS_REV を上げる。はじめて使う人（紹介を見る人）には出さない
   // who：'player'＝選手だけ・'staff'＝幹部だけ・'all'＝全員（見るだけの人を除く）
-  const NEWS_REV = 3;
+  const NEWS_REV = 4;
   const NEWS = [
-    { rev: 3, date: '2026-12', title: 'マックス測定と、種目の「効く筋肉」の図が入りました', items: [
+    { rev: 4, ver: '2.31.0', date: '2026-12', title: '動画は1日1本に・種目一覧のご案内', items: [
+      { who: 'player', i: 'check', t: '動画は1日1本', p: '<b>動画は1日1本だけ</b>出せます（「実施した」は1日1回なので）。出したあとに「撮る」を押しても、カメラは開きません。幹部に動画を取り消された日だけは、撮り直せます。' },
+      { who: 'player', i: 'cal', t: '夜中（0時〜4時）の動画は前の日の分', p: '夜0時〜朝4時に撮った動画は、<b>前の日の分</b>になります。夜の筋トレが0時をまたいでも、その日の1回として数えます。撮る画面の上にも「12/5の分」のように出ます。' },
+      { who: 'all', i: 'menu', t: '種目一覧で種目を探せます', p: 'ホームのいちばん下にあります。約970種目を、部位や器具で絞ったり、<b>自分がよくやる順</b>に並べたりできます。種目を押すと、<b>効く筋肉の図</b>ややり方が見られます。', go: ['#exlist', '種目一覧を開く'] }
+    ] },
+    { rev: 3, ver: '2.30.0', date: '2026-12', title: 'マックス測定と、種目の「効く筋肉」の図が入りました', items: [
       { who: 'all', i: 'crown', t: 'マックス測定とランキング', p: 'ベンチプレス・スクワット・デッドリフトのマックスを、自分のページの「<b>MAX・体重</b>」から入れられます（幹部は全員分をまとめて入れられます）。「ランキング」の「<b>マックス</b>」で、種目ごと・合計の順位が見られます（全体・FW・BK）。' },
       { who: 'all', i: 'menu', t: '効く筋肉の図・やり方・気をつけること', p: '辞典の約970種目すべてに、<b>効く筋肉の図</b>（メインは赤・サブはうすい赤）と、部で書いた<b>やり方・ポイント・気をつけること</b>が付きました。「種目一覧」や記録の種目名から開けます。' }
     ] },
-    { rev: 2, date: '2026-12', title: 'やったメニューと種目辞典が新しくなりました', items: [
+    { rev: 2, ver: '2.29.0', date: '2026-12', title: 'やったメニューと種目辞典が新しくなりました', items: [
       { who: 'player', i: 'check', t: '1セットずつ記録・前回の数字・推定1RM', p: 'やったメニューは<b>1セットずつ</b>重さと回数を入れられます。<b>前回の数字</b>がうすく出て、「前回と同じを入れる」でまとめて入ります。<b>推定1RM</b>・合計・総負荷量も出ます。' },
       { who: 'player', i: 'rank', t: '重さの目安', p: 'ベンチプレス・スクワット・デッドリフトなどは、体重から<b>基本・目標・上級</b>の目安（ExRx の基準）が出ます。' },
       { who: 'player', i: 'cal', t: '部位ごとのセット数', p: '自分のページで、<b>この7日</b>に胸・背中・脚などを何セットやったかが見られます。' },
       { who: 'all', i: 'menu', t: '種目辞典と「種目一覧」', p: '記録の種目は約970種目の<b>辞典から選べます</b>（「ベンチ」「RDL」などの略し方でも出ます）。ホームのいちばん下の<b>「種目一覧」</b>で、部位・器具で絞ったり、自分がよくやる順に並べたりできます。' },
       { who: 'staff', i: 'users', t: '目安に届いた人・辞典にない種目', p: 'ホームに<b>「目安に届いた人」</b>が出ます。メニューの「種目の動画」に、記録に出てくる<b>辞典にない種目</b>が出て、新しい種目として登録するか「別の書き方」にできます。' }
     ] },
-    { rev: 1, date: '2026-12', title: 'やったメニューを残せるようになりました', items: [
+    { rev: 1, ver: '2.28.1', date: '2026-12', title: 'やったメニューを残せるようになりました', items: [
       { who: 'player', i: 'plus', t: 'やったメニューを残せます（任意）', p: '今日の動画を出したあと、ホームに<b>「今日やったメニューも記録しますか？」</b>が出ます。種目・重さ・回数・セットを入れられます。入れなくても「実施した」は動画で付きます。見られるのは<b>自分と幹部だけ</b>です。' }
     ] }
   ];
@@ -758,34 +763,41 @@
     const m = me(), pl = !!mePlayer(), st = !!(m && m.perm !== 'guest' && can('anyStaff'));
     return n.items.filter((x) => x.who === 'all' ? !!(m && m.perm !== 'guest') : x.who === 'player' ? pl : st);
   }
-  /** 前から使っている人に、まだ見ていない「新しくなったこと」を出す。出したら true */
+  /** 前から使っている人に、まだ見ていない「アップデート情報」を出す。出したら true */
   function maybeNews() {
     const m = me();
     if (!loginAll() || !m || m.perm === 'guest' || m.mustChange || TOUR || SETUP || gated() || $('#guide-root').innerHTML || $('#sheet-root').innerHTML) return false;
     if (!+store.get('guided', 0)) return false; // はじめて使う人には出さない（紹介を閉じたときに見たことにする）
-    if ((+store.get('newsSeen', 0) || 0) >= NEWS_REV) return false;
-    const n = NEWS.find((x) => x.rev > (+store.get('newsSeen', 0) || 0) && newsItems(x).length);
-    if (!n) { store.set('newsSeen', NEWS_REV); return false; }
-    openNews(n);
+    const seen = +store.get('newsSeen', 0) || 0;
+    if (seen >= NEWS_REV) return false;
+    // まだ見ていない回を、まとめて1枚で出す（2.31.0。前は いちばん新しい回だけで、間の回を見ないままになっていた）
+    const list = NEWS.filter((x) => x.rev > seen && newsItems(x).length);
+    if (!list.length) { store.set('newsSeen', NEWS_REV); return false; }
+    openNews(list);
     return true;
   }
+  const newsList = (items) => '<ul class="news-l">' + items.map((x) => '<li><span class="news-ic" aria-hidden="true">' + icon(x.i) + '</span><div><b>' + esc(x.t) + '</b><p>' + x.p + '</p>' +
+    (x.go ? '<button class="btn small news-go" data-act="news-go" data-v="' + esc(x.go[0]) + '">' + icon('next') + esc(x.go[1]) + '</button>' : '') + '</div></li>').join('') + '</ul>';
+  /** n：1回分、または まだ見ていない回の並び（新しい順） */
   function openNews(n) {
-    n = n || NEWS[0];
-    const items = newsItems(n);
-    $('#guide-root').innerHTML = '<div class="guide-bg"></div><section class="guide news" role="dialog" aria-modal="true" aria-label="新しくなったこと">' +
-      '<div class="guide-i" aria-hidden="true">' + icon('star') + '</div><h2>' + esc(n.title) + '</h2>' +
-      '<p class="news-v">アプリが新しくなりました（' + esc(n.date.replace('-', '年').replace(/^(\d+年)0?/, '$1')) + '月）</p>' +
-      '<ul class="news-l">' + items.map((x) => '<li><span class="news-ic" aria-hidden="true">' + icon(x.i) + '</span><div><b>' + esc(x.t) + '</b><p>' + x.p + '</p></div></li>').join('') + '</ul>' +
+    const list = Array.isArray(n) ? n : [n || newsLatest() || NEWS[0]];
+    const one = list.length === 1, n0 = list[0];
+    $('#guide-root').innerHTML = '<div class="guide-bg"></div><section class="guide news" role="dialog" aria-modal="true" aria-label="アップデート情報">' +
+      '<div class="guide-i" aria-hidden="true">' + icon('star') + '</div><h2>アップデート情報</h2>' +
+      (one ? '<p class="news-v">バージョン ' + esc(n0.ver) + '</p>' + newsList(newsItems(n0))
+        : '<p class="news-v">前に開いてから、' + list.length + '回アップデートしました</p>' + list.map((x) => '<h3 class="news-h">バージョン ' + esc(x.ver) + '</h3>' + newsList(newsItems(x))).join('')) +
       '<div class="actions"><button class="btn primary" data-act="news-close" autofocus>わかりました</button></div>' +
-      '<p class="guide-n">あとからでも「設定」→「新しくなったこと」で見られます</p></section>';
+      '<p class="guide-n">あとからでも「設定」→「アップデート情報」で見られます</p></section>';
     document.body.classList.add('sheet-open');
     store.set('newsSeen', NEWS_REV);
     const b = $('#guide-root [autofocus]'); if (b) b.focus({ preventScroll: true }); // 長いときも、上（見出し）から読めるように
     const g = $('#guide-root .guide'); if (g) g.scrollTop = 0;
   }
   window.__news = () => openNews();
-  /** 設定に「新しくなったこと」を出すか（その人に見せる中身があるときだけ） */
-  const newsAny = () => !!(loginAll() && me() && me().perm !== 'guest' && newsItems(NEWS[0]).length);
+  /** 設定に「アップデート情報」を出すか（その人に見せる中身があるときだけ） */
+  /** その人に見せる中身がある、いちばん新しい「アップデート情報」（選手だけ向けの回は、マネージャーには前の回を出す） */
+  const newsLatest = () => NEWS.find((x) => newsItems(x).length) || null;
+  const newsAny = () => !!(loginAll() && me() && me().perm !== 'guest' && newsLatest());
   function maybeIconAsk() {
     const m = me(), mm = m && memberById(m.id);
     if (!iconsOn() || !m || m.perm === 'guest' || !mm || mm.ic || store.get('iconAsk', 0) || TOUR || SETUP || gated() || $('#guide-root').innerHTML || $('#sheet-root').innerHTML) return false;

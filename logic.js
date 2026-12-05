@@ -37,7 +37,14 @@
     y += Math.floor(m / 12); m = ((m % 12) + 12) % 12;
     return ymd(y, m + 1, 1);
   }
-  function todayJST(nowMs) { return fmt(new Date((nowMs == null ? Date.now() : nowMs) + 9 * 3600 * 1000)); }
+  // 2.31.0：1日の切り替えは朝4時（夜中0〜3時台は前の日の分。夜の筋トレが0時をまたいでも1日のまま）
+  var DAY_START_H = 4;
+  function todayJST(nowMs) { return fmt(new Date((nowMs == null ? Date.now() : nowMs) + (9 - DAY_START_H) * 3600 * 1000)); }
+  /** 日本時間の「yyyy-MM-dd HH:mm:ss」（撮った時刻など）が、どの日の分か */
+  function dayOfAt(at) {
+    var d = String(at || '').slice(0, 10), h = +String(at || '').slice(11, 13);
+    return isDate(d) && h < DAY_START_H ? addDays(d, -1) : d;
+  }
   function dateList(from, to) { var out = []; for (var d = from; d <= to; d = addDays(d, 1)) out.push(d); return out; }
   function prevPeriod(kind, from) {
     if (kind === 'week') { var a = addDays(from, -7); return { from: a, to: addDays(a, 6) }; }
@@ -633,7 +640,7 @@
 
   return {
     newerVersion: newerVersion, pad: pad, ymd: ymd, parse: parse, fmt: fmt, isDate: isDate, addDays: addDays, dow: dow, weekStart: weekStart,
-    weekRange: weekRange, monthRange: monthRange, addMonths: addMonths, todayJST: todayJST, dateList: dateList,
+    weekRange: weekRange, monthRange: monthRange, addMonths: addMonths, todayJST: todayJST, DAY_START_H: DAY_START_H, dayOfAt: dayOfAt, dateList: dateList,
     prevPeriod: prevPeriod, nextPeriod: nextPeriod,
     buildIndex: buildIndex, getRec: getRec, inRoster: inRoster, inRosterRange: inRosterRange, isTarget: isTarget, hasPosition: hasPosition,
     cellState: cellState, memberStats: memberStats, periodStats: periodStats, positionStats: positionStats, rank: rank, dayStatus: dayStatus,

@@ -216,6 +216,7 @@
     'setup-prev': () => setupGo(-1),
     'icon-ask-later': () => clearGuideRoot(),
     'news-open': () => openNews(),
+    'news-go': (el) => { clearGuideRoot(); location.hash = el.dataset.v; }, // 「アップデート情報」から、その画面へ（2.31.0）
     'news-close': () => { clearGuideRoot(); setTimeout(() => { if (!maybeIconAsk()) maybeRoleTour(); }, 400); },
     'icon-ask-go': () => { clearGuideRoot(); openIconEditor(); },
     'tour-next': () => { if (TOUR) tourGo(TOUR.i + 1, 1); },
@@ -1036,7 +1037,7 @@
   });
   // 表示に戻ったとき：本当に画面に出ているときだけ通信する（通知でロック画面が点いただけのときは何もしない：2.28.1）
   document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && S.data && S.data.loginAll && await onScreen()) syncQueueList().then(() => retryClips()); });
-  // 開いたまま0時（日本時間）をまたいだら読み直す（前の日が「今日」のままにならないように：B-007）。
+  // 開いたまま日付の切り替え（2.31.0 から朝4時）をまたいだら読み直す（前の日が「今日」のままにならないように：B-007）。
   // 入力の途中（シートを開いている・記録をつけている途中）なら読み直さずに知らせる。見ていないときは、戻ったときに下で読み直す
   async function midnightTick() {
     if (!S.data || S.loading || S.data.today === todaySrv() || document.visibilityState !== 'visible') return false;
@@ -1045,7 +1046,7 @@
     await loadState(); render(); return true;
   }
   (function armMidnight() {
-    const jst = nowSrv() + 9 * 3600000;
+    const jst = nowSrv() + (9 - L.DAY_START_H) * 3600000; // 朝4時の切り替えに合わせる（2.31.0）
     setTimeout(() => { armMidnight(); midnightTick(); }, 86400000 - (jst % 86400000) + 3000);
   })();
   if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {

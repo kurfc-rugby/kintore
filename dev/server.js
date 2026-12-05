@@ -145,6 +145,11 @@ http.createServer((req, res) => {
     OPFAIL = {}; new URL(req.url, 'http://x').searchParams.forEach((v, k) => { OPFAIL[k] = +v; });
     res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: true, fail: OPFAIL })); return;
   }
+  if (url === '/__oneclip') { // テスト用：動画は1日1本（2.31.0）を止める・戻す（例 /__oneclip?on=0）。同じ人が何本も送る仕組みのテストのため
+    const on = new URL(req.url, 'http://x').searchParams.get('on') !== '0';
+    gas.oneClipPerDay(on);
+    res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: true, on: on })); return;
+  }
   if (url === '/__now') { // テスト用：模擬サーバーの今の時刻と今日（画面のテストがブラウザの時計をこれにそろえる。F-020）
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ now: Date.now() + gas.clock.offset, today: gas.run('today_'), fixed: !!process.env.TODAY }));

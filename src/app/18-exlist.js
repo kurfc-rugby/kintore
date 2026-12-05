@@ -17,7 +17,7 @@
   const EXL_MAIN = ['ダンベル', 'バーベル', 'EZバー', 'トラップバー', 'マシン', 'スミスマシン', 'ケーブル', 'ケトルベル', 'チューブ', '鉄棒'];
   const EXL_AID = ['ベンチ', '椅子', '台', 'テーブル', 'タオル']; // これだけなら「器具なし」に入れる（自重の種目の補助）
   const EXL_OTHER = (x) => EXL_MAIN.indexOf(x) < 0 && EXL_AID.indexOf(x) < 0;
-  const EXL_SORT = [['name', '名前順'], ['menu', 'メニューによく出る順'], ['mine', '自分がよくやる順']];
+  const EXL_SORT = [['name', '名前順'], ['menu', 'メニューに多い順'], ['mine', '自分がよくやる順']];
   const exlGearOk = (e, gk) => { const f = EXL_GEAR.find((x) => x[0] === gk); return !f || f[2](e.gear || []); };
   const exlMineOn = () => { const m = me(); return !!m && m.perm !== 'guest' && wkCanSee(m.id); };
 
@@ -79,48 +79,80 @@
     if (x.gear) list = list.filter((e) => exlGearOk(e, x.gear));
     return list;
   }
+  /** 並べた種目。「メニューに多い順」「自分がよくやる順」は、回数のある種目（_hit）を多い順に上へ、
+   *  残りは名前順（ア行・カ行…。探しているときは探す順）で下へ（2.31.0：前は回数0の種目が文字コード順で並び、でたらめに見えた） */
   function exlSorted() {
     const x = S.exl, q = x.q.trim(), list = exlFiltered(true).slice();
     const mine = exlMine(), menu = x.sort === 'menu' ? exlMenuCount() : null;
     const byName = (a, b) => (exlColl ? exlColl.compare(a.name, b.name) : a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
-    if (x.sort === 'mine' && mine) {
-      const v = (e) => (mine.get(e.key) || {}).days || 0;
-      list.sort((a, b) => v(b) - v(a) || (q ? 0 : byName(a, b)));
-    } else if (x.sort === 'menu') {
-      const v = (e) => menu.get(e.key) || 0;
-      list.sort((a, b) => v(b) - v(a) || (q ? 0 : byName(a, b)));
-    } else if (!q) {
-      list.forEach((e) => { e._row = exlRowOf(e.name); });
-      list.sort((a, b) => a._row - b._row || byName(a, b));
-    } // 名前順で探しているときは、探す順（合うものが先）のまま
+    const byRow = (a, b) => a._row - b._row || byName(a, b);
+    list.forEach((e) => { e._row = exlRowOf(e.name); e._hit = false; });
+    const v = x.sort === 'mine' && mine ? (e) => (mine.get(e.key) || {}).days || 0 : x.sort === 'menu' ? (e) => menu.get(e.key) || 0 : null;
+    if (v) {
+      const hit = list.filter((e) => v(e) > 0), rest = list.filter((e) => !(v(e) > 0));
+      hit.forEach((e) => { e._hit = true; });
+      hit.sort((a, b) => v(b) - v(a) || (q ? 0 : byName(a, b)));
+      if (!q) rest.sort(byRow);
+      return hit.concat(rest);
+    }
+    if (!q) list.sort(byRow); // 名前順で探しているときは、探す順（合うものが先）のまま
     return list;
   }
-  function exlRowHtml(e, mine, menu) {
+  /** 一覧の説明の1行：部で書いた説明の「やり方」の最初（読み込む前・部で登録した種目は、ポイントの1行目） */
+  function exlDesc(e) {
+    const g = e.dict && EXGUIDE ? EXGUIDE[e.dict.id] : null, st = g && Array.isArray(g.s) ? g.s[0] : g && g.s ? String(g.s) : '';
+    if (st) return String(st).replace(/\s+/g, ' ');
     const c = !e.points && CAT && e.videos.length ? CAT.get(e.videos[0].vid) : null;
-    const pts = (e.points || (c ? c.t : '')).split('\n')[0];
+    return (e.points || (c ? c.t : '')).split('\n')[0];
+  }
+  function exlRowHtml(e, mine, menu) {
+    const pts = exlDesc(e);
     const my = mine && mine.get(e.key), mc = menu ? menu.get(e.key) || 0 : 0;
-    return '<li' + (my ? ' class="exl-did"' : '') + '><button class="exlib-v" ' + (e.reg ? 'data-act="ex-open" data-id="' + esc(e.reg.id) + '"' : 'data-act="exe-open" data-k="' + esc(e.key) + '"') + '>' +
-      '<span class="exlib-play' + (e.videos.length ? '' : e.sw ? ' sw' : e.yt ? ' yt' : ' none') + '">' + icon(e.videos.length ? 'play' : 'link') + '</span><span class="exlib-t"><b>' + esc(e.name) + '</b>' +
+    // 動画があるか：丸いアイコンをやめて、文字で出す（2.31.0）
+    const media = e.videos.length ? '<span class="exl-media vid">' + icon('play') + 'フォームの動画</span>' : e.sw || e.yt ? '<span class="exl-media">' + icon('link') + esc(exNoVidLabel(e)) + '</span>' : '';
+    return '<li' + (my ? ' class="exl-did"' : '') + '><button class="exlib-v exl-v" ' + (e.reg ? 'data-act="ex-open" data-id="' + esc(e.reg.id) + '"' : 'data-act="exe-open" data-k="' + esc(e.key) + '"') + '>' +
+      '<span class="exlib-t"><b>' + esc(e.name) + '</b>' +
       '<span class="exparts">' + e.parts.map((p) => '<i>' + p + '</i>').join('') + gearTag(e.gear) + (e.reg ? '<i class="exs-club">部</i>' : '') +
       (my ? '<i class="exl-mine" title="自分が記録した日数">' + icon('check') + my.days + '日</i>' : '') + (mc ? '<i class="exl-menu">メニュー' + mc + '回</i>' : '') + '</span>' +
-      (pts ? '<small>' + esc(pts) + '</small>' : !e.videos.length ? '<small>' + exNoVidLabel(e) + '</small>' : '') + '</span>' + icon('next') + '</button></li>';
+      (pts ? '<small class="exl-desc">' + esc(pts) + '</small>' : '') + media + '</span>' + icon('next') + '</button></li>';
+  }
+  /** 名前順の一覧（ア行・カ行…の見出しつき）。grouped でなければ見出しなし */
+  function exlRowsHtml(list, mine, menu, grouped) {
+    if (!list.length) return '';
+    if (!grouped) return '<ul class="exlib">' + list.map((e) => exlRowHtml(e, mine, menu)).join('') + '</ul>';
+    let h = '', cur = -1, open = false;
+    list.forEach((e) => {
+      if (e._row !== cur) { if (open) h += '</ul>'; cur = e._row; h += '<h3 class="sub3 exl-row">' + exlRowName(cur) + '</h3><ul class="exlib">'; open = true; }
+      h += exlRowHtml(e, mine, menu);
+    });
+    return h + (open ? '</ul>' : '');
+  }
+  /** 「胸・ダンベルで 52種目」 */
+  function exlCountText(n) {
+    const x = S.exl, g = EXL_GEAR.find((y) => y[0] === x.gear), q = x.q.trim();
+    const conds = [x.part, g ? g[1] : '', q ? '「' + q + '」' : ''].filter(Boolean);
+    return (conds.length ? esc(conds.join('・')) + 'で ' : '') + n + '種目';
   }
   function exlListHtml() {
     if (!DICT) return '<p class="empty small">種目辞典を読み込んでいます…</p>';
+    if (!EXGUIDE) loadGuide().then((d) => { if (d && S.route.name === 'exlist' && !$('#sheet-root').innerHTML) exl2Render(); }); // 説明の1行のため
     const x = S.exl, q = x.q.trim(), list = exlSorted();
     const mine = exlMine(), menu = x.sort === 'menu' ? exlMenuCount() : null;
     if (!list.length) return '<p class="empty small">' + (q ? '見つかりません。別の書き方（例：ベンチ→ベンチプレス、RDL）でも探せます。' : 'この組み合わせの種目はありません。') + '</p>';
-    const head = (x.sort === 'mine' && mine ? (() => { const n = list.filter((e) => mine.has(e.key)).length; return n ? '・やった種目 ' + n : ''; })() : '');
-    let h = '<p class="exl-count">' + list.length + '種目' + (q ? '（「' + esc(q) + '」）' : '') + head + '</p>';
-    const grouped = x.sort === 'name' && !q, shown = list.slice(0, x.n);
-    if (grouped) {
-      let cur = -1, open = false;
-      shown.forEach((e) => {
-        if (e._row !== cur) { if (open) h += '</ul>'; cur = e._row; h += '<h3 class="sub3 exl-row">' + exlRowName(cur) + '</h3><ul class="exlib">'; open = true; }
-        h += exlRowHtml(e, mine, menu);
-      });
-      if (open) h += '</ul>';
-    } else h += '<ul class="exlib">' + shown.map((e) => exlRowHtml(e, mine, menu)).join('') + '</ul>';
+    let h = '<p class="exl-count">' + exlCountText(list.length) + '</p>';
+    const shown = list.slice(0, x.n);
+    const ranked = (x.sort === 'mine' && mine) || x.sort === 'menu';
+    if (ranked) {
+      const isMine = x.sort === 'mine', nHit = list.filter((e) => e._hit).length;
+      const hit = shown.filter((e) => e._hit), rest = shown.filter((e) => !e._hit);
+      if (!nHit) h += '<div class="exl-none" role="note"><span class="exl-none-i" aria-hidden="true">' + icon(isMine ? 'check' : 'menu') + '</span><div><b>' + (isMine ? 'まだ記録した種目がありません' : 'まだメニューに出た種目がありません') + '</b>' +
+        '<p>' + (isMine ? 'やったメニューを記録すると、ここに多い順に並びます。' : 'メニューに種目が出ると、ここに多い順に並びます。') + '下は名前順です。</p></div></div>';
+      if (hit.length) h += '<h3 class="sub3 exl-sec">' + (isMine ? 'よくやる種目' : 'メニューに出た種目') + '<small>' + nHit + '</small></h3>' + exlRowsHtml(hit, mine, menu, false);
+      if (rest.length) {
+        if (nHit) h += '<h3 class="sub3 exl-sec">' + (isMine ? 'まだやっていない種目' : 'メニューに出ていない種目') + (q ? '' : '<small>名前順</small>') + '</h3>';
+        h += exlRowsHtml(rest, mine, menu, !q);
+      }
+    } else h += exlRowsHtml(shown, mine, menu, x.sort === 'name' && !q);
     if (list.length > x.n) h += '<button type="button" class="btn small exl-more" data-act="exl2-more">もっと見る（あと' + (list.length - x.n) + '）</button>';
     if (x.sort === 'mine' && !mine) h = (exlMineOn() ? '<p class="note">' + (S.wkErr[me().id] ? '自分の記録を読み込めませんでした。通信を確かめて、開き直してください。' : '自分の記録を読み込んでいます…') + '</p>' : '') + h;
     return h;
