@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.31.1-t1';
+  const VERSION = '2.31.1-t2';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -4164,7 +4164,7 @@
     const top = podiumPeople(rk).map((r) => Object.assign({}, r, { podVal: '<span class="num">' + maxKg(r.v) + '</span>kg', podLabel: maxKg(r.v) + 'kg' }));
     h += '<section class="block maxrk">';
     if (top.length) h += podium(top);
-    h += '<div class="rhead"><span>順位</span><span>名前</span><span>' + evName + '</span><span>測定日</span></div><ol class="rlist full">' + rk.map((r) =>
+    h += '<div class="rhead"><span>順位</span><span>名前</span><span>' + MAX_EV.find((x) => x[0] === ev)[2] + '</span><span>測定日</span></div><ol class="rlist full">' + rk.map((r) =>
       '<li class="rrank' + (r.rank <= 3 ? ' is-top' : '') + '"><a href="#member/' + r.id + '">' +
       '<span class="rk">' + r.rank + '<small>位</small></span>' +
       (iconsOn() ? '<span class="rname has-av">' + avatarOf(r.id, 'av-sm') + '<span>' : '<span class="rname">') + '<b>' + esc(r.name) + '</b><small><span class="pos-tag g-' + (r.group || 'X') + '">' + posLabel(r) + '</span></small></span>' + (iconsOn() ? '</span>' : '') +

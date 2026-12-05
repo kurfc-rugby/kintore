@@ -96,7 +96,7 @@
     const top = podiumPeople(rk).map((r) => Object.assign({}, r, { podVal: '<span class="num">' + maxKg(r.v) + '</span>kg', podLabel: maxKg(r.v) + 'kg' }));
     h += '<section class="block maxrk">';
     if (top.length) h += podium(top);
-    h += '<div class="rhead"><span>順位</span><span>名前</span><span>' + evName + '</span><span>測定日</span></div><ol class="rlist full">' + rk.map((r) =>
+    h += '<div class="rhead"><span>順位</span><span>名前</span><span>' + MAX_EV.find((x) => x[0] === ev)[2] + '</span><span>測定日</span></div><ol class="rlist full">' + rk.map((r) =>
       '<li class="rrank' + (r.rank <= 3 ? ' is-top' : '') + '"><a href="#member/' + r.id + '">' +
       '<span class="rk">' + r.rank + '<small>位</small></span>' +
       (iconsOn() ? '<span class="rname has-av">' + avatarOf(r.id, 'av-sm') + '<span>' : '<span class="rname">') + '<b>' + esc(r.name) + '</b><small><span class="pos-tag g-' + (r.group || 'X') + '">' + posLabel(r) + '</span></small></span>' + (iconsOn() ? '</span>' : '') +

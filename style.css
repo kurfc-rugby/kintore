@@ -2022,7 +2022,7 @@ html[data-theme="dark"] .mfig-c { filter: brightness(.85); }
 .prefrow.stack { display: block; }
 .prefrow.stack > span { display: block; margin-bottom: 6px; }
 .prefrow.stack .seg { display: flex; width: 100%; max-width: 440px; }
-.prefrow.stack .seg button { flex: 1 1 0; min-width: 0; padding: 2px 6px; line-height: 1.2; }
+.prefrow.stack .seg button { flex: 1 1 auto; min-width: 0; padding: 2px 8px; line-height: 1.2; word-break: keep-all; } /* 言葉の途中で折り返さない（「スマホに／合わせる」） */
 /* メニューの一覧：狭い画面では、札（対象）を1行目・題名を2行目に（題名が「BK…」まで切れないように：B-013 の続き） */
 .menu-top { flex-wrap: wrap; row-gap: 4px; }
 .menu-top b { flex: 1 1 8em; min-width: 0; }
