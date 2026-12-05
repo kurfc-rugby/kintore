@@ -1233,13 +1233,13 @@ async function guideOverflow(pg) {
       await p.waitForSelector('.guide.news', { timeout: 6000 }).catch(() => {});
       return { c, p };
     };
-    // 2.30.0 まで見ている選手（副主将）：2.31.1 と 2.31.0 の2回分が1枚に出る
+    // 2.30.0 まで見ている選手：2.31.1 と 2.31.0 の2回分が1枚に出る
     const pl = await ctxNews('森 健太', 'mori-pin-1', 3);
     const nt = await pl.p.locator('.guide.news').innerText().catch(() => '');
     ok(/アップデート情報/.test(nt) && /2回アップデートしました/.test(nt) && await pl.p.locator('.guide.news .news-h').count() === 2 && /バージョン 2\.31\.1/.test(nt) && /バージョン 2\.31\.0/.test(nt) && nt.indexOf('2.31.1') < nt.indexOf('2.31.0') && !/2\.30\.0/.test(nt) && !/マックス測定とランキング/.test(nt) && !/2026年/.test(nt),
       '見ていない回が2つある選手には、2回分をまとめて1枚で出す（新しい順・見た回は出さない）（' + nt.replace(/\s+/g, ' ').slice(0, 90) + '）');
     ok(/夜中（0時〜4時）の動画は前の日の分/.test(nt) && /12\/5の分/.test(nt) && /動画は1日1本だけ/.test(nt) && /カメラは開きません/.test(nt) && /種目一覧で種目を探せます/.test(nt) && /部位や器具で絞ったり/.test(nt) && nt.indexOf('動画は1日1本') < nt.indexOf('夜中（0時') &&
-      /マックスは今の値を見ながら直せます/.test(nt) && /暗証番号のまちがいが続いたとき/.test(nt) && /週の途中で入部した人/.test(nt) && await pl.p.locator('.guide.news .news-l li').count() === 6, '中身：2.31.1 の3つ（マックス・ロック・入部した週（幹部））と 2.31.0 の3つ（夜中・1日1本・種目一覧）');
+      /マックスは今の値を見ながら直せます/.test(nt) && /暗証番号のまちがいが続いたとき/.test(nt) && !/週の途中で入部した人/.test(nt) && await pl.p.locator('.guide.news .news-l li').count() === 5, '中身：2.31.1 の全員向けの2つ（マックス・ロック。幹部向けの「入部した週」は出ない）と 2.31.0 の3つ（夜中・1日1本・種目一覧）');
     ok(await pl.p.locator('.guide.news [data-act="news-go"]').count() === 1 && /種目一覧を開く/.test(await pl.p.locator('.guide.news [data-act="news-go"]').innerText()), '種目一覧の項目に「種目一覧を開く」');
     await shot(pl.p, '45-news-player');
     await pl.p.click('.guide.news [data-act="news-go"]'); await pl.p.waitForTimeout(600);
@@ -1249,7 +1249,7 @@ async function guideOverflow(pg) {
     await pl.p.evaluate(() => { location.hash = '#settings'; }); await pl.p.waitForTimeout(500);
     { const lb = await pl.p.locator('[data-act="news-open"]').innerText().catch(() => ''); ok(/アップデート情報/.test(lb) && /最新 2\.31\.1/.test(lb), '「設定」に「アップデート情報（最新 2.31.1）」（' + lb.replace(/\s+/g, ' ') + '）'); }
     await pl.p.click('[data-act="news-open"]'); await pl.p.waitForSelector('.guide.news');
-    ok(await pl.p.locator('.news-l li').count() === 3 && await pl.p.locator('.guide.news .news-h').count() === 0 && /バージョン 2\.31\.1/.test(await pl.p.locator('.guide.news .news-v').innerText()) && /「設定」→「アップデート情報」/.test(await pl.p.locator('.guide.news').innerText()), '「設定」→「アップデート情報」で、いちばん新しい回をもう一度見られる（3つ・バージョン 2.31.1）');
+    ok(await pl.p.locator('.news-l li').count() === 2 && await pl.p.locator('.guide.news .news-h').count() === 0 && /バージョン 2\.31\.1/.test(await pl.p.locator('.guide.news .news-v').innerText()) && /「設定」→「アップデート情報」/.test(await pl.p.locator('.guide.news').innerText()), '「設定」→「アップデート情報」で、いちばん新しい回をもう一度見られる（選手には2つ・バージョン 2.31.1）');
     await pl.p.click('.guide.news [data-act="news-close"]'); await pl.p.waitForTimeout(300);
     ok(await pl.p.locator('.guide.news').count() === 0, '「わかりました」で閉じる');
     // 前回まで見ているマネージャー：2.31.0 のうち、全員向けの「種目一覧」だけが出る

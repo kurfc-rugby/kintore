@@ -193,7 +193,7 @@
   }
   /** 種目の一覧（同じ種目が続く行は1つにまとめて「60kg × 10回 → 70kg × 8回」） */
   function wkItemsHtml(items, d, prs) {
-    return wkGroups(items).map((g) => { const t = wkLinesText(g.its); return '<li><b>' + esc(g.n) + '</b>' + (prs && prs.has(d + '|' + g.k) ? '<em class="wk-pr">ベスト更新</em>' : '') + (t ? '<span>' + esc(t) + '</span>' : '') + '</li>'; }).join('');
+    return wkGroups(items).map((g) => { const t = wkLinesText(g.its); return '<li><b>' + esc(g.n) + '</b>' + (prs && g.n && prs.has(d + '|' + wkCanon(g.n)) ? '<em class="wk-pr">ベスト更新</em>' : '') + (t ? '<span>' + esc(t) + '</span>' : '') + '</li>'; }).join('');
   }
 
   // ---- 入れかけの下書き（2.28.1）：保存できなかったり閉じたりしても、このスマホに残しておく（14日・8件まで）。2.29.0 から種目カードのまま（ex）しまう ----
