@@ -1967,3 +1967,14 @@ ol.exsteps { list-style: decimal; padding-left: 1.5em; margin: 4px 0 10px; }
 ol.exsteps > li { margin-bottom: 4px; padding-left: 2px; }
 ol.exsteps > li::marker { color: var(--enji); font-weight: 700; }
 ul.excaution > li::before { background: var(--not-fill, #c7302a); border-radius: 1px; }
+/* 2.30.0：マックス測定（まとめて入れる・ランキング） */
+.bulk.maxbk .bulk-h, .bulk.maxbk .bulk-r { grid-template-columns: minmax(0, 1fr) repeat(3, 64px); }
+.bulk.maxbk .bulk-h span:nth-child(n+2) { text-align: center; }
+.maxb .bnow { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.maxb .bv { padding: 8px 6px; }
+.maxb .best-k { font-size: 11px; }
+.maxrk .rhead span:nth-child(4), .maxrk .rrate { font-weight: 500; }
+.form .bulk.maxbk input[type="text"] { margin: 0; min-height: 40px; padding: 6px; font-size: 15px; text-align: right; width: 100%; border: 1.5px solid var(--field); border-radius: 6px; background: var(--paper); }
+@media (max-width: 380px) { .bulk.maxbk .bulk-h, .bulk.maxbk .bulk-r { grid-template-columns: minmax(0, 1fr) repeat(3, 56px); } }
+@media (pointer: coarse) { .form .bulk.maxbk input[type="text"] { font-size: 16px; } }
+.maxb .mx-a { display: flex; gap: 12px; white-space: nowrap; }

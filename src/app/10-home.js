@@ -144,10 +144,10 @@
     // 同率がなければ 2位・1位・3位 の並び。同率があれば順位の順に同じ大きさで並べる
     const order = !tie && top.length === 3 ? [top[1], top[0], top[2]] : top;
     return '<ol class="podium n' + top.length + (tie ? ' tie' + (top.length > 3 ? ' many' : '') : '') + '">' + order.map((r) =>
-      '<li class="pod r' + r.rank + (r.rank === 1 ? ' lead' : '') + '"><a href="#member/' + r.id + '" aria-label="' + r.rank + '位 ' + esc(r.name) + ' ' + r.done + '回">' +
+      '<li class="pod r' + r.rank + (r.rank === 1 ? ' lead' : '') + '"><a href="#member/' + r.id + '" aria-label="' + r.rank + '位 ' + esc(r.name) + ' ' + (r.podLabel || r.done + '回') + '">' +
       '<span class="pod-j">' + jersey({ num: r.rank, suffix: '位', name: r.name.split(/\s+/)[0], shine: r.rank === 1 && top.filter((x) => x.rank === 1).length === 1 }) + avatarOf(r.id, 'av-badge') + '</span>' +
       '<span class="pod-name">' + esc(r.name) + '</span>' +
-      '<span class="pod-val"><span class="num">' + r.done + '</span>回' + (r.rate !== null ? '<small>' + Math.round(r.rate * 100) + '%</small>' : '') + '</span>' +
+      '<span class="pod-val">' + (r.podVal || '<span class="num">' + r.done + '</span>回' + (r.rate !== null ? '<small>' + Math.round(r.rate * 100) + '%</small>' : '')) + '</span>' +
       '</a></li>').join('') + '</ol>';
   }
   function rankRow(r) {

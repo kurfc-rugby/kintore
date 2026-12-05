@@ -316,6 +316,16 @@
     },
     'lifts-open': () => openLifts(),
     'body-bulk': () => openBodyBulk(),
+    'max-new': (el) => openMax(el.dataset.id),
+    'max-edit': (el) => { const x = (S.data.maxes || []).find((r) => r[0] === el.dataset.id); if (x) openMax(x[1], x[0]); },
+    'max-bulk': () => openMaxBulk(),
+    'max-ev': (el) => { S.maxEv = el.dataset.v; render(); },
+    'max-grp': (el) => { S.maxGrp = el.dataset.v; render(); },
+    'max-del': async (el) => {
+      if (el.dataset.armed !== '1') { el.dataset.armed = '1'; el.textContent = 'もう一度押すと消す'; setTimeout(() => { if (el.isConnected) { el.dataset.armed = ''; el.textContent = '消す'; } }, 4000); return; }
+      try { const r = await api('deleteMax', { id: el.dataset.id }); S.data.maxes = r.maxes; render(); toast('消しました'); }
+      catch (e) { toast(e.message, 'err'); }
+    },
     'body-del': async (el) => {
       if (el.dataset.armed !== '1') { el.dataset.armed = '1'; el.textContent = 'もう一度押すと消す'; setTimeout(() => { if (el.isConnected) { el.dataset.armed = ''; el.textContent = '消す'; } }, 4000); return; }
       try { await api('deleteBody', { id: el.dataset.id }); S.data.body = (S.data.body || []).filter((b) => b[0] !== el.dataset.id); render(); toast('消しました'); }
@@ -796,6 +806,27 @@
       const row = { memberId: f.memberId.value, date: f.date.value, weight: f.weight.value, fat: '', muscle: '', note: f.note.value };
       await busy(btn, async () => {
         try { const r = await api('saveBody', { rows: [row] }); S.data.body = r.body; closeSheet(); render(); toast('保存しました'); }
+        catch (e) { sheetError(e.message); }
+      });
+    },
+    max1: async (f, btn) => {
+      const row = { memberId: f.memberId.value, date: f.date.value, sq: f.sq.value, dl: f.dl.value, cl: f.cl.value, note: f.note.value };
+      if (!row.sq.trim() && !row.dl.trim() && !row.cl.trim()) { sheetError('スクワット・デッドリフト・ハイクリーンのどれかを入れてください。'); return; }
+      await busy(btn, async () => {
+        try { const r = await api('saveMax', { rows: [row] }); S.data.maxes = r.maxes; closeSheet(); render(); toast('保存しました'); }
+        catch (e) { sheetError(e.message); }
+      });
+    },
+    maxbulk: async (f, btn) => {
+      const rows = [];
+      $$('.bulk-r', f).forEach((el) => {
+        const id = el.dataset.id, v = { memberId: id, date: f.date.value };
+        ['sq', 'dl', 'cl'].forEach((k) => { v[k] = f[k + '_' + id].value.trim(); });
+        if (v.sq || v.dl || v.cl) rows.push(v);
+      });
+      if (!rows.length) { sheetError('1人以上入れてください。'); return; }
+      await busy(btn, async () => {
+        try { const r = await api('saveMax', { rows: rows }); S.data.maxes = r.maxes; closeSheet(); render(); toast(rows.length + '人分を保存しました'); }
         catch (e) { sheetError(e.message); }
       });
     },

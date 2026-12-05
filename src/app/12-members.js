@@ -76,7 +76,7 @@
       '<div class="tile"><div class="tile-k">週' + g + '回の連続達成</div><div class="tile-v"><span class="num">' + streak + '</span>週</div></div></div>';
     // 3つに分けて見せる：記録（カレンダー・履歴・免除）／実績（自己ベスト・称号・応援）／体（体重）
     // やった種目（任意のトレーニング内容）は、本人と幹部にだけタブを出す
-    const tabs = [['rec', '記録']].concat(loginAll() && wkCanSee(m.id) ? [['wk', 'やった種目']] : [], [['best', '実績'], ['body', '体重']]);
+    const tabs = [['rec', '記録']].concat(loginAll() && wkCanSee(m.id) ? [['wk', 'やった種目']] : [], [['best', '実績'], ['body', 'MAX・体重']]);
     const tab = tabs.some((x) => x[0] === S.memberTab) ? S.memberTab : 'rec';
     h += '<div class="fbar"><div class="seg wide3' + (tabs.length > 3 ? ' wide4' : '') + '" role="group" aria-label="表示">' + tabs.map((x) =>
       '<button data-act="member-tab" data-v="' + x[0] + '" aria-pressed="' + (tab === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div>';
@@ -85,7 +85,7 @@
       const pers = personalOf(m);
       return h + bestsBlock(m, pers) + badgesBlock(m, pers) + cheerBlock(m);
     }
-    if (tab === 'body') return h + (bodyBlock(m) || emptyState('list', '体重の記録はまだありません', '幹部が測定した値を入れると、ここに変化が出ます。'));
+    if (tab === 'body') return h + ((maxBlock(m) + bodyBlock(m)) || emptyState('list', 'マックスと体重の記録はまだありません', '測定した値を入れると、ここに出ます。'));
     const atNow = mo.from === tm.from;
     // カレンダーを先に、その月の動画は下に（動画の一覧があとから読み込まれても、カレンダーが動かないように）
     h += '<section class="block"><div class="mcal-nav"><button class="ibtn" data-act="mmonth" data-v="-1" aria-label="前の月">' + icon('back') + '</button>' +

@@ -1174,7 +1174,7 @@ async function guideOverflow(pg) {
     };
     const pl = await ctxNews('森 健太', 'mori-pin-1');
     const nt = await pl.p.locator('.guide.news').innerText().catch(() => '');
-    ok(/新しくなりました/.test(nt) && /種目に「効く筋肉」の図と説明が付きました/.test(nt) && /効く筋肉の図/.test(nt) && !/1セットずつ記録/.test(nt) && await pl.p.locator('.news-l li').count() === 1 && await pl.p.locator('.guide.news .btn').count() === 1,
+    ok(/新しくなりました/.test(nt) && /マックス測定と、種目の「効く筋肉」の図が入りました/.test(nt) && /マックス測定とランキング/.test(nt) && /効く筋肉の図/.test(nt) && !/1セットずつ記録/.test(nt) && await pl.p.locator('.news-l li').count() === 2 && await pl.p.locator('.guide.news .btn').count() === 1,
       '前から使っている選手には、いちばん新しい「新しくなったこと」（2.30.0：効く筋肉の図と説明）が1回出る（' + nt.replace(/\s+/g, ' ').slice(0, 80) + '）');
     await shot(pl.p, '45-news-player');
     await pl.p.click('.guide.news [data-act="news-close"]'); await pl.p.waitForTimeout(300);
@@ -1183,15 +1183,15 @@ async function guideOverflow(pg) {
     ok(await pl.p.locator('.guide.news').count() === 0, '1回見たら、開き直しても出ない');
     await pl.p.evaluate(() => { location.hash = '#settings'; }); await pl.p.waitForTimeout(500);
     await pl.p.click('[data-act="news-open"]'); await pl.p.waitForSelector('.guide.news');
-    ok(await pl.p.locator('.news-l li').count() === 1, '「設定」→「新しくなったこと」で、もう一度見られる');
+    ok(await pl.p.locator('.news-l li').count() === 2, '「設定」→「新しくなったこと」で、もう一度見られる');
     await pl.p.click('.guide.news [data-act="news-close"]'); await pl.p.waitForTimeout(300);
     const mg = await ctxNews('マネ 花子', 'test-mgr-01');
     await mg.p.waitForTimeout(1500);
     const mt = await mg.p.locator('.guide.news').innerText().catch(() => '');
-    ok(/効く筋肉の図/.test(mt) && await mg.p.locator('.news-l li').count() === 1, 'マネージャー（選手でない幹部）にも、全員向けの中身が出る（' + mt.replace(/\s+/g, ' ').slice(0, 80) + '）');
+    ok(/効く筋肉の図/.test(mt) && await mg.p.locator('.news-l li').count() === 2, 'マネージャー（選手でない幹部）にも、全員向けの中身が出る（' + mt.replace(/\s+/g, ' ').slice(0, 80) + '）');
     await mg.p.click('.guide.news [data-act="news-close"]'); await mg.p.waitForTimeout(300);
     await mg.p.evaluate(() => { location.hash = '#settings'; }); await mg.p.waitForTimeout(500);
-    ok(/種目に「効く筋肉」の図と説明が付きました/.test(await mg.p.locator('[data-act="news-open"]').innerText().catch(() => '')), 'マネージャーの「設定」にも「新しくなったこと」（題は 2.30.0 のもの）');
+    ok(/マックス測定と、種目の「効く筋肉」の図が入りました/.test(await mg.p.locator('[data-act="news-open"]').innerText().catch(() => '')), 'マネージャーの「設定」にも「新しくなったこと」（題は 2.30.0 のもの）');
     await pl.c.close(); await mg.c.close();
   }
 
@@ -1701,6 +1701,51 @@ async function guideOverflow(pg) {
     await x.waitForSelector('.mfig-c.ready', { timeout: 8000 }).catch(() => {});
     const leg = await x.evaluate(() => { const f = document.querySelector('.mfig figcaption'); return f ? f.innerText : ''; });
     ok(/メイン\s*大殿筋・大腿四頭筋/.test(leg) && /サブ\s*中殿筋・内転筋・ハムストリングス/.test(leg), '別の種目（脚）を開くと、その種目の筋肉の図に変わる：' + leg.replace(/\s+/g, ' '));
+    await c.close();
+  }
+
+  console.log('■ マックス測定とランキング（2.30.0）');
+  {
+    const ex = (b) => fetch(new URL('/exec', BASE), { method: 'POST', body: JSON.stringify(b) }).then((r) => r.json());
+    const ppl = (await ex({ op: 'state' })).people;
+    const tok = (await ex({ op: 'login', memberId: ppl.find((x) => x.name === 'マネ 花子').id, pin: 'test-mgr-01' })).token;
+    const c = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+    await c.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+    await c.addInitScript((t) => { localStorage.setItem('kintoreTest.token', JSON.stringify(t)); localStorage.setItem('kintoreTest.setupDone', '1'); localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '99'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); }, tok);
+    const x = await c.newPage(); x.on('pageerror', (e) => errors.push(e.message));
+    await x.goto(BASE + '#rank'); await x.waitForSelector('[data-act="rank-tab"][data-v="max"]', { timeout: 10000 });
+    await x.click('[data-act="rank-tab"][data-v="max"]'); await x.waitForTimeout(300);
+    ok(await x.locator('[data-act="max-ev"]').count() === 4 && await x.locator('[data-act="max-grp"]').count() === 3 && await x.locator('[data-act="max-bulk"]').count() === 1,
+      'ランキングに「マックス」のタブ：種目（スクワット・デッドリフト・ハイクリーン・合計）と全体・FW・BK。幹部には「まとめて入れる」');
+    await x.click('[data-act="max-bulk"]'); await x.waitForSelector('form[data-form="maxbulk"]');
+    const rows = x.locator('form[data-form="maxbulk"] .bulk-r');
+    const nm = await rows.evaluateAll((els) => els.slice(0, 3).map((e) => [e.dataset.id, e.querySelector('.bulk-n b').textContent]));
+    const vals = [[150, 190, 95], [150, 170, ''], [120, 160, 80]];
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) if (vals[i][j] !== '') await rows.nth(i).locator('input').nth(j).fill(String(vals[i][j]));
+    await x.click('form[data-form="maxbulk"] button[type="submit"]');
+    await x.waitForFunction(() => !document.querySelector('form[data-form="maxbulk"]'), null, { timeout: 8000 }).catch(() => {});
+    let list = await x.evaluate(() => Array.from(document.querySelectorAll('.maxrk .rlist .rrank')).map((li) => li.querySelector('.rk').textContent + '|' + li.querySelector('.rname b').textContent + '|' + li.querySelector('.rcount').textContent));
+    ok(list.length === 3 && list[0] === '1位|' + nm[0][1] + '|150kg' && list[1] === '1位|' + nm[1][1] + '|150kg' && list[2] === '3位|' + nm[2][1] + '|120kg',
+      'まとめて入れると、スクワットの順位が出る（同じ重さは同じ順位）（' + list.join(' / ') + '）');
+    await x.click('[data-act="max-ev"][data-v="total"]'); await x.waitForTimeout(200);
+    list = await x.evaluate(() => Array.from(document.querySelectorAll('.maxrk .rlist .rrank')).map((li) => li.querySelector('.rname b').textContent + '|' + li.querySelector('.rcount').textContent));
+    ok(list.length === 2 && list[0] === nm[0][1] + '|435kg' && list[1] === nm[2][1] + '|360kg', '合計：3種目のベストを足した数。3種目そろった人だけ（' + list.join(' / ') + '）');
+    await shot(x, '60-max-rank');
+    await x.click('[data-act="max-grp"][data-v="BK"]'); await x.waitForTimeout(200);
+    const bk = await x.evaluate(() => Array.from(document.querySelectorAll('.maxrk .rlist .rrank .pos-tag')).every((t) => t.classList.contains('g-BK')));
+    ok(bk, 'BK で絞ると、BK の人だけ');
+    await x.goto(BASE + '#member/' + nm[0][0]); await x.waitForSelector('[data-act="member-tab"][data-v="body"]', { timeout: 10000 });
+    ok(/MAX・体重/.test(await x.locator('[data-act="member-tab"][data-v="body"]').innerText()), '部員のページのタブは「MAX・体重」');
+    await x.click('[data-act="member-tab"][data-v="body"]'); await x.waitForTimeout(300);
+    const mb = (await x.locator('.maxb').innerText().catch(() => '')).replace(/\s+/g, ' ');
+    ok(/スクワット 150kg/.test(mb) && /デッドリフト 190kg/.test(mb) && /ハイクリーン 95kg/.test(mb) && /合計 435kg/.test(mb) && /これまでの測定（1回）/.test(mb), '部員のページに、種目ごとのベストと合計・これまでの測定（' + mb.slice(0, 120) + '）');
+    await x.click('.maxb [data-act="max-new"]'); await x.waitForSelector('form[data-form="max1"]');
+    await x.fill('form[data-form="max1"] input[name="sq"]', '160');
+    await x.click('form[data-form="max1"] button[type="submit"]');
+    await x.waitForFunction(() => !document.querySelector('form[data-form="max1"]'), null, { timeout: 8000 }).catch(() => {});
+    const mb2 = (await x.locator('.maxb').innerText().catch(() => '')).replace(/\s+/g, ' ');
+    ok(/スクワット 160kg/.test(mb2) && /合計 445kg/.test(mb2), '同じ日に入れ直すと上書きされ、ベストと合計が変わる（' + mb2.slice(0, 80) + '）');
+    await shot(x, '61-max-member');
     await c.close();
   }
 

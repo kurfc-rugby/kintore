@@ -97,6 +97,7 @@ section('操作ごとの権限（役割ごとに、できる・できない）')
     ['saveBody', { rows: [] }, STAFF],
     ['deleteBody', { id: 'nope' }, STAFF],
     ['saveBodyGoal', { memberId: 'nope' }, STAFF],
+    ['deleteMax', { id: 'nope' }, PLAYERS],
     ['sessions', {}, IN], // 自分のログイン中の端末：全員ログイン版では全員（A-020）
     ['logoutSession', { key: 'nope' }, IN],
     ['clipCancel', { id: 'nope' }, STAFF],
