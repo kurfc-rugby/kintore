@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.30.0-t3';
+  const VERSION = '2.30.0-t4';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -419,7 +419,7 @@
   // 押し直しても二重にできない操作（作るもの：A-012）。同じ中身で送り直すときは同じ印（rid）を付け、サーバーは2回目に1回目の結果を返す。
   // 返事が来たら（うまくいった・中身のまちがい）印を捨てる。時間切れ・通信のエラー・混雑のときだけ残す（押し直しのため）。サーバーの ONCE_OPS と同じ
   // 2.28.1：書く操作は全部この印を付ける（対策③）。印があるので、時間切れ・混雑のときは自動で送り直す（二重にならない）
-  const ONCE_OPS = { saveMenu: 1, copyMenu: 1, saveTemplate: 1, saveExempt: 1, saveExercise: 1, importExercises: 1, guestSave: 1, feedback: 1, exemptRequest: 1, saveBody: 1,
+  const ONCE_OPS = { saveMenu: 1, copyMenu: 1, saveTemplate: 1, saveExempt: 1, saveExercise: 1, importExercises: 1, guestSave: 1, feedback: 1, exemptRequest: 1, saveBody: 1, saveMax: 1, deleteMax: 1,
     register: 1, login: 1, changePin: 1, unregister: 1, regsAck: 1, clipFlag: 1, clipCancel: 1, clipApprove: 1, setIcon: 1, resetIcon: 1,
     exemptDecide: 1, exemptCancel: 1, guestDelete: 1, deleteRecord: 1, restoreRecord: 1, deleteMenu: 1, deleteTemplate: 1, saveMember: 1, bulkMembers: 1,
     importMembers: 1, setMemberActive: 1, promote: 1, deleteExempt: 1, resetPin: 1, saveSettings: 1, deleteBody: 1, saveBodyGoal: 1, deleteExercise: 1,
@@ -1060,10 +1060,10 @@
     // 同率がなければ 2位・1位・3位 の並び。同率があれば順位の順に同じ大きさで並べる
     const order = !tie && top.length === 3 ? [top[1], top[0], top[2]] : top;
     return '<ol class="podium n' + top.length + (tie ? ' tie' + (top.length > 3 ? ' many' : '') : '') + '">' + order.map((r) =>
-      '<li class="pod r' + r.rank + (r.rank === 1 ? ' lead' : '') + '"><a href="#member/' + r.id + '" aria-label="' + r.rank + '位 ' + esc(r.name) + ' ' + r.done + '回">' +
+      '<li class="pod r' + r.rank + (r.rank === 1 ? ' lead' : '') + '"><a href="#member/' + r.id + '" aria-label="' + r.rank + '位 ' + esc(r.name) + ' ' + (r.podLabel || r.done + '回') + '">' +
       '<span class="pod-j">' + jersey({ num: r.rank, suffix: '位', name: r.name.split(/\s+/)[0], shine: r.rank === 1 && top.filter((x) => x.rank === 1).length === 1 }) + avatarOf(r.id, 'av-badge') + '</span>' +
       '<span class="pod-name">' + esc(r.name) + '</span>' +
-      '<span class="pod-val"><span class="num">' + r.done + '</span>回' + (r.rate !== null ? '<small>' + Math.round(r.rate * 100) + '%</small>' : '') + '</span>' +
+      '<span class="pod-val">' + (r.podVal || '<span class="num">' + r.done + '</span>回' + (r.rate !== null ? '<small>' + Math.round(r.rate * 100) + '%</small>' : '')) + '</span>' +
       '</a></li>').join('') + '</ol>';
   }
   function rankRow(r) {
@@ -1386,8 +1386,10 @@
   function vRank() {
     const d = S.data, p = curPeriod();
     const tab = S.rankTab || 'list';
-    let h = periodBar() + '<div class="fbar"><div class="seg wide2" role="group" aria-label="表示">' +
-      [['list', '順位'], ['stats', '分析']].map((x) => '<button data-act="rank-tab" data-v="' + x[0] + '" aria-pressed="' + (tab === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div>';
+    const tabs = '<div class="fbar"><div class="seg wide3" role="group" aria-label="表示">' +
+      [['list', '順位'], ['max', 'マックス'], ['stats', '分析']].map((x) => '<button data-act="rank-tab" data-v="' + x[0] + '" aria-pressed="' + (tab === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div>';
+    if (tab === 'max') return tabs + vRankMax(); // 2.30.0：マックス測定のランキング（期間に関係なく、一人一人のベスト）
+    let h = periodBar() + tabs;
     if (tab === 'stats') return h + rankStats(p);
     const cur = periodStats(d, S.idx, p.from, p.to, d.today, filterOpt());
     const rk = L.rank(cur.rows, S.sort);
@@ -1544,7 +1546,7 @@
       '<div class="tile"><div class="tile-k">週' + g + '回の連続達成</div><div class="tile-v"><span class="num">' + streak + '</span>週</div></div></div>';
     // 3つに分けて見せる：記録（カレンダー・履歴・免除）／実績（自己ベスト・称号・応援）／体（体重）
     // やった種目（任意のトレーニング内容）は、本人と幹部にだけタブを出す
-    const tabs = [['rec', '記録']].concat(loginAll() && wkCanSee(m.id) ? [['wk', 'やった種目']] : [], [['best', '実績'], ['body', '体重']]);
+    const tabs = [['rec', '記録']].concat(loginAll() && wkCanSee(m.id) ? [['wk', 'やった種目']] : [], [['best', '実績'], ['body', 'MAX・体重']]);
     const tab = tabs.some((x) => x[0] === S.memberTab) ? S.memberTab : 'rec';
     h += '<div class="fbar"><div class="seg wide3' + (tabs.length > 3 ? ' wide4' : '') + '" role="group" aria-label="表示">' + tabs.map((x) =>
       '<button data-act="member-tab" data-v="' + x[0] + '" aria-pressed="' + (tab === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div>';
@@ -1553,7 +1555,7 @@
       const pers = personalOf(m);
       return h + bestsBlock(m, pers) + badgesBlock(m, pers) + cheerBlock(m);
     }
-    if (tab === 'body') return h + (bodyBlock(m) || emptyState('list', '体重の記録はまだありません', '幹部が測定した値を入れると、ここに変化が出ます。'));
+    if (tab === 'body') return h + ((maxBlock(m) + bodyBlock(m)) || emptyState('list', 'マックスと体重の記録はまだありません', '測定した値を入れると、ここに出ます。'));
     const atNow = mo.from === tm.from;
     // カレンダーを先に、その月の動画は下に（動画の一覧があとから読み込まれても、カレンダーが動かないように）
     h += '<section class="block"><div class="mcal-nav"><button class="ibtn" data-act="mmonth" data-v="-1" aria-label="前の月">' + icon('back') + '</button>' +
@@ -3980,6 +3982,94 @@
     if (!my) return '';
     return '<h3>自分の記録</h3><p class="exl-myrec">' + my.days + '日' + (my.last ? '・最後 ' + mdw(my.last) + '（' + wkAgoText(my.last) + '）' : '') + (my.best ? '・いちばん ' + esc(exlBestText(my.best)) : '') + '</p>';
   }
+  // ===== src/app/19-max.js：マックス測定（2.30.0） =====
+  // 入れる・直す・消すのは本人と幹部。数値とランキングはログインした人みんなが見られる。メモは本人と幹部だけ
+  // S.data.maxes の1行：[id, 部員ID, 測定日, スクワット, デッドリフト, ハイクリーン, メモ, 記録者ID]
+  const MAX_K = [['sq', 'スクワット', 3], ['dl', 'デッドリフト', 4], ['cl', 'ハイクリーン', 5]];
+  const maxCanEdit = (mid) => { const m = me(); return !!m && m.perm !== 'guest' && (m.id === mid || can('anyStaff')); };
+  function maxOf(id) { return (S.data.maxes || []).filter((x) => x[1] === id).sort((a, b) => (a[2] < b[2] ? -1 : a[2] > b[2] ? 1 : 0)); }
+  /** 一人一人の種目ごとのベスト（いちばん重い記録。同じ重さなら早い日）→ { sq:{v,d}, dl, cl, total } */
+  function maxBests(list) {
+    const b = {};
+    MAX_K.forEach((k) => {
+      list.forEach((x) => { const v = x[k[2]]; if (v !== null && v !== undefined && (!b[k[0]] || v > b[k[0]].v)) b[k[0]] = { v: v, d: x[2] }; });
+    });
+    if (MAX_K.every((k) => b[k[0]])) b.total = { v: Math.round(MAX_K.reduce((a, k) => a + b[k[0]].v, 0) * 10) / 10, d: MAX_K.map((k) => b[k[0]].d).sort().pop() };
+    return b;
+  }
+  const maxKg = (v) => (Math.round(v * 10) / 10).toLocaleString('ja-JP', { maximumFractionDigits: 1 });
+  // ---------- 部員のページ（「MAX・体重」のタブ） ----------
+  function maxBlock(m) {
+    const list = maxOf(m.id), edit = maxCanEdit(m.id);
+    if (!list.length && !edit) return '';
+    let h = '<section class="block maxb"><div class="block-h"><h2>マックス</h2>' + (edit ? '<span class="bh-a"><button class="btn small" data-act="max-new" data-id="' + m.id + '">' + icon('plus') + '入れる</button></span>' : '') + '</div>';
+    if (!list.length) return h + '<p class="empty small">まだ記録がありません。測ったら「入れる」から入れてください。</p></section>';
+    const b = maxBests(list);
+    h += '<div class="bnow">' + MAX_K.concat([['total', '合計']]).map((k) => {
+      const x = b[k[0]];
+      return '<div class="bv"><span class="best-k">' + k[1] + '</span><span class="best-v">' + (x ? '<b class="num">' + maxKg(x.v) + '</b>kg' : '<span class="dash">－</span>') + '</span>' +
+        (x && k[0] !== 'total' ? '<small>' + md(x.d) + '</small>' : '') + '</div>';
+    }).join('') + '</div><p class="note is-top">種目ごとのいちばん重い記録です。合計は3種目のベストを足した数（3種目そろったときだけ）。</p>';
+    h += '<details class="goal-more"' + (list.length <= 3 ? ' open' : '') + '><summary>これまでの測定（' + list.length + '回）</summary><ul class="blist">' + list.slice().reverse().map((x) =>
+      '<li><span class="ex-d">' + x[2].replace(/-/g, '/') + '</span><span>' + MAX_K.map((k) => (x[k[2]] === null ? '' : k[1] + ' ' + maxKg(x[k[2]]) + 'kg')).filter(Boolean).join('・') + (x[6] ? '<small>' + esc(x[6]) + '</small>' : '') + '</span>' +
+      (edit ? '<span class="mx-a"><button class="textbtn" data-act="max-edit" data-id="' + esc(x[0]) + '">直す</button><button class="textbtn" data-act="max-del" data-id="' + esc(x[0]) + '">消す</button></span>' : '') + '</li>').join('') + '</ul></details>';
+    return h + '</section>';
+  }
+  function openMax(memberId, id) {
+    // 今日の分がもうあれば、それを直す形で開く（入れ直すと上書きなので、空の種目で消してしまわないように）
+    const m = memberById(memberId), x = id ? (S.data.maxes || []).find((r) => r[0] === id) : (S.data.maxes || []).find((r) => r[1] === memberId && r[2] === S.data.today) || null;
+    const v = (i) => (x && x[i] !== null && x[i] !== undefined ? x[i] : '');
+    openSheet('マックス（' + m.name + '）',
+      '<form data-form="max1" class="form"><input type="hidden" name="memberId" value="' + esc(memberId) + '">' +
+      '<label>測定日<input type="date" name="date" value="' + (x ? x[2] : S.data.today) + '" max="' + S.data.today + '" required></label>' +
+      MAX_K.map((k) => '<label>' + k[1] + '<span class="opt">kg・測った種目だけ</span><input type="text" inputmode="decimal" name="' + k[0] + '" value="' + v(k[2]) + '" autocomplete="off" aria-label="' + k[1] + '（kg）"></label>').join('') +
+      '<label>メモ<span class="opt">任意・本人と幹部だけに見える</span><input type="text" name="note" maxlength="100" value="' + esc(x ? x[6] || '' : '') + '" placeholder="例：ベルトあり"></label>' +
+      '<p class="hint">数値とランキングは部員みんなが見られます。同じ測定日にもう一度入れると上書きします。</p><p class="form-err" hidden></p>' +
+      '<div class="actions"><button type="button" class="btn" data-act="sheet-close">やめる</button><button class="btn primary" type="submit">保存</button></div></form>');
+  }
+  /** 幹部：測定の日に、全員分をまとめて入れる */
+  function openMaxBulk() {
+    const list = sortMembers(S.data.members.filter((m) => m.active && m.player));
+    openSheet('マックスをまとめて入れる',
+      '<form data-form="maxbulk" class="form"><label>測定日<input type="date" name="date" value="' + S.data.today + '" max="' + S.data.today + '" required></label>' +
+      '<p class="hint">測った人・測った種目だけ入れてください（空の人は保存しません）。同じ測定日にもう一度入れると上書きします。数値は部員みんなが見られます。</p>' +
+      '<div class="bulk maxbk"><div class="bulk-h"><span>名前</span>' + MAX_K.map((k) => '<span>' + k[1].replace('リフト', '').replace('ハイ', '') + '</span>').join('') + '</div>' +
+      list.map((m) => '<div class="bulk-r" data-id="' + m.id + '"><span class="bulk-n"><b>' + esc(m.name) + '</b><small>' + esc(m.position || m.group || '') + '</small></span>' +
+        MAX_K.map((k) => '<input type="text" inputmode="decimal" name="' + k[0] + '_' + m.id + '" aria-label="' + esc(m.name) + 'の' + k[1] + '（kg）" autocomplete="off">').join('') + '</div>').join('') +
+      '</div><p class="form-err" hidden></p>' +
+      '<div class="actions sticky"><button type="button" class="btn" data-act="sheet-close">やめる</button><button class="btn primary" type="submit">保存</button></div></form>', { wide: true });
+  }
+  // ---------- ランキング（「マックス」のタブ） ----------
+  const MAX_EV = [['sq', 'スクワット', 'スクワット'], ['dl', 'デッドリフト', 'デッド'], ['cl', 'ハイクリーン', 'クリーン'], ['total', '合計', '合計']]; // [鍵, 名前, ボタンの短い名前]
+  /** その種目のランキング：在籍中の選手で、記録のある人だけ。同じ重さは同じ順位 */
+  function maxRank(ev, grp) {
+    const by = {};
+    (S.data.maxes || []).forEach((x) => { (by[x[1]] || (by[x[1]] = [])).push(x); });
+    const rows = S.data.members.filter((m) => m.active && m.player && by[m.id] && (grp === 'ALL' || m.group === grp)).map((m) => {
+      const b = maxBests(by[m.id])[ev];
+      return b ? { id: m.id, name: m.name, group: m.group, position: m.position, subPositions: m.subPositions, v: b.v, d: b.d } : null;
+    }).filter(Boolean).sort((a, b) => b.v - a.v || (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
+    rows.forEach((r, i) => { r.rank = i && rows[i - 1].v === r.v ? rows[i - 1].rank : i + 1; });
+    return rows;
+  }
+  function vRankMax() {
+    const ev = S.maxEv || 'sq', grp = S.maxGrp || 'ALL';
+    let h = '<div class="fbar"><div class="seg wide3 wide4" role="group" aria-label="種目">' + MAX_EV.map((x) => '<button data-act="max-ev" data-v="' + x[0] + '" aria-pressed="' + (ev === x[0]) + '" aria-label="' + x[1] + '">' + x[2] + '</button>').join('') + '</div></div>' +
+      '<div class="fbar"><div class="seg wide3" role="group" aria-label="絞り込み">' + [['ALL', '全体'], ['FW', 'FW'], ['BK', 'BK']].map((x) => '<button data-act="max-grp" data-v="' + x[0] + '" aria-pressed="' + (grp === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div>';
+    if (can('anyStaff')) h += '<div class="toolbar"><button class="btn" data-act="max-bulk">' + icon('plus') + 'マックスをまとめて入れる</button></div>';
+    const rk = maxRank(ev, grp), evName = MAX_EV.find((x) => x[0] === ev)[1];
+    if (!rk.length) return h + emptyState('people', 'まだ' + evName + 'の記録がありません', ev === 'total' ? '3種目そろった人が出ます。' : '部員のページの「MAX・体重」から入れられます。');
+    const top = podiumPeople(rk).map((r) => Object.assign({}, r, { podVal: '<span class="num">' + maxKg(r.v) + '</span>kg', podLabel: maxKg(r.v) + 'kg' }));
+    h += '<section class="block maxrk">';
+    if (top.length) h += podium(top);
+    h += '<div class="rhead"><span>順位</span><span>名前</span><span>' + evName + '</span><span>測定日</span></div><ol class="rlist full">' + rk.map((r) =>
+      '<li class="rrank' + (r.rank <= 3 ? ' is-top' : '') + '"><a href="#member/' + r.id + '">' +
+      '<span class="rk">' + r.rank + '<small>位</small></span>' +
+      (iconsOn() ? '<span class="rname has-av">' + avatarOf(r.id, 'av-sm') + '<span>' : '<span class="rname">') + '<b>' + esc(r.name) + '</b><small><span class="pos-tag g-' + (r.group || 'X') + '">' + posLabel(r) + '</span></small></span>' + (iconsOn() ? '</span>' : '') +
+      '<span class="rcount"><span class="num">' + maxKg(r.v) + '</span>kg</span><span class="rrate"><small>' + md(r.d) + '</small></span></a></li>').join('') + '</ol>' +
+      '<p class="note">一人一人のいちばん重い記録で並べます（同じ重さは同じ順位）。合計は3種目のベストを足した数で、3種目そろった人だけ出ます。在籍中の選手だけです。</p></section>';
+    return h;
+  }
   // ===== src/app/20-guide.js：使い方ガイド・はじめのガイド・ツアー・はじめの設定 =====
   // ---------- 使い方（くわしいガイド） ----------
   const HELP_ROLES = [['all', 'みんな'], ['manager', 'マネージャー'], ['leader', '主将・副主将'], ['admin', '管理者']];
@@ -4721,7 +4811,8 @@
   // who：'player'＝選手だけ・'staff'＝幹部だけ・'all'＝全員（見るだけの人を除く）
   const NEWS_REV = 3;
   const NEWS = [
-    { rev: 3, date: '2026-12', title: '種目に「効く筋肉」の図と説明が付きました', items: [
+    { rev: 3, date: '2026-12', title: 'マックス測定と、種目の「効く筋肉」の図が入りました', items: [
+      { who: 'all', i: 'crown', t: 'マックス測定とランキング', p: 'スクワット・デッドリフト・ハイクリーンのマックスを、自分のページの「<b>MAX・体重</b>」から入れられます（幹部は全員分をまとめて入れられます）。「ランキング」の「<b>マックス</b>」で、種目ごと・合計の順位が見られます（全体・FW・BK）。' },
       { who: 'all', i: 'menu', t: '効く筋肉の図・やり方・気をつけること', p: '辞典の約970種目すべてに、<b>効く筋肉の図</b>（メインは赤・サブはうすい赤）と、部で書いた<b>やり方・ポイント・気をつけること</b>が付きました。「種目一覧」や記録の種目名から開けます。' }
     ] },
     { rev: 2, date: '2026-12', title: 'やったメニューと種目辞典が新しくなりました', items: [
@@ -6690,6 +6781,16 @@
     },
     'lifts-open': () => openLifts(),
     'body-bulk': () => openBodyBulk(),
+    'max-new': (el) => openMax(el.dataset.id),
+    'max-edit': (el) => { const x = (S.data.maxes || []).find((r) => r[0] === el.dataset.id); if (x) openMax(x[1], x[0]); },
+    'max-bulk': () => openMaxBulk(),
+    'max-ev': (el) => { S.maxEv = el.dataset.v; render(); },
+    'max-grp': (el) => { S.maxGrp = el.dataset.v; render(); },
+    'max-del': async (el) => {
+      if (el.dataset.armed !== '1') { el.dataset.armed = '1'; el.textContent = 'もう一度押すと消す'; setTimeout(() => { if (el.isConnected) { el.dataset.armed = ''; el.textContent = '消す'; } }, 4000); return; }
+      try { const r = await api('deleteMax', { id: el.dataset.id }); S.data.maxes = r.maxes; render(); toast('消しました'); }
+      catch (e) { toast(e.message, 'err'); }
+    },
     'body-del': async (el) => {
       if (el.dataset.armed !== '1') { el.dataset.armed = '1'; el.textContent = 'もう一度押すと消す'; setTimeout(() => { if (el.isConnected) { el.dataset.armed = ''; el.textContent = '消す'; } }, 4000); return; }
       try { await api('deleteBody', { id: el.dataset.id }); S.data.body = (S.data.body || []).filter((b) => b[0] !== el.dataset.id); render(); toast('消しました'); }
@@ -7170,6 +7271,27 @@
       const row = { memberId: f.memberId.value, date: f.date.value, weight: f.weight.value, fat: '', muscle: '', note: f.note.value };
       await busy(btn, async () => {
         try { const r = await api('saveBody', { rows: [row] }); S.data.body = r.body; closeSheet(); render(); toast('保存しました'); }
+        catch (e) { sheetError(e.message); }
+      });
+    },
+    max1: async (f, btn) => {
+      const row = { memberId: f.memberId.value, date: f.date.value, sq: f.sq.value, dl: f.dl.value, cl: f.cl.value, note: f.note.value };
+      if (!row.sq.trim() && !row.dl.trim() && !row.cl.trim()) { sheetError('スクワット・デッドリフト・ハイクリーンのどれかを入れてください。'); return; }
+      await busy(btn, async () => {
+        try { const r = await api('saveMax', { rows: [row] }); S.data.maxes = r.maxes; closeSheet(); render(); toast('保存しました'); }
+        catch (e) { sheetError(e.message); }
+      });
+    },
+    maxbulk: async (f, btn) => {
+      const rows = [];
+      $$('.bulk-r', f).forEach((el) => {
+        const id = el.dataset.id, v = { memberId: id, date: f.date.value };
+        ['sq', 'dl', 'cl'].forEach((k) => { v[k] = f[k + '_' + id].value.trim(); });
+        if (v.sq || v.dl || v.cl) rows.push(v);
+      });
+      if (!rows.length) { sheetError('1人以上入れてください。'); return; }
+      await busy(btn, async () => {
+        try { const r = await api('saveMax', { rows: rows }); S.data.maxes = r.maxes; closeSheet(); render(); toast(rows.length + '人分を保存しました'); }
         catch (e) { sheetError(e.message); }
       });
     },
