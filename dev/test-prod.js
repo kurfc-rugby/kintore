@@ -64,8 +64,8 @@ section('操作ごとの権限（役割ごとに、できる・できない）')
   const ADM = ['admin'];
   // [操作, 送る中身（できる人には、中身のまちがいで止まる・読むだけの形にして、データを変えない）, できる役割]
   const TABLE = [
-    ['saveRecords', { date: 'x', items: [] }, MGR],
-    ['saveRecordsWeek', { days: [] }, MGR],
+    ['saveRecords', { date: 'x', items: [] }, ADM],
+    ['saveRecordsWeek', { days: [] }, ADM],
     ['deleteRecord', { date: 'x' }, ADM],
     ['saveMenu', { menu: {} }, LEAD],
     ['deleteMenu', { id: 'nope' }, LEAD],
@@ -91,8 +91,8 @@ section('操作ごとの権限（役割ごとに、できる・できない）')
     ['guestDelete', { id: 'nope' }, ADM],
     ['saveExempt', { memberId: 'nope', from: 'x', to: 'x' }, MGR],
     ['deleteExempt', { id: 'nope' }, MGR],
-    ['trash', {}, MGR],
-    ['restoreRecord', { id: 'nope' }, MGR],
+    ['trash', {}, ADM],
+    ['restoreRecord', { id: 'nope' }, ADM],
     ['resetIcon', { memberId: 'nope' }, MGR],
     ['saveBody', { rows: [] }, STAFF],
     ['deleteBody', { id: 'nope' }, STAFF],
@@ -145,7 +145,7 @@ section('操作ごとの権限（役割ごとに、できる・できない）')
   ok(gas.sheet('操作履歴').getLastRow() === logN0, '権限の確かめでは、データは何も変わらない（操作履歴が増えない）');
   // 中身まで見るもの
   ok(api({ op: 'saveExempt', token: MG, memberId: 'ALL', from: '2026-12-01', to: '2026-12-02', reason: 'オフ' }).error === 'forbidden', '部全体のオフ期間は、マネージャーは登録できない（管理者だけ）');
-  ok(api({ op: 'logs', token: A }).ok && api({ op: 'feedbackList', token: A }).ok && api({ op: 'trash', token: MG }).ok && api({ op: 'sessions', token: VC }).ok, '読むだけの操作は、できる人には中身が返る');
+  ok(api({ op: 'logs', token: A }).ok && api({ op: 'feedbackList', token: A }).ok && api({ op: 'trash', token: A }).ok && api({ op: 'sessions', token: VC }).ok, '読むだけの操作は、できる人には中身が返る');
 }
 
 section('名簿（会計アプリ）の書き換え：本番だけで通る道');
@@ -299,7 +299,7 @@ section('サムネイルは要る行だけ読む（F-015）・保存のロック
     log = [];
     const today = gas.run('today_');
     const who = pl.find((m) => !rs.data.some((x) => x[0] === m.id && x[1] === today));
-    r = api({ op: 'saveRecords', token: MG, date: today, items: [{ memberId: who.id, done: true }] });
+    r = api({ op: 'saveRecords', token: A, date: today, items: [{ memberId: who.id, done: true }] });
     const recIn = log.filter((x) => x.sh === '実施記録' && x.lock), recOut = log.filter((x) => x.sh === '実施記録' && !x.lock);
     const inL = recIn.reduce((a, x) => a + x.cells, 0), inMax = Math.max(0, ...recIn.map((x) => x.cells));
     ok(r.ok && inMax < full / 2 && inL < full / 2, '保存のロックの中では、全部の記録を読まない（日付の列とその日の行だけ：' + inL + 'セル／全部で' + full + 'セル）');
@@ -311,7 +311,7 @@ section('サムネイルは要る行だけ読む（F-015）・保存のロック
     log = [];
     const ws = (() => { const d = new Date(Date.parse(today)); const w = d.getUTCDay(); return new Date(Date.parse(today) - ((w + 6) % 7) * 86400000).toISOString().slice(0, 10); })();
     const who2 = pl.filter((m) => m.id !== who.id).slice(0, 2);
-    r = api({ op: 'saveRecordsWeek', token: MG, days: [{ date: ws, items: who2.map((m) => ({ memberId: m.id, done: true })) }] });
+    r = api({ op: 'saveRecordsWeek', token: A, days: [{ date: ws, items: who2.map((m) => ({ memberId: m.id, done: true })) }] });
     const wIn = log.filter((x) => x.sh === '実施記録' && x.lock);
     ok(r.ok && r.records.length >= 2 && Math.max(0, ...wIn.map((x) => x.cells)) < full / 2, '1週間まとめての保存も、ロックの中では全部を読まない（' + wIn.map((x) => x.cells).join('・') + 'セル）');
   } finally { RP.getValues = orig; }

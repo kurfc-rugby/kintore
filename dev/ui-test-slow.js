@@ -124,11 +124,11 @@ const shot = async (p, name) => { if (SHOT) { require('fs').mkdirSync(SHOT, { re
   }
 
   {
-    console.log('■ 往復2秒：マネージャーの記録（保存に HTML が返ったときも）');
+    console.log('■ 往復2秒：管理者の記録（保存に HTML が返ったときも。2.30.1：手で記録するのは管理者だけ）');
     const { p } = await mk();
     await p.goto(BASE); await p.waitForSelector('.login-gate', { timeout: 20000 });
-    await pick(p, 'マネ 花子');
-    await p.fill('form[data-form="mlogin"] input[name="pin"]', 'test-mgr-01');
+    await pick(p, '管理 太郎');
+    await p.fill('form[data-form="mlogin"] input[name="pin"]', 'test-admin-1');
     await p.click('form[data-form="mlogin"] button[type="submit"]'); await p.waitForSelector('.board', { timeout: 25000 }); await skipSetup(p);
     // 動画の「確認」の一覧で 429（混み合い）の HTML
     await hook(p, '/__html?n=3&op=clips&status=429');

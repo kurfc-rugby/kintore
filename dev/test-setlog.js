@@ -249,7 +249,7 @@ section('動画でついた「実施した」は、記録の画面から外さ�
   if (vd) {
     const VM = vd[0];
     let r = api({ op: 'saveRecords', token: MG, date: vd[1], items: [{ memberId: VM, done: false }] });
-    ok(r.ok && r.rejected.length === 1 && r.rejected[0].reason === 'from_video', 'マネージャーが記録の画面で外そうとしても、外れない（動画から取り消すよう案内）');
+    ok(r.error === 'forbidden', '動画で記録する形では、マネージャーは手で記録できない（2.30.1：管理者だけ）');
     r = api({ op: 'saveRecords', token: A, date: vd[1], items: [{ memberId: VM, done: false }] });
     ok(r.ok && r.rejected.length === 1 && r.rejected[0].reason === 'from_video', '管理者でも記録の画面からは外れない');
     ok(api({ op: 'deleteRecord', token: A, date: vd[1], memberId: VM }).error === 'from_video', '管理者の「取り消す」（記録の削除）でも外れない');
@@ -258,9 +258,9 @@ section('動画でついた「実施した」は、記録の画面から外さ�
   // 動画のない日の記録は、これまでどおり記録の画面で外せる
   const MO = id['森 健太'], dx = st0.clips.filter((c) => c.m === MO).map((c) => c.d);
   const free = [3, 4, 5, 6].map((k) => jst(k * 1440).slice(0, 10)).find((d) => dx.indexOf(d) < 0);
-  r = api({ op: 'saveRecords', token: MG, date: free, items: [{ memberId: MO, done: true }] });
-  ok(r.ok && r.saved === 1, '動画を送れなかった日は、マネージャーが「実施した」をつけられる');
-  r = api({ op: 'saveRecords', token: MG, date: free, items: [{ memberId: MO, done: false }] });
+  r = api({ op: 'saveRecords', token: A, date: free, items: [{ memberId: MO, done: true }] });
+  ok(r.ok && r.saved === 1, '動画を送れなかった日は、管理者が「実施した」をつけられる');
+  r = api({ op: 'saveRecords', token: A, date: free, items: [{ memberId: MO, done: false }] });
   ok(r.ok && r.removed === 1 && !r.rejected.length, 'その記録（動画なし）は、記録の画面で外せる');
   ok(api({ op: 'resetPin', token: A, id: IS }).message.indexOf('登録を消す') >= 0, '選手の暗証番号の発行は、「登録を消す」を案内する');
 }
@@ -758,7 +758,7 @@ section('動画を取り消しても、記録画面で手で付けた「実施�
   const up = (tok, k, at) => api({ op: 'clipUpload', token: tok, mime: 'video/mp4', data: vid2(k), thumb, recordedAt: at, code: gas.run('withReq', (f) => f.clipCode_(at.slice(0, 10))) });
   const at1 = jst(4), day = at1.slice(0, 10);
   const dayRec = (m) => api({ op: 'state', token: MG }).records.some((x) => x[0] === m && x[1] === day && x[2] === 1);
-  ok(api({ op: 'saveRecords', token: MG, date: day, items: [{ memberId: NB, done: true }] }).saved === 1, 'マネージャーが記録画面で「実施した」を付ける');
+  ok(api({ op: 'saveRecords', token: A, date: day, items: [{ memberId: NB, done: true }] }).saved === 1, '管理者が記録画面で「実施した」を付ける');
   const u1 = up(TB, 1, at1);
   let cc = u1.ok ? api({ op: 'clipCancel', token: MG, id: u1.clip.id, reason: '確認のため' }) : u1;
   ok(cc.ok && !cc.removed && cc.kept && dayRec(NB), '同じ日に本人が出した動画を取り消しても、手で付けた「実施した」は残る（取り消しの返事で分かる）' + (cc.ok ? '' : '：' + JSON.stringify(cc).slice(0, 80)));

@@ -13,7 +13,7 @@
     const r = S.route.name, m = me(), hint = m ? null : navHint(); // 確かめている間は、前回の並びのまま（B-011）
     const navOn = r === 'member' ? 'members' : (r === 'logs' || r === 'help' || r === 'feedback') ? 'settings' : r === 'archive' ? 'menus' : r === 'exlist' ? (/^#menus/.test(S.exl.from || '') ? 'menus' : 'home') : r;
     const shoot = loginAll() && (m ? !!mePlayer() : !!(hint && hint.player));
-    const canRec = m ? can('record') : !!(hint && (hint.perm === 'admin' || hint.perm === 'manager'));
+    const canRec = m ? can('mark') : !!(hint && (hint.perm === 'admin' || (hint.perm === 'manager' && !loginAll())));
     // 選手は真ん中が「撮る」。記録もつける人（選手でもある管理者・マネージャー）は「記録」も残す（「撮る」を真ん中に）
     const items = shoot ? (canRec ? NAV.slice(0, 2).concat([['record', '記録', 'check'], ['shoot', '撮る', 'cam']], NAV.slice(3)) : NAV.map((n) => (n[0] === 'record' ? ['shoot', '撮る', 'cam'] : n)))
       : NAV.filter((n) => n[0] !== 'record' || canRec);

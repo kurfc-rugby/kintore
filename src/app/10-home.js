@@ -25,7 +25,7 @@
     if (S.kind === 'week') h += goalBlock(cur.rows, isNow, p);
     if (S.kind === 'week' && isNow) h += voiceBlock();
     h += '<section class="block"><div class="block-h"><h2>ランキング</h2><a class="more" href="#rank">すべて見る</a></div>';
-    if (!ranked.length) h += emptyState('rank', 'この期間の記録はまだありません', can('record') ? 'やった人の「実施した」を押すと、ここに順位が出ます。' : (loginAll() ? '動画を送ると、ここに順位が出ます。' : 'マネージャーが記録すると、ここに順位が出ます。'), can('record') ? '<div class="toolbar center"><a class="btn primary" href="#record">' + icon('check') + '記録をつける</a></div>' : '');
+    if (!ranked.length) h += emptyState('rank', 'この期間の記録はまだありません', can('mark') ? 'やった人の「実施した」を押すと、ここに順位が出ます。' : (loginAll() ? '動画を送ると、ここに順位が出ます。' : 'マネージャーが記録すると、ここに順位が出ます。'), can('record') ? '<div class="toolbar center"><a class="btn primary" href="#record">' + icon('check') + '記録をつける</a></div>' : '');
     else {
       const pod = podiumPeople(ranked);
       // ホームは表彰台だけ（4位から下はランキングで）。表彰台に乗せきれないときは上位3行
@@ -118,9 +118,9 @@
     const d = S.data, today = d.today;
     const ds = L.dayStatus(d, S.idx, today);
     const menus = S.idx.menusByDate[today] || [];
-    if (!menus.length && !can('record')) return '';
+    if (!menus.length && !can('mark')) return '';
     let h = '<section class="todaycard"><div class="today-h"><h2><span>今日</span>' + mdw(today) + '</h2>' +
-      (can('record') ? '<a class="btn small primary" href="#record">' + icon('check') + '記録する</a>' : '') + '</div>';
+      (can('mark') ? '<a class="btn small primary" href="#record">' + icon('check') + '記録する</a>' : '') + '</div>';
     if (menus.length) {
       h += '<ul class="today-menus">' + menus.map((w) => '<li><button data-act="menu-open" data-id="' + w.id + '">' + targetChip(w) + '<b>' + esc(w.title) + '</b><span>対象' + w.targets.length + '人</span></button></li>').join('') + '</ul>';
       h += '<p class="today-s">メニュー対象者のうち <b>' + ds.targetDone + '/' + ds.targets + '人</b> が実施' + (ds.targets > ds.targetDone ? (loginAll() ? '。動画を出していない人は明日から「実施していない」になります' : '。記録のない人は明日から「実施していない」になります') : '') + '</p>';

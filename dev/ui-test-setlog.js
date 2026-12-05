@@ -290,7 +290,7 @@ async function guideOverflow(pg) {
   await m.p.fill('form[data-form="mlogin"] input[name="pin"]', 'test-mgr-01');
   await m.p.click('form[data-form="mlogin"] button[type="submit"]'); await m.p.waitForSelector('.board'); await m.p.waitForTimeout(1000);
   ok(/確認が要る動画が1本/.test(await m.p.locator('#main').innerText()), 'ホームに「確認が要る動画が1本あります」');
-  ok(await m.p.locator('.nav a.rec').count() === 1, 'マネージャーの下のメニューは今までどおり「記録」');
+  ok(await m.p.locator('.nav a.rec, .nav a[href="#record"]').count() === 0, 'マネージャーの下のメニューに「記録」は出ない（2.30.1：手で記録するのは管理者だけ）');
   await m.p.click('a[href="#clips/queue"]'); await m.p.waitForTimeout(1200);
   await shot(m.p, '09-queue');
   await m.p.click('.clip-grid .clip-card'); await m.p.waitForTimeout(1500);
@@ -681,8 +681,22 @@ async function guideOverflow(pg) {
       return st.clips.filter((c) => c.d === today && c.st === 'ok' && !c.gone && st.records.some((x) => x[0] === c.m && x[1] === today && x[2] === 1)).map((c) => c.m);
     });
     await g4.evaluate(() => { location.hash = '#record'; }); await g4.waitForTimeout(800);
-    const vrows = await g4.locator('.rec-row.locked', { hasText: '動画で記録' }).evaluateAll((els) => els.map((e) => e.dataset.id));
-    ok(vids.length >= 1 && vids.every((m) => vrows.indexOf(m) >= 0) && vrows.length === new Set(vids).size, 'マネージャーの記録の画面：動画でついた「実施した」は「動画で記録」で、外せない（' + vids.length + '人）');
+    ok(/管理者だけ/.test(await g4.locator('#main').innerText()) && await g4.locator('.rec-row').count() === 0, 'マネージャーが記録の画面を開いても、手では記録できない（管理者だけ）');
+    // 管理者の記録の画面：動画でついた「実施した」は「動画で記録」で、外せない
+    {
+      const ex = (b) => fetch(new URL('/exec', BASE), { method: 'POST', body: JSON.stringify(b) }).then((r) => r.json());
+      const adId = (await ex({ op: 'state' })).people.find((x) => x.name === '管理 太郎').id;
+      const atk = (await ex({ op: 'login', memberId: adId, pin: 'test-admin-1' })).token;
+      const ca = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+      await ca.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+      await ca.addInitScript((t) => { localStorage.setItem('kintoreTest.token', JSON.stringify(t)); localStorage.setItem('kintoreTest.setupDone', '1'); localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '99'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); }, atk);
+      const ga = await ca.newPage(); ga.on('pageerror', (e) => errors.push(e.message));
+      await ga.goto(BASE + '#record'); await ga.waitForSelector('.rec-row', { timeout: 10000 }).catch(() => {});
+      ok(await ga.locator('.nav a[href="#record"]').count() === 1, '管理者の下のメニューには「記録」がある');
+      const vrows = await ga.locator('.rec-row.locked', { hasText: '動画で記録' }).evaluateAll((els) => els.map((e) => e.dataset.id));
+      ok(vids.length >= 1 && vids.every((m) => vrows.indexOf(m) >= 0) && vrows.length === new Set(vids).size, '管理者の記録の画面：動画でついた「実施した」は「動画で記録」で、外せない（' + vids.length + '人）');
+      await ca.close();
+    }
     await c4.close(); await c3.close();
   }
 
