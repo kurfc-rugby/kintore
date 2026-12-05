@@ -456,6 +456,7 @@
     },
     'rec-confirm': () => openRecConfirm(),
     'login-tab': (el) => { S.loginTab = el.dataset.v; S.loginId = ''; S.loginErr = ''; render(); },
+    'pin-gate': () => openPinChange(true, pendingOldPin),
     'cam-open': () => openCamera(),
     'cam-close': () => {
       const M = CAM.meter;
@@ -812,7 +813,9 @@
       });
     },
     max1: async (f, btn) => {
-      const row = { memberId: f.memberId.value, date: f.date.value, bp: f.bp.value, sq: f.sq.value, dl: f.dl.value, note: f.note.value };
+      const row = { memberId: f.memberId.value, date: f.date.value, bp: f.bp.value, sq: f.sq.value, dl: f.dl.value, note: f.note.value, replace: f.replace.value === '1' };
+      const bad = MAX_K.find((k) => row[k[0]].trim() && !bulkNumOk(row[k[0]], 1, 500));
+      if (bad) { sheetError(bad[1] + 'は 1〜500 の数（kg）で入れてください。'); f[bad[0]].focus(); return; }
       if (!row.bp.trim() && !row.sq.trim() && !row.dl.trim()) { sheetError('ベンチプレス・スクワット・デッドリフトのどれかを入れてください。'); return; }
       await busy(btn, async () => {
         try { const r = await api('saveMax', { rows: [row] }); S.data.maxes = r.maxes; closeSheet(); render(); toast('保存しました'); }
@@ -820,25 +823,39 @@
       });
     },
     maxbulk: async (f, btn) => {
-      const rows = [];
+      // 保存の前に、数の形を確かめる：まちがった欄に印を付け、最初の欄へ移って名前つきで知らせる（B-010）
+      const rows = [], bad = [];
       $$('.bulk-r', f).forEach((el) => {
         const id = el.dataset.id, v = { memberId: id, date: f.date.value };
-        ['bp', 'sq', 'dl'].forEach((k) => { v[k] = f[k + '_' + id].value.trim(); });
-        if (v.bp || v.sq || v.dl) rows.push(v);
+        let changed = false;
+        MAX_K.forEach((k) => {
+          const inp = f[k[0] + '_' + id], val = inp.value.trim();
+          v[k[0]] = val;
+          if (val !== (inp.dataset.orig || '')) changed = true;
+          const ng = !!val && !bulkNumOk(val, 1, 500);
+          inp.toggleAttribute('aria-invalid', ng);
+          if (ng) bad.push({ inp, name: (memberById(id) || {}).name || '', ev: k[1] });
+        });
+        if (changed && (v.bp || v.sq || v.dl)) rows.push(v); // 変えた人の分だけ送る（空にした欄は今の値のまま残る）
       });
-      if (!rows.length) { sheetError('1人以上入れてください。'); return; }
+      if (bad.length) { sheetError(bad[0].name + ' さんの' + bad[0].ev + '：1〜500 の数（kg）で入れてください。' + (bad.length > 1 ? 'ほかに ' + (bad.length - 1) + 'か所あります。' : '')); bad[0].inp.scrollIntoView({ block: 'center' }); bad[0].inp.focus(); return; }
+      if (!rows.length) { sheetError('入れた値がありません。測った人の欄に入れてください。'); return; }
       await busy(btn, async () => {
         try { const r = await api('saveMax', { rows: rows }); S.data.maxes = r.maxes; closeSheet(); render(); toast(rows.length + '人分を保存しました'); }
         catch (e) { sheetError(e.message); }
       });
     },
     bodybulk: async (f, btn) => {
-      const rows = [];
+      const rows = [], bad = [];
       $$('.bulk-r', f).forEach((el) => {
-        const id = el.dataset.id, v = {};
-        v.weight = f['weight_' + id].value.trim(); v.fat = ''; v.muscle = '';
+        const id = el.dataset.id, v = {}, inp = f['weight_' + id];
+        v.weight = inp.value.trim(); v.fat = ''; v.muscle = '';
+        const ng = !!v.weight && !bulkNumOk(v.weight, 20, 250);
+        inp.toggleAttribute('aria-invalid', ng);
+        if (ng) bad.push({ inp, name: (memberById(id) || {}).name || '' });
         if (v.weight) rows.push(Object.assign({ memberId: id, date: f.date.value }, v));
       });
+      if (bad.length) { sheetError(bad[0].name + ' さんの体重：20〜250 の数（kg）で入れてください。' + (bad.length > 1 ? 'ほかに ' + (bad.length - 1) + 'か所あります。' : '')); bad[0].inp.scrollIntoView({ block: 'center' }); bad[0].inp.focus(); return; }
       if (!rows.length) { sheetError('1人以上入れてください。'); return; }
       await busy(btn, async () => {
         try { const r = await api('saveBody', { rows: rows }); S.data.body = r.body; closeSheet(); render(); toast(rows.length + '人分を保存しました'); }
@@ -982,6 +999,8 @@
       return;
     }
     if (t.dataset && t.dataset.actChange === 'arch-by') { S.archive.by = t.value; render(); return; }
+    if (t.dataset && t.dataset.actChange === 'max-date') { const f = t.form; if (f && t.value) maxFill(f, f.memberId.value, t.value); return; } // 日付を変えたら、その日の値に（A-004）
+    if (t.dataset && t.dataset.actChange === 'maxbulk-date') { const f = t.form; if (f && t.value) maxBulkFill(f); return; }
     if (t.dataset && t.dataset.actChange === 'tpl-fill') {
       const tp = (S.data.templates || []).find((x) => x.id === t.value), f = t.form;
       if (!tp) return;
@@ -1042,6 +1061,7 @@
   async function midnightTick() {
     if (!S.data || S.loading || S.data.today === todaySrv() || document.visibilityState !== 'visible') return false;
     if (!(await onScreen())) return false; // 画面に出ていない（止められる直前など）：戻ったときに読み直す
+    if ($('#cam-root .cam')) return false; // カメラを開いている：撮った動画の日付と数字がずれないよう読み直さない（閉じたら読み直す：A-002）
     if ($('#sheet-root').innerHTML || (S.route.name === 'record' && S.idx && can('mark') && recDirty())) { toast('日付が変わりました。入力が終わったら、画面を下に引っぱって読み直してください'); return false; }
     await loadState(); render(); return true;
   }

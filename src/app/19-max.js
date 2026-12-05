@@ -31,29 +31,47 @@
       (edit ? '<span class="mx-a"><button class="textbtn" data-act="max-edit" data-id="' + esc(x[0]) + '">直す</button><button class="textbtn" data-act="max-del" data-id="' + esc(x[0]) + '">消す</button></span>' : '') + '</li>').join('') + '</ul></details>';
     return h + '</section>';
   }
+  const maxOn = (memberId, date) => (S.data.maxes || []).find((r) => r[1] === memberId && r[2] === date) || null;
+  /** その日の記録の値を入れる（無ければ空）。記録があるときは「直す」として保存する（空にした種目は消える） */
+  function maxFill(f, memberId, date) {
+    const x = maxOn(memberId, date);
+    MAX_K.forEach((k) => { f[k[0]].value = x && x[k[2]] !== null && x[k[2]] !== undefined ? x[k[2]] : ''; });
+    f.note.value = x ? x[6] || '' : '';
+    f.replace.value = x ? '1' : '';
+  }
   function openMax(memberId, id) {
-    // 今日の分がもうあれば、それを直す形で開く（入れ直すと上書きなので、空の種目で消してしまわないように）
-    const m = memberById(memberId), x = id ? (S.data.maxes || []).find((r) => r[0] === id) : (S.data.maxes || []).find((r) => r[1] === memberId && r[2] === S.data.today) || null;
+    // その日の記録がもうあれば、その値を出して「直す」形で開く（日付を変えたら、その日の値に入れかえる：A-004）
+    const m = memberById(memberId), x = id ? (S.data.maxes || []).find((r) => r[0] === id) : maxOn(memberId, S.data.today);
     const v = (i) => (x && x[i] !== null && x[i] !== undefined ? x[i] : '');
     openSheet('マックス（' + m.name + '）',
-      '<form data-form="max1" class="form"><input type="hidden" name="memberId" value="' + esc(memberId) + '">' +
-      '<label>測定日<input type="date" name="date" value="' + (x ? x[2] : S.data.today) + '" max="' + S.data.today + '" required></label>' +
+      '<form data-form="max1" class="form"><input type="hidden" name="memberId" value="' + esc(memberId) + '"><input type="hidden" name="replace" value="' + (x ? '1' : '') + '">' +
+      '<label>測定日<input type="date" name="date" value="' + (x ? x[2] : S.data.today) + '" max="' + S.data.today + '" required data-act-change="max-date"></label>' +
       MAX_K.map((k) => '<label>' + k[1] + '<span class="opt">kg・測った種目だけ</span><input type="text" inputmode="decimal" name="' + k[0] + '" value="' + v(k[2]) + '" autocomplete="off" aria-label="' + k[1] + '（kg）"></label>').join('') +
       '<label>メモ<span class="opt">任意・本人と幹部だけに見える</span><input type="text" name="note" maxlength="100" value="' + esc(x ? x[6] || '' : '') + '" placeholder="例：ベルトあり"></label>' +
-      '<p class="hint">数値とランキングは部員みんなが見られます。同じ測定日にもう一度入れると上書きします。</p><p class="form-err" hidden></p>' +
+      '<p class="hint">数値とランキングは部員みんなが見られます。その日の記録があるときは、今の値を出しています。</p><p class="form-err" hidden></p>' +
       '<div class="actions"><button type="button" class="btn" data-act="sheet-close">やめる</button><button class="btn primary" type="submit">保存</button></div></form>');
   }
   /** 幹部：測定の日に、全員分をまとめて入れる */
+  /** まとめて入れる表に、その日にもう入っている値を入れておく（data-orig に元の値。変えた人の分だけ送る：A-004） */
+  function maxBulkFill(f) {
+    const date = f.date.value;
+    $$('.bulk-r', f).forEach((el) => {
+      const x = maxOn(el.dataset.id, date);
+      MAX_K.forEach((k) => { const inp = f[k[0] + '_' + el.dataset.id], v = x && x[k[2]] !== null && x[k[2]] !== undefined ? String(x[k[2]]) : ''; inp.value = v; inp.dataset.orig = v; inp.removeAttribute('aria-invalid'); });
+    });
+  }
   function openMaxBulk() {
     const list = sortMembers(S.data.members.filter((m) => m.active && m.player));
     openSheet('マックスをまとめて入れる',
-      '<form data-form="maxbulk" class="form"><label>測定日<input type="date" name="date" value="' + S.data.today + '" max="' + S.data.today + '" required></label>' +
-      '<p class="hint">測った人・測った種目だけ入れてください（空の人は保存しません）。同じ測定日にもう一度入れると上書きします。数値は部員みんなが見られます。</p>' +
+      '<form data-form="maxbulk" class="form"><label>測定日<input type="date" name="date" value="' + S.data.today + '" max="' + S.data.today + '" required data-act-change="maxbulk-date"></label>' +
+      '<p class="hint">測った人・測った種目だけ入れてください。その日にもう入っている値は出しています（空の欄は今の値のまま残ります。消すときは部員のページの「直す」から）。数値は部員みんなが見られます。</p>' +
       '<div class="bulk maxbk"><div class="bulk-h"><span>名前</span>' + MAX_K.map((k) => '<span>' + k[1].replace('リフト', '').replace('プレス', '') + '</span>').join('') + '</div>' +
       list.map((m) => '<div class="bulk-r" data-id="' + m.id + '"><span class="bulk-n"><b>' + esc(m.name) + '</b><small>' + esc(m.position || m.group || '') + '</small></span>' +
-        MAX_K.map((k) => '<input type="text" inputmode="decimal" name="' + k[0] + '_' + m.id + '" aria-label="' + esc(m.name) + 'の' + k[1] + '（kg）" autocomplete="off">').join('') + '</div>').join('') +
-      '</div><p class="form-err" hidden></p>' +
-      '<div class="actions sticky"><button type="button" class="btn" data-act="sheet-close">やめる</button><button class="btn primary" type="submit">保存</button></div></form>', { wide: true });
+        MAX_K.map((k) => '<input type="text" inputmode="decimal" name="' + k[0] + '_' + m.id + '" aria-label="' + esc(m.name) + 'の' + k[1] + '（kg）" autocomplete="off" data-orig="">').join('') + '</div>').join('') +
+      '</div>' +
+      '<div class="actions sticky"><p class="form-err" hidden role="alert"></p><button type="button" class="btn" data-act="sheet-close">やめる</button><button class="btn primary" type="submit">保存</button></div></form>', { wide: true });
+    const f = $('#sheet-root form[data-form="maxbulk"]');
+    if (f) maxBulkFill(f);
   }
   // ---------- ランキング（「マックス」のタブ） ----------
   const MAX_EV = [['bp', 'ベンチプレス', 'ベンチ'], ['sq', 'スクワット', 'スクワット'], ['dl', 'デッドリフト', 'デッド'], ['total', '合計', '合計']]; // [鍵, 名前, ボタンの短い名前]
@@ -63,7 +81,7 @@
     (S.data.maxes || []).forEach((x) => { (by[x[1]] || (by[x[1]] = [])).push(x); });
     const rows = S.data.members.filter((m) => m.active && m.player && by[m.id] && (grp === 'ALL' || m.group === grp)).map((m) => {
       const b = maxBests(by[m.id])[ev];
-      return b ? { id: m.id, name: m.name, group: m.group, position: m.position, subPositions: m.subPositions, v: b.v, d: b.d } : null;
+      return b ? { id: m.id, name: m.name, group: m.group, position: m.position, subs: m.subs, v: b.v, d: b.d } : null;
     }).filter(Boolean).sort((a, b) => b.v - a.v || (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
     rows.forEach((r, i) => { r.rank = i && rows[i - 1].v === r.v ? rows[i - 1].rank : i + 1; });
     return rows;

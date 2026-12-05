@@ -297,6 +297,7 @@
   /** その週の免除の日数と、必要な回数（免除の日数に応じて減らす。7日とも免除なら0＝その週は対象外） */
   function weekNeed(idx, m, ws, goal) {
     if (idx.goalFrom && ws < idx.goalFrom) return { ex: 0, need: 0, pre: true }; // 集計を始める前の週は、週の目標に数えない
+    if (m && m.start && m.start > ws) return { ex: 0, need: 0, pre: true, join: true }; // 2.31.1：週の途中で入部した週は数えない（退部した週と同じ。「今週あと○回」も送らない：A-005）
     goal = goalAt(idx.goals, ws, goal);
     var ex = 0;
     for (var i = 0; i < 7; i++) if (exemptOn(idx, m.id, addDays(ws, i))) ex++;
@@ -315,6 +316,7 @@
       var we = addDays(ws, 6);
       if (!inRosterRange(m, ws, we)) continue;
       if (m.left && m.left <= we) continue; // 2.30.2：週の途中で退部した週は数えない（まだの人・達成率に入れない）
+      if (m.start && m.start > ws) continue; // 2.31.1：週の途中で入部した週も数えない（A-005）
       if (idx.goalFrom && ws < idx.goalFrom) continue; // 集計を始める前の週は数えない
       if (!m.start && m.start0 && we < m.start0) continue; // 開始日が空の人：部で最初に記録した日より前の週は数えない（D-001）
       var c = weekCount(idx, m, ws), n = weekNeed(idx, m, ws, goal);

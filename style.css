@@ -2011,3 +2011,12 @@ ul.excaution > li::before { background: var(--not-fill, #c7302a); border-radius:
 .exl-none-i .ic { width: 15px; height: 15px; }
 .exl-none b { display: block; font-size: 15px; color: var(--enji); }
 .exl-none p { margin: 2px 0 0; font-size: 13px; line-height: 1.55; }
+
+/* まとめて入れる表（2.31.1：B-010）：まちがった欄に印。エラーは下の固定の帯の中に出す */
+.bulk-r input[aria-invalid] { border-color: var(--err-fg); background: var(--not-tint); }
+.actions.sticky { flex-wrap: wrap; }
+.actions.sticky .form-err { flex: 1 0 100%; margin: 0 0 6px; }
+
+/* 最初の暗証番号のままのとき（D-002） */
+.boot.pin-gate p { text-align: center; line-height: 1.7; }
+.boot.pin-gate .btn { min-width: 220px; margin-top: 8px; }

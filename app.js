@@ -48,6 +48,8 @@
   const $ = (s, el) => (el || document).querySelector(s);
   const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  /** 数の欄（全角の数字も可）が lo〜hi の数か（まとめて入れる表の確かめ：B-010） */
+  const bulkNumOk = (v, lo, hi) => { const t = String(v == null ? '' : v).trim().replace(/[０-９．]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)); const n = Number(t); return t !== '' && isFinite(n) && n >= lo && n <= hi; };
   const nl2br = (s) => esc(s).replace(/\n/g, '<br>');
   // 端末にしまう名前の頭。テスト環境は 'kintoreTest'（本番と同じ github.io なので混ざらないように）
   const SP = (window.KINTORE_STORE || 'kintore') + '.';
@@ -619,7 +621,7 @@
   function setData(d) {
     S.data = d;
     checkServerVersion(d);
-    const gate = d.locked || d.needLogin;
+    const gate = d.locked || d.needLogin || d.pinGate; // pinGate：最初の暗証番号のまま（変更するまで中身は来ない：D-002）
     S.idx = gate ? null : L.buildIndex(d);
     if (!gate && d.loginAll) clipCacheSync(); // 読み込み済みの動画の一覧を、新しい state にそろえる
     // 全員ログイン（setlog）：「わたし」はログインした本人だけ。選手なら自分の名前を自動で選び、選手でない人（幹部・見るだけ）は、
@@ -1414,7 +1416,7 @@
     let h = versusBlock(p) + formationBlock(p) + spreadBlock(all.rows);
     if (S.kind === 'month') h += continuityBlock(all.rows);
     h += '<details class="rules"><summary><h3>集計のルール</h3></summary><ul>' +
-      '<li><b>実施回数</b>：' + (loginAll() ? '動画を送った日（動画を送れなかった日にマネージャーがつけた分も入ります）' : 'マネージャーが「実施した」と記録した日数') + '。全員が同じ条件です。</li>' +
+      '<li><b>実施回数</b>：' + (loginAll() ? '動画を送った日（動画を送れなかった日に管理者がつけた分も入ります）' : 'マネージャーが「実施した」と記録した日数') + '。全員が同じ条件です。</li>' +
       '<li><b>実施率</b>：「メニュー参加」の人だけ。実施した対象日 ÷ 対象日。対象日に記録がなければ、翌日から「実施していない」になります（今日の分は、実施したときだけ数えます）。</li>' +
       '<li>自主トレの人は実施率を出さず「－」。実施回数で比べます。</li>' +
       '<li>回数（または実施率）が同じ人は<b>同じ順位</b>です。実施率が同じときの並びは、実施回数の多い人が先。表彰台にも同じ順位で並びます。</li>' +
@@ -1780,8 +1782,8 @@
       '<div class="bulk bodyb"><div class="bulk-h"><span>名前</span><span>体重kg</span></div>' +
       list.map((m) => '<div class="bulk-r" data-id="' + m.id + '"><span class="bulk-n"><b>' + esc(m.name) + '</b><small>' + esc(m.position || m.group || '') + '</small></span>' +
         BODY_K.map((k) => '<input type="text" inputmode="decimal" name="' + k[0] + '_' + m.id + '" aria-label="' + esc(m.name) + 'の' + k[1] + '" autocomplete="off">').join('') + '</div>').join('') +
-      '</div><p class="form-err" hidden></p>' +
-      '<div class="actions sticky"><button type="button" class="btn" data-act="sheet-close">やめる</button><button class="btn primary" type="submit">保存</button></div></form>', { wide: true });
+      '</div>' +
+      '<div class="actions sticky"><p class="form-err" hidden role="alert"></p><button type="button" class="btn" data-act="sheet-close">やめる</button><button class="btn primary" type="submit">保存</button></div></form>', { wide: true });
   }
   /** 部員一覧の下：体重の最新（みんなが見られる） */
   function bodyOverview() {
@@ -2866,7 +2868,7 @@
   /** その日の種目ごとのいちばん（キー → {w, r, n}） */
   function wkDayBest(items) {
     const o = {};
-    (items || []).forEach((it) => { const c = wkCand(it); if (!c) return; const k = L.exKey(it.n); if (wkBetter(c, o[k])) o[k] = Object.assign({ n: it.n }, c); });
+    (items || []).forEach((it) => { const c = wkCand(it); if (!c) return; const k = wkCanon(it.n); if (wkBetter(c, o[k])) o[k] = Object.assign({ n: it.n }, c); }); // 別名も同じ種目（前回の数字と同じ数え方：A-008）
     return o;
   }
   /** d の日の items が、それより前の日のベストを超えた種目（初めての種目は数えない） */
@@ -4088,29 +4090,47 @@
       (edit ? '<span class="mx-a"><button class="textbtn" data-act="max-edit" data-id="' + esc(x[0]) + '">直す</button><button class="textbtn" data-act="max-del" data-id="' + esc(x[0]) + '">消す</button></span>' : '') + '</li>').join('') + '</ul></details>';
     return h + '</section>';
   }
+  const maxOn = (memberId, date) => (S.data.maxes || []).find((r) => r[1] === memberId && r[2] === date) || null;
+  /** その日の記録の値を入れる（無ければ空）。記録があるときは「直す」として保存する（空にした種目は消える） */
+  function maxFill(f, memberId, date) {
+    const x = maxOn(memberId, date);
+    MAX_K.forEach((k) => { f[k[0]].value = x && x[k[2]] !== null && x[k[2]] !== undefined ? x[k[2]] : ''; });
+    f.note.value = x ? x[6] || '' : '';
+    f.replace.value = x ? '1' : '';
+  }
   function openMax(memberId, id) {
-    // 今日の分がもうあれば、それを直す形で開く（入れ直すと上書きなので、空の種目で消してしまわないように）
-    const m = memberById(memberId), x = id ? (S.data.maxes || []).find((r) => r[0] === id) : (S.data.maxes || []).find((r) => r[1] === memberId && r[2] === S.data.today) || null;
+    // その日の記録がもうあれば、その値を出して「直す」形で開く（日付を変えたら、その日の値に入れかえる：A-004）
+    const m = memberById(memberId), x = id ? (S.data.maxes || []).find((r) => r[0] === id) : maxOn(memberId, S.data.today);
     const v = (i) => (x && x[i] !== null && x[i] !== undefined ? x[i] : '');
     openSheet('マックス（' + m.name + '）',
-      '<form data-form="max1" class="form"><input type="hidden" name="memberId" value="' + esc(memberId) + '">' +
-      '<label>測定日<input type="date" name="date" value="' + (x ? x[2] : S.data.today) + '" max="' + S.data.today + '" required></label>' +
+      '<form data-form="max1" class="form"><input type="hidden" name="memberId" value="' + esc(memberId) + '"><input type="hidden" name="replace" value="' + (x ? '1' : '') + '">' +
+      '<label>測定日<input type="date" name="date" value="' + (x ? x[2] : S.data.today) + '" max="' + S.data.today + '" required data-act-change="max-date"></label>' +
       MAX_K.map((k) => '<label>' + k[1] + '<span class="opt">kg・測った種目だけ</span><input type="text" inputmode="decimal" name="' + k[0] + '" value="' + v(k[2]) + '" autocomplete="off" aria-label="' + k[1] + '（kg）"></label>').join('') +
       '<label>メモ<span class="opt">任意・本人と幹部だけに見える</span><input type="text" name="note" maxlength="100" value="' + esc(x ? x[6] || '' : '') + '" placeholder="例：ベルトあり"></label>' +
-      '<p class="hint">数値とランキングは部員みんなが見られます。同じ測定日にもう一度入れると上書きします。</p><p class="form-err" hidden></p>' +
+      '<p class="hint">数値とランキングは部員みんなが見られます。その日の記録があるときは、今の値を出しています。</p><p class="form-err" hidden></p>' +
       '<div class="actions"><button type="button" class="btn" data-act="sheet-close">やめる</button><button class="btn primary" type="submit">保存</button></div></form>');
   }
   /** 幹部：測定の日に、全員分をまとめて入れる */
+  /** まとめて入れる表に、その日にもう入っている値を入れておく（data-orig に元の値。変えた人の分だけ送る：A-004） */
+  function maxBulkFill(f) {
+    const date = f.date.value;
+    $$('.bulk-r', f).forEach((el) => {
+      const x = maxOn(el.dataset.id, date);
+      MAX_K.forEach((k) => { const inp = f[k[0] + '_' + el.dataset.id], v = x && x[k[2]] !== null && x[k[2]] !== undefined ? String(x[k[2]]) : ''; inp.value = v; inp.dataset.orig = v; inp.removeAttribute('aria-invalid'); });
+    });
+  }
   function openMaxBulk() {
     const list = sortMembers(S.data.members.filter((m) => m.active && m.player));
     openSheet('マックスをまとめて入れる',
-      '<form data-form="maxbulk" class="form"><label>測定日<input type="date" name="date" value="' + S.data.today + '" max="' + S.data.today + '" required></label>' +
-      '<p class="hint">測った人・測った種目だけ入れてください（空の人は保存しません）。同じ測定日にもう一度入れると上書きします。数値は部員みんなが見られます。</p>' +
+      '<form data-form="maxbulk" class="form"><label>測定日<input type="date" name="date" value="' + S.data.today + '" max="' + S.data.today + '" required data-act-change="maxbulk-date"></label>' +
+      '<p class="hint">測った人・測った種目だけ入れてください。その日にもう入っている値は出しています（空の欄は今の値のまま残ります。消すときは部員のページの「直す」から）。数値は部員みんなが見られます。</p>' +
       '<div class="bulk maxbk"><div class="bulk-h"><span>名前</span>' + MAX_K.map((k) => '<span>' + k[1].replace('リフト', '').replace('プレス', '') + '</span>').join('') + '</div>' +
       list.map((m) => '<div class="bulk-r" data-id="' + m.id + '"><span class="bulk-n"><b>' + esc(m.name) + '</b><small>' + esc(m.position || m.group || '') + '</small></span>' +
-        MAX_K.map((k) => '<input type="text" inputmode="decimal" name="' + k[0] + '_' + m.id + '" aria-label="' + esc(m.name) + 'の' + k[1] + '（kg）" autocomplete="off">').join('') + '</div>').join('') +
-      '</div><p class="form-err" hidden></p>' +
-      '<div class="actions sticky"><button type="button" class="btn" data-act="sheet-close">やめる</button><button class="btn primary" type="submit">保存</button></div></form>', { wide: true });
+        MAX_K.map((k) => '<input type="text" inputmode="decimal" name="' + k[0] + '_' + m.id + '" aria-label="' + esc(m.name) + 'の' + k[1] + '（kg）" autocomplete="off" data-orig="">').join('') + '</div>').join('') +
+      '</div>' +
+      '<div class="actions sticky"><p class="form-err" hidden role="alert"></p><button type="button" class="btn" data-act="sheet-close">やめる</button><button class="btn primary" type="submit">保存</button></div></form>', { wide: true });
+    const f = $('#sheet-root form[data-form="maxbulk"]');
+    if (f) maxBulkFill(f);
   }
   // ---------- ランキング（「マックス」のタブ） ----------
   const MAX_EV = [['bp', 'ベンチプレス', 'ベンチ'], ['sq', 'スクワット', 'スクワット'], ['dl', 'デッドリフト', 'デッド'], ['total', '合計', '合計']]; // [鍵, 名前, ボタンの短い名前]
@@ -4120,7 +4140,7 @@
     (S.data.maxes || []).forEach((x) => { (by[x[1]] || (by[x[1]] = [])).push(x); });
     const rows = S.data.members.filter((m) => m.active && m.player && by[m.id] && (grp === 'ALL' || m.group === grp)).map((m) => {
       const b = maxBests(by[m.id])[ev];
-      return b ? { id: m.id, name: m.name, group: m.group, position: m.position, subPositions: m.subPositions, v: b.v, d: b.d } : null;
+      return b ? { id: m.id, name: m.name, group: m.group, position: m.position, subs: m.subs, v: b.v, d: b.d } : null;
     }).filter(Boolean).sort((a, b) => b.v - a.v || (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
     rows.forEach((r, i) => { r.rank = i && rows[i - 1].v === r.v ? rows[i - 1].rank : i + 1; });
     return rows;
@@ -4230,7 +4250,7 @@
         '<li><b>Android</b>：「待たずに戻る」で閉じても、裏で送ります</li>' +
         '<li>電波が弱くて送れないと、画面の上に<b>「送れていない動画」</b>が出ます。電波のよいところで<b>「送る」</b>を押すと送り直せます</li>' +
         '<li>動画は<b>3か月</b>で消えます。みんなの動画は、ホームの<b>「今日の動画」→「すべて見る」</b>で見られます</li>' +
-        '<li>幹部に取り消されると「実施した」が外れます。<b>その日のうちに</b>撮り直すと<b>確認待ち</b>になり、幹部が確認すると「実施した」に戻ります。次の日からはその日の分を撮り直せないので、筋トレしていたらマネージャーに伝えてください</li>' +
+        '<li>幹部に取り消されると「実施した」が外れます。<b>その日のうちに</b>撮り直すと<b>確認待ち</b>になり、幹部が確認すると「実施した」に戻ります。次の日からはその日の分を撮り直せないので、筋トレしていたら管理者に伝えてください</li>' +
         '<li>動画が24時間届かないときも、「実施した」は自動で外れます</li></ul>' +
         tip('「今日の数字」は毎日変わる数字です。アプリのカメラで、その日に撮ったことがわかるようにしています。')] : null,
       loginAll() ? ['icon', 'all', '自分のアイコン', '絵文字・写真',
@@ -4298,7 +4318,7 @@
         '<li>自分の申し込みは、ほかの主将・副主将（または管理者）が認めます</li>' +
         '<li>認めた免除を外すときは、マネージャーか管理者に頼んでください（その人のページの免除の「取り消す」）</li></ul>'] : null,
       ['faq', 'all', 'よくある質問', '記録がちがう・数え方・古いまま',
-        '<dl class="defs"><dt>自分の記録がちがう</dt><dd>マネージャーに伝えてください（取り消しや追加ができます）</dd>' +
+        '<dl class="defs"><dt>自分の記録がちがう</dt><dd>管理者に伝えてください（「実施した」の追加・取り消しは管理者ができます）</dd>' +
         (loginAll() ? '<dt>動画を送ったのに「実施した」にならない</dt><dd>画面の上に「送れていない動画」が出ていれば<b>「送る」</b>。取り消された日に撮り直した動画は、幹部が確認するまで<b>確認待ち</b>です</dd>' +
           '<dt>動画が取り消された</dt><dd>通知かホームに理由が出ます。その日のうちなら撮り直せます（確認待ちになります）</dd>' +
           '<dt>暗証番号を忘れた</dt><dd>選手は管理者に「登録を消して」と伝えると、もう一度登録できます</dd>' : '') +
@@ -5333,6 +5353,13 @@
     }
     if (S.data.locked) { app.innerHTML = lockedView(); return; }
     if (S.data.needLogin) { app.innerHTML = loginView(); document.title = 'ログイン｜KURFC 筋トレ'; return; }
+    if (S.data.pinGate) { // 最初の暗証番号のまま：変えるまでほかの画面は出さない（D-002）
+      app.innerHTML = '<div class="boot pin-gate"><img class="boot-crest" src="crest.webp?v=1" alt="" width="84" height="90"><p>最初の暗証番号のままです。<br>自分だけが知っている暗証番号に変えると使えるようになります。</p>' +
+        '<button class="btn primary" data-act="pin-gate">暗証番号を変える</button><button class="btn" data-act="logout">ログアウト</button></div>';
+      document.title = '暗証番号の変更｜KURFC 筋トレ';
+      if (!$('#sheet-root form[data-form="pin"]')) openPinChange(true, pendingOldPin);
+      return;
+    }
     const r = S.route;
     const fn = { clips: vClips, home: vHome, rank: vRank, cal: vCal, menus: vMenus, members: vMembers, record: vRecord, settings: vSettings, logs: vLogs, archive: vArchive, help: vHelp, feedback: vFeedback, exlist: vExList };
     app.innerHTML = shell(r.name === 'member' ? vMember(r.arg) : (fn[r.name] || vHome)());
@@ -5757,12 +5784,17 @@
     if (CAM.url) { URL.revokeObjectURL(CAM.url); CAM.url = ''; }
     $('#cam-root').innerHTML = '';
     document.body.classList.remove('cam-open');
+    setTimeout(() => { midnightTick(); }, 300); // カメラを開いている間に日付が変わっていたら、閉じたあとで読み直す（A-002）
   }
   function camShoot() {
     const c = $('#cam-canvas');
     if (!c || !CAM.stream || CAM.busy) return;
     clearTimeout(CAM.idle); CAM.keepUntil = Date.now() + CAM_KEEP_MS; // 撮った：止めない・送るまでサーバーを起こしておく
-    if (S.data.today !== todaySrv()) { toast('日付が変わりました。画面を下に引っぱって読み込み直してから撮ってください', 'err'); return; }
+    if (S.data.today !== todaySrv()) { // カメラを開いている間に日付が変わった（朝4時）：読み直してから撮ってもらう（A-002・A-006）
+      camClose(); toast('日付が変わりました（朝4時）。読み直したので、もう一度撮ってください', 'err');
+      loadState().then(() => render()).catch(() => {});
+      return;
+    }
     const mime = pickMime();
     let stream;
     try { stream = c.captureStream(30); } catch (e) { stream = CAM.stream; } // 描いた画面を撮れない端末は、カメラをそのまま撮る
@@ -5771,6 +5803,7 @@
     const chunks = [];
     CAM.mime = (rec.mimeType || mime || 'video/webm').split(';')[0];
     CAM.at = jstStamp();
+    CAM.code = S.data.clipCode; // 撮ったときの「今日の数字」（送るときに読み直しが入っても、この日の数字で送る：A-002）
     rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
     rec.onstop = () => {
       CAM.busy = false;
@@ -5806,7 +5839,7 @@
   /** テスト環境の内訳用：スマホ側の時刻（撮り終わりからの流れ） */
   const tlMark = (at, k) => { if (!at) return; const t = S.tl[at] || (S.tl[at] = {}); if (t[k] == null) t[k] = Date.now(); };
   function startDraft() {
-    const at = CAM.at, mime = CAM.mime, blob = CAM.blob, thumb = CAM.thumb, code = S.data.clipCode;
+    const at = CAM.at, mime = CAM.mime, blob = CAM.blob, thumb = CAM.thumb, code = CAM.code || S.data.clipCode;
     if (!at || !blob) return;
     tlMark(at, 'stop');
     S.drafts[at] = (async () => {
@@ -5907,7 +5940,7 @@
     let item;
     try {
       // token・device も入れておく（Service Worker が画面なしで送るときに使う）
-      item = { at: CAM.at, mime: CAM.mime, buf: await CAM.blob.arrayBuffer(), thumb: CAM.thumb, code: S.data.clipCode, token: S.token || '', device: DEVICE, drafting: !!S.drafts[CAM.at], draftRes: S.draftRes[CAM.at] || '' };
+      item = { at: CAM.at, mime: CAM.mime, buf: await CAM.blob.arrayBuffer(), thumb: CAM.thumb, code: CAM.code || S.data.clipCode, token: S.token || '', device: DEVICE, drafting: !!S.drafts[CAM.at], draftRes: S.draftRes[CAM.at] || '' };
       await CLIPQ.put(item);
       qSet(qList().filter((x) => x.at !== item.at).concat([{ at: item.at }]).slice(-3));
     } finally { CAM.sending = false; }
@@ -7018,6 +7051,7 @@
     },
     'rec-confirm': () => openRecConfirm(),
     'login-tab': (el) => { S.loginTab = el.dataset.v; S.loginId = ''; S.loginErr = ''; render(); },
+    'pin-gate': () => openPinChange(true, pendingOldPin),
     'cam-open': () => openCamera(),
     'cam-close': () => {
       const M = CAM.meter;
@@ -7374,7 +7408,9 @@
       });
     },
     max1: async (f, btn) => {
-      const row = { memberId: f.memberId.value, date: f.date.value, bp: f.bp.value, sq: f.sq.value, dl: f.dl.value, note: f.note.value };
+      const row = { memberId: f.memberId.value, date: f.date.value, bp: f.bp.value, sq: f.sq.value, dl: f.dl.value, note: f.note.value, replace: f.replace.value === '1' };
+      const bad = MAX_K.find((k) => row[k[0]].trim() && !bulkNumOk(row[k[0]], 1, 500));
+      if (bad) { sheetError(bad[1] + 'は 1〜500 の数（kg）で入れてください。'); f[bad[0]].focus(); return; }
       if (!row.bp.trim() && !row.sq.trim() && !row.dl.trim()) { sheetError('ベンチプレス・スクワット・デッドリフトのどれかを入れてください。'); return; }
       await busy(btn, async () => {
         try { const r = await api('saveMax', { rows: [row] }); S.data.maxes = r.maxes; closeSheet(); render(); toast('保存しました'); }
@@ -7382,25 +7418,39 @@
       });
     },
     maxbulk: async (f, btn) => {
-      const rows = [];
+      // 保存の前に、数の形を確かめる：まちがった欄に印を付け、最初の欄へ移って名前つきで知らせる（B-010）
+      const rows = [], bad = [];
       $$('.bulk-r', f).forEach((el) => {
         const id = el.dataset.id, v = { memberId: id, date: f.date.value };
-        ['bp', 'sq', 'dl'].forEach((k) => { v[k] = f[k + '_' + id].value.trim(); });
-        if (v.bp || v.sq || v.dl) rows.push(v);
+        let changed = false;
+        MAX_K.forEach((k) => {
+          const inp = f[k[0] + '_' + id], val = inp.value.trim();
+          v[k[0]] = val;
+          if (val !== (inp.dataset.orig || '')) changed = true;
+          const ng = !!val && !bulkNumOk(val, 1, 500);
+          inp.toggleAttribute('aria-invalid', ng);
+          if (ng) bad.push({ inp, name: (memberById(id) || {}).name || '', ev: k[1] });
+        });
+        if (changed && (v.bp || v.sq || v.dl)) rows.push(v); // 変えた人の分だけ送る（空にした欄は今の値のまま残る）
       });
-      if (!rows.length) { sheetError('1人以上入れてください。'); return; }
+      if (bad.length) { sheetError(bad[0].name + ' さんの' + bad[0].ev + '：1〜500 の数（kg）で入れてください。' + (bad.length > 1 ? 'ほかに ' + (bad.length - 1) + 'か所あります。' : '')); bad[0].inp.scrollIntoView({ block: 'center' }); bad[0].inp.focus(); return; }
+      if (!rows.length) { sheetError('入れた値がありません。測った人の欄に入れてください。'); return; }
       await busy(btn, async () => {
         try { const r = await api('saveMax', { rows: rows }); S.data.maxes = r.maxes; closeSheet(); render(); toast(rows.length + '人分を保存しました'); }
         catch (e) { sheetError(e.message); }
       });
     },
     bodybulk: async (f, btn) => {
-      const rows = [];
+      const rows = [], bad = [];
       $$('.bulk-r', f).forEach((el) => {
-        const id = el.dataset.id, v = {};
-        v.weight = f['weight_' + id].value.trim(); v.fat = ''; v.muscle = '';
+        const id = el.dataset.id, v = {}, inp = f['weight_' + id];
+        v.weight = inp.value.trim(); v.fat = ''; v.muscle = '';
+        const ng = !!v.weight && !bulkNumOk(v.weight, 20, 250);
+        inp.toggleAttribute('aria-invalid', ng);
+        if (ng) bad.push({ inp, name: (memberById(id) || {}).name || '' });
         if (v.weight) rows.push(Object.assign({ memberId: id, date: f.date.value }, v));
       });
+      if (bad.length) { sheetError(bad[0].name + ' さんの体重：20〜250 の数（kg）で入れてください。' + (bad.length > 1 ? 'ほかに ' + (bad.length - 1) + 'か所あります。' : '')); bad[0].inp.scrollIntoView({ block: 'center' }); bad[0].inp.focus(); return; }
       if (!rows.length) { sheetError('1人以上入れてください。'); return; }
       await busy(btn, async () => {
         try { const r = await api('saveBody', { rows: rows }); S.data.body = r.body; closeSheet(); render(); toast(rows.length + '人分を保存しました'); }
@@ -7544,6 +7594,8 @@
       return;
     }
     if (t.dataset && t.dataset.actChange === 'arch-by') { S.archive.by = t.value; render(); return; }
+    if (t.dataset && t.dataset.actChange === 'max-date') { const f = t.form; if (f && t.value) maxFill(f, f.memberId.value, t.value); return; } // 日付を変えたら、その日の値に（A-004）
+    if (t.dataset && t.dataset.actChange === 'maxbulk-date') { const f = t.form; if (f && t.value) maxBulkFill(f); return; }
     if (t.dataset && t.dataset.actChange === 'tpl-fill') {
       const tp = (S.data.templates || []).find((x) => x.id === t.value), f = t.form;
       if (!tp) return;
@@ -7604,6 +7656,7 @@
   async function midnightTick() {
     if (!S.data || S.loading || S.data.today === todaySrv() || document.visibilityState !== 'visible') return false;
     if (!(await onScreen())) return false; // 画面に出ていない（止められる直前など）：戻ったときに読み直す
+    if ($('#cam-root .cam')) return false; // カメラを開いている：撮った動画の日付と数字がずれないよう読み直さない（閉じたら読み直す：A-002）
     if ($('#sheet-root').innerHTML || (S.route.name === 'record' && S.idx && can('mark') && recDirty())) { toast('日付が変わりました。入力が終わったら、画面を下に引っぱって読み直してください'); return false; }
     await loadState(); render(); return true;
   }

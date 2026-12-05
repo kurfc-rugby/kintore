@@ -68,6 +68,13 @@
     }
     if (S.data.locked) { app.innerHTML = lockedView(); return; }
     if (S.data.needLogin) { app.innerHTML = loginView(); document.title = 'ログイン｜KURFC 筋トレ'; return; }
+    if (S.data.pinGate) { // 最初の暗証番号のまま：変えるまでほかの画面は出さない（D-002）
+      app.innerHTML = '<div class="boot pin-gate"><img class="boot-crest" src="crest.webp?v=1" alt="" width="84" height="90"><p>最初の暗証番号のままです。<br>自分だけが知っている暗証番号に変えると使えるようになります。</p>' +
+        '<button class="btn primary" data-act="pin-gate">暗証番号を変える</button><button class="btn" data-act="logout">ログアウト</button></div>';
+      document.title = '暗証番号の変更｜KURFC 筋トレ';
+      if (!$('#sheet-root form[data-form="pin"]')) openPinChange(true, pendingOldPin);
+      return;
+    }
     const r = S.route;
     const fn = { clips: vClips, home: vHome, rank: vRank, cal: vCal, menus: vMenus, members: vMembers, record: vRecord, settings: vSettings, logs: vLogs, archive: vArchive, help: vHelp, feedback: vFeedback, exlist: vExList };
     app.innerHTML = shell(r.name === 'member' ? vMember(r.arg) : (fn[r.name] || vHome)());

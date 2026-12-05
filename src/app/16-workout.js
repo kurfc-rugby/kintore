@@ -164,7 +164,7 @@
   /** その日の種目ごとのいちばん（キー → {w, r, n}） */
   function wkDayBest(items) {
     const o = {};
-    (items || []).forEach((it) => { const c = wkCand(it); if (!c) return; const k = L.exKey(it.n); if (wkBetter(c, o[k])) o[k] = Object.assign({ n: it.n }, c); });
+    (items || []).forEach((it) => { const c = wkCand(it); if (!c) return; const k = wkCanon(it.n); if (wkBetter(c, o[k])) o[k] = Object.assign({ n: it.n }, c); }); // 別名も同じ種目（前回の数字と同じ数え方：A-008）
     return o;
   }
   /** d の日の items が、それより前の日のベストを超えた種目（初めての種目は数えない） */

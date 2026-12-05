@@ -389,12 +389,17 @@
     if (CAM.url) { URL.revokeObjectURL(CAM.url); CAM.url = ''; }
     $('#cam-root').innerHTML = '';
     document.body.classList.remove('cam-open');
+    setTimeout(() => { midnightTick(); }, 300); // カメラを開いている間に日付が変わっていたら、閉じたあとで読み直す（A-002）
   }
   function camShoot() {
     const c = $('#cam-canvas');
     if (!c || !CAM.stream || CAM.busy) return;
     clearTimeout(CAM.idle); CAM.keepUntil = Date.now() + CAM_KEEP_MS; // 撮った：止めない・送るまでサーバーを起こしておく
-    if (S.data.today !== todaySrv()) { toast('日付が変わりました。画面を下に引っぱって読み込み直してから撮ってください', 'err'); return; }
+    if (S.data.today !== todaySrv()) { // カメラを開いている間に日付が変わった（朝4時）：読み直してから撮ってもらう（A-002・A-006）
+      camClose(); toast('日付が変わりました（朝4時）。読み直したので、もう一度撮ってください', 'err');
+      loadState().then(() => render()).catch(() => {});
+      return;
+    }
     const mime = pickMime();
     let stream;
     try { stream = c.captureStream(30); } catch (e) { stream = CAM.stream; } // 描いた画面を撮れない端末は、カメラをそのまま撮る
@@ -403,6 +408,7 @@
     const chunks = [];
     CAM.mime = (rec.mimeType || mime || 'video/webm').split(';')[0];
     CAM.at = jstStamp();
+    CAM.code = S.data.clipCode; // 撮ったときの「今日の数字」（送るときに読み直しが入っても、この日の数字で送る：A-002）
     rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
     rec.onstop = () => {
       CAM.busy = false;
@@ -438,7 +444,7 @@
   /** テスト環境の内訳用：スマホ側の時刻（撮り終わりからの流れ） */
   const tlMark = (at, k) => { if (!at) return; const t = S.tl[at] || (S.tl[at] = {}); if (t[k] == null) t[k] = Date.now(); };
   function startDraft() {
-    const at = CAM.at, mime = CAM.mime, blob = CAM.blob, thumb = CAM.thumb, code = S.data.clipCode;
+    const at = CAM.at, mime = CAM.mime, blob = CAM.blob, thumb = CAM.thumb, code = CAM.code || S.data.clipCode;
     if (!at || !blob) return;
     tlMark(at, 'stop');
     S.drafts[at] = (async () => {
@@ -539,7 +545,7 @@
     let item;
     try {
       // token・device も入れておく（Service Worker が画面なしで送るときに使う）
-      item = { at: CAM.at, mime: CAM.mime, buf: await CAM.blob.arrayBuffer(), thumb: CAM.thumb, code: S.data.clipCode, token: S.token || '', device: DEVICE, drafting: !!S.drafts[CAM.at], draftRes: S.draftRes[CAM.at] || '' };
+      item = { at: CAM.at, mime: CAM.mime, buf: await CAM.blob.arrayBuffer(), thumb: CAM.thumb, code: CAM.code || S.data.clipCode, token: S.token || '', device: DEVICE, drafting: !!S.drafts[CAM.at], draftRes: S.draftRes[CAM.at] || '' };
       await CLIPQ.put(item);
       qSet(qList().filter((x) => x.at !== item.at).concat([{ at: item.at }]).slice(-3));
     } finally { CAM.sending = false; }
