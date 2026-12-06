@@ -159,6 +159,35 @@ const post = (b) => fetch(BASE + 'exec', { method: 'POST', body: JSON.stringify(
     await c.close();
   }
 
+  console.log('■ F-002：7日より前の「動画でついた記録」も、記録の画面で外せない（state の動画は7日分）');
+  {
+    const who = '小川 陽向', t = await token(who, 'ogawa-pin-1'), mid = pid(who);
+    const shift = (n) => fetch(BASE + '__shift?days=' + n).then((r) => r.json());
+    const s1 = await shift(-9);
+    const now = (await fetch(BASE + '__now').then((r) => r.json())).now;
+    const at = new Date(now + 9 * 3600000 - 60000).toISOString().replace('T', ' ').slice(0, 19);
+    const code = (await post({ op: 'state', token: t })).clipCode;
+    const up = await post({ op: 'clipUpload', token: t, mime: 'video/mp4', data: Buffer.from('fake-video-' + 'x'.repeat(2000)).toString('base64'), thumb: Buffer.from('fake-jpeg').toString('base64'), recordedAt: at, code });
+    await post({ op: 'state', token: admin });
+    const s2 = await shift(9);
+    ok(s1.today === '2026-11-10' && s2.today === '2026-11-19' && up.ok, '9日前（11/10）に動画を出した（' + s1.today + '・' + (up.error || 'ok') + '）');
+    const st = await post({ op: 'state', token: admin });
+    ok(!(st.clips || []).some((c) => c.d === '2026-11-10') && (st.clipDays || []).indexOf(mid + '|2026-11-10') >= 0, 'state に 11/10 の動画は入らず、印（clipDays）で届く');
+    const { c, p } = await open(admin, { hash: '#record' });
+    await p.click('[data-act="rec-more"]'); await p.click('[data-act="week-open"]'); await p.waitForSelector('.wkbox');
+    await p.click('[data-act="week-move"][data-v="-1"]'); await p.waitForTimeout(500);
+    const cell = await p.evaluate((name) => {
+      const tr = Array.from(document.querySelectorAll('.wkbox tr')).find((x) => (x.querySelector('th b') || {}).textContent === name);
+      if (!tr) return 'no-row';
+      const ths = Array.from(document.querySelectorAll('.wkbox thead th')).map((x) => x.textContent);
+      const i = ths.findIndex((x) => /10$/.test(x.trim())); // 見出しは「火10」の形（前の週は 11/9〜11/15）
+      const td = tr.querySelectorAll('td')[i - 1];
+      return td ? (td.querySelector('.locked') ? td.querySelector('.locked').getAttribute('title') : td.innerHTML.slice(0, 60)) : 'no-cell ' + i;
+    }, who);
+    ok(cell === '動画でついた記録', '1週間まとめて記録の 11/10：動画でついた記録で外せない（' + cell + '）');
+    await c.close();
+  }
+
   await browser.close();
   console.log('\n画面のエラー：' + (errors.length ? errors.join(' / ') : 'なし'));
   ok(!errors.length, '画面のエラー（pageerror）が出ない');

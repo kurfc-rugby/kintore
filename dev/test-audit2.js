@@ -177,6 +177,29 @@ section('F-003：種目の照合（exMatch）を表で引くようにしても�
   ok(Date.now() - t0 < 500, '2,000回でも速い（' + (Date.now() - t0) + 'ms）');
 }
 
+section('F-002：アプリを開いたときに読む動画は7日分。それより前は開いたときに読む（ユーザーの決定）');
+{
+  const E = env('2026-11-30');
+  const T = E.reg('小川 陽向');
+  const days = ['2026-11-01', '2026-11-20', '2026-11-23', '2026-11-24', '2026-11-30'];
+  days.forEach((d) => { E.setNow(d, '18:00'); ok(E.clip(T).ok, d + ' に動画'); E.api({ op: 'state', token: E.A }); });
+  E.setNow('2026-11-30', '19:00');
+  // 11/20 の動画は取り消す（印に入らない）
+  let st = E.api({ op: 'state', token: E.A });
+  const c20 = E.api({ op: 'clips', token: E.A, from: '2026-11-20', to: '2026-11-20' }).clips[0];
+  ok(c20 && E.api({ op: 'clipCancel', token: E.A, id: c20.id, reason: 'テスト' }).ok, '11/20 の動画を取り消す');
+  st = E.api({ op: 'state', token: T });
+  const ds = (st.clips || []).map((c) => c.d).sort();
+  ok(ds.length && ds.every((d) => d >= '2026-11-24') && ds.indexOf('2026-11-24') >= 0 && ds.indexOf('2026-11-30') >= 0, 'state の動画は今日を入れて7日分（11/24〜11/30）だけ（' + ds.join(',') + '）');
+  const mid = E.id['小川 陽向'];
+  ok(Array.isArray(st.clipDays) && st.clipDays.indexOf(mid + '|2026-11-23') >= 0 && st.clipDays.indexOf(mid + '|2026-11-20') < 0 && st.clipDays.indexOf(mid + '|2026-11-01') >= 0 && st.clipDays.indexOf(mid + '|2026-11-24') < 0,
+    '7日より前で動画でついた「実施した」の日は印で届く（取り消した 11/20 は入らない）（' + (st.clipDays || []).join(',') + '）');
+  const old = E.api({ op: 'clips', token: T, from: '2026-11-23', to: '2026-11-23' });
+  ok(old.ok && old.clips.length === 1 && old.clips[0].d === '2026-11-23', '7日より前の日は、開いたときに clips で読める');
+  const sz = JSON.stringify(st).length;
+  ok(sz > 0, 'state の大きさ ' + sz + ' 文字');
+}
+
 section('A-007：使い終わった特例の関数は無い');
 {
   const code = require('fs').readFileSync(require('path').join(__dirname, '..', 'gas', 'Code.gs'), 'utf8');

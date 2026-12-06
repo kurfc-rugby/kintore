@@ -1,7 +1,7 @@
   // ===== src/app/18-exlist.js：種目一覧（2.29.0）。種目辞典の約970種目＋部で登録した種目を、探す・部位・器具で絞る・並べ替える。自分がやった種目に印 =====
-  // 開く所：ホームのいちばん下・メニューの「種目の動画」の上。種目を押すと、種目のページ（17-exdict.js の openExEntry）
+  // 開く所：ホームのいちばん下・メニューの「種目一覧」。種目を押すと、種目のページ（17-exdict.js の openExEntry）。2.31.1 でメニューの「種目の動画」をここにまとめた（F-009）
   // 並べ替え：名前順（行ごとの見出し）・部のメニューによく出る順（S.data.menus）・自分がよくやる順（自分のやったメニュー。本人と幹部だけが見られるので、自分のだけ）
-  S.exl = { q: '', part: '', gear: '', sort: store.get('exlSort', 'name'), n: 100, from: '#home' };
+  S.exl = { q: '', part: '', gear: '', club: false, sort: store.get('exlSort', 'name'), n: 100, from: '#home' }; // club：部で登録した種目だけ（2.31.1）
   /** 器具の絞り方：辞典の器具の名前をまとめる（ベンチ・椅子・台は「ほかの器具の補助」なので、絞るときは見ない） */
   const EXL_GEAR = [
     ['none', '器具なし', (g) => !g.some((x) => EXL_MAIN.indexOf(x) >= 0 || EXL_OTHER(x))],
@@ -77,6 +77,7 @@
     const x = S.exl, q = withQ ? x.q.trim() : '';
     let list = q ? exSearch(q, x.part, null) : exEntries().filter((e) => !x.part || e.parts.indexOf(x.part) >= 0);
     if (x.gear) list = list.filter((e) => exlGearOk(e, x.gear));
+    if (x.club) list = list.filter((e) => e.reg);
     return list;
   }
   /** 並べた種目。「メニューに多い順」「自分がよくやる順」は、回数のある種目（_hit）を多い順に上へ、
@@ -130,7 +131,7 @@
   /** 「胸・ダンベルで 52種目」 */
   function exlCountText(n) {
     const x = S.exl, g = EXL_GEAR.find((y) => y[0] === x.gear), q = x.q.trim();
-    const conds = [x.part, g ? g[1] : '', q ? '「' + q + '」' : ''].filter(Boolean);
+    const conds = [x.club ? '部の種目' : '', x.part, g ? g[1] : '', q ? '「' + q + '」' : ''].filter(Boolean);
     return (conds.length ? esc(conds.join('・')) + 'で ' : '') + n + '種目';
   }
   function exlListHtml() {
@@ -168,9 +169,15 @@
     const x = S.exl, back = x.from && x.from !== '#exlist' ? x.from : '#home';
     if (x.sort === 'mine' && !exlMineOn()) x.sort = 'name';
     let h = '<div class="sub-h"><a class="ibtn" href="' + esc(back) + '" aria-label="戻る">' + icon('back') + '</a><h1>種目一覧</h1></div>';
+    h += exAdminBar(); // 幹部：種目を登録・動画から選ぶ（前はメニューの「種目の動画」にあった：F-009）
     if (!DICT) return h + (DICT_ERR && !dictLoading ? dictWait() : emptyState('menu', '種目辞典を読み込んでいます', ''));
-    const all = exEntries();
-    h += '<p class="note is-top">部で作った種目辞典の ' + all.length + ' 種目です。押すと、フォームの動画・やり方・この種目が入っているメニュー' + (exlMineOn() ? '・自分の記録' : '') + 'が見られます。</p>';
+    const all0 = exEntries(), nReg = all0.filter((e) => e.reg).length;
+    if (x.club && !nReg) x.club = false;
+    const all = x.club ? all0.filter((e) => e.reg) : all0;
+    h += '<p class="note is-top">部で作った種目辞典の ' + all0.length + ' 種目です。押すと、フォームの動画・やり方・この種目が入っているメニュー' + (exlMineOn() ? '・自分の記録' : '') + 'が見られます。</p>';
+    h += exAdminHtml(); // 幹部：動画がまだない種目・記録に出てくる辞典にない種目
+    // 部で登録した種目だけにする（前のメニューの「種目の動画」の一覧の代わり）
+    if (nReg) h += '<div class="fbar"><div class="seg small exl-club" role="group" aria-label="種目の範囲"><button data-act="exl2-club" data-v="" aria-pressed="' + !x.club + '">すべての種目</button><button data-act="exl2-club" data-v="1" aria-pressed="' + !!x.club + '">部で登録した種目<small>' + nReg + '</small></button></div></div>';
     h += '<div class="fbar exq-bar"><input type="search" class="search exl-q" data-act-input="exl2-q" value="' + esc(x.q) + '" placeholder="種目名・略語で探す（例：ベンチ、RDL、懸垂）" aria-label="種目を探す"></div>';
     // 部位の数は器具で絞ったあと、器具の数は部位で絞ったあと（探す文字は数に入れない）
     const byGear = all.filter((e) => !x.gear || exlGearOk(e, x.gear)), byPart = all.filter((e) => !x.part || e.parts.indexOf(x.part) >= 0);

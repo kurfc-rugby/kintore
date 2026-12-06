@@ -1,8 +1,8 @@
   // ===== src/app/17-exdict.js：種目辞典（約970種目・探す・記録の種目選び・種目のページ・辞典にない種目） =====
   // ---------- 種目辞典（2.29.0）：部の独自の約970種目（media/exdict.json。作り方は dev/exdict-build.js） ----------
   // 1種目＝日本語名・英語名・別名（略語）・部位・器具・動画（SAVAS・LIFE FIT）・SmartWorkout のページ・YouTube のやり方の動画（2.29.0-t8。どれもない種目に。リンクで開くだけ）。
-  // 使う所：記録の種目選び（探して選ぶ。なければ自由に入れる）・「種目の動画」（全員が全部見られる）・メニューの「フォーム」・部位ごとのセット数・前回の数字・重さの目安。
-  // 「種目の動画」に部で登録した種目（S.data.exercises）があれば、そちらが先（名前→別の書き方→動画の順で、同じ辞典の種目につなぐ）
+  // 使う所：記録の種目選び（探して選ぶ。なければ自由に入れる）・種目一覧（全員が全部見られる）・メニューの「フォーム」・部位ごとのセット数・前回の数字・重さの目安。
+  // 部で登録した種目（S.data.exercises。シート「種目の動画」）があれば、そちらが先（名前→別の書き方→動画の順で、同じ辞典の種目につなぐ）
   let DICT = null, dictLoading = null, DICT_ERR = 0; // DICT_ERR：読めなかった時刻（F-010）
   const EXD_SW = 'https://smartworkout.app/ja/exercise-library/';
   const exdVideoUrl = (k) => (k.slice(0, 3) === 'lf:' ? 'https://www.youtube.com/watch?v=' + k.slice(3) : 'https://www.instagram.com/reel/' + k.slice(3) + '/');
@@ -360,29 +360,7 @@
     openExerciseForm('', e.name, { aliases: aliases.slice(0, 10), parts: e.parts, gear: e.gear, video: e.videos.length ? e.videos[0].url : '', points: '' });
   }
 
-  // ---- 「種目の動画」の一覧（全員）。探す・部位で絞る。部で登録した種目を先に ----
-  let EXL_N = 60;
-  function exlRow(e) {
-    const c = !e.points && CAT && e.videos.length ? CAT.get(e.videos[0].vid) : null;
-    const pts = (e.points || (c ? c.t : '')).split('\n')[0];
-    return '<li><button class="exlib-v" ' + (e.reg ? 'data-act="ex-open" data-id="' + esc(e.reg.id) + '"' : 'data-act="exe-open" data-k="' + esc(e.key) + '"') + '><span class="exlib-play' + (e.videos.length ? '' : e.sw ? ' sw' : e.yt ? ' yt' : ' none') + '">' + icon(e.videos.length ? 'play' : 'link') + '</span><span class="exlib-t"><b>' + esc(e.name) + '</b>' +
-      '<span class="exparts">' + e.parts.map((p) => '<i>' + p + '</i>').join('') + gearTag(e.gear) + (e.reg ? '<i class="exs-club">部</i>' : '') + '</span>' +
-      (pts ? '<small>' + esc(pts) + '</small>' : !e.videos.length ? '<small>' + exNoVidLabel(e) + '</small>' : '') + '</span>' + icon('next') + '</button></li>';
-  }
-  function exlHtml() {
-    const q = (S.exQ || '').trim(), part = S.exPart || '';
-    if (!q && !part) {
-      const reg = exEntries().filter((e) => e.reg);
-      const groups = EX_PARTS.map((p) => [p, reg.filter((x) => x.parts[0] === p)]).concat([['そのほか', reg.filter((x) => !x.parts.length)]]).filter((g) => g[1].length);
-      return (reg.length ? '<h2 class="dayhead">部で登録した種目<small>' + reg.length + '</small></h2>' + groups.map((g) => '<h3 class="sub3">' + g[0] + '</h3><ul class="exlib">' + g[1].map(exlRow).join('') + '</ul>').join('') : '') +
-        (DICT ? '<p class="note exl-more-note">このほかに、種目辞典の ' + (DICT.length - exIndex().linked.size) + ' 種目があります。上の欄で名前・略語を探すか、部位を選んでください。</p>' : dictWait('note exl-more-note'));
-    }
-    const list = exSearch(q, part, null);
-    if (!list.length) return DICT ? '<p class="empty small">見つかりません。別の書き方（例：ベンチ→ベンチプレス、RDL）でも探せます。</p>' : dictWait();
-    return '<p class="exl-count">' + list.length + '種目' + (q ? '（「' + esc(q) + '」）' : '') + '</p><ul class="exlib">' + list.slice(0, EXL_N).map(exlRow).join('') + '</ul>' +
-      (list.length > EXL_N ? '<button type="button" class="btn small exl-more" data-act="exl-more">もっと見る（あと' + (list.length - EXL_N) + '）</button>' : '');
-  }
-  function exlRender() { const el = $('#exl'); if (el) el.innerHTML = exlHtml(); }
+  // 2.31.1：メニューの「種目の動画」の一覧（exlHtml・exlRow）は、種目一覧（18-exlist.js）にまとめたので消した（F-009）
 
   // ---- 記録に出てくるのに、辞典にも登録にもない種目（幹部だけ。サーバーの wkNames） ----
   function loadWkNames() {
@@ -390,7 +368,7 @@
     S.wkNames = 'loading';
     api('wkNames', {}, { bg: true }).then((r) => { S.wkNames = { at: Date.now(), list: r.names || [] }; })
       .catch(() => { S.wkNames = { at: Date.now(), list: [], err: true }; })
-      .then(() => { if (S.route.name === 'menus' && S.menuTab === 'exercises' && !$('#sheet-root').innerHTML) render(); });
+      .then(() => { if (S.route.name === 'exlist' && !$('#sheet-root').innerHTML) render(); }); // 2.31.1：幹部の道具は種目一覧に（F-009）
   }
   function exUnknownHtml() {
     if (!can('menu') || !loginAll()) return '';

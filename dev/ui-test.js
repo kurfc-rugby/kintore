@@ -248,7 +248,7 @@ async function guideOverflow(pg) {
   await page.click('.tourcard [data-act="tour-start"]');
   const leadTitles = [];
   for (let i = 0; i < 12; i++) { await page.waitForSelector('.tour-tip h2', { timeout: 3000 }).catch(() => {}); await page.waitForTimeout(700); if (!(await count('.tour-tip h2'))) break; leadTitles.push(await text('.tour-tip h2')); await page.click('[data-act="tour-next"]'); }
-  ok(['メニューを作る', '型', '種目の動画を登録', 'SAVASの動画から選ぶ', 'マシンの動画から選ぶ'].every((t) => leadTitles.includes(t)), 'FWリーダーの画面案内：メニューの作り方・型・種目の動画の登録（' + leadTitles.length + 'か所）');
+  ok(['メニューを作る', '型', '部の種目を登録', 'SAVASの動画から選ぶ', 'マシンの動画から選ぶ'].every((t) => leadTitles.includes(t)), 'FWリーダーの画面案内：メニューの作り方・型・部の種目の登録（' + leadTitles.length + 'か所）');
   await page.waitForTimeout(600);
   ok(await count('.tour-tip') === 0 && page.url().endsWith('#help'), '終わると元の画面に戻る');
   ok(await count('.nav a[href="#record"]') === 0, '「記録」のタブが出ない');
@@ -269,51 +269,55 @@ async function guideOverflow(pg) {
   await page.keyboard.press('Escape');
   await page.click('[data-act="menu-tab"][data-v="templates"]');
   ok(await count('.menu-card') >= 2 && (await text('.main')).includes('毎週月・木'), '型・繰り返しの一覧が出る');
-  // 種目の動画（2.29.0：部で登録した種目＋部の種目辞典 約980種目。全員が探せる・部位で絞れる）
-  await page.click('[data-act="menu-tab"][data-v="exercises"]'); await page.waitForSelector('.exl-more-note', { timeout: 6000 }).catch(() => {});
-  await page.waitForFunction(() => /種目辞典の \d+ 種目/.test((document.querySelector('.exl-more-note') || {}).textContent || ''), null, { timeout: 6000 }).catch(() => {});
-  ok(await count('.exlib li') === 3 && await count('h2.dayhead') === 1 && await count('h3.sub3') === 3 && await count('[data-act="ex-part"]') === 10 && /種目辞典の 9\d\d 種目があります/.test(await text('.exl-more-note')),
-    '「種目の動画」：はじめは部で登録した3種目（部位ごとの見出し）。部位のチップは辞典の分も（すべて＋9）。「このほかに、種目辞典の ○ 種目があります」');
-  await page.click('[data-act="ex-part"][data-v="尻"]'); await page.waitForTimeout(300);
-  const hipL = await page.evaluate(() => [...document.querySelectorAll('#exl .exlib li')].map((li) => [li.querySelector('b').textContent, [...li.querySelectorAll('.exparts i')].map((i) => i.textContent)]));
-  ok(hipL.length >= 30 && hipL.every((x) => x[1].indexOf('尻') >= 0) && hipL[0][0] === 'スクワット' && hipL[1][0] === 'デッドリフト' && /\d+種目/.test(await text('.exl-count')),
-    '部位（尻）で絞ると、辞典もふくめて尻の種目（' + hipL.length + '件まで表示）。部で登録したスクワット・デッドリフトが先');
-  await page.click('[data-act="ex-part"][data-v=""]'); await page.waitForTimeout(300);
-  await page.fill('.exq', 'スクワット'); await page.waitForTimeout(500);
-  const sqL = await page.evaluate(() => [...document.querySelectorAll('#exl .exlib li b')].map((b) => b.textContent));
-  ok(sqL[0] === 'スクワット' && sqL.indexOf('ワイドスクワット') > 0 && sqL.indexOf('ブルガリアンスクワット') > 0 && /\d+種目（「スクワット」）/.test(await text('.exl-count')), '探す欄に「スクワット」：途中に入っている ワイドスクワット・ブルガリアンスクワット も出る');
-  await page.fill('.exq', 'ハイクリーン'); await page.waitForTimeout(500);
-  ok((await page.evaluate(() => [...document.querySelectorAll('#exl .exlib li b')].map((b) => b.textContent)))[0] === 'パワークリーン', '別の言い方（ハイクリーン）でも出る：パワークリーン');
-  await page.locator('#exl [data-act="exe-open"]').first().click(); await page.waitForSelector('.sheet .exbtns');
+  // 種目一覧（2.31.1：メニューの「種目の動画」を種目一覧にまとめた：F-009）。部で登録した種目＋部の種目辞典 約980種目。全員が探せる・部位で絞れる
+  await page.click('.menu-tabs .seg-link'); await page.waitForSelector('#exl2 .exlib li', { timeout: 8000 }).catch(() => {});
+  ok(await page.evaluate(() => location.hash) === '#exlist' && await count('.view-exlist .toolbar [data-act="ex-new"]') === 1 && await count('[data-act="exl2-club"]') === 2,
+    'メニューの切り替えの右の「種目一覧」で開く。幹部には上に「種目を登録」、「すべての種目／部で登録した種目」の切り替え');
+  await page.click('[data-act="exl2-club"][data-v="1"]'); await page.waitForTimeout(300);
+  ok(await count('#exl2 .exlib li') === 3 && /部の種目で 3種目/.test(await text('.exl-count')) && await count('#exl2 .exlib .exs-club') === 3, '「部で登録した種目」：部で登録した3種目だけ（前のメニューの「種目の動画」の一覧の代わり）');
+  await page.click('[data-act="exl2-club"][data-v=""]'); await page.waitForTimeout(300);
+  await page.click('[data-act="exl2-part"][data-v="尻"]'); await page.waitForTimeout(300);
+  const hipL = await page.evaluate(() => [...document.querySelectorAll('#exl2 .exlib li')].map((li) => [li.querySelector('b').textContent, [...li.querySelectorAll('.exparts i')].map((i) => i.textContent)]));
+  ok(hipL.length >= 30 && hipL.every((x) => x[1].indexOf('尻') >= 0) && hipL.some((x) => x[0] === 'スクワット') && /尻で \d+種目/.test(await text('.exl-count')),
+    '部位（尻）で絞ると、辞典もふくめて尻の種目（' + hipL.length + '件まで表示）。部で登録したスクワットも入る');
+  await page.click('[data-act="exl2-part"][data-v=""]'); await page.waitForTimeout(300);
+  const exq = async (v) => { await page.fill('.exl-q', v); await page.waitForTimeout(600); };
+  await exq('スクワット');
+  const sqL = await page.evaluate(() => [...document.querySelectorAll('#exl2 .exlib li b')].map((b) => b.textContent));
+  ok(sqL[0] === 'スクワット' && sqL.indexOf('ワイドスクワット') > 0 && sqL.indexOf('ブルガリアンスクワット') > 0 && /「スクワット」で \d+種目/.test(await text('.exl-count')), '探す欄に「スクワット」：途中に入っている ワイドスクワット・ブルガリアンスクワットも出る（' + sqL.length + '件）');
+  await exq('ハイクリーン');
+  ok((await page.evaluate(() => [...document.querySelectorAll('#exl2 .exlib li b')].map((b) => b.textContent)))[0] === 'パワークリーン', '別の言い方（ハイクリーン）でも出る：パワークリーン');
+  await page.locator('#exl2 [data-act="exe-open"]').first().click(); await page.waitForSelector('.sheet .exbtns');
   ok(await page.getAttribute('.sheet .exsw', 'href') === 'https://smartworkout.app/ja/exercise-library/legs/power-clean' && await count('.sheet .exsw.exgo') === 1 && await count('.sheet .exyt') === 0 && /部の種目として登録/.test(await text('.sheet')),
     '部の動画も辞典の動画もない種目で SmartWorkout の解説があれば「SmartWorkout で見る」（YouTube の検索は出さない）。幹部には「部の種目として登録」');
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
   // YouTube のやり方の動画（2.29.0-t8・第6弾）：動画も SmartWorkout もない種目。日本語を優先、なければ英語（「（英語）」と出す）。アプリの中では流さず YouTube で開く
-  await page.fill('.exq', 'ネックハーネス'); await page.waitForTimeout(500);
-  ok(/YouTube の動画（英語）/.test(await page.locator('#exl .exlib li').first().innerText()) && await count('#exl .exlib li:first-child .exlib-play.yt') === 1, '一覧の行：YouTube の動画だけの種目は「YouTube の動画（英語）」');
-  await page.locator('#exl [data-act="exe-open"]').first().click(); await page.waitForSelector('.sheet .exbtns');
+  await exq('ネックハーネス');
+  ok(/YouTube の動画（英語）/.test(await page.locator('#exl2 .exlib li').first().innerText()) && await count('#exl2 .exlib li:first-child .exl-media') === 1, '一覧の行：YouTube の動画だけの種目は「YouTube の動画（英語）」');
+  await page.locator('#exl2 [data-act="exe-open"]').first().click(); await page.waitForSelector('.sheet .exbtns');
   ok(await page.getAttribute('.sheet .exytv.exgo', 'href') === 'https://www.youtube.com/watch?v=7GVI8iYUQNY' && await page.getAttribute('.sheet .exytv', 'target') === '_blank' && /YouTube で見る（英語）/.test(await text('.sheet .exytv')) &&
     await count('.sheet .exyt') === 0 && await count('.sheet .exsw') === 0 && /英語/.test(await text('.sheet .exythint')),
     '辞典に YouTube の動画があれば「YouTube で見る（英語）」（YouTube で開く。検索は出さない）');
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
-  await page.fill('.exq', 'ネックブリッジ'); await page.waitForTimeout(500);
-  const nbRow = await page.locator('#exl .exlib li').first().innerText();
+  await exq('ネックブリッジ');
+  const nbRow = await page.locator('#exl2 .exlib li').first().innerText();
   ok(/YouTube の動画/.test(nbRow) && !/英語/.test(nbRow), '日本語の動画は「YouTube の動画」だけ（' + nbRow.replace(/\s+/g, ' ') + '）');
-  await page.locator('#exl [data-act="exe-open"]').first().click(); await page.waitForSelector('.sheet .exbtns');
+  await page.locator('#exl2 [data-act="exe-open"]').first().click(); await page.waitForSelector('.sheet .exbtns');
   ok(await page.getAttribute('.sheet .exytv.exgo', 'href') === 'https://www.youtube.com/watch?v=snxnhmVj9Fc' && (await text('.sheet .exytv')).trim() === 'YouTube で見る' && /日本語/.test(await text('.sheet .exythint')),
     '日本語の動画は「YouTube で見る」（ネックブリッジ）');
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
-  await page.fill('.exq', 'スクラムマシン'); await page.waitForTimeout(500);
-  await page.locator('#exl [data-act="exe-open"]').first().click(); await page.waitForSelector('.sheet .exbtns');
+  await exq('スクラムマシン');
+  await page.locator('#exl2 [data-act="exe-open"]').first().click(); await page.waitForSelector('.sheet .exbtns');
   ok(/^https:\/\/www\.youtube\.com\/results\?search_query=/.test(await page.getAttribute('.sheet .exyt', 'href') || '') && decodeURIComponent((await page.getAttribute('.sheet .exyt', 'href')).split('=')[1]) === 'スクラムマシン やり方' && await count('.sheet .exsw') === 0 && await count('.sheet .exytv') === 0,
     'どれもない種目は「YouTube で探す」（「スクラムマシン やり方」で検索）');
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
-  await page.fill('.exq', '自重スクワット'); await page.waitForTimeout(500);
-  await page.locator('#exl [data-act="exe-open"]').first().click(); await page.waitForSelector('.sheet .exbtns');
+  await exq('自重スクワット');
+  await page.locator('#exl2 [data-act="exe-open"]').first().click(); await page.waitForSelector('.sheet .exbtns');
   ok(await count('.sheet .exgo[data-act="ex-play"]') === 1 && await page.getAttribute('.sheet .exsw', 'href') === 'https://smartworkout.app/ja/exercise-library/legs/squat' && await count('.sheet .exyt') === 0 && (await text('.sheet .detail-meta')).includes('器具なし'),
     '動画（SAVAS）と SmartWorkout の両方があれば両方出す。器具を使わない種目は「器具なし（自重）」');
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
-  await page.fill('.exq', ''); await page.waitForTimeout(500);
+  await exq('');
+  await page.click('[data-act="exl2-club"][data-v="1"]'); await page.waitForTimeout(300); // ここからは部で登録した種目だけを見る（前の「種目の動画」の一覧と同じ）
   await page.locator('[data-act="ex-open"]', { hasText: 'スクワット' }).click(); await page.waitForSelector('.sheet .exgo');
   ok(/squat-example/.test(await page.getAttribute('.sheet .exgo', 'href')) && await count('.sheet .expoints li') === 3 && await count('.sheet .exmenus li') >= 1 && await page.getAttribute('.sheet .exsw', 'href') === 'https://smartworkout.app/ja/exercise-library/legs/barbell-squat',
     '部で登録した種目を押すと、部の動画・ポイント・この種目が入っているメニュー（辞典の SmartWorkout の解説も）');
@@ -388,6 +392,7 @@ async function guideOverflow(pg) {
   ok(/ストッパー/.test(await text('.sheet .expoints')) && /マシン/.test(await text('.sheet .detail-meta')), 'マシンの種目はポイントと「マシン」の目印も一緒に入る');
   ok(await count('.sheet .exsrc') === 0, 'まとめて登録した説明は種目に保存される（出どころの注記は出ない）');
   await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+  await page.evaluate(() => { location.hash = '#menus'; }); await page.waitForTimeout(600);
   await page.click('[data-act="menu-tab"][data-v="templates"]'); await page.waitForTimeout(300);
   await page.click('[data-act="tpl-new"]');
   await page.fill('input[name="title"]', '火曜の体幹'); await page.fill('textarea[name="content"]', 'SQ 5×5\nタイヤ押し');

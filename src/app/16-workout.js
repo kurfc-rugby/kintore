@@ -726,7 +726,7 @@
         '<small>' + (last[p] ? '最後 ' + wkAgoText(last[p]) : 'まだなし') + '</small></li>';
     }).join('') + '</ul>' +
       (zero.length && zero.length < WK_PARTS.length ? '<p class="wk-pwarn">' + zero.join('・') + ' は、この7日 0セットです</p>' : '') +
-      (unknown.length ? '<p class="note">部位がわからない種目：' + esc(unknown.slice(0, 6).join('・')) + (unknown.length > 6 ? 'ほか' + (unknown.length - 6) + '種目' : '') + '（辞典にない種目です。幹部が「種目の動画」で登録すると数えます）</p>' : '') +
+      (unknown.length ? '<p class="note">部位がわからない種目：' + esc(unknown.slice(0, 6).join('・')) + (unknown.length > 6 ? 'ほか' + (unknown.length - 6) + '種目' : '') + '（辞典にない種目です。幹部が「種目一覧」で部の種目として登録すると数えます）</p>' : '') +
       '<p class="note">種目辞典の部位で数えます（部で登録した種目は、登録した部位）。1つの種目を、そのすべての部位で数えます。</p></div>';
   }
   function wkPick() {

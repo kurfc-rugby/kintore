@@ -150,6 +150,11 @@ http.createServer((req, res) => {
     gas.oneClipPerDay(on);
     res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: true, on: on })); return;
   }
+  if (url === '/__shift') { // テスト用：模擬サーバーの時計を N 日動かす（例 /__shift?days=-9。7日より前の動画を作るテスト用：F-002）
+    const n = +new URL(req.url, 'http://x').searchParams.get('days') || 0;
+    gas.shiftDays(n); if (gas.forget) gas.forget();
+    res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: true, today: gas.run('today_') })); return;
+  }
   if (url === '/__now') { // テスト用：模擬サーバーの今の時刻と今日（画面のテストがブラウザの時計をこれにそろえる。F-020）
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ now: Date.now() + gas.clock.offset, today: gas.run('today_'), fixed: !!process.env.TODAY }));

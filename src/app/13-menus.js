@@ -1,15 +1,17 @@
-  // ===== src/app/13-menus.js：メニュー・種目の動画・まとめて登録 =====
+  // ===== src/app/13-menus.js：メニュー・部の種目の登録・まとめて登録 =====
   // ---------- メニュー ----------
   const WD_MON = [1, 2, 3, 4, 5, 6, 0];
   const repeatLabel = (t) => (t.repeat && t.repeat.length ? '毎週' + WD_MON.filter((d) => t.repeat.indexOf(d) >= 0).map((d) => WD[d]).join('・') : '');
   function vMenus() {
     const d = S.data, today = d.today;
-    const tabs = [['upcoming', '今日から'], ['past', 'これまで'], ['templates', '型'], ['exercises', '種目の動画']]; // 型は全員が見られる（作る・直すのは管理者・主将・副主将）
+    // 2.31.1：「種目の動画」は種目一覧にまとめた（F-009・ユーザーの決定）。前のタブを覚えていたら「今日から」に
+    if (S.menuTab === 'exercises') S.menuTab = 'upcoming';
+    const tabs = [['upcoming', '今日から'], ['past', 'これまで'], ['templates', '型']]; // 型は全員が見られる（作る・直すのは管理者・主将・副主将）
     let h = '<div class="fbar"><div class="seg menu-tabs" role="group" aria-label="表示">' +
-      tabs.map((t) => '<button data-act="menu-tab" data-v="' + t[0] + '" aria-pressed="' + (S.menuTab === t[0]) + '">' + t[1] + '</button>').join('') + '</div>' +
-      (S.menuTab === 'templates' || S.menuTab === 'exercises' ? '' : '<div class="seg small" role="group" aria-label="グループ">' + ['ALL', 'FW', 'BK'].map((g) => '<button data-act="menu-group" data-v="' + g + '" aria-pressed="' + (S.menuGroup === g) + '">' + MGROUP[g] + '</button>').join('') + '</div>') + '</div>';
+      tabs.map((t) => '<button data-act="menu-tab" data-v="' + t[0] + '" aria-pressed="' + (S.menuTab === t[0]) + '">' + t[1] + '</button>').join('') +
+      '<a class="seg-link" href="#exlist">種目一覧' + icon('next') + '</a></div>' +
+      (S.menuTab === 'templates' ? '' : '<div class="seg small" role="group" aria-label="グループ">' + ['ALL', 'FW', 'BK'].map((g) => '<button data-act="menu-group" data-v="' + g + '" aria-pressed="' + (S.menuGroup === g) + '">' + MGROUP[g] + '</button>').join('') + '</div>') + '</div>';
     if (S.menuTab === 'templates') return h + vTemplates();
-    if (S.menuTab === 'exercises') return h + vExercises();
     const all = d.menus.filter((w) => S.menuGroup === 'ALL' || w.group === S.menuGroup || w.group === 'ALL');
     const list = all.filter((w) => (S.menuTab === 'upcoming' ? w.date >= today : w.date < today));
     list.sort((a, b) => (S.menuTab === 'upcoming' ? (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) : (a.date > b.date ? -1 : a.date < b.date ? 1 : 0)) || (a.group < b.group ? -1 : 1));
@@ -66,7 +68,7 @@
       (t.note ? '<h3>備考</h3><p class="pre">' + nl2br(t.note) + '</p>' : '') +
       '<p class="note">メニューがない日や自主トレの人向けに、主将・副主将がすすめているメニューです。' + (loginAll() ? 'やったら「撮る」で動画を送ってください（「実施した」になります）。' : 'やったらマネージャーに伝えてください（「実施した」がつきます）。') + '</p></div>');
   }
-  // ---------- 種目の動画 ----------
+  // ---------- 部の種目（登録） ----------
   /** 種目の説明：「ポイント」が空の種目は、動画元（SAVAS・LIFE FIT）の説明の要約で補う（動画のIDで照合） */
   let CAT = null, catLoading = null;
   const exCache = { src: null, cat: null, out: null };
@@ -83,7 +85,7 @@
           const m = new Map();
           ds.forEach((x) => { if (x[0]) x[0].items.forEach((o) => { if (o.t) m.set(o.v, { t: o.t, src: x[1] }); }); });
           CAT = m;
-          if (S.route && S.route.name === 'menus' && S.menuTab === 'exercises' && !$('#sheet-root').innerHTML) render();
+          if (S.route && S.route.name === 'exlist' && !$('#sheet-root').innerHTML) render();
           return m;
         });
     }
@@ -155,32 +157,22 @@
     }
     return /首/.test(name) ? ['首'] : [];
   }
-  /** 種目の動画（2.29.0）：部で登録した種目＋種目辞典の約970種目を、だれでも探して見られる。幹部は登録・まとめて登録・辞典にない種目の整理 */
-  function vExercises() {
+  /** 種目一覧の上に出す、幹部の道具（2.31.1：前はメニューの「種目の動画」にあった。F-009）：種目を登録・動画から選ぶ・動画がまだない種目・辞典にない種目 */
+  /** 種目一覧のいちばん上の、幹部の道具のボタン（辞典を読む前から出す） */
+  function exAdminBar() {
+    if (!can('menu')) return '';
     if (!CAT) loadCat();
-    dictNeed();
-    const staff = can('menu');
-    let h = staff ? '<div class="toolbar"><button class="btn primary" data-act="ex-new">' + icon('plus') + '種目を登録</button><button class="btn" data-act="sv-open" data-v="savas">' + icon('play') + 'SAVASの動画から選ぶ</button><button class="btn" data-act="sv-open" data-v="lifefit">' + icon('play') + 'マシンの動画から選ぶ</button></div>' : '';
-    if (staff) {
-      const miss = exMissing();
-      if (miss.length) h += '<details class="block exmiss"><summary class="block-h"><h2>動画がまだない種目</h2><span class="count">' + miss.length + '</span></summary><p class="note">メニューに出てくるのに、部の動画も辞典の動画もない種目です。</p><div class="chips wrap">' +
-        miss.map((n) => '<button class="chip-btn" data-act="ex-new" data-v="' + esc(n) + '">' + icon('plus') + esc(n) + '</button>').join('') + '</div></details>';
-      h += exUnknownHtml();
-    }
-    h += '<a class="to-stats exl-link" href="#exlist">' + icon('menu') + '<span><b>種目一覧</b><small>約' + (DICT ? Math.floor(DICT.length / 10) * 10 : 970) + '種目を部位・器具で絞って、並べ替えて見る</small></span>' + icon('next') + '</a>';
-    // 探す・部位で絞る（部位の数は、部で登録した種目＋辞典）
-    const ex = DICT ? exEntries() : exList().map((x) => exEntry(x, null));
-    const count = {}; ex.forEach((x) => x.parts.forEach((p) => { count[p] = (count[p] || 0) + 1; }));
-    const parts = EX_PARTS.filter((p) => count[p]);
-    if (S.exPart && !count[S.exPart]) S.exPart = '';
-    h += '<div class="fbar exq-bar"><input type="search" class="search exq" data-act-input="ex-q" value="' + esc(S.exQ || '') + '" placeholder="種目名・略語で探す（例：ベンチ、RDL、懸垂）" aria-label="種目を探す"></div>';
-    if (parts.length) h += '<div class="fbar"><div class="seg small exparts-bar" role="group" aria-label="部位別">' +
-      '<button data-act="ex-part" data-v="" aria-pressed="' + !S.exPart + '">すべて</button>' +
-      parts.map((p) => '<button data-act="ex-part" data-v="' + p + '" aria-pressed="' + (S.exPart === p) + '">' + p + '<small>' + count[p] + '</small></button>').join('') + '</div></div>';
-    if (!ex.length && !DICT) return h + emptyState('play', '種目を読み込んでいます', '');
-    return h + '<div id="exl">' + exlHtml() + '</div>' +
-      '<p class="note exdict-note">種目辞典は部で作った約' + (DICT ? Math.floor(DICT.length / 10) * 10 : 970) + '種目の一覧です。動画は SAVAS「筋トレ辞典」と LIFE FIT「マシンの使い方」。ほかに SmartWorkout の解説ページか、YouTube にあるやり方の動画（できるだけ日本語）があるものは、そのページを開きます。どれもない種目は YouTube の検索を開きます。' +
-      (staff ? '部で動画ややり方を決めたい種目は「部の種目として登録」してください（動画は任意）。' : '') + '</p>';
+    return '<div class="toolbar"><button class="btn primary" data-act="ex-new">' + icon('plus') + '種目を登録</button><button class="btn" data-act="sv-open" data-v="savas">' + icon('play') + 'SAVASの動画から選ぶ</button><button class="btn" data-act="sv-open" data-v="lifefit">' + icon('play') + 'マシンの動画から選ぶ</button></div>';
+  }
+  /** 動画がまだない種目・辞典にない種目（辞典を読んでから） */
+  function exAdminHtml() {
+    if (!can('menu')) return '';
+    let h = '';
+    const miss = exMissing();
+    if (miss.length) h += '<details class="block exmiss"><summary class="block-h"><h2>動画がまだない種目</h2><span class="count">' + miss.length + '</span></summary><p class="note">メニューに出てくるのに、部の動画も辞典の動画もない種目です。</p><div class="chips wrap">' +
+      miss.map((n) => '<button class="chip-btn" data-act="ex-new" data-v="' + esc(n) + '">' + icon('plus') + esc(n) + '</button>').join('') + '</div></details>';
+    h += exUnknownHtml();
+    return h;
   }
   // ---------- まとめて登録：SAVAS「筋トレ辞典」（自重・ダンベルなど）と LIFE FIT「マシンの使い方」 ----------
   const SV_SRC = {
@@ -208,7 +200,7 @@
     toks.forEach((t) => { const m = L.exMatch(lib, t); if (m && !items[m.id].done) rec.add(m.id); });
     SV = { src: d, items: items, rec: rec, sel: new Set(rec), part: rec.size ? 'rec' : '', q: '' };
     $('#sheet-root .sheet-b').innerHTML =
-      '<p class="hint">' + src.hint(d) + '選んだ種目を「種目の動画」にまとめて登録します。<b>おすすめ</b>は部のメニューや「よく使う種目」に出てくる種目で、最初から選んであります。</p>' +
+      '<p class="hint">' + src.hint(d) + '選んだ種目を、部の種目としてまとめて登録します。<b>おすすめ</b>は部のメニューや「よく使う種目」に出てくる種目で、最初から選んであります。</p>' +
       '<input type="search" class="search sv-q" data-act-input="sv-q" placeholder="種目名でさがす（例：スクワット）" aria-label="種目名でさがす">' +
       '<div class="seg small exparts-bar sv-parts" role="group" aria-label="部位"></div>' +
       '<div id="sv-list"></div>' +
@@ -270,7 +262,7 @@
     const ex = exMenuList(), yes = [], no = [];
     L.exLines(f.content.value).forEach((l) => l.parts.forEach((p) => { const x = L.exMatch(ex, p) || exTokens([p]).slice(1).map((t) => L.exMatch(ex, t)).find(Boolean); if (x) { if (yes.indexOf(x.name) < 0) yes.push(x.name); } else if (no.indexOf(p) < 0) no.push(p); }));
     el.innerHTML = yes.length || no.length ? (yes.length ? '<span class="ex-yes">' + icon('play') + '動画あり：' + yes.map(esc).join('、') + '</span>' : '') +
-      (no.length && can('menu') ? '<span class="ex-no">動画なし：' + no.slice(0, 8).map(esc).join('、') + (no.length > 8 ? ' ほか' : '') + '（メニューの「種目の動画」で登録できます）</span>' : '') : '';
+      (no.length && can('menu') ? '<span class="ex-no">動画なし：' + no.slice(0, 8).map(esc).join('、') + (no.length > 8 ? ' ほか' : '') + '（「種目一覧」の「種目を登録」で登録できます）</span>' : '') : '';
   }
   function videoLink(url) {
     return url ? '<a class="btn small vbtn" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer" data-act="ex-play">' + icon('play') + 'フォームの見本（動画）を見る</a>' : '';
@@ -317,7 +309,7 @@
       '<label>トレーニング内容<textarea name="content" rows="5" maxlength="3000" placeholder="例：&#10;スクワット&#10;デッドリフト" required>' + esc(v.content) + '</textarea></label>' +
       '<p class="hint ex-hint" id="ex-hint"></p>' +
       '<label>回数・セット数・重量<span class="opt">任意</span><textarea name="detail" rows="3" maxlength="3000" placeholder="例：スクワット 5回×5セット（MAXの80%）">' + esc(v.detail) + '</textarea></label>' +
-      // フォームの動画は「種目の動画」へ。前に入れたメニューごとの動画は、消せるように残す
+      // フォームの動画は部の種目（種目一覧で登録）へ。前に入れたメニューごとの動画は、消せるように残す
       (v.video ? '<label>メニュー全体の動画<span class="opt">任意・ふだんは種目ごとの動画で足ります</span><input type="url" name="video" maxlength="500" value="' + esc(v.video) + '" inputmode="url" autocomplete="off"></label>' : '') +
       '<label>備考<span class="opt">任意</span><textarea name="note" rows="2" maxlength="1000">' + esc(v.note) + '</textarea></label>';
   }

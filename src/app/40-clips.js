@@ -3,7 +3,9 @@
   const gated = () => installGateOn() || !!(S.data && (S.data.locked || S.data.needLogin));
   const loginAll = () => !!(S.data && (S.data.loginAll || S.data.needLogin));
   /** その日、その人の動画（取り消されていない・まだ消えていない）があるか。あれば「実施した」は動画でついたもの（外すのは動画の取り消しから） */
-  const liveClip = (mid, date) => loginAll() && (S.data.clips || []).some((c) => c.m === mid && c.d === date && c.st === 'ok' && !c.gone && !c.local);
+  // state の動画は最近7日分。それより前の日は、サーバーが付けた印（clipDays：動画でついた「実施した」がある部員と日）で見る（2.31.1）
+  const liveClip = (mid, date) => loginAll() && (date < clipWin() ? (S.data.clipDays || []).indexOf(mid + '|' + date) >= 0
+    : (S.data.clips || []).some((c) => c.m === mid && c.d === date && c.st === 'ok' && !c.gone && !c.local));
   const mePlayer = () => { const m = me(); if (!m || !S.data.members) return null; const x = S.data.members.find((y) => y.id === m.id); return x && x.player && x.active ? x : null; };
 
   // ---------- アイコン（一人一人が決める。絵文字と背景の色、または写真） ----------
@@ -661,12 +663,12 @@
     });
   }
   function cacheDrop(id) { Object.keys(S.clipCache).forEach((k) => { const l = S.clipCache[k]; if (Array.isArray(l)) S.clipCache[k] = l.filter((x) => x.id !== id); }); }
-  /** 読み込み済みの動画の一覧（日・週・部員の月）を、新しく読んだ state の動画（最近35日）にそろえる。
+  /** 読み込み済みの動画の一覧（日・週・部員の月）を、新しく読んだ state の動画（最近7日）にそろえる。
    *  一覧は一度読むと作り直さないので、あとからほかの人が出した動画が「日」に出ず、あとで初めて開いた「週」には出ていた（2026-12-02）。
-   *  35日より前の分（state に無い）と、送っている途中の自分の仮の行は残す */
+   *  7日より前の分（state に無い）と、送っている途中の自分の仮の行は残す */
   function clipCacheSync() {
     if (!S.clipCache || !S.data || !Array.isArray(S.data.clips) || !S.data.today) return;
-    const win = L.addDays(S.data.today, -STATE_CLIP_DAYS);
+    const win = clipWin();
     const src = S.data.clips.filter((c) => !c.local);
     Object.keys(S.clipCache).forEach((k) => {
       const l = S.clipCache[k];
@@ -896,14 +898,16 @@
     return '<p class="empty' + (small ? ' small' : '') + ' loading">読み込んでいます…</p>';
   }
   /** 動画の一覧を読む。opt.ahead：先読み（画面は描き直さない・エラーも出さない・動画は先に取らない） */
-  /** 一覧をすぐ出す：読み込み済みならそれ。まだでも、最近35日の分はアプリを開いたときに届いている一覧（サムネイルなし）から作る。
-   *  そのうえで裏で最新の一覧を取り直す（届いたら差しかえ）。35日より前で、まだ読んでいなければ undefined */
-  const STATE_CLIP_DAYS = 35; // サーバーの state に入っている日数（clipState_ と同じ）
+  /** 一覧をすぐ出す：読み込み済みならそれ。まだでも、最近7日の分はアプリを開いたときに届いている一覧（サムネイルなし）から作る。
+   *  そのうえで裏で最新の一覧を取り直す（届いたら差しかえ）。7日より前で、まだ読んでいなければ undefined */
+  const STATE_CLIP_DAYS = 7; // サーバーの state に入っている日数（今日を入れて。clipState_ と同じ）。2.31.1 で35日 → 7日（F-002）
+  /** state に動画が入っているいちばん古い日 */
+  function clipWin() { return L.addDays(S.data.today, -(STATE_CLIP_DAYS - 1)); }
   function clipsNow(key, from, to, extra) {
     const c = S.clipCache[key];
     if (Array.isArray(c)) return c;
-    const own = from < L.addDays(S.data.today, -STATE_CLIP_DAYS) || (extra && extra.queue); // 手元に一覧が無い（読めないと何も出せない）
-    // 最近35日の分は手元の一覧を出しておけるので、裏の読み直しに失敗しても知らせない
+    const own = from < clipWin() || (extra && extra.queue); // 手元に一覧が無い（読めないと何も出せない）
+    // 最近7日の分は手元の一覧を出しておけるので、裏の読み直しに失敗しても知らせない
     if (c === undefined && !S.clipErr[key]) loadClips(key, Object.assign({ from: from, to: to }, extra || {}), own ? null : { quiet: true });
     if (own) return c;
     const mid = extra && extra.memberId;
@@ -1105,7 +1109,7 @@
       const from = ws < keep ? keep : ws, to = we > today ? today : we;
       const key = 'w:' + ws, list = clipsNow(key, from, to);
       const pws = L.addDays(ws, -7);
-      if (Array.isArray(list) && S.clipCache['w:' + pws] === undefined && L.addDays(pws, 6) >= keep && pws < L.addDays(today, -STATE_CLIP_DAYS)) setTimeout(() => loadClips('w:' + pws, { from: pws < keep ? keep : pws, to: L.addDays(pws, 6) }, { ahead: true }), 300);
+      if (Array.isArray(list) && S.clipCache['w:' + pws] === undefined && L.addDays(pws, 6) >= keep && pws < clipWin()) setTimeout(() => loadClips('w:' + pws, { from: pws < keep ? keep : pws, to: L.addDays(pws, 6) }, { ahead: true }), 300);
       const shown = Array.isArray(list) ? list.filter((c) => c.st !== 'canceled' || can('anyStaff') || (me() && c.m === me().id)) : [];
       const wk = ws === thisWs ? '今週' : ws === L.addDays(thisWs, -7) ? '先週' : (Math.round((L.parse(thisWs) - L.parse(ws)) / 6048e5)) + '週前';
       h += '<div class="pbar clip-pbar"><div class="pnav"><button class="ibtn" data-act="clip-week" data-v="-1" aria-label="前の週"' + (L.addDays(ws, -1) < keep ? ' disabled' : '') + '>' + icon('back') + '</button>' +
@@ -1119,9 +1123,9 @@
         '<div class="clip-grid">' + l.map((c) => clipCard(c)).join('') + '</div></section>').join('');
     }
     const list = clipsNow('d:' + day, day, day);
-    // 前の日の一覧も先に取っておく（「＜」ですぐ出る）。最近35日の分は手元にあるので、それより前の日だけ
+    // 前の日の一覧も先に取っておく（「＜」ですぐ出る）。最近7日の分は手元にあるので、それより前の日だけ
     const prev = L.addDays(day, -1);
-    if (Array.isArray(list) && S.clipCache['d:' + prev] === undefined && prev >= keep && prev < L.addDays(today, -STATE_CLIP_DAYS)) setTimeout(() => loadClips('d:' + prev, { from: prev, to: prev }, { ahead: true }), 300);
+    if (Array.isArray(list) && S.clipCache['d:' + prev] === undefined && prev >= keep && prev < clipWin()) setTimeout(() => loadClips('d:' + prev, { from: prev, to: prev }, { ahead: true }), 300);
     const n = Array.isArray(list) ? list.length : (S.data.clips || []).filter((c) => c.d === day && c.st !== 'canceled').length;
     h += '<div class="pbar clip-pbar"><div class="pnav"><button class="ibtn" data-act="clip-day" data-v="-1" aria-label="前の日"' + (prev < keep ? ' disabled' : '') + '>' + icon('back') + '</button>' +
       '<div class="plabel"><b>' + (day === today ? '今日' : day === L.addDays(today, -1) ? '昨日' : (Math.round((L.parse(today) - L.parse(day)) / 864e5)) + '日前') + '</b><span>' + mdw(day) + '・' + n + '本</span></div>' +

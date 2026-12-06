@@ -372,10 +372,10 @@
       openExEntry(el.dataset.k);
     },
     'exd-reg': (el) => exdRegister(el.dataset.k),
-    'exl-more': () => { EXL_N += 100; exlRender(); },
     // 種目一覧（2.29.0）：部位・器具で絞る（押し直すと「すべて」）・並べ替え・もっと見る
     'exl2-part': (el) => { S.exl.part = S.exl.part === el.dataset.v ? '' : el.dataset.v; S.exl.n = 100; render(); },
     'exl2-gear': (el) => { S.exl.gear = S.exl.gear === el.dataset.v ? '' : el.dataset.v; S.exl.n = 100; render(); },
+    'exl2-club': (el) => { const v = el.dataset.v === '1'; if (S.exl.club === v) return; S.exl.club = v; S.exl.n = 100; render(); },
     'exl2-sort': (el) => { if (S.exl.sort === el.dataset.v) return; S.exl.sort = el.dataset.v; S.exl.n = 100; store.set('exlSort', S.exl.sort); render(); },
     'exl2-more': () => { S.exl.n += 200; exl2Render(); },
     'exn-open': (el) => openExUnknown(el.dataset.v),
@@ -394,7 +394,6 @@
         } catch (e) { sheetError(e.message); }
       });
     },
-    'ex-part': (el) => { if (S.exPart === el.dataset.v) return; S.exPart = el.dataset.v; EXL_N = 60; render(); },
     'ex-del': async (el) => {
       const x = exList().find((e) => e.id === el.dataset.id);
       if (!x || !confirm('「' + x.name + '」の動画を削除しますか？\nメニューの「フォーム」ボタンも出なくなります。')) return;
@@ -1045,7 +1044,6 @@
     const t = ev.target;
     if (t.name === 'content' && t.form && (t.form.dataset.form === 'menu' || t.form.dataset.form === 'template')) updateExHint();
     if (t.dataset && t.dataset.actInput === 'sv-q' && SV) { SV.q = t.value; svRender(); }
-    if (t.dataset && t.dataset.actInput === 'ex-q') { clearTimeout(exqTimer); exqTimer = setTimeout(() => { S.exQ = t.value; EXL_N = 60; exlRender(); }, 120); }
     if (t.dataset && t.dataset.actInput === 'exn-q' && EXN) { EXN.q = t.value; exnRender(); }
     if (t.dataset && t.dataset.actInput === 'exl2-q') { clearTimeout(exl2Timer); exl2Timer = setTimeout(() => { S.exl.q = t.value; S.exl.n = 100; exl2Render(); }, 120); }
     if (t.dataset && t.dataset.actInput === 'arch-q') {

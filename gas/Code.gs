@@ -4792,19 +4792,26 @@ function clipInQueue_(c, me) {
   return c.status === 'ok' && !c.checkedBy && clipFlags_(c).length > 0 && !(me && me.id === c.memberId);
 }
 function clipFlags_(c) { try { const a = JSON.parse(c.flags || '[]'); return Array.isArray(a) ? a : []; } catch (x) { return []; } }
-/** state に足すもの：今日の数字、最近35日の動画（サムネイルなし）、幹部には確認が要る数 */
+/** state に足すもの：今日の数字、最近7日の動画（サムネイルなし）、幹部には確認が要る数。
+ *  2.31.1：35日分 → 7日分（毎回読む量と端末にしまう量を減らす：F-002・ユーザーの決定）。それより前の日の一覧は、開いたときに clips で読む */
+const STATE_CLIP_DAYS = 7; // 今日を入れて7日（画面の STATE_CLIP_DAYS と同じ）
+const CLIP_DAY_MARK_DAYS = 35; // 「動画でついた記録」の印は、前と同じく35日分（記録の画面で、動画でついた記録を手で外せないように）
 function clipState_(ctx, today) {
-  const from = addDays_(today, -35);
+  const from = addDays_(today, -(STATE_CLIP_DAYS - 1)), markFrom = addDays_(today, -CLIP_DAY_MARK_DAYS);
   const me = ctx.me;
   const staff = !!(me && STAFF[me.perm]);
-  const list = table_('clips').rows.filter(function (c) { return shown_(c) && c.date >= from && (c.status !== 'canceled' || staff || (me && c.memberId === me.id)); });
-  const out = { loginAll: true, clipCode: clipCode_(today), clips: list.map(function (c) { return clipWire_(c, me); }) };
+  const rows = table_('clips').rows;
+  const list = rows.filter(function (c) { return shown_(c) && c.date >= from && (c.status !== 'canceled' || staff || (me && c.memberId === me.id)); });
+  // 7日より前で、動画でついた「実施した」がある日（部員と日付だけ。記録の画面の鍵の印に使う。fromVideo_ と同じ条件）
+  const marks = {};
+  rows.forEach(function (c) { if (c.date >= markFrom && c.date < from && c.status === 'ok' && !c.deletedAt) marks[c.memberId + '|' + c.date] = 1; });
+  const out = { loginAll: true, clipCode: clipCode_(today), clips: list.map(function (c) { return clipWire_(c, me); }), clipDays: Object.keys(marks) };
   if (me && me.perm === 'admin') {
     out.regs = {};
     members_().forEach(function (m) { if (m.set && m.set.pinHash && m.perm !== 'admin') out.regs[m.id] = 1; }); // 自分で登録する人（管理者以外）
     out.guests = table_('guests').rows.filter(function (g) { return !g.deletedAt; }).map(function (g) { return { id: g.id, name: g.name, note: g.note }; });
   }
-  // 確認の一覧は、35日より前の確認待ち・審議も数える（動画が残っている3か月まで。以前は35日で一覧から消え、記録がずっとつかなかった：A-003）
+  // 確認の一覧は、state にない古い確認待ち・審議も数える（動画が残っている3か月まで。以前は35日で一覧から消え、記録がずっとつかなかった：A-003）
   if (staff) out.clipQueue = clipQueueOf_(me, today).length;
   return out;
 }

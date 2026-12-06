@@ -208,7 +208,7 @@ async function guideOverflow(pg) {
   ok(await b.p.locator('.clip-grid .clip-card').count() >= 1, '「動画」の一覧に森さんの動画が出る');
   ok(reqs.filter((x) => x === 'video').length === 1, 'Wi‑Fi のときは、一覧を見ていると、押す前にいちばん上の動画を1本だけ先に取っておく（F-022）（' + reqs.filter((x) => x === 'video').length + '本）');
   const yday = await b.p.evaluate(() => { const d = new Date(Date.now() + 9 * 3600e3 - 864e5); return d.toISOString().slice(0, 10); });
-  ok(!reqs.includes('clips:' + yday), '最近35日の前の日は、手元の一覧ですぐ出るので先読みしない');
+  ok(!reqs.includes('clips:' + yday), '最近7日の前の日は、手元の一覧ですぐ出るので先読みしない');
   await b.p.click('[data-act="clip-day"][data-v="-1"]'); await b.p.waitForTimeout(150);
   ok(await b.p.locator('#app .loading').count() === 0, '「＜」で前の日もすぐ出る（読み込んでいますを出さない）');
   await b.p.click('[data-act="clip-day"][data-v="1"]'); await b.p.waitForTimeout(300);
@@ -1118,8 +1118,7 @@ async function guideOverflow(pg) {
         if (op === 'wkNames') await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, names: [{ n: '謎トレーニング', c: 3, m: 2, d: '2026-11-18' }, { n: 'ベンチ', c: 5, m: 3, d: '2026-11-19' }, { n: 'ベントオーバーロー', c: 2, m: 1, d: '2026-11-17' }] }) });
         else await r.fallback();
       });
-      await ad.p.evaluate(() => { location.hash = '#menus'; }); await ad.p.waitForTimeout(600);
-      await ad.p.click('[data-act="menu-tab"][data-v="exercises"]');
+      await ad.p.evaluate(() => { location.hash = '#exlist'; }); await ad.p.waitForTimeout(600); // 2.31.1：幹部の道具は種目一覧のいちばん上（F-009）
       await ad.p.waitForSelector('.exunk', { timeout: 8000 }).catch(() => {});
       await ad.p.click('.exunk > summary').catch(() => {}); await ad.p.waitForTimeout(200);
       const unk = await ad.p.locator('.exunk').innerText().catch(() => '');
@@ -1203,9 +1202,9 @@ async function guideOverflow(pg) {
       await P.click('.sub-h .ibtn'); await P.waitForTimeout(500);
       ok(await P.evaluate(() => location.hash) === '#home', '「戻る」で開いた画面（ホーム）へ');
       await P.evaluate(() => { location.hash = '#menus'; }); await P.waitForTimeout(500);
-      await P.click('[data-act="menu-tab"][data-v="exercises"]'); await P.waitForTimeout(400);
-      await P.click('#main .exl-link'); await P.waitForTimeout(600);
-      ok(await P.evaluate(() => location.hash) === '#exlist' && await P.locator('.nav a.on[href="#menus"]').count() === 1, 'メニューの「種目の動画」からも開ける（下のタブはメニューのまま）');
+      ok(await P.locator('[data-act="menu-tab"]').count() === 3 && await P.locator('[data-act="menu-tab"][data-v="exercises"]').count() === 0, 'メニューの切り替えは「今日から・これまで・型」の3つ（「種目の動画」は種目一覧にまとめた：F-009）');
+      await P.click('.menu-tabs .seg-link'); await P.waitForTimeout(600);
+      ok(await P.evaluate(() => location.hash) === '#exlist' && await P.locator('.nav a.on[href="#menus"]').count() === 1 && await P.locator('.view-exlist .toolbar [data-act="ex-new"]').count() === 0, 'メニューの切り替えの右の「種目一覧」から開ける（下のタブはメニューのまま。選手には「種目を登録」は出ない）');
       await shot(P, '57-exlist-name');
       await P.click('.sub-h .ibtn'); await P.waitForTimeout(500);
       ok(/^#menus/.test(await P.evaluate(() => location.hash)), '「戻る」でメニューへ');
