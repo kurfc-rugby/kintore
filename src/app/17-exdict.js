@@ -1,9 +1,9 @@
   // ===== src/app/17-exdict.js：種目辞典（約970種目・探す・記録の種目選び・種目のページ・辞典にない種目） =====
   // ---------- 種目辞典（2.29.0）：部の独自の約970種目（media/exdict.json。作り方は dev/exdict-build.js） ----------
   // 1種目＝日本語名・英語名・別名（略語）・部位・器具・動画（SAVAS・LIFE FIT）・SmartWorkout のページ・YouTube のやり方の動画（2.29.0-t8。どれもない種目に。リンクで開くだけ）。
-  // 使う所：記録の種目選び（探して選ぶ。なければ自由に入れる）・「種目の動画」（全員が全部見られる）・メニューの「フォーム」・部位ごとのセット数・前回の数字・重さの目安。
-  // 「種目の動画」に部で登録した種目（S.data.exercises）があれば、そちらが先（名前→別の書き方→動画の順で、同じ辞典の種目につなぐ）
-  let DICT = null, dictLoading = null;
+  // 使う所：記録の種目選び（探して選ぶ。なければ自由に入れる）・種目一覧（全員が全部見られる）・メニューの「フォーム」・部位ごとのセット数・前回の数字・重さの目安。
+  // 部で登録した種目（S.data.exercises。シート「種目の動画」）があれば、そちらが先（名前→別の書き方→動画の順で、同じ辞典の種目につなぐ）
+  let DICT = null, dictLoading = null, DICT_ERR = 0; // DICT_ERR：読めなかった時刻（F-010）
   const EXD_SW = 'https://smartworkout.app/ja/exercise-library/';
   const exdVideoUrl = (k) => (k.slice(0, 3) === 'lf:' ? 'https://www.youtube.com/watch?v=' + k.slice(3) : 'https://www.instagram.com/reel/' + k.slice(3) + '/');
   /** 辞典の YouTube の動画（yt＝ID、ショートは shorts/ID）。アプリの中では流さず、YouTube で開く */
@@ -13,6 +13,7 @@
   function loadDict() {
     if (DICT) return Promise.resolve(DICT);
     if (!dictLoading) {
+      DICT_ERR = 0;
       dictLoading = fetch('media/exdict.json?v=' + VERSION).then((r) => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
         .then((d) => {
           DICT = d.items.map((o) => ({ id: o.id, name: o.n, en: o.e || '', aliases: o.a || [], parts: o.p || [], gear: o.g || [],
@@ -21,14 +22,22 @@
           exdAfterLoad();
           return DICT;
         })
-        .catch(() => { dictLoading = null; return null; }); // 通信がだめなら、次に使うときにもう一度
+        .catch(() => { dictLoading = null; DICT_ERR = Date.now(); exdAfterLoad(); return null; }); // 読めなかった：「読み込んでいます…」のまま止めず、［もう一度］を出す（F-010）
     }
     return dictLoading;
+  }
+  /** 画面が辞典を使うとき：まだ無ければ読む。読めなかった直後（30秒）は、勝手に何度も読み直さない（［もう一度］で読む） */
+  function dictNeed() { if (!DICT && !dictLoading && (!DICT_ERR || Date.now() - DICT_ERR > 30000)) loadDict(); }
+  /** 辞典がまだ無いときの文：読み込み中か、読めなかった（［もう一度］） */
+  function dictWait(cls) {
+    return DICT_ERR && !dictLoading ? '<p class="' + (cls || 'empty small') + ' dict-err" role="alert">種目辞典を読み込めませんでした。<button type="button" class="btn small" data-act="dict-retry">もう一度</button></p>'
+      : '<p class="' + (cls || 'empty small') + '">種目辞典を読み込んでいます…</p>';
   }
   // ---------- 種目の説明（部で書いたもの）と「効く筋肉」の図（2.30.0・第7弾） ----------
   // media/exguide.json（作り方は dev/exguide-build.js）：辞典の ID → { m: {筋肉のキー: 2（メイン）| 1（サブ）}, s: やり方, p: ポイント, c: 気をつけること }
   // 図：muscle-base.webp（ChatGPT で作った前と後ろの体。灰色の筋肉）＋ muscle-map.png（どの画素がどの筋肉か。値＝番号×9、255＝筋肉でない）。
-  // 効く筋肉だけ、灰色の濃さ（筋の線）を残したまま、メイン＝赤・サブ＝うすい赤にぬる（画面の canvas で）
+  // どちらも 1280×1212（2.31.1 で2倍にして、筋肉の線にそって作り直した。作り方は dev/muscle-map-build.py）。
+  // 効く筋肉だけ、灰色の濃さ（筋の線）を残したまま、メイン＝赤・サブ＝うすい赤にぬる（画面の canvas で）。白い線は白いまま、黒い線は黒いまま
   const MUSCLES = [['neck', '首'], ['traps_u', '僧帽筋（上部）'], ['traps_m', '僧帽筋（中部・下部）'], ['delt_f', '三角筋（前部）'], ['delt_s', '三角筋（中部）'], ['delt_r', '三角筋（後部）'],
     ['chest_u', '大胸筋（上部）'], ['chest_l', '大胸筋（中部・下部）'], ['serratus', '前鋸筋'], ['biceps', '上腕二頭筋'], ['brachialis', '上腕筋'], ['triceps', '上腕三頭筋'],
     ['forearm_f', '前腕（手のひら側）'], ['forearm_e', '前腕（手の甲側）'], ['abs', '腹直筋'], ['obliques', '腹斜筋'], ['lats', '広背筋'], ['teres', '棘下筋・大円筋'], ['erectors', '脊柱起立筋'],
@@ -44,13 +53,14 @@
     left.forEach((k) => out.push({ at: MUSCLE_IX[k], t: MUSCLES[MUSCLE_IX[k]][1] }));
     return out.sort((a, b) => a.at - b.at).map((x) => x.t).join('・');
   }
-  let EXGUIDE = null, exGuideLoading = null, MIMG = null;
+  let EXGUIDE = null, exGuideLoading = null, MIMG = null, GUIDE_ERR = 0;
   function loadGuide() {
     if (EXGUIDE) return Promise.resolve(EXGUIDE);
     if (!exGuideLoading) {
+      GUIDE_ERR = 0;
       exGuideLoading = fetch('media/exguide.json?v=' + VERSION).then((r) => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
         .then((d) => { EXGUIDE = d.items || {}; const k = $('#sheet-root .exguide-wait'); if (k) openExEntry(k.dataset.k); return EXGUIDE; })
-        .catch(() => { exGuideLoading = null; return null; });
+        .catch(() => { exGuideLoading = null; GUIDE_ERR = 1; const k = $('#sheet-root .exguide-wait'); if (k) openExEntry(k.dataset.k); if (S.route.name === 'exlist' && !$('#sheet-root').innerHTML) exl2Render(); return null; });
     }
     return exGuideLoading;
   }
@@ -58,7 +68,7 @@
   function muscleImgs() {
     if (!MIMG) {
       const one = (src) => new Promise((ok, ng) => { const im = new Image(); im.onload = () => ok(im); im.onerror = ng; im.src = src; });
-      MIMG = Promise.all([one('muscle-base.webp?v=1'), one('muscle-map.png?v=1')]).then((a) => {
+      MIMG = Promise.all([one('muscle-base.webp?v=2'), one('muscle-map.png?v=2')]).then((a) => {
         const w = a[0].naturalWidth, h = a[0].naturalHeight, c = document.createElement('canvas');
         c.width = w; c.height = h;
         const x = c.getContext('2d', { willReadFrequently: true });
@@ -81,10 +91,18 @@
       if (!cv.isConnected) return;
       cv.width = M.w; cv.height = M.h;
       const x = cv.getContext('2d'), img = x.createImageData(M.w, M.h), o = img.data, b = M.base.data;
+      const C2 = [208, 24, 44], C1 = [240, 140, 150];
       for (let i = 0; i < M.w * M.h; i++) {
         const g = b[i * 4], l = M.lab[i], w = l < want.length ? want[l] : 0, j = i * 4;
-        if (w) { const f = g / 185, c = w === 2 ? [208, 24, 44] : [240, 140, 150]; o[j] = Math.min(255, c[0] * f); o[j + 1] = Math.min(255, c[1] * f); o[j + 2] = Math.min(255, c[2] * f); }
-        else { o[j] = o[j + 1] = o[j + 2] = g; }
+        o[j] = o[j + 1] = o[j + 2] = g;
+        if (w) {
+          // 筋肉の灰色（100〜236）だけをぬる。白い線（236より明るい）と黒い線（100より暗い）は元のまま、そのあいだはなめらかに
+          const a = Math.max(0, Math.min(1, (236 - g) / 46)) * Math.max(0, Math.min(1, (g - 100) / 40));
+          if (a > 0) {
+            const f = g / 188, c = w === 2 ? C2 : C1;
+            o[j] = g + (Math.min(255, c[0] * f) - g) * a; o[j + 1] = g + (Math.min(255, c[1] * f) - g) * a; o[j + 2] = g + (Math.min(255, c[2] * f) - g) * a;
+          }
+        }
         o[j + 3] = 255;
       }
       x.putImageData(img, 0, 0);
@@ -235,7 +253,7 @@
     if (!box) return;
     if (EXS && EXS.input !== input) exsClose();
     if (!EXS) EXS = { input: input, box: box, part: '', sel: -1, mine: exsMine() };
-    if (!DICT) loadDict();
+    dictNeed();
     exsRender();
   }
   function exsClose() {
@@ -266,7 +284,7 @@
         '<li role="option" aria-selected="' + (i === EXS.sel) + '"><button type="button" class="exs-i' + (i === EXS.sel ? ' on' : '') + '" data-act="exs-pick" data-k="' + esc(e.key) + '">' +
         '<span class="exs-n">' + esc(e.name) + (e.reg ? '<i class="exs-club">部</i>' : '') + '</span><small>' + esc(exMetaText(e)) + '</small>' +
         (e.videos.length ? '<span class="exs-v" aria-label="動画あり">' + icon('play') + '</span>' : '') + '</button></li>').join('') + '</ul>' :
-        '<p class="exs-none">' + (DICT ? (q ? '辞典に見つかりません。' : '') : '辞典を読み込んでいます…') + '</p>') +
+        (DICT ? '<p class="exs-none">' + (q ? '辞典に見つかりません。' : '') + '</p>' : dictWait('exs-none'))) +
       (q && !exact ? '<button type="button" class="exs-free" data-act="exs-close">「' + esc(q) + '」のまま入れる<small>辞典にない種目として残します</small></button>' : '') +
       (!q && !EXS.part ? '<p class="exs-hint">名前・略語（ベンチ、RDL など）を打つか、部位を選ぶと、約' + (DICT ? Math.floor(DICT.length / 10) * 10 : 970) + '種目の辞典から探せます。</p>' : '');
     EXS.box.hidden = false;
@@ -320,7 +338,7 @@
     const d = S.data, list = [{ id: e.key, name: e.name, aliases: e.aliases }];
     const menus = d.menus.filter((w) => w.date >= d.today && L.exInText(list, w.content).length).sort((a, b) => (a.date < b.date ? -1 : 1)).slice(0, 5);
     const guide = e.dict && EXGUIDE ? EXGUIDE[e.dict.id] || null : null;
-    if (e.dict && !EXGUIDE) loadGuide();
+    if (e.dict && !EXGUIDE && !GUIDE_ERR) loadGuide();
     const cat = !e.points && !guide && e.videos.length && CAT ? e.videos.map((v) => CAT.get(v.vid)).find(Boolean) : null; // 部で書いた説明があれば、動画元の説明の要約は出さない
     const own = guide && e.psrc ? '' : e.points; // 部で書いた説明があれば、動画元の説明で補ったポイントも出さない（部で書いたポイントだけ「部のポイント」に）
     const points = own || (cat ? cat.t : ''), psrc = cat ? cat.src : own ? e.psrc : '';
@@ -331,7 +349,7 @@
       '<div class="exbtns">' + exVideoButtons(e) + '</div>' +
       (!e.videos.length && !e.sw && e.yt ? '<p class="hint exythint">YouTube にある、この種目のやり方の動画です（' + (e.ytEn ? '英語。日本語の動画は見つかりませんでした' : '日本語') + '）。部で作った動画ではありません。</p>' :
         !e.videos.length && !e.sw ? '<p class="hint">この種目はまだ部の動画がないので、YouTube の検索を開きます。</p>' : '') +
-      (guide ? exGuideHtml(guide) : e.dict && !EXGUIDE ? '<p class="hint exguide-wait" data-k="' + esc(e.key) + '">説明を読み込んでいます…</p>' : '') +
+      (guide ? exGuideHtml(guide) : e.dict && !EXGUIDE ? (GUIDE_ERR && !exGuideLoading ? '<p class="hint" role="alert">説明を読み込めませんでした。<button type="button" class="btn small" data-act="guide-retry" data-k="' + esc(e.key) + '">もう一度</button></p>' : '<p class="hint exguide-wait" data-k="' + esc(e.key) + '">説明を読み込んでいます…</p>') : '') +
       (points ? '<h3>' + (guide ? '部のポイント' : 'やり方とポイント') + '</h3><ul class="dots expoints">' + points.split('\n').filter((t) => t.trim()).map((t) => '<li>' + esc(t.trim()) + '</li>').join('') + '</ul>' +
         (psrc ? '<p class="hint exsrc">' + esc(psrc) + 'の説明を短くまとめたものです。</p>' : '') : '') +
       exlMineHtml(e) +
@@ -351,29 +369,7 @@
     openExerciseForm('', e.name, { aliases: aliases.slice(0, 10), parts: e.parts, gear: e.gear, video: e.videos.length ? e.videos[0].url : '', points: '' });
   }
 
-  // ---- 「種目の動画」の一覧（全員）。探す・部位で絞る。部で登録した種目を先に ----
-  let EXL_N = 60;
-  function exlRow(e) {
-    const c = !e.points && CAT && e.videos.length ? CAT.get(e.videos[0].vid) : null;
-    const pts = (e.points || (c ? c.t : '')).split('\n')[0];
-    return '<li><button class="exlib-v" ' + (e.reg ? 'data-act="ex-open" data-id="' + esc(e.reg.id) + '"' : 'data-act="exe-open" data-k="' + esc(e.key) + '"') + '><span class="exlib-play' + (e.videos.length ? '' : e.sw ? ' sw' : e.yt ? ' yt' : ' none') + '">' + icon(e.videos.length ? 'play' : 'link') + '</span><span class="exlib-t"><b>' + esc(e.name) + '</b>' +
-      '<span class="exparts">' + e.parts.map((p) => '<i>' + p + '</i>').join('') + gearTag(e.gear) + (e.reg ? '<i class="exs-club">部</i>' : '') + '</span>' +
-      (pts ? '<small>' + esc(pts) + '</small>' : !e.videos.length ? '<small>' + exNoVidLabel(e) + '</small>' : '') + '</span>' + icon('next') + '</button></li>';
-  }
-  function exlHtml() {
-    const q = (S.exQ || '').trim(), part = S.exPart || '';
-    if (!q && !part) {
-      const reg = exEntries().filter((e) => e.reg);
-      const groups = EX_PARTS.map((p) => [p, reg.filter((x) => x.parts[0] === p)]).concat([['そのほか', reg.filter((x) => !x.parts.length)]]).filter((g) => g[1].length);
-      return (reg.length ? '<h2 class="dayhead">部で登録した種目<small>' + reg.length + '</small></h2>' + groups.map((g) => '<h3 class="sub3">' + g[0] + '</h3><ul class="exlib">' + g[1].map(exlRow).join('') + '</ul>').join('') : '') +
-        '<p class="note exl-more-note">' + (DICT ? 'このほかに、種目辞典の ' + (DICT.length - exIndex().linked.size) + ' 種目があります。上の欄で名前・略語を探すか、部位を選んでください。' : '種目辞典を読み込んでいます…') + '</p>';
-    }
-    const list = exSearch(q, part, null);
-    if (!list.length) return '<p class="empty small">' + (DICT ? '見つかりません。別の書き方（例：ベンチ→ベンチプレス、RDL）でも探せます。' : '種目辞典を読み込んでいます…') + '</p>';
-    return '<p class="exl-count">' + list.length + '種目' + (q ? '（「' + esc(q) + '」）' : '') + '</p><ul class="exlib">' + list.slice(0, EXL_N).map(exlRow).join('') + '</ul>' +
-      (list.length > EXL_N ? '<button type="button" class="btn small exl-more" data-act="exl-more">もっと見る（あと' + (list.length - EXL_N) + '）</button>' : '');
-  }
-  function exlRender() { const el = $('#exl'); if (el) el.innerHTML = exlHtml(); }
+  // 2.31.1：メニューの「種目の動画」の一覧（exlHtml・exlRow）は、種目一覧（18-exlist.js）にまとめたので消した（F-009）
 
   // ---- 記録に出てくるのに、辞典にも登録にもない種目（幹部だけ。サーバーの wkNames） ----
   function loadWkNames() {
@@ -381,7 +377,7 @@
     S.wkNames = 'loading';
     api('wkNames', {}, { bg: true }).then((r) => { S.wkNames = { at: Date.now(), list: r.names || [] }; })
       .catch(() => { S.wkNames = { at: Date.now(), list: [], err: true }; })
-      .then(() => { if (S.route.name === 'menus' && S.menuTab === 'exercises' && !$('#sheet-root').innerHTML) render(); });
+      .then(() => { if (S.route.name === 'exlist' && !$('#sheet-root').innerHTML) render(); }); // 2.31.1：幹部の道具は種目一覧に（F-009）
   }
   function exUnknownHtml() {
     if (!can('menu') || !loginAll()) return '';

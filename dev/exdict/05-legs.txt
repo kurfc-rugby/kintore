@@ -169,7 +169,7 @@ Vスクワット | V-Squat Machine |  | 脚,尻 | マシン |  |  | ja:https://w
 # ---- 内もも・股関節 ----
 マシンヒップアダクション | Machine Hip Adduction | アダクター | 脚 | マシン |  | legs/seated-hip-adduction
 ヒップアダクション（横向き） | Side-Lying Hip Adduction | ヒップアダクション（側臥位） | 脚 | | sv:ヒップアダクション(側臥位)
-ヒップアダクション（仰向け） | Supine Hip Adduction | ヒップアダクション（仰臥位） | 脚 | | sv:ヒップアダクション(仰臥位)
+ヒップアダクション（あお向け） | Supine Hip Adduction | ヒップアダクション（仰臥位）,ヒップアダクション（仰向け） | 脚 | | sv:ヒップアダクション(仰臥位)
 インサイドレッグリフト | Inner Thigh Lift | | 脚 | | sv:インサイドレッグリフト
 コペンハーゲンプランク | Copenhagen Plank | コペンハーゲン,コペンハーゲンアダクション | 脚,腹 | ベンチ |  |  | ja:https://www.youtube.com/watch?v=4K-7xGZrhy8
 サイドプランクアダクション | Side Plank Adduction | サイドブリッジ（アダクション） | 脚,腹 | | sv:サイドブリッジ(アダクション)
@@ -252,8 +252,8 @@ Bスタンスヒップスラスト | B-Stance Hip Thrust |  | 尻,脚 | バー�
 ハーフニーリングチョップ | Half-Kneeling Cable Chop |  | 腹 | ケーブル |  |  | en:https://www.youtube.com/watch?v=KOh8cxe2ziE
 スミスマシンスプリットスクワット | Smith Machine Split Squat |  | 脚,尻 | スミスマシン |  | legs/smith-split-squat
 ゴブレットリバースランジ | Goblet Reverse Lunge |  | 脚,尻 | ダンベル |  |  | en:https://www.youtube.com/watch?v=i_gxlTNL8fs
-ゴブレットラテラルランジ | Goblet Lateral Lunge |  | 脚,尻 | ダンベル |  |  | en:https://www.youtube.com/watch?v=IsjTYbYBXyc
-ダンベルカーツィーランジ | Dumbbell Curtsy Lunge |  | 脚,尻 | ダンベル |  |  | en:https://www.youtube.com/watch?v=yZobjDnsJ4w
+ゴブレットサイドランジ | Goblet Lateral Lunge | ゴブレットラテラルランジ | 脚,尻 | ダンベル |  |  | en:https://www.youtube.com/watch?v=IsjTYbYBXyc
+ダンベルクロスランジ | Dumbbell Curtsy Lunge | ダンベルカーツィーランジ | 脚,尻 | ダンベル |  |  | en:https://www.youtube.com/watch?v=yZobjDnsJ4w
 ダンベルオーバーヘッドスクワット | Dumbbell Overhead Squat |  | 脚,尻,肩 | ダンベル |  |  | en:https://www.youtube.com/watch?v=oGV21KvorfM
 ダンベルオーバーヘッドランジ | Dumbbell Overhead Lunge |  | 脚,尻,肩 | ダンベル |  |  | en:https://www.youtube.com/watch?v=D1zYbpPYdr8
 ケーブルスクワット | Cable Squat |  | 脚,尻 | ケーブル |  | legs/cable-squat

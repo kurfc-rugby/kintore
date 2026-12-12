@@ -227,7 +227,7 @@ function create(opts) {
   // Apps Script と同じく、logic.js（プロジェクトの「logic.gs」）を先に読み込む。Code.gs は KLogic を使う（F-012）
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'logic.js'), 'utf8'), sandbox, { filename: 'logic.gs' });
   const code = fs.readFileSync(path.join(__dirname, '..', 'gas', 'Code.gs'), 'utf8');
-  vm.runInContext(code + '\n;this.__fn = {fixLeftDate1205Dry, fixLeftDate1205Run, fixNightClipsDry, fixNightClipsRun, handle_, setup, registerAdmin_, onEdit, doPost, doGet, onOpen, menuRegisterAdmin, pinHash_, today_, pushHourly, warmTables_, renameClipFolder_, setupPush, ecSign_, utf8_, pruneStamps_: function (d) { REQ_ = { tables: {}, ss: null, roster: null }; try { pruneStamps_(d); } finally { REQ_ = null; } }, menuBackupNow, menuRestoreBackup, withReq: function (f) { REQ_ = { tables: {}, ss: null, roster: null }; try { return f({ setupTestEnv, purgeClips_, archiveClips_, dailyMaint_, expireClips_, attachPendingMaybe_, clipCode_, backupNow_, restoreBackup_, archiveLogs_, weeklyBackup_, backupBook_, readBackupTab_, goalHist_, weekGoalAt_, pushEmoji_, withEmoji_, insert_, pushTargets_, pushSelfOk_, pushRowsOf_, dayNeedsRecord_, healRecentRecords_, ensureHourly_, weekStatus_, sendPush_, clipThumbsSheet_, milestoneNotes_, milestonesFresh_, logicIdx_, inRoster_, members_, weekGoalAt_, md_, cheerFrom_ }); } finally { REQ_ = null; } }};', sandbox, { filename: 'Code.gs' });
+  vm.runInContext(code + '\n;this.__fn = {handle_, setup, registerAdmin_, onEdit, doPost, doGet, onOpen, menuRegisterAdmin, pinHash_, today_, pushHourly, warmTables_, renameClipFolder_, setupPush, ecSign_, utf8_, pruneStamps_: function (d) { REQ_ = { tables: {}, ss: null, roster: null }; try { pruneStamps_(d); } finally { REQ_ = null; } }, menuBackupNow, menuRestoreBackup, withReq: function (f) { REQ_ = { tables: {}, ss: null, roster: null }; try { return f({ setupTestEnv, purgeClips_, archiveClips_, dailyMaint_, expireClips_, attachPendingMaybe_, clipCode_, backupNow_, restoreBackup_, archiveLogs_, weeklyBackup_, backupBook_, readBackupTab_, goalHist_, weekGoalAt_, pushEmoji_, withEmoji_, insert_, pushTargets_, pushSelfOk_, pushRowsOf_, dayNeedsRecord_, healRecentRecords_, ensureHourly_, weekStatus_, sendPush_, clipThumbsSheet_, milestoneNotes_, milestonesFresh_, logicIdx_, inRoster_, members_, weekGoalAt_, md_, cheerFrom_ }); } finally { REQ_ = null; } }};', sandbox, { filename: 'Code.gs' });
   const fn = sandbox.__fn;
   vm.runInContext('RL.min = RL.six = RL.umin = RL.usix = 1e9;', sandbox); // 呼び出しの回数の制限（E-010）は、テストでは使うときだけ（setRateLimit）
 
@@ -259,7 +259,11 @@ function create(opts) {
       sandbox[name] = function () { sandbox[name] = orig; fnSpy.apply(this, arguments); return orig.apply(this, arguments); };
     },
     /** 2.31.0：動画は1日1本。仕組み（下書き・送り直しなど）を確かめるテストで同じ人が何本も出すときだけ、off にする */
-    oneClipPerDay: (on) => { if (!sandbox.__cdt) sandbox.__cdt = sandbox.clipDayTaken_; sandbox.clipDayTaken_ = on ? sandbox.__cdt : function () { return false; }; },
+    oneClipPerDay: (on) => {
+      if (!sandbox.__cdt) { sandbox.__cdt = sandbox.clipDayTaken_; sandbox.__cdd = sandbox.clipDayDup_; }
+      sandbox.clipDayTaken_ = on ? sandbox.__cdt : function () { return false; };
+      sandbox.clipDayDup_ = on ? sandbox.__cdd : function () { return false; }; // ロックの中の確かめ直し（2.31.1）も止める
+    },
     /** いま、だれかがロックを持っているか */
     lockHeld: () => kLock.held,
     /** 同時に動くまね（F-002）：次にキャッシュで re に合う鍵を読んだ直後に、別の実行 other を1回だけ差し込む */

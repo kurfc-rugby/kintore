@@ -16,7 +16,7 @@
     let h = '<div class="sub-h"><a class="ibtn" href="#settings" data-act="go-back" aria-label="戻る">' + icon('back') + '</a><h1>要望・不具合</h1></div>';
     if (!S.fb) { loadFeedback(); return h + '<p class="empty">読み込み中…</p>'; }
     if (S.fb.err) return h + '<p class="empty">' + esc(S.fb.err) + '</p>';
-    if (!S.fb.list.length) return h + emptyState('send', 'まだ届いていません', '部員が「設定 → 要望・不具合を送る」から送ると、ここに出ます。');
+    if (!S.fb.list.length) return h + emptyState('send', 'まだ届いていません', '部員が「設定」→「要望・不具合を送る」から送ると、ここに出ます。');
     const open = S.fb.list.filter((x) => !x.done), done = S.fb.list.filter((x) => x.done);
     const li = (x) => '<li class="fb-i' + (x.done ? ' done' : '') + '"><div class="fb-h"><span class="chip fb-' + x.kind + '">' + (FB_KINDS.find((k) => k[0] === x.kind) || ['', 'その他'])[1] + '</span><time>' + esc(x.at.slice(5, 16).replace('-', '/')) + '</time></div>' +
       '<p class="pre">' + nl2br(x.text) + '</p><small>' + esc(x.from || '名前なし') + (x.page ? '・' + esc(x.page) : '') + (x.version ? '・v' + esc(x.version) : '') + '</small>' +
@@ -59,9 +59,11 @@
   function openPinChange(forced, oldPin) {
     openSheet(forced ? '新しい暗証番号を決める' : '暗証番号を変更',
       '<form data-form="pin" class="form">' +
-      (forced ? '<p class="lead-line small">最初のログインです。自分だけが知っている暗証番号に変えてください。</p><input type="hidden" name="oldPin" value="' + esc(oldPin || '') + '">'
-        : '<label>今の暗証番号<input type="password" name="oldPin" autocomplete="current-password" required autofocus></label>') +
-      '<label>新しい暗証番号<span class="opt">半角6文字以上（123456 のような番号は不可）</span><input type="password" name="newPin" autocomplete="new-password" minlength="6" required' + (forced ? ' autofocus' : '') + '></label>' +
+      (forced ? '<p class="lead-line small">最初のログインです。自分だけが知っている暗証番号に変えてください。</p>' : '') +
+      // 最初の番号でログインした直後は、その番号を覚えているので聞かない。アプリを開き直したあと（覚えていない）は、もらった番号を入れてもらう（2.31.1：前は空のまま送って「違います」になり、先へ進めなかった）
+      (forced && oldPin ? '<input type="hidden" name="oldPin" value="' + esc(oldPin) + '">'
+        : '<label>今の暗証番号' + (forced ? '<span class="opt">管理者からもらった最初の番号</span>' : '') + '<input type="password" name="oldPin" autocomplete="current-password" required autofocus></label>') +
+      '<label>新しい暗証番号<span class="opt">半角6文字以上（123456 のような番号は不可）</span><input type="password" name="newPin" autocomplete="new-password" minlength="6" required' + (forced && oldPin ? ' autofocus' : '') + '></label>' +
       '<label>もう一度<input type="password" name="newPin2" autocomplete="new-password" minlength="6" required></label>' +
       '<p class="form-err" hidden></p>' +
       '<div class="actions">' + (forced ? '<button type="button" class="btn" data-act="logout">ログアウト</button>' : '<button type="button" class="btn" data-act="sheet-close">やめる</button>') +
@@ -241,7 +243,7 @@
     const histHtml = hist.length > 1 || hist[0].from > '2000-01-01'
       ? '<ul class="goal-hist">' + hist.map((x, i) => '<li><b>週' + x.goal + '回</b><span>' + (x.from <= '2000-01-01' ? 'はじめから' : mdw(x.from) + 'の週から') + (i === 0 && x.from > ws ? '（予定）' : '') + '</span></li>').join('') + '</ul>' : '';
     openSheet('週の目標回数',
-      '<form data-form="goal" class="form"><p class="lead-line small">月曜〜日曜の1週間に、何回以上の筋トレをマストにするか。変える前の週は、その時の回数のまま数えます（達成・連続・称号は変わりません）。</p>' +
+      '<form data-form="goal" class="form"><p class="lead-line small">月曜〜日曜の1週間に、何回以上の筋トレをマストにするか。変える前の週は、そのときの回数のまま数えます（達成・連続・称号は変わりません）。</p>' +
       (plans.length ? '<p class="note goal-plan"><b>予定：' + plans.map((x) => mdw(x.from) + 'の週から週' + x.goal + '回').join('・') + '</b><br>「今週から」で保存しても、この予定はそのままです。予定をやめるときは、「来週から」で今と同じ週' + g + '回を保存してください。</p>' : '') +
       '<label>週の回数<select name="goal">' + [1, 2, 3, 4, 5, 6, 7].map((n) => '<option value="' + n + '"' + (n === g ? ' selected' : '') + '>' + n + '回以上</option>').join('') + '</select></label>' +
       '<fieldset><legend>いつから</legend><div class="radios">' +
@@ -257,7 +259,7 @@
     openSheet('集計を始める日',
       '<form data-form="countfrom" class="form"><p class="lead-line small">この日より前の記録は、ランキング・回数・通算・称号・週の目標などに<b>数えません</b>（記録は消えません。カレンダーと履歴には薄く出ます）。</p>' +
       '<label>集計を始める日<span class="opt">空にすると、はじめの記録から</span><input type="date" name="from" value="' + esc(cur) + '"></label>' +
-      '<p class="hint">週の目標（週' + goal() + '回）は、この日のあとの最初の月曜の週から数えます（例：12/1（火）なら 12/7 の週から）。</p>' +
+      '<p class="hint">週の目標（週' + goal() + '回）は、この日のあとの最初の月曜の週から数えます（例：12/1(火) なら 12/7 の週から）。</p>' +
       '<p class="form-err" role="alert" hidden></p>' +
       '<div class="actions"><button type="button" class="btn" data-act="sheet-close">やめる</button><button class="btn primary" type="submit">保存</button></div></form>');
   }

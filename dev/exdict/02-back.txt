@@ -33,11 +33,11 @@
 懸垂 | Pull-Up | チンニング,プルアップ,順手懸垂 | 背中,腕 | 鉄棒 |  | back/pull-up
 逆手懸垂 | Chin-Up | チンアップ,逆手チンニング | 背中,腕 | 鉄棒 |  | back/chin-up
 ワイドグリップ懸垂 | Wide-Grip Pull-Up | ワイドチンニング,ワイドプルアップ | 背中 | 鉄棒 |  | back/pull-up-wide-grip
-パラレルグリップ懸垂 | Neutral-Grip Pull-Up | ニュートラルグリップ懸垂,パラレルチンニング | 背中,腕 | 鉄棒 |  | back/pull-up-neutral-grip
+ニュートラルグリップ懸垂 | Neutral-Grip Pull-Up | パラレルチンニング,パラレルグリップ懸垂 | 背中,腕 | 鉄棒 |  | back/pull-up-neutral-grip
 加重懸垂 | Weighted Pull-Up | 加重チンニング | 背中,腕 | 鉄棒,プレート |  | back/weighted-pull-up
 ネガティブ懸垂 | Negative Pull-Up | ネガティブチンニング | 背中,腕 | 鉄棒 |  | back/negative-pull-up
-バンドアシスト懸垂 | Band-Assisted Pull-Up | チューブアシスト懸垂 | 背中,腕 | 鉄棒,チューブ |  | back/band-assisted-pull-up
-アシストチンニング | Assisted Pull-Up (Machine) | アシスト懸垂,マシンアシスト懸垂 | 背中,腕 | マシン | lf:アシストチンニング | back/assisted-pull-up
+チューブアシスト懸垂 | Band-Assisted Pull-Up | バンドアシスト懸垂 | 背中,腕 | 鉄棒,チューブ |  | back/band-assisted-pull-up
+マシンアシスト懸垂 | Assisted Pull-Up (Machine) | アシスト懸垂,アシストチンニング | 背中,腕 | マシン | lf:アシストチンニング | back/assisted-pull-up
 スキャプラプルアップ | Scapular Pull-Up | 肩甲骨懸垂 | 背中 | 鉄棒 |  | forearms/hanging-scapular-retractions
 アーチャー懸垂 | Archer Pull-Up |  | 背中,腕 | 鉄棒 |  |  | en:https://www.youtube.com/watch?v=1tNFqIgJak4
 L字懸垂 | L-Sit Pull-Up | Lシットプルアップ | 背中,腹 | 鉄棒 |  | back/l-pull-up
@@ -65,7 +65,7 @@ L字懸垂 | L-Sit Pull-Up | Lシットプルアップ | 背中,腹 | 鉄棒 |  
 ワイドグリップベントオーバーロウ | Wide-Grip Bent-Over Row | | 背中,肩 | バーベル | sv:ワイドグリップベントオーバーロウ
 リバースグリップベントオーバーロウ | Reverse-Grip Bent-Over Row | 逆手ベントオーバーロウ,アンダーハンドロウ | 背中,腕 | バーベル | sv:リバースグリップベントオーバーロウ | back/barbell-reverse-grip-bent-over-row
 ペンドレーロウ | Pendlay Row | ペンドレイロウ | 背中 | バーベル |  | back/pendlay-row
-ヤテスロウ | Yates Row |  | 背中,腕 | バーベル |  |  | en:https://www.youtube.com/watch?v=7jMXp9TFLcg
+イェーツロウ | Yates Row | ヤテスロウ,イエーツロウ | 背中,腕 | バーベル |  |  | en:https://www.youtube.com/watch?v=7jMXp9TFLcg
 シールロウ | Seal Row |  | 背中 | バーベル,ベンチ |  | back/seal-row
 Tバーロウ | T-Bar Row | Tバーロー,Tバーローイング | 背中 | ランドマイン |  | back/t-bar-bent-over-row
 チェストサポーテッドTバーロウ | Chest-Supported T-Bar Row | マシンTバーロウ | 背中 | マシン |  | back/t-bar-chest-suported-row

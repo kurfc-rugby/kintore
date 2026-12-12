@@ -10,7 +10,7 @@
  * 最初にやること：スプレッドシートのメニュー「筋トレ管理」→「管理者を登録」
  * 詳しくは 04_ドキュメント/筋トレ管理アプリ_使い方と引き継ぎ.md
  */
-const APP_VERSION = '2.31.0';
+const APP_VERSION = '2.31.1';
 const SCHEMA_VERSION = '14'; // 13：トレーニング内容（やったメニュー）のシート。14：マックス測定のシート
 const TZ = 'Asia/Tokyo';
 const SESSION_DAYS = 90;
@@ -19,10 +19,23 @@ const PIN_MIN = 6;
 const PIN_MAX = 32;
 const LOCK_EVERY = 5;
 const LOCK_MINUTES = 15;
+/** 続けてまちがえた回数 n（5の倍数）で止める長さ（分）。5回目は15分、10回目は1時間、15回目からは1日（D-006：部全体の停止のかわりに1人ずつ強く。ユーザーの決定 12/6） */
+function lockMinutes_(n) { return n >= 15 ? 1440 : n >= 10 ? 60 : LOCK_MINUTES; }
+const lockLabel_ = function (min) { return min >= 1440 ? '1日' : min >= 60 ? '1時間' : min + '分'; };
+/** ロックが解ける時刻の言い方（同じ日なら HH:MM、次の日以降なら M/D HH:MM） */
+function lockUntilLabel_(until) { const u = String(until || ''); return (u.slice(0, 10) === now_().slice(0, 10) ? '' : md_(u.slice(0, 10)) + ' ') + u.slice(11, 16); }
+/** まちがえた回数 n を数えて、5の倍数ならロックをかける（rec.failCount・rec.lockUntil を書きかえる） */
+function countBadPin_(rec) {
+  const n = (parseInt(rec.failCount, 10) || 0) + 1;
+  rec.failCount = String(n);
+  if (n % LOCK_EVERY === 0) rec.lockUntil = nowPlusMin_(lockMinutes_(n));
+  return n;
+}
 /** ログインで暗証番号を違えたとき：あと何回で止まるかを伝え、止まったその回に「HH:MM まで」と言う（C-002。名前は一覧から選ぶので「名前か」は言わない） */
 function loginBadPin_(n, lockUntil) {
-  return n % LOCK_EVERY === 0 ? err_('locked', '暗証番号を続けてまちがえたため、' + String(lockUntil).slice(11, 16) + ' までログインできません。')
-    : err_('login_failed', '暗証番号が違います。（続けて' + LOCK_EVERY + '回まちがえると、' + LOCK_MINUTES + '分ログインできなくなります）');
+  if (n % LOCK_EVERY === 0) return err_('locked', '暗証番号を続けてまちがえたため、' + lockUntilLabel_(lockUntil) + ' までログインできません。');
+  const next = Math.ceil(n / LOCK_EVERY) * LOCK_EVERY;
+  return err_('login_failed', '暗証番号が違います。（あと' + (next - n) + '回まちがえると、' + lockLabel_(lockMinutes_(next)) + 'ログインできなくなります）');
 }
 const HASH_ROUNDS = 300;
 const DEFAULT_BACK_DAYS = 100;
@@ -189,7 +202,7 @@ function rateGate_(req) {
     const c = CacheService.getScriptCache();
     const t = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm:ss'); // 例 2026-11-30 14:05:09
     const m = t.slice(0, 16), w = t.slice(0, 10) + '-' + Math.floor(+t.slice(11, 13) / 6);
-    const anon = !req.token && !!LOGIN_FREE[String(req.op || '')];
+    const anon = !req.token && has_(LOGIN_FREE, String(req.op || ''));
     const mk = ['rl:m:' + m].concat(anon ? ['rl:um:' + m] : []), wk = ['rl:w:' + w].concat(anon ? ['rl:uw:' + w] : []);
     const got = c.getAll(mk.concat(wk));
     const nm = mk.map(function (k) { return (+got[k] || 0) + 1; }), nw = wk.map(function (k) { return (+got[k] || 0) + 1; });
@@ -244,7 +257,7 @@ const NO_FLUSH = { clipStart: 1, clipDraft: 1, clipDraftDrop: 1, ping: 1 };
 function handle_(req) {
   REQ_ = { tables: {}, ss: null, roster: null, t0: Date.now(), wantT: !!(req && req.timing) };
   try {
-    if (!req || typeof req !== 'object') throw err_('bad_request', '送信内容が正しくありません。');
+    if (!req || typeof req !== 'object') throw err_('bad_request', '送った内容が正しくありません。画面を読み込み直してから、もう一度試してください。');
     const P = REQ_.pre = {}; let pt = Date.now(); const plap = function (k) { const n = Date.now(); P[k] = n - pt; pt = n; };
     // DV（データの印）を先に読み、表の印はそのあと（D-004）。逆だと、その間に書き込みが終わったとき、
     // 古い表の中身を新しい DV の鍵で作り置きしてしまい、部員の画面が次の書き込みまで古いままになる
@@ -252,7 +265,7 @@ function handle_(req) {
     ensureSchema_(); plap('schema');
     syncRoster_(); plap('roster');
     maintFromRequest_(); plap('maint');
-    if (setlogOn_() && !NO_FLUSH[String(req.op || '')]) {
+    if (setlogOn_() && !has_(NO_FLUSH, String(req.op || ''))) {
       // 「送る」のメモをシートに書く・下書きの動画をつける・届かない動画の確認。速さが大事な操作（「送る」・下書き）ではしない（ほかの操作がする）
       flushCommits_(); plap('flush');
       attachPendingMaybe_(); expireClipsMaybe_(); plap('expire');
@@ -261,14 +274,15 @@ function handle_(req) {
     resolveSession_(ctx); plap('session'); REQ_.lt = Date.now();
     REQ_.tOk = isTestEnv_() || !!(ctx.me && ctx.me.perm === 'admin'); // 処理時間の内訳（timing:1）を返すのは、テスト環境と管理者だけ（F-013）
     const op = String(req.op || '');
-    if (setlogOn_() && !ctx.me && !LOGIN_FREE[String(req.op || '')]) throw err_('auth', 'ログインしてから使ってください。');
-    const open = { ping: 1, state: 1, login: 1, register: 1, logout: 1, viewLogin: 1, changePin: 1, memberHistory: 1, stamp: 1, pinRequest: 1, pushRegister: 1, pushUnregister: 1, pushTest: 1, pushInbox: 1, pushMove: 1, clientError: 1, feedback: 1 };
-    if (!open[op] && ctx.me && ctx.me.mustChange) {
+    if (setlogOn_() && !ctx.me && !has_(LOGIN_FREE, String(req.op || ''))) throw err_('auth', 'ログインしてから使ってください。');
+    // 最初の暗証番号のまま（mustChange）のときに通すのは、変更とログイン・端末まわりだけ。state は暗証番号を変える画面に要る分だけ返す（D-002：ユーザーの決定 12/6）
+    const open = { ping: 1, state: 1, login: 1, register: 1, logout: 1, viewLogin: 1, changePin: 1, pinRequest: 1, pushUnregister: 1, pushInbox: 1, pushMove: 1, clientError: 1 };
+    if (!has_(open, op) && ctx.me && ctx.me.mustChange) {
       throw err_('must_change_pin', '先に暗証番号を変更してください。');
     }
     // 押し直しても二重にできない（A-012）：画面が同じ中身の送り直しに同じ印（rid）を付ける。1回目の結果を10分覚えて、2回目にはそれを返す。
     // 1回目がまだ動いている間に2回目が来たら「まだ処理中」と返す（ロックを待って二重に作らないように）
-    const rid = ONCE_OPS[op] && /^[0-9a-f]{16,32}$/.test(String(req.rid || '')) ? 'rid:' + req.rid : '';
+    const rid = has_(ONCE_OPS, op) && /^[0-9a-f]{16,32}$/.test(String(req.rid || '')) ? 'rid:' + req.rid : '';
     let res = null;
     if (rid) {
       const c = CacheService.getScriptCache(), got = c.get(rid);
@@ -280,7 +294,7 @@ function handle_(req) {
       if (rid) { try { const s = JSON.stringify(res); CacheService.getScriptCache().put(rid, s.length < 90000 ? s : JSON.stringify({ ok: res.ok !== false }), 600); } catch (x) { console.error(x); } }
     }
     // 書いたあとの最新の情報も一緒に返す（画面が「書く→読み直す」の2往復をしなくて済む）。頼まれたときだけ
-    if (req.after && typeof req.after === 'object' && res && res.ok !== false && !NO_AFTER[op]) {
+    if (req.after && typeof req.after === 'object' && res && res.ok !== false && !has_(NO_AFTER, op)) {
       try {
         const c2 = { req: { token: req.token, viewToken: req.viewToken, device: req.device, from: req.after.from, to: req.after.to }, me: null, view: false };
         resolveSession_(c2);
@@ -299,6 +313,8 @@ function handle_(req) {
     }
     return { ok: false, error: 'server_error', message: 'サーバーでエラーが起きました。少し待ってもう一度試してください。' };
   } finally {
+    // 記録の節目（A-001）：このリクエストで新しく「実施した」になった行があれば、ロックを出たここで数えて知らせる（失敗しても返事はそのまま）
+    if (REQ_ && REQ_.msIns && REQ_.msIns.length) { const ins = REQ_.msIns; REQ_.msIns = null; milestonesAfter_(ins); }
     if (REQ_ && REQ_.wantT && REQ_.tOk) LAST_T_ = { pre: REQ_.pre || {}, laps: REQ_.laps || {}, reads: REQ_.reads || [], lib: REQ_.lib || 0 };
     REQ_ = null;
   }
@@ -383,12 +399,14 @@ function dispatch_(op, ctx) {
     case 'saveExercise': return opSaveExercise_(ctx);
     case 'deleteExercise': return opDeleteExercise_(ctx);
     case 'importExercises': return opImportExercises_(ctx);
-    default: throw err_('unknown_op', '不明な操作です。');
+    default: throw err_('unknown_op', 'この操作はできません（アプリが古いかもしれません）。画面を読み込み直してください。');
   }
 }
 /** 書いたあとの最新の情報を付けない操作（読むだけ・ログインまわり・動画を送るなど） */
 const NO_AFTER = { wkPRs: 1, wkNames: 1, workouts: 1, ping: 1, state: 1, login: 1, logout: 1, register: 1, viewLogin: 1, changePin: 1, clipStart: 1, clipDraft: 1, clipDraftDrop: 1, clipUpload: 1, clipVideo: 1, clips: 1, clipThumbs: 1, icons: 1, logs: 1, sessions: 1, trash: 1, feedbackList: 1, memberHistory: 1, menuArchive: 1, pushInbox: 1, pushMove: 1, clientError: 1 };
 
+/** 許可リスト（ふつうのオブジェクト）に、その名前が本当にあるか。constructor・toString などは「ない」とする（D-001） */
+function has_(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
 function err_(code, message) {
   const e = new Error(message);
   e.appError = true; e.code = code;
@@ -445,7 +463,7 @@ function encodeField_(tkey, key, v) {
     if (kind === 'bool') s = (v === true || s === '1' || s === 'true') ? '1' : '0';
     if (ENC[kind][s] !== undefined) s = ENC[kind][s];
   }
-  if (/^[=+\-@]/.test(s)) s = "'" + s;
+  if (/^[=+\-@']/.test(s)) s = "'" + s; // 「'」で始まる文字も（シートが先頭の「'」を消すため：D-004）
   return s;
 }
 
@@ -701,6 +719,7 @@ function onEdit(e) {
     if (keys.length) bumpTables_(keys);
     if (keys.indexOf('people') >= 0) bumpPeopleGen_();
     if (keys.indexOf('sessions') >= 0) bumpSesGen_();
+    if (keys.indexOf('clips') >= 0) CacheService.getScriptCache().remove('k:clipidx'); // 1日1本の索引も作り直す（D-009）
   } catch (x) { /* noop */ }
   // 手で直したときも、部員向けの作り置きを作り直す（D-004）。アプリの表を直したときだけ
   try { const nm = e && e.range ? e.range.getSheet().getName() : ''; if (Object.keys(DEF).some(function (k) { return DEF[k].name === nm; })) bumpDataVersion_(); } catch (x) { /* noop */ }
@@ -842,7 +861,6 @@ function goalNum_(v) { v = parseInt(v, 10); return v >= 1 && v <= 7 ? v : DEFAUL
 function countFrom_() { const v = setting_('countFrom') || ''; return isDate_(v) ? v : ''; }
 /** 通知の日付は画面と同じ「11/7」（月日に0を付けない：C-015） */
 function md_(date) { const a = String(date).split('-'); return (+a[1]) + '/' + (+a[2]); }
-function goalFrom_() { const f = countFrom_(); return f ? KLogic.firstMonday(f) : ''; } // 集計を始める日のあとの最初の月曜（画面と同じ）
 function goalHist_() {
   if (REQ_ && REQ_.goalHist) return REQ_.goalHist;
   let list = [];
@@ -1284,14 +1302,10 @@ function weakPin_(pin) {
   if (m && +m[3] >= 1 && +m[3] <= 12 && +m[4] >= 1 && +m[4] <= 31) return true;
   return false;
 }
-// 部全体の暗証番号のまちがい（E-008）。10分ごとに数え、30回を超えたら、その10分のあいだはログインを待ってもらう（1人ずつのロックをすり抜けて、全員を順に試すのを止める）
+// 部全体の暗証番号のまちがい（E-008）。10分ごとに数え、30回になったら管理者に知らせる（1日1回）。
+// 2.31.1：部全体のログインを止めるのはやめた（いたずらで全員が入れなくなるため：D-006）。かわりに1人ずつのロックを長くする（lockMinutes_）
 const LOGIN_FAIL_MAX = 30;
 function loginFailKey_() { return 'lf:' + now_().slice(0, 15); }
-function loginGate_() {
-  let n = 0;
-  try { n = parseInt(CacheService.getScriptCache().get(loginFailKey_()) || '0', 10); } catch (x) { n = 0; }
-  if (n >= LOGIN_FAIL_MAX) throw err_('locked', '暗証番号のまちがいが部全体で続いているため、ログインを少し止めています。10分ほど待ってからもう一度試してください。');
-}
 function loginFail_() {
   try {
     const c = CacheService.getScriptCache(), k = loginFailKey_();
@@ -1301,7 +1315,7 @@ function loginFail_() {
       const day = today_(), p = PropertiesService.getScriptProperties();
       if (p.getProperty('LF_ALERT_DAY') !== day) {
         p.setProperty('LF_ALERT_DAY', day);
-        notifyAdmins_('暗証番号のまちがいが続いています', '10分のあいだに' + LOGIN_FAIL_MAX + '回まちがいがありました。ログインを少し止めています。心当たりがなければ、操作履歴を確かめてください。', './#settings');
+        notifyAdmins_('暗証番号のまちがいが続いています', '10分のあいだに' + LOGIN_FAIL_MAX + '回まちがいがありました。まちがえた人の名前ごとにロックしています（続くほど長く）。心当たりがなければ、操作履歴を確かめてください。', './#settings');
       }
     }
   } catch (x) { console.error(x); }
@@ -1386,7 +1400,6 @@ function killSessions_(memberId, keepHash) {
 function opLogin_(ctx) {
   const id = String(ctx.req.memberId || '');
   const pin = String(ctx.req.pin == null ? '' : ctx.req.pin);
-  loginGate_();
   if (isGuestId_(id)) return guestLogin_(ctx, id, pin);
   return withLock_(function () {
     const m = memberById_(id);
@@ -1395,12 +1408,10 @@ function opLogin_(ctx) {
     const s = m.set;
     const now = now_();
     if (s.lockUntil && s.lockUntil > now) {
-      throw err_('locked', '暗証番号を続けてまちがえたため、' + s.lockUntil.slice(11, 16) + ' までログインできません。');
+      throw err_('locked', '暗証番号を続けてまちがえたため、' + lockUntilLabel_(s.lockUntil) + ' までログインできません。');
     }
     if (pinHash_(s.pinSalt, pin) !== s.pinHash) {
-      const n = (parseInt(s.failCount, 10) || 0) + 1;
-      s.failCount = String(n);
-      if (n % LOCK_EVERY === 0) s.lockUntil = nowPlusMin_(LOCK_MINUTES);
+      const n = countBadPin_(s);
       update_('people', s);
       log_(meOf_(m), 'ログイン失敗', n + '回目');
       loginFail_();
@@ -1437,11 +1448,9 @@ function opChangePin_(ctx) {
     const m = memberById_(me.id);
     const s = m.set;
     // 今の暗証番号のまちがいも、ログインと同じく数えて止める（E-008）
-    if (s.lockUntil && s.lockUntil > now_()) throw err_('locked', '暗証番号を続けてまちがえたため、' + s.lockUntil.slice(11, 16) + ' まで変更できません。');
+    if (s.lockUntil && s.lockUntil > now_()) throw err_('locked', '暗証番号を続けてまちがえたため、' + lockUntilLabel_(s.lockUntil) + ' まで変更できません。');
     if (pinHash_(s.pinSalt, oldPin) !== s.pinHash) {
-      const n = (parseInt(s.failCount, 10) || 0) + 1;
-      s.failCount = String(n);
-      if (n % LOCK_EVERY === 0) s.lockUntil = nowPlusMin_(LOCK_MINUTES);
+      const n = countBadPin_(s);
       update_('people', s);
       log_(me, '暗証番号の変更に失敗', n + '回目');
       loginFail_();
@@ -1600,6 +1609,8 @@ function stateNow_(ctx) {
 function opState_(ctx) {
   const today = today_();
   if (setlogOn_() && !ctx.me) return loginList_(today);
+  // 最初の暗証番号のまま：変更するまで何も見せない（暗証番号を変える画面に要る分だけ：D-002）
+  if (ctx.me && ctx.me.mustChange) return { ok: true, version: APP_VERSION, today: today, me: ctx.me, pinGate: true, loginAll: setlogOn_() };
   const dflt = !ctx.req.from && !ctx.req.to;
   // ログインした一般部員・見るだけの人は、見る人と同じ作り置きを使う（幹部だけは毎回作る）
   if (ctx.me && !STAFF[ctx.me.perm] && dflt) {
@@ -1728,16 +1739,12 @@ function opSaveRecords_(ctx) {
   const items = Array.isArray(ctx.req.items) ? ctx.req.items : [];
   if (!items.length) throw err_('empty', '記録する内容がありません。');
   if (items.length > 500) throw err_('too_many', '一度に送る件数が多すぎます。');
-  let ins = [];
   const res = withLock_(function () {
     const r = saveDay_(me, date, items);
-    ins = r.inserted;
     delete r.inserted;
     return r;
   });
-  // 節目（通算・週の目標の連続）は、ロックを出てから数える（F-016：ロックの中で全部の記録を読んでいた）。
-  // ここで読んだ記録は作り置きになり、このあとの画面の読み込みにも使われる（1回の保存で全部を読むのは1回だけ）
-  milestonesAfter_(ins);
+  // 節目（通算・週の目標の連続）は、handle_ の最後にロックの外で数える（F-016・A-001）
   return res;
 }
 /** 1週間ぶんをまとめて記録・修正する（マネージャー・管理者）。days … [{ date, items }]（7日まで） */
@@ -1757,7 +1764,6 @@ function opSaveRecordsWeek_(ctx) {
   if (!list.length) throw err_('empty', '記録する内容がありません。');
   const dates = list.map(function (d) { return d.date; }).sort();
   if (addDays_(dates[0], 6) < dates[dates.length - 1]) throw err_('bad_range', 'まとめて記録できるのは1週間の中だけです。');
-  const ins = [];
   const res = withLock_(function () {
     const out = { ok: true, saved: 0, removed: 0, updated: 0, unchanged: 0, rejected: [], days: [] };
     list.forEach(function (d) {
@@ -1765,13 +1771,11 @@ function opSaveRecordsWeek_(ctx) {
       ['saved', 'removed', 'updated', 'unchanged'].forEach(function (k) { out[k] += r[k]; });
       r.rejected.forEach(function (x) { x.date = d.date; out.rejected.push(x); });
       out.days.push(d.date);
-      ins.push.apply(ins, r.inserted);
     });
     out.records = recordsWire_(dates[0], dates[dates.length - 1]);
     return out;
   });
-  milestonesAfter_(ins); // 節目はロックを出てから（F-016）
-  return res;
+  return res; // 節目は handle_ の最後にロックの外で（F-016・A-001）
 }
 /** 1日ぶんの記録（ロックの中で呼ぶ）。inserted … 新しく「実施した」になった行 */
 /** その日の本人の動画（取り消されていない・まだ消えていない）がある「実施した」（全員ログイン版）。
@@ -1833,6 +1837,8 @@ function saveDay_(me, date, items) {
     removeMany_('records', removes);
     insert_('records', inserts);
     insert_('logs', logs);
+    // 節目の通知は、どの経路で「実施した」になっても（記録の画面・動画・確認・付け直し）、リクエストの最後にロックの外でまとめて数える（A-001）
+    if (REQ_ && inserts.length) (REQ_.msIns || (REQ_.msIns = [])).push.apply(REQ_.msIns, inserts);
     return { ok: true, date: date, saved: inserts.length, removed: removes.length, updated: updated, unchanged: unchanged, rejected: rejected, records: recordsWire_(date, date), inserted: inserts };
   }
 }
@@ -1909,7 +1915,7 @@ function opSaveMenu_(ctx) {
     let w;
     if (src.id) {
       w = table_('menus').rows.filter(function (x) { return x.id === String(src.id) && !x.deletedAt; })[0];
-      if (!w) throw err_('not_found', 'そのメニューは見つかりません。削除された可能性があります。');
+      if (!w) throw err_('not_found', 'そのメニューは見つかりません。ほかの人が消したのかもしれません。画面を読み直してください。');
       const oldDate = w.date;
       const moved = w.date !== data.date || w.group !== data.group || w.positions !== data.positions;
       // 過ぎた日へ動かす・過ぎた日のメニューの対象を変えると、その日に記録の無い人が「実施していない」になる（A-011）。名前や内容だけなら直せる
@@ -2098,7 +2104,7 @@ function opBulkMembers_(ctx) {
 function opImportMembers_(ctx) {
   const me = requireRole_(ctx, ['admin']);
   const rows = Array.isArray(ctx.req.rows) ? ctx.req.rows : [];
-  if (!rows.length) throw err_('empty', '部員がいません。');
+  if (!rows.length) throw err_('empty', '貼り付けた一覧に部員がいません。');
   if (rows.length > 200) throw err_('too_many', '一度に扱えるのは200人までです。');
   // 書いてある項目だけを使う（空の項目で名簿の値を消さない）
   const input = rows.map(function (r) {
@@ -2167,8 +2173,8 @@ function opSetMemberActive_(ctx) {
     const m = memberById_(id);
     if (!m || m.gone) throw err_('not_found', 'その部員は見つかりません。');
     if (!active) {
-      if (m.id === me.id) throw err_('self', '自分自身は外せません。');
-      if (m.perm === 'admin' && activeAdmins_().length <= 1) throw err_('last_admin', '管理者が1人もいなくなるので外せません。');
+      if (m.id === me.id) throw err_('self', '自分の在籍は外せません。ほかの管理者に頼んでください。');
+      if (m.perm === 'admin' && activeAdmins_().length <= 1) throw err_('last_admin', '管理者が1人もいなくなるので外せません。先に別の人を管理者にしてください。');
     }
     rosterUpdate_(m.id, { active: active });
     const s = peopleRow_(m);
@@ -2614,7 +2620,7 @@ function backupCell_(v, key) {
   if (v instanceof Date) x = Utilities.formatDate(v, TZ, key && DATE_COLS[key] ? 'yyyy-MM-dd' : 'yyyy-MM-dd HH:mm:ss');
   else if (v === null || v === undefined) x = '';
   else x = String(v);
-  return /^[=+\-@]/.test(x) ? "'" + x : x;
+  return /^[=+\-@']/.test(x) ? "'" + x : x;
 }
 /** いまの状態を、name のタブに写す（同じ名前のタブがあれば作り直す）。戻り値 { name, rows, url } */
 function backupNow_(name) { return backupWrite_(name, backupRead_()); }
@@ -3069,7 +3075,7 @@ function opRestoreRecord_(ctx) {
       createdBy: x.createdBy, createdAt: x.createdAt, updatedBy: me.id, updatedAt: now }]);
     x.restoredBy = me.id; x.restoredAt = now;
     update_('trash', x);
-    log_(me, '記録を戻す', (m ? m.name : x.memberId) + ' ' + x.date + '：' + ENC.status[x.status]);
+    log_(me, '記録を戻した', (m ? m.name : x.memberId) + ' ' + x.date + '：' + ENC.status[x.status]);
     return { ok: true, date: x.date, records: recordsWire_(x.date, x.date) };
   });
 }
@@ -3088,7 +3094,6 @@ function opMemberHistory_(ctx) {
   return { ok: true, memberId: m.id, records: recs, exempts: ex };
 }
 /** 部員ごとの通算の実施回数と最初の記録日 { id: [回数, 最初の日] } */
-function lifeWire_() { return lifeAndPast_('').life; }
 /**
  * 通算の回数と、読み込む範囲より前の週ごとの回数。
  * past … { from: いちばん古い週の月曜, to: 範囲の中で最初のまるごとの週の月曜（ここから前の週）, c: { 部員ID: 週ごとの回数を1けたずつ並べた文字 } }
@@ -3159,19 +3164,31 @@ function maxWire_(me) {
 }
 function maxCanEdit_(me, memberId) { return !!me && me.perm !== 'guest' && (me.id === String(memberId) || !!STAFF[me.perm]); }
 /** 入れる（同じ人・同じ測定日は上書き）。本人は自分の分だけ。幹部は全員分（まとめて入れるのも） */
+/** 操作履歴の「○人（名前…）」：同じ人の行が何行あっても名前は1回（行の数がちがうときは「○件・」を前に付ける） */
+function logNames_(names) {
+  const un = names.filter(function (n, i) { return names.indexOf(n) === i; });
+  return (un.length !== names.length ? names.length + '件・' : '') + un.length + '人（' + un.slice(0, 10).join('、') + (un.length > 10 ? 'ほか' : '') + '）';
+}
 function opSaveMax_(ctx) {
   const me = requireRole_(ctx, ['admin', 'manager', 'leader', 'member']);
   const rows = Array.isArray(ctx.req.rows) ? ctx.req.rows : [];
-  if (!rows.length) throw err_('empty', '入力がありません。');
+  if (!rows.length) throw err_('empty', 'ベンチプレス・スクワット・デッドリフトのどれかを入れてください。');
   if (rows.length > 200) throw err_('too_many', '一度に入れられるのは200人分までです。');
   const today = today_();
   const input = rows.map(function (r) {
-    const d = { memberId: String(r.memberId || ''), date: reqDate_(r.date, '測定日'), note: text_(r.note, 100, 'メモ', false) };
-    MAX_KEYS.forEach(function (k) { d[k[0]] = maxNum_(r[k[0]], k[1]); });
-    if (d.date > today) throw err_('future_date', '未来の日付は入れられません。');
-    if (d.bp === '' && d.sq === '' && d.dl === '') throw err_('empty', 'ベンチプレス・スクワット・デッドリフトのどれかを入れてください。');
-    if (!maxCanEdit_(me, d.memberId)) throw err_('forbidden', 'ほかの人のマックスを入れられるのは幹部だけです。');
-    return d;
+    try {
+      // replace：「直す」（その日の記録を見せたまま保存）だけ true。ほかは入れた種目だけを書きかえ、空の種目とメモは前の値を残す（A-004・D-003：ユーザーの決定 12/6）
+      const d = { memberId: String(r.memberId || ''), date: reqDate_(r.date, '測定日'), note: text_(r.note, 100, 'メモ', false), replace: r.replace === true };
+      MAX_KEYS.forEach(function (k) { d[k[0]] = maxNum_(r[k[0]], k[1]); });
+      if (d.date > today) throw err_('future_date', '未来の日付には入れられません。');
+      if (d.bp === '' && d.sq === '' && d.dl === '') throw err_('empty', 'ベンチプレス・スクワット・デッドリフトのどれかを入れてください。');
+      if (!maxCanEdit_(me, d.memberId)) throw err_('forbidden', 'ほかの人のマックスを入れられるのは幹部だけです。');
+      return d;
+    } catch (e) {
+      // まとめて入れるとき：だれの欄かが分かるように名前を付ける（B-010）
+      if (rows.length > 1 && e && e.appError) { const mm = memberById_(String(r.memberId || '')); if (mm) e.message = mm.name + ' さん：' + e.message; }
+      throw e;
+    }
   });
   return withLock_(function () {
     const now = now_(), cur = {};
@@ -3187,16 +3204,21 @@ function opSaveMax_(ctx) {
     input.forEach(function (d) {
       const m = memberOrThrow_(d.memberId), ex = cur[d.memberId + '|' + d.date];
       if (ex) {
-        Object.assign(ex, { bp: d.bp, sq: d.sq, dl: d.dl, note: d.note, updatedBy: me.id, updatedAt: now });
+        if (d.replace) Object.assign(ex, { bp: d.bp, sq: d.sq, dl: d.dl, note: d.note });
+        else {
+          MAX_KEYS.forEach(function (k) { if (d[k[0]] !== '') ex[k[0]] = d[k[0]]; });
+          if (d.note) ex.note = d.note;
+        }
+        Object.assign(ex, { updatedBy: me.id, updatedAt: now });
         update_('maxes', ex); upd++;
       } else {
-        const row = Object.assign({ id: newId_('x') }, d, { createdBy: me.id, createdAt: now, updatedBy: '', updatedAt: '', deletedBy: '', deletedAt: '' });
+        const row = Object.assign({ id: newId_('x') }, { memberId: d.memberId, date: d.date, bp: d.bp, sq: d.sq, dl: d.dl, note: d.note }, { createdBy: me.id, createdAt: now, updatedBy: '', updatedAt: '', deletedBy: '', deletedAt: '' });
         ins.push(row); cur[d.memberId + '|' + d.date] = row;
       }
       names.push(m.name);
     });
     insert_('maxes', ins);
-    log_(me, 'マックスを記録', names.length + '人（' + names.slice(0, 10).join('、') + (names.length > 10 ? 'ほか' : '') + '）');
+    log_(me, 'マックスを記録', logNames_(names));
     return { ok: true, added: ins.length, updated: upd, maxes: maxWire_(me) };
   });
 }
@@ -3213,126 +3235,7 @@ function opDeleteMax_(ctx) {
     return { ok: true, id: id, maxes: maxWire_(me) };
   });
 }
-/**
- * 前の「筋トレMAX記録」（Googleフォーム）の記録を取りこむ（エディタから1回だけ動かす）。
- * ssId：筋トレMAX記録のスプレッドシートのID。sheetName：回答のシート（空なら「フォームの回答」で始まるシート）。
- * 名前は名簿と空白を除いて合わせる。同じ人・同じ測定日がもうあれば、空いている種目だけ埋める。dryRun が true なら書かずに結果だけ返す
- */
-function importMaxFromForm(ssId, sheetName, dryRun) {
-  const src = SpreadsheetApp.openById(ssId);
-  const sh = sheetName ? src.getSheetByName(sheetName) : src.getSheets().filter(function (x) { return /^フォームの回答/.test(x.getName()); })[0];
-  if (!sh) throw new Error('回答のシートが見つかりません');
-  const v = sh.getDataRange().getValues(), head = v[0].map(function (h) { return String(h).trim(); });
-  const col = function (re) { for (let i = 0; i < head.length; i++) if (re.test(head[i])) return i; return -1; };
-  const ci = { name: col(/氏名|名前/), date: col(/測定日/), bp: col(/ベンチ/), sq: col(/スクワット/), dl: col(/デッド/), ts: col(/タイムスタンプ/) }; // 前のフォームにベンチの欄はない（ハイクリーンは取りこまない）
-  if (ci.name < 0 || ci.date < 0) throw new Error('「氏名」「測定日」の列が見つかりません：' + head.join(','));
-  const byName = {};
-  members_().forEach(function (m) { if (!m.gone) byName[nameKey_(m.name)] = m; });
-  const fmt = function (d) { return d instanceof Date ? Utilities.formatDate(d, TZ, 'yyyy-MM-dd') : String(d || '').trim().replace(/\//g, '-').replace(/-(\d)(?!\d)/g, '-0$1'); };
-  const num = function (i, r) { if (i < 0) return ''; const x = r[i]; if (x === '' || x === null) return ''; const n = Number(String(x).replace(/[^0-9.]/g, '')); return n > 0 && n <= 500 ? String(Math.round(n * 10) / 10) : ''; };
-  const picked = {}, unknown = {};
-  v.slice(1).sort(function (a, b) { return ci.ts >= 0 ? (a[ci.ts] < b[ci.ts] ? -1 : 1) : 0; }).forEach(function (r) {
-    const n = String(r[ci.name] || '').trim(), date = fmt(r[ci.date]);
-    if (!n || !isDate_(date)) return;
-    const m = byName[nameKey_(n)];
-    if (!m) { unknown[n] = (unknown[n] || 0) + 1; return; }
-    const d = { memberId: m.id, date: date, bp: num(ci.bp, r), sq: num(ci.sq, r), dl: num(ci.dl, r) };
-    if (d.bp === '' && d.sq === '' && d.dl === '') return;
-    picked[m.id + '|' + date] = d; // 同じ人・同じ日はあとの回答（送り直し）で上書き
-  });
-  const list = Object.keys(picked).map(function (k) { return picked[k]; });
-  const res = { rows: list.length, added: 0, filled: 0, unknown: unknown };
-  if (dryRun) { Logger.log(JSON.stringify(res)); return res; }
-  withLock_(function () {
-    const now = now_(), cur = {}, ins = [];
-    table_('maxes').rows.forEach(function (x) { if (!x.deletedAt) cur[x.memberId + '|' + x.date] = x; });
-    list.forEach(function (d) {
-      const ex = cur[d.memberId + '|' + d.date];
-      if (ex) {
-        let ch = false;
-        MAX_KEYS.forEach(function (k) { if (ex[k[0]] === '' && d[k[0]] !== '') { ex[k[0]] = d[k[0]]; ch = true; } });
-        if (ch) { ex.updatedBy = 'import'; ex.updatedAt = now; update_('maxes', ex); res.filled++; }
-        return;
-      }
-      ins.push(Object.assign({ id: newId_('x') }, d, { note: '', createdBy: 'import', createdAt: now, updatedBy: '', updatedAt: '', deletedBy: '', deletedAt: '' }));
-    });
-    insert_('maxes', ins); res.added = ins.length;
-    bumpDataVersion_();
-  });
-  Logger.log(JSON.stringify(res));
-  return res;
-}
-
-/**
- * 2026-12-05 特例（エディタから1回だけ）：12/1 に在籍を外した9人の退部日を 11/8 にする（ユーザーの指示）。
- * 退部日が 12/1 のままの人だけ書きかえる（ほかの値ならそのまま）。dryRun が true なら書かない
- */
-const LEFT_FIX_1205 = { ids: ['M0001', 'M0002', 'M0003', 'M0004', 'M0005', 'M0006', 'M0007', 'M0009', 'M0010'], from: '2026-12-01', to: '2026-11-08' };
-function fixLeftDate1205(dryRun) {
-  const res = { changed: [], skipped: [] };
-  withLock_(function () {
-    const now = now_();
-    table_('people').rows.forEach(function (row) {
-      if (LEFT_FIX_1205.ids.indexOf(String(row.id)) < 0) return;
-      const cur = row.left instanceof Date ? Utilities.formatDate(row.left, TZ, 'yyyy-MM-dd') : String(row.left || '');
-      if (cur !== LEFT_FIX_1205.from) { res.skipped.push(row.id + ' ' + row.nameMemo + '（退部日 ' + (cur || 'なし') + '）'); return; }
-      res.changed.push(row.id + ' ' + row.nameMemo);
-      if (dryRun === true) return;
-      row.left = LEFT_FIX_1205.to; row.updatedAt = now; update_('people', row);
-    });
-    if (dryRun !== true && res.changed.length) {
-      log_(null, '退部日を直す（特例）', res.changed.length + '人：' + LEFT_FIX_1205.from + ' → ' + LEFT_FIX_1205.to + '（' + res.changed.map(function (x) { return x.split(' ').slice(1).join(' '); }).join('、') + '）');
-      bumpDataVersion_();
-    }
-  });
-  Logger.log(JSON.stringify(res));
-  return res;
-}
-function fixLeftDate1205Dry() { return fixLeftDate1205(true); }
-function fixLeftDate1205Run() { return fixLeftDate1205(false); }
-
-/**
- * 2026-12-05 特例（エディタから1回だけ）：2.31.0 で1日の切り替えを朝4時にしたので、それより前に夜中（0〜3時台）に撮った
- * 「実施した」の動画を、前の日の分に付け替える（ユーザーの指示）。
- * - 動画の行の「日付」を前の日にする。前の日に「実施した」を付ける（本人が動画で付けた形）
- * - もとの日に、ほかの「実施した」の動画が無ければ、動画で付いた「実施した」を外す（手で付けた記録は残す）
- * - 前の日にもう別の動画があるときは付け替えない（1日1本）。dryRun が true なら書かない
- */
-function fixNightClips(dryRun) {
-  const res = { moved: [], skipped: [] };
-  const str = function (v) { return v instanceof Date ? Utilities.formatDate(v, TZ, 'yyyy-MM-dd') : String(v || ''); };
-  withLock_(function () {
-    const now = now_(), clips = table_('clips').rows;
-    clips.filter(function (c) { return c.status === 'ok' && !c.deletedAt && KLogic.dayOfAt(c.recordedAt) !== str(c.date); }).forEach(function (c) {
-      const from = str(c.date), to = KLogic.dayOfAt(c.recordedAt), m = memberById_(c.memberId), who = (m ? m.name : c.memberId) + ' ' + c.recordedAt;
-      if (clips.some(function (x) { return x !== c && x.memberId === c.memberId && str(x.date) === to && (x.status === 'ok' || x.status === 'pending'); })) { res.skipped.push(who + '（' + to + ' にもう動画がある）'); return; }
-      const others = clips.some(function (x) { return x !== c && x.memberId === c.memberId && str(x.date) === from && x.status === 'ok'; });
-      const old = table_('records').rows.filter(function (r) { return r.memberId === c.memberId && str(r.date) === from && r.status === 'done'; })[0];
-      const drop = !others && old && recByVideo_(old);
-      res.moved.push(who + '：' + from + ' → ' + to + (others ? '（' + from + ' はほかの動画で実施したのまま）' : drop ? '（' + from + ' の実施したを外す）' : old ? '（' + from + ' は手で付けた記録なので残す）' : ''));
-      if (dryRun === true) return;
-      c.date = to; update_('clips', c);
-      saveDay_({ id: c.memberId, name: m ? m.name : '', perm: 'admin' }, to, [{ memberId: c.memberId, done: true }]);
-      if (drop) { insertTrash_([old], CLIP_SYS, now); remove_('records', old); }
-    });
-    if (dryRun !== true && res.moved.length) {
-      log_(CLIP_SYS, '夜中の動画を前の日に付け替え（特例）', res.moved.join('／'));
-      saveClipIndex_();
-      bumpDataVersion_();
-    }
-  });
-  Logger.log(JSON.stringify(res));
-  return res;
-}
-function fixNightClipsDry() { return fixNightClips(true); }
-function fixNightClipsRun() { return fixNightClips(false); }
-
-/** エディタで選んで動かす用（引数なし）。前の「筋トレMAX記録」のスプレッドシート */
-const MAX_FORM_SS = '17zg5Z8I55v0IF90Kfi926vEEgkjhbU5yiDFg4szsGzE';
-/** ① 書きこまずに、取りこむ件数と名簿に合わなかった名前だけ見る（実行ログに出る） */
-function importMaxFromFormDry() { return importMaxFromForm(MAX_FORM_SS, '', true); }
-/** ② 取りこむ（同じ人・同じ測定日がもうあれば、空いている種目だけ埋める） */
-function importMaxFromFormRun() { return importMaxFromForm(MAX_FORM_SS, '', false); }
+// 2.31.1：使い終わった特例の関数（前のマックスのフォームの取りこみ importMaxFromForm・退部日の特例 fixLeftDate1205・夜中の動画の付け替え fixNightClips）は消した（A-007・D-007。記録は PROJECT_LOG と git に残っている）
 
 // ---- やったメニュー（トレーニング内容。任意） ----
 // 2.29.0：画面は1セット＝1行で送る（同じ種目が続く行が1つの種目）。行は100まで・種目（続く行のまとまり）は30まで
@@ -3359,7 +3262,7 @@ function wkNum_(v, label, max, step) {
 }
 function wkItems_(arr) {
   const list = Array.isArray(arr) ? arr : [];
-  if (list.length > WK_MAX_ITEMS) throw err_('too_many', 'セットは全部で' + WK_MAX_ITEMS + 'までです。');
+  if (list.length > WK_MAX_ITEMS) throw err_('too_many', 'セットは全部で' + WK_MAX_ITEMS + 'セットまでです。');
   const out = [];
   list.forEach(function (it) {
     it = it || {};
@@ -3394,7 +3297,7 @@ function opWkPRs_(ctx) {
   const today = today_(), from = addDays_(today, -(days - 1));
   const by = {};
   table_('workouts').rows.forEach(function (r) { if (!r.deletedAt && r.date <= today) (by[r.memberId] || (by[r.memberId] = [])).push(r); });
-  const out = [];
+  const out = [], canon0 = exCanonMap_(); // 種目は「種目の動画」の別の書き方も同じとみなす（画面の自己ベストと同じ：A-008）
   Object.keys(by).forEach(function (mid) {
     const m = memberById_(mid);
     if (!m || m.gone) return;
@@ -3405,7 +3308,7 @@ function opWkPRs_(ctx) {
         if (!it || !it.n) return;
         const w = it.w === null || it.w === undefined || it.w === '' ? null : +it.w, rp = it.r ? +it.r : null;
         if (w === null && rp === null) return;
-        const k = exKey_(it.n), c = { w: w, r: rp };
+        const k = exCanon_(canon0, it.n), c = { w: w, r: rp };
         if (!day[k] || wkBetter_(c, day[k].c)) day[k] = { c: c, n: it.n };
       });
       Object.keys(day).forEach(function (k) {
@@ -3538,15 +3441,21 @@ function opSaveWorkout_(ctx) {
 function opSaveBody_(ctx) {
   const me = requireRole_(ctx, ['admin', 'manager', 'leader']);
   const rows = Array.isArray(ctx.req.rows) ? ctx.req.rows : [];
-  if (!rows.length) throw err_('empty', '入力がありません。');
+  if (!rows.length) throw err_('empty', '体重・体脂肪率・筋肉量のどれかを入れてください。');
   if (rows.length > 200) throw err_('too_many', '一度に入れられるのは200人分までです。');
   const today = today_();
   const input = rows.map(function (r) {
-    const d = { memberId: String(r.memberId || ''), date: reqDate_(r.date, '測定日'),
-      weight: bodyNum_(r.weight, 'weight'), fat: bodyNum_(r.fat, 'fat'), muscle: bodyNum_(r.muscle, 'muscle'), note: text_(r.note, 100, 'メモ', false) };
-    if (d.date > today) throw err_('future_date', '未来の日付は入れられません。');
-    if (d.weight === '' && d.fat === '' && d.muscle === '') throw err_('empty', '体重・体脂肪率・筋肉量のどれかを入れてください。');
-    return d;
+    try {
+      const d = { memberId: String(r.memberId || ''), date: reqDate_(r.date, '測定日'),
+        weight: bodyNum_(r.weight, 'weight'), fat: bodyNum_(r.fat, 'fat'), muscle: bodyNum_(r.muscle, 'muscle'), note: text_(r.note, 100, 'メモ', false) };
+      if (d.date > today) throw err_('future_date', '未来の日付には入れられません。');
+      if (d.weight === '' && d.fat === '' && d.muscle === '') throw err_('empty', '体重・体脂肪率・筋肉量のどれかを入れてください。');
+      if (r.replace === true) Object.defineProperty(d, '_replace', { value: true }); // 書きこむ列には入れない
+      return d;
+    } catch (e) {
+      if (rows.length > 1 && e && e.appError) { const mm = memberById_(String(r.memberId || '')); if (mm) e.message = mm.name + ' さん：' + e.message; } // だれの欄か（B-010）
+      throw e;
+    }
   });
   return withLock_(function () {
     const now = now_();
@@ -3565,7 +3474,13 @@ function opSaveBody_(ctx) {
       const m = memberOrThrow_(d.memberId);
       const ex = cur[d.memberId + '|' + d.date];
       if (ex) {
-        Object.assign(ex, { weight: d.weight, fat: d.fat, muscle: d.muscle, note: d.note, updatedBy: me.id, updatedAt: now });
+        // 入れた項目だけを書きかえ、空の項目とメモは前の値を残す（まとめて入れると、本人のメモや体脂肪率が消えていた：A-004）
+        if (d._replace) Object.assign(ex, { weight: d.weight, fat: d.fat, muscle: d.muscle, note: d.note });
+        else {
+          ['weight', 'fat', 'muscle'].forEach(function (k) { if (d[k] !== '') ex[k] = d[k]; });
+          if (d.note) ex.note = d.note;
+        }
+        Object.assign(ex, { updatedBy: me.id, updatedAt: now });
         update_('body', ex); upd++;
       } else {
         const row = Object.assign({ id: newId_('b') }, d, { createdBy: me.id, createdAt: now, updatedBy: '', updatedAt: '', deletedBy: '', deletedAt: '' });
@@ -3574,7 +3489,7 @@ function opSaveBody_(ctx) {
       names.push(m.name);
     });
     insert_('body', ins);
-    log_(me, '体組成を記録', names.length + '人（' + names.slice(0, 10).join('、') + (names.length > 10 ? 'ほか' : '') + '）');
+    log_(me, '体組成を記録', logNames_(names));
     return { ok: true, added: ins.length, updated: upd, body: bodyWire_(me) };
   });
 }
@@ -3584,7 +3499,7 @@ function opDeleteBody_(ctx) {
   return withLock_(function () {
     const b = table_('body').rows.filter(function (x) { return x.id === id && !x.deletedAt; })[0];
     if (!b) throw err_('not_found', 'その記録は見つかりません。');
-    if (me.perm !== 'admin' && b.createdBy !== me.id) throw err_('forbidden', '自分が入れた記録だけ消せます。');
+    if (me.perm !== 'admin' && b.createdBy !== me.id) throw err_('forbidden', '自分が入れた体重の記録だけ消せます。ほかは管理者に頼んでください。');
     b.deletedBy = me.id; b.deletedAt = now_();
     update_('body', b);
     log_(me, '体組成を削除', ((memberById_(b.memberId) || {}).name || b.memberId) + ' ' + b.date);
@@ -3638,7 +3553,7 @@ function opStamp_(ctx) {
   const req = ctx.req;
   const target = String(req.target || ''), event = String(req.event || ''), kind = String(req.kind || '');
   const device = String(req.device || ''), fromId = setlogOn_() ? (ctx.me && ctx.me.perm !== 'guest' ? ctx.me.id : '') : String(req.from || ''); // 全員ログイン版：送った人はログインした本人だけ（見るだけの人は名前なし）
-  if (!STAMP_KINDS[kind]) throw err_('bad_stamp', 'そのスタンプは使えません。');
+  if (!has_(STAMP_KINDS, kind)) throw err_('bad_stamp', 'そのスタンプは使えません。');
   if (!/^[a-z]:[0-9A-Za-z:\-]{1,40}$/.test(event)) throw err_('bad_stamp', '応援する内容が正しくありません。');
   if (!/^[0-9a-f]{16,40}$/.test(device)) throw err_('bad_stamp', 'この端末からは送れません。画面を開き直してください。');
   const m = memberOrThrow_(target);
@@ -3719,7 +3634,7 @@ function opDismissPinRequest_(ctx) {
     if (!s.pinReqAt) return { ok: true };
     s.pinReqAt = '';
     update_('people', s);
-    log_(me, '再発行の依頼を閉じる', m.name);
+    log_(me, '再発行の依頼を閉じた', m.name);
     return { ok: true };
   });
 }
@@ -3766,10 +3681,10 @@ function opBulkPerms_(ctx) {
     const now = now_();
     const want = {};
     rows.forEach(function (r) { want[String(r.id)] = r.perm; });
-    if (want[me.id] && want[me.id] !== 'admin') throw err_('self', '自分自身の権限はここでは変えられません。');
+    if (want[me.id] && want[me.id] !== 'admin') throw err_('self', '自分の役職は、ここでは変えられません。ほかの管理者に頼んでください。');
     const admins = activeAdmins_().filter(function (m) { return !want[m.id] || want[m.id] === 'admin'; }).length +
       Object.keys(want).filter(function (id) { const m = memberById_(id); return want[id] === 'admin' && m && m.active && !m.gone && m.perm !== 'admin'; }).length;
-    if (admins < 1) throw err_('last_admin', '管理者が1人もいなくなるので変更できません。');
+    if (admins < 1) throw err_('last_admin', '管理者が1人もいなくなるので変更できません。先に別の人を管理者にしてください。');
     const pins = [], changed = [];
     Object.keys(want).forEach(function (id) {
       const m = memberById_(id);
@@ -4033,7 +3948,7 @@ function opPushRegister_(ctx) {
   // 選手としてログインした人だけ。幹部で選手でない人・見るだけの人・ログインしていない人は、本人あての通知をひもづけない
   const SL = setlogOn_();
   const memberId = SL ? pushSelfId_(ctx.me) : String(ctx.req.memberId || '');
-  const want = (Array.isArray(ctx.req.kinds) ? ctx.req.kinds : []).map(String).filter(function (k, i, a) { return PUSH_KINDS[k] && a.indexOf(k) === i; });
+  const want = (Array.isArray(ctx.req.kinds) ? ctx.req.kinds : []).map(String).filter(function (k, i, a) { return has_(PUSH_KINDS, k) && a.indexOf(k) === i; });
   return withLock_(function () {
     if (memberId) { const m = memberById_(memberId); if (!m || m.gone || !m.active) throw err_('not_found', SL ? '部員の名簿に見つかりませんでした。画面を読み込み直してから、もう一度オンにしてください。' : '自分の名前をもう一度選んでください。'); } // 全員ログイン版では名前を選ばない（C-012）
     const kinds = want.filter(function (k) {
@@ -4190,7 +4105,7 @@ function pushHourly() {
     const hour = +Utilities.formatDate(now, TZ, 'yyyy-MM-dd HH:mm:ss').slice(11, 13);
     const today = today_();
     const dow = dow_(today);
-    // 応援は 2.28.1 から押されたときにすぐ知らせる（notifyCheer_）。1時間ごとのまとめ（pushCheers_）はしない
+    // 応援は 2.28.1 から押されたときにすぐ知らせる（notifyCheer_）。1時間ごとのまとめはしない（使っていなかった pushCheers_ は 2.31.1 で消した）
     const slot = (dow === 6 && hour === 18) ? 'sat' : (dow === 0 && hour === 9) ? 'sun' : '';
     if (slot && setting_('pushGoalSent') !== today + slot) {
       withLock_(function () { setSetting_('pushGoalSent', today + slot); });
@@ -4227,25 +4142,6 @@ function warmTables_() {
 function cheerFrom_(names) {
   return names.length ? names.slice(0, 2).map(function (n) { return n + ' さん'; }).join('・') + (names.length > 2 ? '（ほか' + (names.length - 2) + '人）' : '') + 'から' : 'だれかから';
 }
-function pushCheers_() {
-  const since = setting_('pushCheerAt') || now_();
-  const upto = now_();
-  const by = {};
-  table_('stamps').rows.forEach(function (s) {
-    if (s.at <= since || s.at > upto) return;
-    const o = by[s.target] || (by[s.target] = { c: {}, f: [], n: 0 });
-    o.c[s.kind] = (o.c[s.kind] || 0) + 1; o.n++;
-    if (s.fromId && o.f.indexOf(s.fromId) < 0) o.f.push(s.fromId);
-  });
-  withLock_(function () { setSetting_('pushCheerAt', upto); });
-  if (!Object.keys(by).length) return;
-  sendPush_(pushTargets_('cheer').filter(function (r) { return by[r.memberId] && pushSelfOk_(r); }), function (r) {
-    const o = by[r.memberId];
-    const names = o.f.map(function (id) { const x = memberById_(id); return x ? x.name : ''; }).filter(Boolean);
-    const em = Object.keys(o.c).map(function (k) { return (STAMP_EMOJI[k] || '') + (o.c[k] > 1 ? '×' + o.c[k] : ''); }).join(' ');
-    return { title: withEmoji_(o.f.length === 1 ? pushEmoji_(o.f[0], '📣') : '📣', '応援が届きました ' + em), body: cheerFrom_(names) + 'スタンプが届いています。', url: './#member/' + r.memberId, tag: 'cheer' };
-  });
-}
 function pushGoal_(today, slot) {
   const ws = weekStartOf_(today);
   let idx = null;
@@ -4263,7 +4159,7 @@ function setupPush() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'pushHourly') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('pushHourly').timeBased().everyHours(1).create();
   REQ_ = { tables: {}, ss: null, roster: null };
-  try { ensureSchema_(); vapidKeys_(); withLock_(function () { if (!setting_('pushCheerAt')) setSetting_('pushCheerAt', now_()); }); } finally { REQ_ = null; }
+  try { ensureSchema_(); vapidKeys_(); } finally { REQ_ = null; } // 2.31.1：使っていない pushCheerAt は書かない（F-008）
   return 'ok';
 }
 
@@ -4580,11 +4476,11 @@ function opSaveExercise_(ctx) {
       if (!x) throw err_('not_found', 'その種目は見つかりません。');
       Object.assign(x, { name: name, aliases: aliases.join('、'), video: video, parts: parts.join(','), points: points, gear: gear.join(','), updatedBy: me.id, updatedAt: now });
       update_('exercises', x);
-      log_(me, '種目の動画を編集', name);
+      log_(me, '部の種目を編集', name);
     } else {
       x = { id: newId_('x'), name: name, aliases: aliases.join('、'), video: video, parts: parts.join(','), points: points, gear: gear.join(','), createdBy: me.id, createdAt: now, updatedBy: '', updatedAt: '', deletedBy: '', deletedAt: '' };
       insert_('exercises', [x]);
-      log_(me, '種目の動画を登録', name);
+      log_(me, '部の種目を登録', name);
     }
     return { ok: true, exercises: exercisesWire_() };
   });
@@ -4597,7 +4493,7 @@ function opDeleteExercise_(ctx) {
     if (!x) throw err_('not_found', 'その種目は見つかりません。');
     Object.assign(x, { deletedBy: me.id, deletedAt: now_() });
     update_('exercises', x);
-    log_(me, '種目の動画を削除', x.name);
+    log_(me, '部の種目を削除', x.name);
     return { ok: true, exercises: exercisesWire_() };
   });
 }
@@ -4625,7 +4521,7 @@ function opImportExercises_(ctx) {
       try { points = text_(src.points, 400, 'ポイント', false); } catch (e) { points = ''; }
       rows.push({ id: newId_('x'), name: name, aliases: aliases.join('、'), video: video, parts: parts.join(','), points: points, gear: gearOf_(src.gear).join(','), createdBy: me.id, createdAt: now, updatedBy: '', updatedAt: '', deletedBy: '', deletedAt: '' });
     });
-    if (rows.length) { insert_('exercises', rows); log_(me, '種目の動画をまとめて登録', rows.length + '件' + (skipped ? '（' + skipped + '件は登録済みなどで飛ばした）' : '')); }
+    if (rows.length) { insert_('exercises', rows); log_(me, '部の種目をまとめて登録', rows.length + '件' + (skipped ? '（' + skipped + '件は登録済みなどで飛ばした）' : '')); }
     return { ok: true, added: rows.length, skipped: skipped, exercises: exercisesWire_() };
   });
 }
@@ -4790,11 +4686,9 @@ function guestLogin_(ctx, id, pin) {
     const bad = err_('login_failed', '暗証番号が違います。');
     if (!g || !g.pinHash) throw bad;
     const now = now_();
-    if (g.lockUntil && g.lockUntil > now) throw err_('locked', '暗証番号を続けてまちがえたため、' + g.lockUntil.slice(11, 16) + ' までログインできません。');
+    if (g.lockUntil && g.lockUntil > now) throw err_('locked', '暗証番号を続けてまちがえたため、' + lockUntilLabel_(g.lockUntil) + ' までログインできません。');
     if (pinHash_(g.pinSalt, pin) !== g.pinHash) {
-      const n = (parseInt(g.failCount, 10) || 0) + 1;
-      g.failCount = String(n);
-      if (n % LOCK_EVERY === 0) g.lockUntil = nowPlusMin_(LOCK_MINUTES);
+      const n = countBadPin_(g);
       update_('guests', g);
       log_(guestMe_(g), 'ログイン失敗', n + '回目（見るだけ）'); // 見るだけの人のまちがいも残す（E-008）
       loginFail_();
@@ -4817,11 +4711,9 @@ function guestChangePin_(ctx, me) {
   return withLock_(function () {
     const g = guestById_(me.id);
     if (!g) throw err_('auth', 'ログインが必要です。');
-    if (g.lockUntil && g.lockUntil > now_()) throw err_('locked', '暗証番号を続けてまちがえたため、' + g.lockUntil.slice(11, 16) + ' まで変更できません。');
+    if (g.lockUntil && g.lockUntil > now_()) throw err_('locked', '暗証番号を続けてまちがえたため、' + lockUntilLabel_(g.lockUntil) + ' まで変更できません。');
     if (pinHash_(g.pinSalt, oldPin) !== g.pinHash) {
-      const n = (parseInt(g.failCount, 10) || 0) + 1;
-      g.failCount = String(n);
-      if (n % LOCK_EVERY === 0) g.lockUntil = nowPlusMin_(LOCK_MINUTES);
+      const n = countBadPin_(g);
       update_('guests', g);
       log_(me, '暗証番号の変更に失敗', n + '回目（見るだけ）');
       loginFail_();
@@ -4905,19 +4797,26 @@ function clipInQueue_(c, me) {
   return c.status === 'ok' && !c.checkedBy && clipFlags_(c).length > 0 && !(me && me.id === c.memberId);
 }
 function clipFlags_(c) { try { const a = JSON.parse(c.flags || '[]'); return Array.isArray(a) ? a : []; } catch (x) { return []; } }
-/** state に足すもの：今日の数字、最近35日の動画（サムネイルなし）、幹部には確認が要る数 */
+/** state に足すもの：今日の数字、最近7日の動画（サムネイルなし）、幹部には確認が要る数。
+ *  2.31.1：35日分 → 7日分（毎回読む量と端末にしまう量を減らす：F-002・ユーザーの決定）。それより前の日の一覧は、開いたときに clips で読む */
+const STATE_CLIP_DAYS = 7; // 今日を入れて7日（画面の STATE_CLIP_DAYS と同じ）
+const CLIP_DAY_MARK_DAYS = 35; // 「動画でついた記録」の印は、前と同じく35日分（記録の画面で、動画でついた記録を手で外せないように）
 function clipState_(ctx, today) {
-  const from = addDays_(today, -35);
+  const from = addDays_(today, -(STATE_CLIP_DAYS - 1)), markFrom = addDays_(today, -CLIP_DAY_MARK_DAYS);
   const me = ctx.me;
   const staff = !!(me && STAFF[me.perm]);
-  const list = table_('clips').rows.filter(function (c) { return shown_(c) && c.date >= from && (c.status !== 'canceled' || staff || (me && c.memberId === me.id)); });
-  const out = { loginAll: true, clipCode: clipCode_(today), clips: list.map(function (c) { return clipWire_(c, me); }) };
+  const rows = table_('clips').rows;
+  const list = rows.filter(function (c) { return shown_(c) && c.date >= from && (c.status !== 'canceled' || staff || (me && c.memberId === me.id)); });
+  // 7日より前で、動画でついた「実施した」がある日（部員と日付だけ。記録の画面の鍵の印に使う。fromVideo_ と同じ条件）
+  const marks = {};
+  rows.forEach(function (c) { if (c.date >= markFrom && c.date < from && c.status === 'ok' && !c.deletedAt) marks[c.memberId + '|' + c.date] = 1; });
+  const out = { loginAll: true, clipCode: clipCode_(today), clips: list.map(function (c) { return clipWire_(c, me); }), clipDays: Object.keys(marks) };
   if (me && me.perm === 'admin') {
     out.regs = {};
     members_().forEach(function (m) { if (m.set && m.set.pinHash && m.perm !== 'admin') out.regs[m.id] = 1; }); // 自分で登録する人（管理者以外）
     out.guests = table_('guests').rows.filter(function (g) { return !g.deletedAt; }).map(function (g) { return { id: g.id, name: g.name, note: g.note }; });
   }
-  // 確認の一覧は、35日より前の確認待ち・審議も数える（動画が残っている3か月まで。以前は35日で一覧から消え、記録がずっとつかなかった：A-003）
+  // 確認の一覧は、state にない古い確認待ち・審議も数える（動画が残っている3か月まで。以前は35日で一覧から消え、記録がずっとつかなかった：A-003）
   if (staff) out.clipQueue = clipQueueOf_(me, today).length;
   return out;
 }
@@ -4936,9 +4835,9 @@ function clipCheck_(ctx, me) {
   const m = memberById_(me.id);
   if (!m || !m.player) throw err_('not_player', '動画を出せるのは選手だけです。');
   const mime = String(ctx.req.mime || '').split(';')[0].trim();
-  if (!CLIP_MIMES[mime]) throw err_('bad_type', 'この形式の動画は送れません。');
+  if (!has_(CLIP_MIMES, mime)) throw err_('bad_type', 'この形式の動画は送れません。アプリの「撮る」で撮り直してください。');
   const at = String(ctx.req.recordedAt || '');
-  if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(at)) throw err_('bad_time', '撮った時刻が正しくありません。');
+  if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(at)) throw err_('bad_time', '撮った時刻が正しくありません。スマホの時計を確かめてから撮り直してください。');
   if (at > nowPlusMin_(10)) throw err_('bad_time', 'スマホの時計がずれています。時刻を合わせてから撮り直してください。');
   if (at < nowPlusMin_(-CLIP_LATE_HOURS * 60)) throw err_('too_late', '撮ってから24時間以上たった動画は送れません。');
   const date = KLogic.dayOfAt(at); // 2.31.0：夜中0〜3時台に撮った動画は前の日の分
@@ -4946,6 +4845,10 @@ function clipCheck_(ctx, me) {
   if (!inRoster_(m, date)) throw err_('not_in_roster', 'この日は記録の対象ではありません。');
   if (clipDayTaken_(me.id, date, at)) throw err_('too_many', md_(date) + 'の動画はもう出しています。動画は1日1本です。');
   return { m: m, mime: mime, at: at, date: date };
+}
+/** ロックの中で：その日に、ほかの動画（取り消されていないもの）の行がもうあるか（A-003・D-005） */
+function clipDayDup_(rows, memberId, date, at) {
+  return rows.some(function (c) { return c.memberId === memberId && c.date === date && c.recordedAt !== at && (c.status === 'ok' || c.status === 'pending'); });
 }
 /** 2.31.0：動画は1日1本（4時区切り）。その日に、ほかの動画（取り消されていないもの）をもう出しているか。
  *  同じ撮影時刻の動画（送り直し）は数えない。取り消された日は撮り直せる（確認待ちになる） */
@@ -4958,7 +4861,7 @@ function clipDayTaken_(memberId, date, at) {
 }
 function clipThumbArg_(ctx) {
   const thumb = String(ctx.req.thumb || '');
-  if (thumb.length > 40000 || !/^[A-Za-z0-9+/=]*$/.test(thumb)) throw err_('bad_thumb', 'サムネイルが正しくありません。');
+  if (thumb.length > 40000 || !/^[A-Za-z0-9+/=]*$/.test(thumb)) throw err_('bad_thumb', '動画の絵（サムネイル）を読み取れませんでした。撮り直してください。');
   return thumb;
 }
 /** 「送る」・下書きの確認に使う小さな索引（ここ2日分の動画の行だけ）。シートの動画の一覧を毎回読まずに済ませる。
@@ -5148,6 +5051,7 @@ const needHeal_ = function (memberId, at) {
 // 動画の行を書いたあと、記録を書く途中でシートが一時的にエラーになると、動画は「実施した」なのに記録が無いまま残る。
 // 送り直し（again）・メモの書き出し・毎日の手入れで見つけて付け直す
 const CLIP_SYS = { id: 'system', name: '自動', perm: 'admin' };
+const CLIP_DUP_REASON = '同じ日にもう1本出ていたため（動画は1日1本）';
 function dayNeedsRecord_(memberId, date) {
   if (!memberId || !date) return false;
   if (!table_('clips').rows.some(function (c) { return c.memberId === memberId && c.date === date && c.status === 'ok'; })) return false;
@@ -5196,8 +5100,21 @@ function clipAddRow_(me, k, thumb, file, bytes, T, draft, presetId) {
   const t = table_('clips');
   lap('read');
   const canceledDay = t.rows.some(function (c) { return c.memberId === me.id && c.date === k.date && c.status === 'canceled'; });
+  // 動画は1日1本（2.31.0）。clipDayTaken_ はロックの外で確かめるので、ほぼ同時に2本届くと両方通ることがある（A-003・D-005）。
+  // ロックの中のここで確かめ直し、その日にほかの動画（取り消されていないもの）がもうあれば、この動画は「取り消し」にして記録には数えない
+  const dupDay = clipDayDup_(t.rows, me.id, k.date, k.at);
   const now = now_();
   let c = draft || null;
+  if (dupDay) {
+    if (c) { c.status = 'canceled'; c.canceledBy = 'system'; c.canceledAt = now; c.reason = CLIP_DUP_REASON; update_('clips', c); }
+    else {
+      c = { id: presetId || ('C' + Utilities.getUuid().replace(/-/g, '').slice(0, 12)), memberId: me.id, date: k.date, recordedAt: k.at, uploadedAt: file ? now : '', fileId: file ? file.getId() : '',
+        mime: k.mime, size: bytes ? String(bytes.length) : '', code: String(clipCode_(k.date)), status: 'canceled', flags: '[]', canceledBy: 'system', canceledAt: now, reason: CLIP_DUP_REASON, checkedBy: '', deletedAt: '' };
+      insert_('clips', [c]);
+    }
+    log_(CLIP_SYS, '2本目の動画を取り消した', k.m.name + ' ' + k.date + '（動画は1日1本）');
+    return { ok: true, clip: clipWire_(c, me), recorded: false, pending: false, dup: true, records: recordsWire_(k.date, k.date) };
+  }
   if (c) {
     // 下書き（撮ってすぐ送っておいた動画）を出す
     c.status = canceledDay ? 'pending' : 'ok';
@@ -5290,7 +5207,7 @@ function opClipUpload_(ctx) {
   const me = requireRole_(ctx, ['admin', 'manager', 'leader', 'member']);
   const k = clipCheck_(ctx, me);
   let bytes;
-  try { bytes = Utilities.base64Decode(String(ctx.req.data || '')); } catch (x) { throw err_('bad_data', '動画を読み取れませんでした。'); }
+  try { bytes = Utilities.base64Decode(String(ctx.req.data || '')); } catch (x) { throw err_('bad_data', '動画を読み取れませんでした。撮り直してください。'); }
   if (!bytes.length || bytes.length > CLIP_MAX_BYTES) throw err_('too_big', '動画が大きすぎます（2MBまで）。');
   // 同じ動画を送り直したとき（電波が切れて返事が届かなかったなど）は、前のものを返す
   // 下書きの動画がもう届いている（メモがある）：送られた分は使わず、出す／つける
@@ -5364,7 +5281,7 @@ function opClipDraft_(ctx) {
   const me = requireRole_(ctx, ['admin', 'manager', 'leader', 'member']);
   const k = clipCheck_(ctx, me);
   let bytes;
-  try { bytes = Utilities.base64Decode(String(ctx.req.data || '')); } catch (x) { throw err_('bad_data', '動画を読み取れませんでした。'); }
+  try { bytes = Utilities.base64Decode(String(ctx.req.data || '')); } catch (x) { throw err_('bad_data', '動画を読み取れませんでした。撮り直してください。'); }
   if (!bytes.length || bytes.length > CLIP_MAX_BYTES) throw err_('too_big', '動画が大きすぎます（2MBまで）。');
   const e = clipIndex_().r[me.id + '|' + k.at];
   if ((e && e[1]) || pendGet_(me.id, k.at)) return { ok: true, again: true, saved: true };
@@ -5438,7 +5355,7 @@ function expireClips_() {
   done.forEach(function (c) {
     try {
       const rows = pushRowsOf_(c.memberId);
-      sendPush_(rows, function () { return { title: withEmoji_('⚠️', '動画が届かなかったので取り消しました'), body: md_(c.date) + ' の「実施した」を外しました（動画が届かなかったため）。その日に筋トレしていたら、マネージャーに伝えてください。', url: './#clips', tag: 'clipexp' }; });
+      sendPush_(rows, function () { return { title: withEmoji_('⚠️', '動画が届かなかったので取り消しました'), body: md_(c.date) + ' の「実施した」を外しました（動画が届かなかったため）。その日に筋トレしていたら、管理者に伝えてください（「実施した」を付け直せます）。', url: './#clips', tag: 'clipexp' }; });
     } catch (x) { console.error(x); }
   });
   return done.length;
@@ -5553,7 +5470,7 @@ function opClipFlag_(ctx) {
     if (!c) throw err_('not_found', 'その動画は見つかりません。');
     if (c.status === 'canceled') throw err_('canceled', CLIP_CANCELED_MSG); // A-022：消えたのではなく、取り消されたと伝える
     if (c.deletedAt) throw err_('gone', CLIP_GONE_MSG); // A-003
-    if (c.memberId === me.id) throw err_('own', '自分の動画には押せません。');
+    if (c.memberId === me.id) throw err_('own', '自分の動画には「審議」を押せません。');
     const f0 = clipFlags_(c), added = on && f0.indexOf(me.id) < 0; // 新しく押した（もう押してある人がもう一度送ったときは数えない）
     const f = f0.filter(function (x) { return x !== me.id; });
     if (on) f.push(me.id);
@@ -5589,7 +5506,7 @@ function notifyNewClip_(me, k, clipId) {
     const name = (k.m && k.m.name) || me.name || '';
     const hm = String(k.at || '').slice(11, 16);
     sendPush_(rows, function () {
-      return { title: withEmoji_(pushEmoji_(me.id, '🎥'), name + ' さんが動画を出しました'), body: '今日の1本' + (hm ? '（' + hm + '）' : '') + '。タップして見る', url: './#clips', tag: 'clipnew-' + clipId };
+      return { title: withEmoji_(pushEmoji_(me.id, '🎥'), name + ' さんが動画を出しました'), body: '今日の1本' + (hm ? '（' + hm + '）' : '') + '。押すと見られます', url: './#clips', tag: 'clipnew-' + clipId };
     }, { light: true });
   } catch (x) { console.error(x); }
 }
@@ -5621,7 +5538,7 @@ function opClipCancel_(ctx) {
   if (!res.already) {
     try {
       const rows = pushRowsOf_(res.memberId);
-      sendPush_(rows, function () { return { title: withEmoji_('⚠️', '動画が取り消されました'), body: md_(res.date) + ' の動画' + (reason ? '（' + reason + '）' : '') + '。' + (res.date === today_() ? '今日のうちに撮り直すと、確認待ちになります。' : 'その日の分はもう撮り直せないので、筋トレしていたらマネージャーに伝えてください。'), url: './#clips', tag: 'clipcancel' }; });
+      sendPush_(rows, function () { return { title: withEmoji_('⚠️', '動画が取り消されました'), body: md_(res.date) + ' の動画' + (reason ? '（' + reason + '）' : '') + '。' + (res.date === today_() ? '今日のうちに撮り直すと、確認待ちになります。' : 'その日の分はもう撮り直せないので、筋トレしていたら管理者に伝えてください。'), url: './#clips', tag: 'clipcancel' }; });
     } catch (x) { console.error(x); }
   }
   return res;
@@ -5754,7 +5671,7 @@ function opResetIcon_(ctx) {
     const s = peopleRow_(m);
     if (s.icon) { s.icon = ''; s.updatedAt = now_(); update_('people', s); }
     iconPhotoSet_(m.id, '');
-    log_(me, 'アイコンを元に戻す', m.name);
+    log_(me, 'アイコンを元に戻した', m.name);
     return { ok: true, memberId: m.id, ic: '' };
   });
 }

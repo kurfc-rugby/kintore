@@ -6,7 +6,7 @@
     const tabs = '<div class="fbar"><div class="seg wide3" role="group" aria-label="表示">' +
       [['list', '順位'], ['max', 'マックス'], ['stats', '分析']].map((x) => '<button data-act="rank-tab" data-v="' + x[0] + '" aria-pressed="' + (tab === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div>';
     if (tab === 'max') return tabs + vRankMax(); // 2.30.0：マックス測定のランキング（期間に関係なく、一人一人のベスト）
-    let h = periodBar() + tabs;
+    let h = tabs + periodBar(); // 2.31.1：切り替えはどの表示でもいちばん上（マックスのときだけ上にずれないように：B-009）
     if (tab === 'stats') return h + rankStats(p);
     const cur = periodStats(d, S.idx, p.from, p.to, d.today, filterOpt());
     const rk = L.rank(cur.rows, S.sort);
@@ -29,7 +29,7 @@
     let h = versusBlock(p) + formationBlock(p) + spreadBlock(all.rows);
     if (S.kind === 'month') h += continuityBlock(all.rows);
     h += '<details class="rules"><summary><h3>集計のルール</h3></summary><ul>' +
-      '<li><b>実施回数</b>：' + (loginAll() ? '動画を送った日（動画を送れなかった日にマネージャーがつけた分も入ります）' : 'マネージャーが「実施した」と記録した日数') + '。全員が同じ条件です。</li>' +
+      '<li><b>実施回数</b>：' + (loginAll() ? '動画を送った日（動画を送れなかった日に管理者がつけた分も入ります）' : 'マネージャーが「実施した」と記録した日数') + '。全員が同じ条件です。</li>' +
       '<li><b>実施率</b>：「メニュー参加」の人だけ。実施した対象日 ÷ 対象日。対象日に記録がなければ、翌日から「実施していない」になります（今日の分は、実施したときだけ数えます）。</li>' +
       '<li>自主トレの人は実施率を出さず「－」。実施回数で比べます。</li>' +
       '<li>回数（または実施率）が同じ人は<b>同じ順位</b>です。実施率が同じときの並びは、実施回数の多い人が先。表彰台にも同じ順位で並びます。</li>' +

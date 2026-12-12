@@ -297,6 +297,7 @@
   /** その週の免除の日数と、必要な回数（免除の日数に応じて減らす。7日とも免除なら0＝その週は対象外） */
   function weekNeed(idx, m, ws, goal) {
     if (idx.goalFrom && ws < idx.goalFrom) return { ex: 0, need: 0, pre: true }; // 集計を始める前の週は、週の目標に数えない
+    if (m && m.start && m.start > ws) return { ex: 0, need: 0, pre: true, join: true }; // 2.31.1：週の途中で入部した週は数えない（退部した週と同じ。「今週あと○回」も送らない：A-005）
     goal = goalAt(idx.goals, ws, goal);
     var ex = 0;
     for (var i = 0; i < 7; i++) if (exemptOn(idx, m.id, addDays(ws, i))) ex++;
@@ -315,6 +316,7 @@
       var we = addDays(ws, 6);
       if (!inRosterRange(m, ws, we)) continue;
       if (m.left && m.left <= we) continue; // 2.30.2：週の途中で退部した週は数えない（まだの人・達成率に入れない）
+      if (m.start && m.start > ws) continue; // 2.31.1：週の途中で入部した週も数えない（A-005）
       if (idx.goalFrom && ws < idx.goalFrom) continue; // 集計を始める前の週は数えない
       if (!m.start && m.start0 && we < m.start0) continue; // 開始日が空の人：部で最初に記録した日より前の週は数えない（D-001）
       var c = weekCount(idx, m, ws), n = weekNeed(idx, m, ws, goal);
@@ -575,15 +577,25 @@
     return t.replace(/[ーッ]/g, '');
   }
   /** その書き方で始まる種目のうち、いちばん長い名前で合うもの（「スクワット 5×5」→スクワット。「ブルガリアンスクワット」にスクワットは合わない）。くらべ方は exFold */
-  function exMatch(exercises, token) {
-    var k = exFold(token), best = null, bl = 0;
-    (exercises || []).forEach(function (x) {
-      [x.name].concat(x.aliases || []).forEach(function (n) {
-        var nk = exFold(n);
-        if (nk && k.indexOf(nk) === 0 && nk.length > bl) { best = x; bl = nk.length; }
-      });
+  // 2.31.1：一覧ごとに「ゆれをそろえた名前 → 種目」の表を1回だけ作って覚える（前は呼ぶたびに約1,600の名前をそろえ直していた：F-003）。
+  // 同じ一覧（配列）を渡す限り表を使い回す。一覧の中身を書きかえるときは、新しい配列にすること
+  var EXM_CACHE = typeof WeakMap === 'function' ? new WeakMap() : null;
+  function exMatchMap(exercises) {
+    var m = EXM_CACHE ? EXM_CACHE.get(exercises) : null;
+    if (m) return m;
+    m = new Map();
+    exercises.forEach(function (x) {
+      [x.name].concat(x.aliases || []).forEach(function (n) { var nk = exFold(n); if (nk && !m.has(nk)) m.set(nk, x); });
     });
-    return best;
+    if (EXM_CACHE) EXM_CACHE.set(exercises, m);
+    return m;
+  }
+  /** token の頭に、いちばん長く合う名前（別名）の種目。同じ長さなら一覧の前の方 */
+  function exMatch(exercises, token) {
+    if (!exercises || !exercises.length) return null;
+    var k = exFold(token), m = exMatchMap(exercises);
+    for (var i = k.length; i > 0; i--) { var x = m.get(k.slice(0, i)); if (x) return x; }
+    return null;
   }
   /** 内容に出てくる、動画のある種目（出てきた順・重複なし） */
   function exInText(exercises, text) {

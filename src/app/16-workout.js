@@ -164,7 +164,7 @@
   /** その日の種目ごとのいちばん（キー → {w, r, n}） */
   function wkDayBest(items) {
     const o = {};
-    (items || []).forEach((it) => { const c = wkCand(it); if (!c) return; const k = L.exKey(it.n); if (wkBetter(c, o[k])) o[k] = Object.assign({ n: it.n }, c); });
+    (items || []).forEach((it) => { const c = wkCand(it); if (!c) return; const k = wkCanon(it.n); if (wkBetter(c, o[k])) o[k] = Object.assign({ n: it.n }, c); }); // 別名も同じ種目（前回の数字と同じ数え方：A-008）
     return o;
   }
   /** d の日の items が、それより前の日のベストを超えた種目（初めての種目は数えない） */
@@ -193,7 +193,7 @@
   }
   /** 種目の一覧（同じ種目が続く行は1つにまとめて「60kg × 10回 → 70kg × 8回」） */
   function wkItemsHtml(items, d, prs) {
-    return wkGroups(items).map((g) => { const t = wkLinesText(g.its); return '<li><b>' + esc(g.n) + '</b>' + (prs && prs.has(d + '|' + g.k) ? '<em class="wk-pr">ベスト更新</em>' : '') + (t ? '<span>' + esc(t) + '</span>' : '') + '</li>'; }).join('');
+    return wkGroups(items).map((g) => { const t = wkLinesText(g.its); return '<li><b>' + esc(g.n) + '</b>' + (prs && g.n && prs.has(d + '|' + wkCanon(g.n)) ? '<em class="wk-pr">ベスト更新</em>' : '') + (t ? '<span>' + esc(t) + '</span>' : '') + '</li>'; }).join('');
   }
 
   // ---- 入れかけの下書き（2.28.1）：保存できなかったり閉じたりしても、このスマホに残しておく（14日・8件まで）。2.29.0 から種目カードのまま（ex）しまう ----
@@ -258,7 +258,7 @@
     if (!m || !mePlayer()) return;
     d = d || S.data.today;
     openSheet('やったメニュー・' + mdw(d), '<p class="empty small loading">読み込んでいます…</p>', { wide: true });
-    if (!DICT) loadDict(); // 種目を辞典から探す
+    dictNeed(); // 種目を辞典から探す
     const list = await loadWk(m.id);
     if (!$('#sheet-root .sheet')) return;
     if (!list) { $('#sheet-root .sheet-b').innerHTML = '<p class="form-err">読み込めませんでした。' + esc(S.wkErr[m.id] || '') + '</p><div class="actions"><button type="button" class="btn" data-act="sheet-close">閉じる</button><button type="button" class="btn primary" data-act="wk-open" data-d="' + d + '">もう一度</button></div>'; return; }
@@ -384,9 +384,9 @@
   const wkAfter = () => { wkRender(); wkDraftSave(); };
   function wkAdd() {
     wkRead();
-    if (WK.ex.length >= WK_MAX_EX) { toast('種目は' + WK_MAX_EX + 'までです', 'err'); return; }
+    if (WK.ex.length >= WK_MAX_EX) { toast('種目は' + WK_MAX_EX + '個までです', 'err'); return; }
     const room = WK_MAX - wkSetCount();
-    if (room < 1) { toast('セットは全部で' + WK_MAX + 'までです', 'err'); return; }
+    if (room < 1) { toast('セットは全部で' + WK_MAX + 'セットまでです', 'err'); return; }
     WK.ex.push(wkBlank(Math.min(WK_DEF_SETS, room))); wkAfter();
     const l = $$('#sheet-root .wk-n'); if (l.length) l[l.length - 1].focus();
   }
@@ -395,7 +395,7 @@
     wkRead();
     const c = WK.ex[ci];
     if (!c) return;
-    if (wkSetCount() >= WK_MAX) { toast('セットは全部で' + WK_MAX + 'までです', 'err'); return; }
+    if (wkSetCount() >= WK_MAX) { toast('セットは全部で' + WK_MAX + 'セットまでです', 'err'); return; }
     c.sets.push({ w: null, r: null }); c.auto = false;
     wkAfter();
   }
@@ -417,7 +417,7 @@
     const n = Math.max(c.sets.length, ps.length), out = [];
     for (let i = 0; i < n; i++) { const x = c.sets[i]; out.push(x && wkFilledSet(x) ? x : ps[i] ? { w: ps[i].w, r: ps[i].r } : x || { w: null, r: null }); }
     while (out.length > ps.length && out.length > 1 && !wkFilledSet(out[out.length - 1])) out.pop();
-    if (wkSetCount() - c.sets.length + out.length > WK_MAX) { toast('セットは全部で' + WK_MAX + 'までです', 'err'); return; }
+    if (wkSetCount() - c.sets.length + out.length > WK_MAX) { toast('セットは全部で' + WK_MAX + 'セットまでです', 'err'); return; }
     const same = JSON.stringify(out) === JSON.stringify(c.sets);
     c.sets = out; c.auto = false;
     wkAfter();
@@ -462,7 +462,7 @@
     const items = clear ? [] : wkFromEx(WK.ex);
     if (items.some((it) => !it.n)) { sheetError('種目名が空のカードがあります。種目名を入れるか、×で消してください。'); return; }
     if (items.some((it) => [it.w, it.r, it.s].some((v) => v !== null && (!isFinite(v) || v < 0)))) { sheetError('重さ・回数は数で入れてください。'); return; }
-    if (items.length > WK_MAX || wkExCount(items) > WK_MAX_EX) { sheetError('セットは全部で' + WK_MAX + '、種目は' + WK_MAX_EX + 'までです。'); return; }
+    if (items.length > WK_MAX || wkExCount(items) > WK_MAX_EX) { sheetError('セットは全部で' + WK_MAX + 'セット、種目は' + WK_MAX_EX + '個までです。'); return; }
     const note = clear ? '' : (WK.note || '').trim();
     if (!clear && !items.length && !note) { sheetError(WK.had ? '空にするときは「この日の分を消す」を押してください。' : '種目を1つ以上入れてください（ワンタップでも入れられます）。'); return; }
     const m = me(), d = WK.d;
@@ -630,7 +630,7 @@
   }
   function wkBlock(m) {
     if (!wkCanSee(m.id)) return '';
-    if (!DICT) loadDict(); // 種目の同じさ・部位・重さの目安に使う
+    dictNeed(); // 種目の同じさ・部位・重さの目安に使う
     const st = S.wk[m.id], mine = me().id === m.id;
     if (st === undefined && !S.wkErr[m.id]) loadWk(m.id).then(() => { if (S.route.name === 'member') render(); });
     const head = '<section class="block wk-block"><div class="block-h"><h2>やった種目</h2>' + (mine && mePlayer() ? '<span class="bh-a"><button class="btn small" data-act="wk-open" data-d="' + S.data.today + '">' + icon('plus') + '今日の分</button><button class="btn small" data-act="wk-pick">日付を選ぶ</button></span>' : '') + '</div>';
@@ -726,8 +726,8 @@
         '<small>' + (last[p] ? '最後 ' + wkAgoText(last[p]) : 'まだなし') + '</small></li>';
     }).join('') + '</ul>' +
       (zero.length && zero.length < WK_PARTS.length ? '<p class="wk-pwarn">' + zero.join('・') + ' は、この7日 0セットです</p>' : '') +
-      (unknown.length ? '<p class="note">部位がわからない種目：' + esc(unknown.slice(0, 6).join('・')) + (unknown.length > 6 ? 'ほか' + (unknown.length - 6) + '種目' : '') + '（辞典にない種目です。幹部が「種目の動画」で登録すると数えます）</p>' : '') +
-      '<p class="note">種目辞典の部位で数えます（部で登録した種目は、登録した部位）。1つの種目を、そのすべての部位で数えます。</p></div>';
+      (unknown.length ? '<p class="note">部位がわからない種目：' + esc(unknown.slice(0, 6).join('・')) + (unknown.length > 6 ? 'ほか' + (unknown.length - 6) + '種目' : '') + '（辞典にない種目です。幹部が「種目一覧」で部の種目として登録すると数えます）</p>' : '') +
+      '<p class="note">種目辞典の部位で数えます（部の種目は、登録した部位）。1つの種目を、そのすべての部位で数えます。</p></div>';
   }
   function wkPick() {
     const today = S.data.today;

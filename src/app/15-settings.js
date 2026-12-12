@@ -14,9 +14,9 @@
     h += '<section class="block"><div class="block-h"><h2>' + (loginAll() ? '見やすさ' : '自分の名前・見やすさ') + '</h2><span class="count">この端末だけ</span></div>' +
       (loginAll() ? '' : '<label class="prefrow form"><span>自分の名前<small>ホームに「わたし」（今週あと何回・届いた応援）が出ます。応援を送るときの名前・通知にも使います</small></span>' +
       '<select data-act-change="pref-self"><option value="">選ばない</option>' + players.map((x) => '<option value="' + x.id + '"' + (PREF.self === x.id ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select></label>') +
-      '<div class="prefrow"><span>画面の明るさ</span><div class="seg small" role="group" aria-label="画面の明るさ">' +
+      '<div class="prefrow stack"><span>画面の明るさ</span><div class="seg small" role="group" aria-label="画面の明るさ">' +
       [['light', 'ライト'], ['dark', 'ダーク'], ['auto', 'スマホに<wbr>合わせる']].map((x) => '<button data-act="pref-theme" data-v="' + x[0] + '" aria-pressed="' + (PREF.theme === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div>' +
-      '<div class="prefrow"><span>文字の大きさ</span><div class="seg small" role="group" aria-label="文字の大きさ">' +
+      '<div class="prefrow stack"><span>文字の大きさ</span><div class="seg small" role="group" aria-label="文字の大きさ">' +
       SIZES.map((x) => '<button data-act="pref-size" data-v="' + x[0] + '" aria-pressed="' + (PREF.size === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div></section>';
     // （テスト環境だけ）送った時間の内訳
     h += timesBlock();
@@ -79,7 +79,7 @@
     openSheet('役職をまとめて付け替え',
       '<form data-form="perms" class="form"><p class="lead-line small">主将・副主将・マネージャーは、会計アプリの名簿の役割で決まります（交代は名簿の役割を変えます）。ここでは管理者だけを付け替えます。変えた人だけ保存します。</p>' +
       '<p class="hint">' + (loginAll() ? '新しく管理者にした人で、まだ登録していない人には、最初の暗証番号を発行して次の画面に出します。もう自分で登録している人は、今の暗証番号のままです（管理者を付け外しした人は、いったんログアウトされます）。' : '新しくログインする人（一般部員から変えた人）には、最初の暗証番号をまとめて発行して、次の画面に出します。一般部員に戻した人はログインできなくなります。') + '自分自身はここでは変えられません。</p>' +
-      '<ul class="pm-list">' + sorted.map((m) => '<li class="pm-top"><span><b>' + esc(m.name) + '</b><small>' + esc(m.grade || '') + (m.player ? '・' + esc(m.position || m.group || '') : '・' + esc(m.clubRole)) + (m.perm !== 'admin' && m.perm !== 'member' ? '・' + esc(PERM[m.perm]) + '（名簿の役割）' : '') + '</small></span>' +
+      '<ul class="pm-list">' + sorted.map((m) => '<li class="pm-top"><span><b>' + esc(m.name) + '</b><small>' + esc(m.grade || '') + (m.player ? '・' + esc(m.position || m.group || '') : '・' + esc(m.clubRole)) + (m.perm !== 'admin' && m.perm !== 'member' ? (!m.player && PERM[m.perm] === m.clubRole ? '' : '・' + esc(PERM[m.perm])) + '（名簿の役割）' : '') + '</small></span>' +
         '<select name="p_' + m.id + '" data-cur="' + (m.perm === 'admin' ? 'admin' : 'member') + '" aria-label="' + esc(m.name) + 'を管理者にするか"' + (m.id === me().id ? ' disabled' : '') + '>' +
         ['member', 'admin'].map((r) => '<option value="' + r + '"' + ((m.perm === 'admin' ? 'admin' : 'member') === r ? ' selected' : '') + '>' + (r === 'admin' ? '管理者' : '管理者でない') + '</option>').join('') + '</select></li>').join('') + '</ul>' +
       '<p class="form-err" hidden></p><div class="actions sticky"><button type="button" class="btn" data-act="sheet-close">やめる</button><button class="btn primary" type="submit">変更を保存</button></div></form>', { wide: true });

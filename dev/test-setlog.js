@@ -1027,10 +1027,18 @@ section('暗証番号の決まり・まちがいの数え方（E-008）');
   let n = 0;
   for (let k = 0; k < 4; k++) others.forEach((x) => { api({ op: 'login', memberId: x.id, pin: 'guess-' + k + '-' + n++ }); });
   const g = api({ op: 'login', memberId: free.id, pin: 'e008-new-pin' });
-  ok(n >= 30 && g.error === 'locked' && /部全体/.test(g.message), '部全体で30回まちがえると、正しい番号でもしばらくログインできない');
+  ok(n >= 30 && g.ok, '部全体で30回まちがえても、ほかの人は正しい番号でログインできる（2.31.1：部全体の停止はやめた。D-006）');
   ok(gas.props.getProperty('LF_ALERT_DAY'), '管理者に知らせた印が付く（1日1回まで）');
-  gas.clock.offset += 11 * 60e3;
-  ok(api({ op: 'login', memberId: free.id, pin: 'e008-new-pin' }).ok, '10分たてば、またログインできる');
+  // 1人ずつのロックは、続けてまちがえるほど長くなる（5回目 15分 → 10回目 1時間 → 15回目 1日）
+  const v = others[0], tryBad = () => api({ op: 'login', memberId: v.id, pin: 'bad-guess-' + Math.random() });
+  const after = (min) => { gas.clock.offset += min * 60e3; };
+  after(20); for (let k = 0; k < 5; k++) tryBad(); // 前の4回＋1回で5回目 → 15分（もうかかっている）
+  let lk = tryBad();
+  ok(lk.error === 'locked', '続けてまちがえるとロック');
+  after(16); let x = null; for (let k = 0; k < 5; k++) x = tryBad();
+  ok(x.error === 'locked' && /までログインできません/.test(x.message), '10回目のまちがいでもう一度ロック（' + x.message + '）');
+  after(30); ok(tryBad().error === 'locked', '10回目のロックは1時間：30分後もまだログインできない');
+  after(31); x = tryBad(); ok(x.error === 'login_failed' && /あと4回まちがえると、1日ログインできなくなります/.test(x.message), '1時間たつと解ける。次のロックは1日と知らせる（' + x.message + '）');
 }
 section('通知の宛先は1人5台まで・本物の通知サービスだけ（E-006）');
 {
@@ -1317,36 +1325,7 @@ section('日付の切り替えは朝4時（2.31.0）');
   r = api({ op: 'clipUpload', token: tk, mime: 'video/mp4', data: vid, thumb, recordedAt: jst(1), code: cd(d1) });
   ok(r.ok && r.clip.d === d1 && r.clip.st === 'ok', '4時を過ぎて撮った動画はその日の分（前の日に出していても出せる）');
 
-  // 特例：前に夜中に撮って、その日の分になっていた動画を、前の日に付け替える
-  const sh = gas.sheet('動画'), H = sh.data[0], iAt = H.indexOf('撮影日時'), iId = H.indexOf('動画ID');
-  const setAt = (cid, at) => { sh.data.find((row) => row[iId] === cid)[iAt] = at; gas.forget(); };
-  const recOf = (mid, dd) => api({ op: 'state', token: MG }).records.find((x) => x[0] === mid && x[1] === dd);
-  // ① その日に動画が1本だけ（稲田さんの形）：もとの日の「実施した」は外れる
-  const e = L.addDays(d, 5), e1 = L.addDays(e, 1);
-  setNow(e1, '12:00');
-  const r1 = api({ op: 'clipUpload', token: tk, mime: 'video/mp4', data: vid, thumb, recordedAt: jst(1), code: cd(e1) });
-  setAt(r1.clip.id, e1 + ' 01:10:00');
-  // ② その日にほかの動画もある（寺原さんの形）：もとの日の「実施した」は残る
-  const f = L.addDays(e, 3), f1 = L.addDays(f, 1);
-  setNow(f1, '18:00');
-  const MOt = api({ op: 'login', memberId: id['森 健太'], pin: 'mori-pin-1' }).token, MOid = id['森 健太'];
-  const r2 = api({ op: 'clipUpload', token: MOt, mime: 'video/mp4', data: vid, thumb, recordedAt: jst(1), code: cd(f1) });
-  gas.oneClipPerDay(false);
-  const r3 = api({ op: 'clipUpload', token: MOt, mime: 'video/mp4', data: vid, thumb, recordedAt: jst(2), code: cd(f1) });
-  gas.oneClipPerDay(true);
-  setAt(r3.clip.id, f1 + ' 01:05:00');
-  ok(r1.ok && r2.ok && r3.ok && recOf(IS, e1) && recOf(MOid, f1) && !recOf(IS, e) && !recOf(MOid, f), '（付け替える前の形を作る）');
-  const dry = gas.run('fixNightClipsDry');
-  ok(dry.moved.length === 2 && dry.moved.some((x) => x.indexOf(e1 + ' → ' + e) >= 0 && /実施したを外す/.test(x)) && dry.moved.some((x) => x.indexOf(f1 + ' → ' + f) >= 0 && /ほかの動画/.test(x)), '試しに動かすと、付け替える2本と、もとの日の扱いが分かる：' + JSON.stringify(dry.moved));
-  ok(api({ op: 'clips', token: MG }).clips.find((c) => c.id === r1.clip.id).d === e1, '試しでは書きかえない');
-  const run = gas.run('fixNightClipsRun');
-  ok(run.moved.length === 2, '本番で動かすと2本付け替える');
-  const cl = api({ op: 'clips', token: MG }).clips;
-  ok(cl.find((c) => c.id === r1.clip.id).d === e && cl.find((c) => c.id === r3.clip.id).d === f && cl.find((c) => c.id === r2.clip.id).d === f1, '動画の日付が前の日になる（18時の動画はそのまま）');
-  ok(recOf(IS, e) && recOf(IS, e)[2] === 1 && !recOf(IS, e1), '①：前の日に「実施した」、もとの日の「実施した」は外れる');
-  ok(recOf(MOid, f) && recOf(MOid, f)[2] === 1 && recOf(MOid, f1) && recOf(MOid, f1)[2] === 1, '②：前の日に「実施した」、もとの日はほかの動画で「実施した」のまま');
-  ok(gas.sheet('操作履歴').data.some((row) => row.join('|').indexOf('夜中の動画を前の日に付け替え（特例）') >= 0), '操作履歴に残る');
-  ok(!gas.run('fixNightClipsDry').moved.length, 'もう一度動かしても、何も変わらない');
+  ok(!/function (fixNightClips|fixLeftDate1205|importMaxFromForm)\b/.test(require('fs').readFileSync(require('path').join(__dirname, '..', 'gas', 'Code.gs'), 'utf8')), '使い終わった特例の関数はもう無い（2.31.1：A-007）');
   gas.clock.offset = off0; gas.forget();
 }
 
