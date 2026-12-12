@@ -215,11 +215,16 @@ ok(api({ op: 'clipFlag', token: MORI2, id: clip1, on: true }).error === 'own', '
 gas.push.sent.length = 0;
 r = api({ op: 'clipFlag', token: ISHI, id: clip1, on: true });
 ok(r.ok && r.clip.mine, '部員が「審議」を押せる');
-ok(gas.push.sent.length === 1 && gas.push.sent[0].url === MEP && /審議/.test(api({ op: 'pushInbox', endpoint: MEP }).messages[0].title), '「審議」がつくと、マネージャー（動画の確認をオン）に通知が届く');
+{ const msg = api({ op: 'pushInbox', endpoint: MEP }).messages[0];
+  ok(gas.push.sent.length === 1 && gas.push.sent[0].url === MEP && /審議/.test(msg.title), '「審議」がつくと、マネージャー（動画の確認をオン）に通知が届く');
+  ok(/押した人：石川 大地/.test(msg.body), '幹部への通知に、審議を押した人の名前が入る（2.31.3）'); }
 st = api({ op: 'state', token: MG });
 ok(st.clipQueue === 1 && st.clips.find((c) => c.id === clip1).nf === 1, '幹部には確認が要る数と「審議」の数が出る');
+ok(JSON.stringify(st.clips.find((c) => c.id === clip1).fb) === JSON.stringify([id['石川 大地']]), '幹部には、審議を押した人（だれか）も出る（2.31.3）');
+{ const other = api({ op: 'state', token: ISHI }).clips.find((c) => c.id === clip1); ok(other && other.fb === undefined && other.nf === undefined, '部員には、審議を押した人も数も出ない（押した人本人にも、ほかの人の分は出ない）'); }
+ok(api({ op: 'clips', token: MG, queue: true }).clips.find((c) => c.id === clip1).fb.length === 1, '確認の一覧でも、審議を押した人が出る');
 ok(api({ op: 'clips', token: MG, queue: true }).clips.length === 1, '確認待ちの一覧');
-{ const own = api({ op: 'state', token: MORI2 }).clips.find((c) => c.id === clip1); ok(own && own.nf === undefined && !own.mine && !gas.push.sent.some((x) => x.url === PEP), '審議は、動画を出した本人には伝わらない（数も通知も無い）'); }
+{ const own = api({ op: 'state', token: MORI2 }).clips.find((c) => c.id === clip1); ok(own && own.nf === undefined && own.fb === undefined && !own.mine && !gas.push.sent.some((x) => x.url === PEP), '審議は、動画を出した本人には伝わらない（数も押した人も通知も無い）'); }
 ok(api({ op: 'clipCancel', token: ISHI, id: clip1 }).error === 'forbidden', '部員は取り消せない');
 r = api({ op: 'clipCancel', token: MG, id: clip1, reason: 'ジムではない' });
 ok(r.ok && r.removed && !r.records.some((x) => x[0] === id['森 健太']), 'マネージャーが取り消すと、その日の「実施した」が外れる（自分で入れた記録でなくても）');

@@ -224,7 +224,8 @@ async function guideOverflow(pg) {
   await shot(b.p, '08-player');
   await b.p.click('[data-act="clip-flag"]'); await b.p.waitForTimeout(150);
   ok(/審議を取り消す/.test(await b.p.locator('.sheet').innerText()), '「審議」は押したらすぐ反映');
-  ok(/筋トレしているように見えないときに押します/.test(await b.p.locator('.sheet .clip-flag-note').innerText().catch(() => '')) && /本人には伝わりません/.test(await b.p.locator('.sheet .clip-flag-note').innerText().catch(() => '')), '「審議」のボタンの下に、いつ押すか・本人には伝わらないことの説明');
+  ok(/筋トレしているように見えないときに押します/.test(await b.p.locator('.sheet .clip-flag-note').innerText().catch(() => '')) && /本人には伝わりません/.test(await b.p.locator('.sheet .clip-flag-note').innerText().catch(() => '')) && /押した人の名前は幹部にだけ見えます/.test(await b.p.locator('.sheet .clip-flag-note').innerText().catch(() => '')), '「審議」のボタンの下に、いつ押すか・押した人の名前は幹部にだけ見えること・本人には伝わらないことの説明');
+  ok(await b.p.locator('.sheet .clip-flag-by').count() === 0, '部員には、審議を押した人の欄は出ない');
   await b.p.waitForTimeout(1200);
 
   console.log('■ サーバーが古い（先に送れない）ときは1回で送る');
@@ -1624,6 +1625,8 @@ async function guideOverflow(pg) {
     const card = y.p.locator('.clip-card[data-id="' + c0.id + '"]');
     ok(await card.count() === 1, '（準備）確認の一覧に出ている');
     await card.click(); await y.p.waitForSelector('[data-act="clip-approve"]', { timeout: 5000 });
+    { const by = await y.p.locator('.sheet .clip-flag-by').innerText().catch(() => '');
+      ok(/審議を押した人：管理/.test(by) && /幹部にだけ見えます/.test(by), '幹部が動画を開くと「審議を押した人」が名前で出る（2.31.3）：' + by.replace(/\s+/g, ' ')); }
     ok((await ex({ op: 'clipCancel', token: adTok, id: c0.id, reason: '先に取り消し' })).ok, '（準備）開いている間に、管理者が取り消す');
     await y.p.click('[data-act="clip-approve"]'); await y.p.waitForTimeout(600);
     const tt3 = await y.p.locator('#toast-root').innerText().catch(() => '');

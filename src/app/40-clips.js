@@ -1199,8 +1199,9 @@
       (c.st === 'canceled' ? '<p class="note err">取り消されました' + (c.why ? '（' + esc(c.why) + '）' : '') + '。</p>' : '') +
       (c.gone && c.st !== 'canceled' ? '<p class="note">3か月たったので、動画は消えました。</p>' : '') +
       (c.st !== 'canceled' && !c.local ? stampBar(c.m, 'c:' + c.id) : '') +
+      (staff && !own && Array.isArray(c.fb) && c.fb.length ? '<p class="clip-flag-by">審議を押した人：' + c.fb.map((id) => esc(memberName(id) || '名簿にいない人')).join('・') + '<small>（幹部にだけ見えます）</small></p>' : '') + // 2.31.3
       (acts.length ? '<div class="toolbar clip-acts">' + acts.join('') + '</div>' : '') +
-      (acts.length && acts[0].indexOf('clip-flag') >= 0 ? '<p class="clip-flag-note">「審議」は、筋トレしているように見えないときに押します。幹部が動画を見て判断します。押したことは本人には伝わりません。</p>' : '') +
+      (acts.length && acts[0].indexOf('clip-flag') >= 0 ? '<p class="clip-flag-note">「審議」は、筋トレしているように見えないときに押します。幹部が動画を見て判断します。押した人の名前は幹部にだけ見えます（動画を出した本人には伝わりません）。</p>' : '') +
       '<div class="clip-cancel" id="clip-cancel" hidden><form data-form="clipcancel" class="form"><input type="hidden" name="id" value="' + esc(c.id) + '">' +
       '<label>取り消す理由<span class="opt">任意・本人に届きます</span><input name="reason" maxlength="80" placeholder="例：ジムで撮った動画ではない"></label>' +
       '<p class="form-err" role="alert" hidden></p><div class="actions"><button type="button" class="btn" data-act="clip-cancel-close">やめる</button><button class="btn danger" type="submit">取り消す</button></div></form></div>' +
