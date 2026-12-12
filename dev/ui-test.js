@@ -633,6 +633,19 @@ async function guideOverflow(pg) {
     await touch('#main', [[80, 300], [120, 302], [200, 304], [260, 305]]); await q.waitForTimeout(700);
     const lab1 = await q.locator('.plabel span').first().innerText().catch(() => '');
     ok(lab0 && lab1 && lab0 !== lab1, '右にはらうと前の週に移る');
+    // 2.31.2：横に動かせる所（今日の動画の列など）の上で指を動かしても、期間は変わらない
+    await q.evaluate(() => { const d = document.createElement('div'); d.id = 'hs-test'; d.style.cssText = 'overflow-x:auto;width:200px;height:60px'; d.innerHTML = '<div style="width:900px;height:50px">x</div>'; document.querySelector('#main').prepend(d); });
+    await touch('#hs-test', [[80, 300], [120, 302], [200, 304], [260, 305]]); await q.waitForTimeout(700);
+    const lab2 = await q.locator('.plabel span').first().innerText().catch(() => '');
+    await q.evaluate(() => { const d = document.querySelector('#hs-test'); if (d) d.remove(); });
+    ok(lab2 === lab1, '横に動かせる所の上ではらっても、期間は変わらない（今日の動画の列を横に動かしても「◯か月前」が変わらない）');
+    await qgo('#home'); await q.evaluate(() => window.scrollTo(0, 0));
+    if (await q.locator('.clip-strip').count()) {
+      const h0 = await q.locator('.plabel span').first().innerText().catch(() => '');
+      await touch('.clip-strip', [[260, 300], [220, 302], [140, 304], [80, 305]]); await q.waitForTimeout(700);
+      ok(h0 === await q.locator('.plabel span').first().innerText().catch(() => ''), 'ホームの「今日の動画」の列の上ではらっても、下の期間は変わらない');
+    }
+    await qgo('#rank'); await q.evaluate(() => window.scrollTo(0, 0));
     await q.click('[data-act="period"][data-v="1"]'); await q.waitForTimeout(300);
     await q.evaluate(() => window.scrollTo(0, 0));
     await touch('#main', [[180, 200], [180, 230], [180, 300], [180, 360], [180, 400]]); await q.waitForTimeout(1500);
