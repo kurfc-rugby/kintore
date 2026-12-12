@@ -10,7 +10,7 @@
  * 最初にやること：スプレッドシートのメニュー「筋トレ管理」→「管理者を登録」
  * 詳しくは 04_ドキュメント/筋トレ管理アプリ_使い方と引き継ぎ.md
  */
-const APP_VERSION = '2.31.2';
+const APP_VERSION = '2.31.3-t1';
 const SCHEMA_VERSION = '14'; // 13：トレーニング内容（やったメニュー）のシート。14：マックス測定のシート
 const TZ = 'Asia/Tokyo';
 const SESSION_DAYS = 90;
@@ -4784,7 +4784,8 @@ function clipWire_(c, me) {
   const staff = !!(me && STAFF[me.perm]);
   const flags = clipFlags_(c);
   return { id: c.id, m: c.memberId, d: c.date, at: c.recordedAt, st: c.status, gone: !!c.deletedAt, nv: !c.fileId && !c.deletedAt && !pendGet_(c.memberId, c.recordedAt) ? 1 : 0,
-    nf: staff && !(me && me.id === c.memberId) ? flags.length : undefined, /* 審議の数：本人（幹部でも）には見せない */ mine: !!(me && flags.indexOf(me.id) >= 0), why: (staff || (me && me.id === c.memberId)) ? (c.reason || '') : '' };
+    nf: staff && !(me && me.id === c.memberId) ? flags.length : undefined, /* 審議の数：本人（幹部でも）には見せない */
+    fb: staff && !(me && me.id === c.memberId) && flags.length ? flags.slice() : undefined, /* 審議を押した人（2.31.3）：幹部だけ。本人（幹部でも）には見せない */ mine: !!(me && flags.indexOf(me.id) >= 0), why: (staff || (me && me.id === c.memberId)) ? (c.reason || '') : '' };
 }
 /** 幹部の「確認」の一覧に入るか。審議だけの動画は、出した本人（主将など）の一覧には入れない（だれかが押したことが本人に伝わらないように） */
 // 幹部も、自分の動画は「問題なし」「確認して実施した」「取り消す」ができない。確認の一覧にも出さない（E-005：免除の申し込みと同じく、ほかの幹部が判断）
@@ -5482,7 +5483,7 @@ function opClipFlag_(ctx) {
     update_('clips', c);
     if (added && (f.length === 1 || reopen)) {
       const m = memberById_(c.memberId);
-      notifyStaffClip_(withEmoji_(pushEmoji_(m, '⚖️'), '審議の動画があります'), (m ? m.name : '') + ' さんの ' + md_(c.date) + ' の動画に「審議」がつきました。動画を見て確認してください。', c.memberId);
+      notifyStaffClip_(withEmoji_(pushEmoji_(m, '⚖️'), '審議の動画があります'), (m ? m.name : '') + ' さんの ' + md_(c.date) + ' の動画に「審議」がつきました（押した人：' + me.name + '）。動画を見て確認してください。', c.memberId);
     }
     return { ok: true, clip: clipWire_(c, me) };
   });
