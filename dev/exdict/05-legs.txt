@@ -37,7 +37,8 @@
 Vスクワット | V-Squat Machine |  | 脚,尻 | マシン |  |  | ja:https://www.youtube.com/watch?v=qNPDLRbVjm8
 ベルトスクワット | Belt Squat |  | 脚,尻 | マシン |  | legs/machine-belt-squat
 # ---- スクワット：自重 ----
-自重スクワット | Bodyweight Squat | エアスクワット,ボディウェイトスクワット,ノーマルスクワット | 脚,尻 |  | sv:スクワット,sv:フロントスクワット② | legs/squat
+自重スクワット | Bodyweight Squat | エアスクワット,ボディウェイトスクワット,ノーマルスクワット | 脚,尻 |  | sv:スクワット | legs/squat
+自重フロントスクワット | Bodyweight Front Squat | 腕組みスクワット | 脚,尻 |  | sv:フロントスクワット②
 フルスクワット | Full Squat | ディープスクワット | 脚,尻 | | sv:フルスクワット
 ヒンズースクワット | Hindu Squat |  | 脚,尻 |  | sv:ヒンズースクワット | legs/hindu-squat
 自重ワイドスクワット | Bodyweight Sumo Squat | スモウスクワット,相撲スクワット,ワイドスタンススクワット（自重） | 脚,尻 |  | sv:ワイドスタンススクワット③ | legs/sumo-squat
