@@ -1607,7 +1607,13 @@ section('種目の説明と「効く筋肉」の図（2.30.0・第7弾）');
   const ids = Object.keys(items), bad = ids.filter((id) => !dict.has(id) || !Object.keys(items[id].m).length || Object.keys(items[id].m).some((k) => keys.indexOf(k) < 0 || [1, 2].indexOf(items[id].m[k]) < 0) || !Object.values(items[id].m).includes(2) || items[id].s.length < 2);
   ok(ids.length >= 100 && !bad.length, '説明はどれも辞典の種目で、メインの筋肉とやり方がある（' + ids.length + '種目）' + (bad.length ? '：' + bad.slice(0, 5).join('、') : ''));
   const png = fs.readFileSync(path.join(__dirname, '..', 'muscle-map.png')), webp = fs.readFileSync(path.join(__dirname, '..', 'muscle-base.webp'));
-  ok(png.readUInt32BE(16) === 640 && png.readUInt32BE(20) === 606 && webp.slice(0, 4).toString() === 'RIFF' && webp.length < 60000 && png.length < 40000, '図の2枚（土台 webp・筋肉の見分け png）は 640×606 で軽い（' + Math.round(webp.length / 1024) + 'KB・' + Math.round(png.length / 1024) + 'KB）');
+  ok(png.readUInt32BE(16) === 1280 && png.readUInt32BE(20) === 1212 && webp.slice(0, 4).toString() === 'RIFF' && webp.length < 100000 && png.length < 40000, '図の2枚（土台 webp・筋肉の見分け png）は 1280×1212（2倍）で軽い（' + Math.round(webp.length / 1024) + 'KB・' + Math.round(png.length / 1024) + 'KB）');
+  // 2.31.1：地図は dev/muscle-map-build.py で、もとの絵（dev/muscle-map/base-1x.webp）から作る。画面は ?v=2 で読む
+  const base1 = path.join(__dirname, 'muscle-map', 'base-1x.webp'), mmb = path.join(__dirname, 'muscle-map-build.py');
+  ok(fs.existsSync(base1) && fs.readFileSync(base1).slice(0, 4).toString() === 'RIFF' && fs.existsSync(mmb) && /muscle-base\.webp\?v=2/.test(src) && /muscle-map\.png\?v=2/.test(src),
+    '図のもとの絵と作るスクリプトがあり、画面は新しい図（?v=2）を読む');
+  const pyKeys = (fs.readFileSync(mmb, 'utf8').match(/^MUS = \[([\s\S]*?)\]/m) || ['', ''])[1].match(/'([a-z_]+)'/g).map((x) => x.slice(1, -1));
+  ok(JSON.stringify(pyKeys) === JSON.stringify(keys), '筋肉のキー（28 か所）は、図を作るスクリプトでも同じ順（地図の値＝番号×9）');
 }
 section('種目辞典（2.29.0）：部の独自の約1000種目・名前のゆれ・メニューの種目');
 {

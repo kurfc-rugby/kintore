@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.31.1-t3';
+  const VERSION = '2.31.1-t4';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -3469,7 +3469,8 @@
   // ---------- 種目の説明（部で書いたもの）と「効く筋肉」の図（2.30.0・第7弾） ----------
   // media/exguide.json（作り方は dev/exguide-build.js）：辞典の ID → { m: {筋肉のキー: 2（メイン）| 1（サブ）}, s: やり方, p: ポイント, c: 気をつけること }
   // 図：muscle-base.webp（ChatGPT で作った前と後ろの体。灰色の筋肉）＋ muscle-map.png（どの画素がどの筋肉か。値＝番号×9、255＝筋肉でない）。
-  // 効く筋肉だけ、灰色の濃さ（筋の線）を残したまま、メイン＝赤・サブ＝うすい赤にぬる（画面の canvas で）
+  // どちらも 1280×1212（2.31.1 で2倍にして、筋肉の線にそって作り直した。作り方は dev/muscle-map-build.py）。
+  // 効く筋肉だけ、灰色の濃さ（筋の線）を残したまま、メイン＝赤・サブ＝うすい赤にぬる（画面の canvas で）。白い線は白いまま、黒い線は黒いまま
   const MUSCLES = [['neck', '首'], ['traps_u', '僧帽筋（上部）'], ['traps_m', '僧帽筋（中部・下部）'], ['delt_f', '三角筋（前部）'], ['delt_s', '三角筋（中部）'], ['delt_r', '三角筋（後部）'],
     ['chest_u', '大胸筋（上部）'], ['chest_l', '大胸筋（中部・下部）'], ['serratus', '前鋸筋'], ['biceps', '上腕二頭筋'], ['brachialis', '上腕筋'], ['triceps', '上腕三頭筋'],
     ['forearm_f', '前腕（手のひら側）'], ['forearm_e', '前腕（手の甲側）'], ['abs', '腹直筋'], ['obliques', '腹斜筋'], ['lats', '広背筋'], ['teres', '棘下筋・大円筋'], ['erectors', '脊柱起立筋'],
@@ -3500,7 +3501,7 @@
   function muscleImgs() {
     if (!MIMG) {
       const one = (src) => new Promise((ok, ng) => { const im = new Image(); im.onload = () => ok(im); im.onerror = ng; im.src = src; });
-      MIMG = Promise.all([one('muscle-base.webp?v=1'), one('muscle-map.png?v=1')]).then((a) => {
+      MIMG = Promise.all([one('muscle-base.webp?v=2'), one('muscle-map.png?v=2')]).then((a) => {
         const w = a[0].naturalWidth, h = a[0].naturalHeight, c = document.createElement('canvas');
         c.width = w; c.height = h;
         const x = c.getContext('2d', { willReadFrequently: true });
@@ -3523,10 +3524,18 @@
       if (!cv.isConnected) return;
       cv.width = M.w; cv.height = M.h;
       const x = cv.getContext('2d'), img = x.createImageData(M.w, M.h), o = img.data, b = M.base.data;
+      const C2 = [208, 24, 44], C1 = [240, 140, 150];
       for (let i = 0; i < M.w * M.h; i++) {
         const g = b[i * 4], l = M.lab[i], w = l < want.length ? want[l] : 0, j = i * 4;
-        if (w) { const f = g / 185, c = w === 2 ? [208, 24, 44] : [240, 140, 150]; o[j] = Math.min(255, c[0] * f); o[j + 1] = Math.min(255, c[1] * f); o[j + 2] = Math.min(255, c[2] * f); }
-        else { o[j] = o[j + 1] = o[j + 2] = g; }
+        o[j] = o[j + 1] = o[j + 2] = g;
+        if (w) {
+          // 筋肉の灰色（100〜236）だけをぬる。白い線（236より明るい）と黒い線（100より暗い）は元のまま、そのあいだはなめらかに
+          const a = Math.max(0, Math.min(1, (236 - g) / 46)) * Math.max(0, Math.min(1, (g - 100) / 40));
+          if (a > 0) {
+            const f = g / 188, c = w === 2 ? C2 : C1;
+            o[j] = g + (Math.min(255, c[0] * f) - g) * a; o[j + 1] = g + (Math.min(255, c[1] * f) - g) * a; o[j + 2] = g + (Math.min(255, c[2] * f) - g) * a;
+          }
+        }
         o[j + 3] = 255;
       }
       x.putImageData(img, 0, 0);
@@ -4895,6 +4904,7 @@
       { who: 'all', i: 'crown', t: 'マックスは今の値を見ながら直せます', p: 'その日の記録があるときは、入れる画面に<b>今の値</b>が出ます。幹部がまとめて入れるときは<b>入れた種目だけ</b>を書きかえ、空の欄は前の値のまま残ります（体重も同じ）。' },
       { who: 'all', i: 'lock', t: '暗証番号のまちがいが続いたとき', p: '同じ名前で5回まちがえると15分、さらに続けてまちがえると<b>1時間・1日</b>とログインできない時間が長くなります。ほかの人のログインは止まりません。' },
       { who: 'all', i: 'menu', t: '種目の説明を見直しました', p: '約460種目の<b>やり方・ポイント・気をつけること</b>の間違いや言い方を直しました。12種目は名前も直しました（前の名前でも探せます）。' },
+      { who: 'all', i: 'menu', t: '効く筋肉の図をぬり直しました', p: '筋肉の形からはみ出したり、ぎざぎざになったりしていた所を、<b>28か所すべて</b>、前と後ろの両方で筋肉の線にそってぬり直しました。' },
       { who: 'staff', i: 'menu', t: '部の種目は種目一覧に', p: 'メニューの「種目の動画」は<b>種目一覧</b>にまとめました（メニューの上の切り替えの右）。「部の種目」を押すと、部で登録した種目だけが出ます。主将・副主将は、種目一覧のいちばん上の「種目を登録」から登録します。', go: ['#exlist', '種目一覧を開く'] },
       { who: 'staff', i: 'cal', t: '週の途中で入部した人', p: '入部した週は、退部した週と同じく<b>週の目標（マスト）の回数に数えません</b>。次の週から数えます。' }
     ] },
