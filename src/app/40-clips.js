@@ -215,7 +215,7 @@
       body = '<ol class="steps">' +
         '<li>このページを <b>Safari</b> で開く（ほかのアプリの中なら「Safariで開く」）</li>' +
         '<li>画面の下（iPad は上）の <b>共有ボタン</b> ' + kbd(icon('share')) + ' を押す</li>' +
-        '<li>下へ動かして <b>「ホーム画面に追加」</b>（なければ一番下の「アクションを編集」から）</li>' +
+        '<li>下へ動かして <b>「ホーム画面に追加」</b>（なければいちばん下の「アクションを編集」から）</li>' +
         '<li>右上の <b>「追加」</b> → ホーム画面の <b>「' + name + '」</b> のアイコンから開く</li></ol>' +
         '<p class="hint">ホーム画面のアプリは Safari と別なので、ログインはアイコンから開いたほうでしてください。</p>';
     } else {
@@ -1245,7 +1245,7 @@
     openSheet('見るだけの人',
       '<p class="lead-line small">監督・コーチ・OB など、部員名簿にいない人の登録です。ランキング・カレンダー・動画を見られます（動画は出せません）。作ると最初の暗証番号が出るので、本人に直接伝えてください。</p>' +
       (g.length ? '<ul class="exlist">' + g.map((x) => '<li><span class="ex-r"><b>' + esc(x.name) + '</b><small>' + esc(x.note || '') + '</small></span><span class="pr-a">' +
-        '<button class="btn small" data-act="guest-reissue" data-id="' + esc(x.id) + '">暗証番号を出し直す</button><button class="textbtn" data-act="guest-del" data-id="' + esc(x.id) + '">削除</button></span></li>').join('') + '</ul>' : '<p class="empty small">まだいません。</p>') +
+        '<button class="btn small" data-act="guest-reissue" data-id="' + esc(x.id) + '">暗証番号を出し直す</button><button class="textbtn" data-act="guest-del" data-id="' + esc(x.id) + '">消す</button></span></li>').join('') + '</ul>' : '<p class="empty small">まだいません。</p>') +
       '<form data-form="guest" class="form"><label>名前<input name="name" maxlength="30" required></label><label>メモ<span class="opt">任意</span><input name="note" maxlength="60" placeholder="例：監督"></label>' +
       '<p class="form-err" role="alert" hidden></p><div class="actions"><button class="btn primary" type="submit">追加して暗証番号を出す</button></div></form>', { wide: true });
   }

@@ -45,7 +45,7 @@ Lシット | L-Sit |  | 腹 |  |  | abs/l-sit
 トゥトゥバー | Toes-to-Bar |  | 腹 | 鉄棒 |  | abs/toes-to-bar
 キャプテンズチェアレッグレイズ | Captain's Chair Leg Raise | マシンレッグレイズ,レッグレイズ（マシン） | 腹 | マシン | lf:レッグレイズ（マシン） | abs/capitan's-chair-straight-leg-raises
 デクラインレッグレイズ | Decline Leg Raise |  | 腹 | ベンチ |  |  | en:https://www.youtube.com/watch?v=b_6BdouMVc0
-チェアレッグレイズ | Chair Knee Raise | | 腹 | 椅子 | sv:チェアレッグレイズ
+チェアニーレイズ | Chair Knee Raise | チェアレッグレイズ | 腹 | 椅子 | sv:チェアレッグレイズ
 レッグシザース | Scissor Kicks | シザーズ,シザースキック | 腹,脚 | | sv:レッグシザース
 フラッターキック | Flutter Kicks | バタ足 | 腹 |  |  |  | ja:https://www.youtube.com/watch?v=qsI2B1HKjfU
 シッティングキック | Alternating Seated Knee Tuck | シッティングキック（オルタネイト） | 腹 | | sv:シッティングキック(オルタネイト)

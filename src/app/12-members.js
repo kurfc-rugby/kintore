@@ -140,7 +140,7 @@
     if (!p) return '<section class="block"><div class="block-h"><h2>自己ベスト</h2></div><p class="empty small">' + (S.hist[m.id] && S.hist[m.id].err ? esc(S.hist[m.id].err) : '読み込み中…') + '</p></section>';
     if (!p.total) return '';
     const ym = (k) => +k.slice(0, 4) + '年' + +k.slice(5, 7) + '月';
-    return '<section class="block"><div class="block-h"><h2>自己ベスト</h2><span class="count">' + (p.first ? md(p.first) + '（' + p.first.slice(0, 4) + '）から' : '') + '</span></div>' +
+    return '<section class="block"><div class="block-h"><h2>自己ベスト</h2><span class="count">' + (p.first ? p.first.slice(0, 4) + '/' + md(p.first) + 'から' : '') + '</span></div>' +
       '<div class="bests">' +
       '<div class="best"><span class="best-k">通算</span><span class="best-v"><b class="num">' + p.total + '</b>回</span></div>' +
       '<div class="best"><span class="best-k">いちばん長い連続</span><span class="best-v"><b class="num">' + p.streakMax + '</b>週</span><small>週' + goal() + '回を続けた週数' + (p.streakNow ? '・いま' + p.streakNow + '週' : '') + '</small></div>' +
@@ -160,7 +160,7 @@
     const next = list.filter((b) => !p.earned[b.key]);
     let h = '<section class="block"><div class="block-h"><h2>称号</h2><span class="count">' + got.length + '/' + list.length + '</span></div>';
     const tile = (b, on) => '<li class="badge' + (on ? ' on' : '') + '"><button data-act="badge-open" data-id="' + m.id + '" data-k="' + b.key + '">' + medal(b.key, !on) + '<b>' + esc(b.name) + '</b>' +
-      '<small>' + (on ? md(p.earned[b.key]) + '（' + p.earned[b.key].slice(0, 4) + '）' : 'まだ') + '</small></button></li>';
+      '<small>' + (on ? p.earned[b.key].slice(0, 4) + '/' + md(p.earned[b.key]) : 'まだ') + '</small></button></li>';
     h += '<ul class="badges">' + got.sort((a, b) => (p.earned[a.key] < p.earned[b.key] ? 1 : -1)).map((b) => tile(b, true)).join('') + next.slice(0, 3).map((b) => tile(b, false)).join('') + '</ul>';
     h += '<p class="note">' + (got.length ? 'メダルを押すと、取った日と応援スタンプが見られます。' : '「実施した」がつくと、最初の称号がもらえます。') + '</p>';
     return h + '</section>';
@@ -171,7 +171,7 @@
     if (!m || !b) return;
     const on = !!(p && p.earned[key]);
     openSheet('称号：' + b.name, '<div class="badge-detail">' + medal(key, !on) + '<p class="bd-d">' + esc(b.desc) + '</p>' +
-      (on ? '<p class="bd-w">' + esc(m.name) + ' さんが ' + mdw(p.earned[key]) + '（' + p.earned[key].slice(0, 4) + '）に取りました</p>' + stampBar(m.id, 'b:' + key) : '<p class="bd-w">まだ取っていません</p>') + '</div>');
+      (on ? '<p class="bd-w">' + esc(m.name) + ' さんが ' + p.earned[key].slice(0, 4) + '/' + mdw(p.earned[key]) + ' に取りました</p>' + stampBar(m.id, 'b:' + key) : '<p class="bd-w">まだ取っていません</p>') + '</div>');
   }
   /** 称号のメダル。中の文字（数字か短いことば）と、むずかしさで色（銅・銀・金） */
   function medal(key, locked) {
@@ -247,7 +247,7 @@
       L.EXRX_LIFTS.map((n) => '<tr><th>' + n + '</th>' + L.exrxLevels(n, w).map((v, i) => '<td' + (i === 1 ? ' class="mid"' : '') + '><b class="num">' + v + '</b>kg</td>').join('') + '</tr>').join('') + '</tbody></table></div>' +
       (own.length ? '<ul class="lifts">' + own.map((x) =>
         '<li><span class="lf-n">' + esc(x.name) + '</span><span class="lf-v"><b class="num">' + kg(x.ratio) + '</b>kg</span><small>体重×' + x.ratio + '</small></li>').join('') + '</ul>' : '') +
-      '<p class="note">ベンチプレス・スクワット・デッドリフトは、ExRx（18〜39歳の男性）の基準です（基本＝初心者・目標＝中級・上級＝上級）。' + (own.length ? 'ほかの種目は、部で決めた体重×倍率です。' : '') + '無理はせず、フォームを優先してください。</p>';
+      '<p class="note">ベンチプレス・スクワット・デッドリフトは、ExRx（18〜39歳の男性）の基準です。基本・目標・上級は、ExRx の初心者・中級・上級にあたります。' + (own.length ? 'ほかの種目は、部で決めた体重×倍率です。' : '') + '無理はせず、フォームを優先してください。</p>';
   }
   function bodyBlock(m) {
     const list = bodyOf(m.id), staff = can('body');

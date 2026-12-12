@@ -251,7 +251,7 @@
       '<label>別の書き方<span class="opt">任意・「、」で区切る</span><input type="text" name="aliases" maxlength="300" value="' + esc(v.aliases.join('、')) + '" placeholder="例：SQ、バックスクワット" autocomplete="off"></label>' +
       '<p class="hint">メニューの「トレーニング内容」で、行の頭がこの名前（か別の書き方）になっている種目に「フォーム」ボタンが出ます。「スクワット 5×5」も合います。「ブルガリアンスクワット」は別の種目として登録してください。</p>' +
       '<p class="form-err" role="alert" hidden></p>' +
-      '<div class="actions">' + (x ? '<button type="button" class="btn danger" data-act="ex-del" data-id="' + x.id + '">削除</button>' : '<button type="button" class="btn" data-act="sheet-close">やめる</button>') +
+      '<div class="actions">' + (x ? '<button type="button" class="btn danger" data-act="ex-del" data-id="' + x.id + '">消す</button>' : '<button type="button" class="btn" data-act="sheet-close">やめる</button>') +
       '<button type="submit" class="btn primary">保存</button></div></form>');
   }
   /** メニュー・型のフォーム：内容に入っている種目のうち、動画があるもの／ないもの */
@@ -281,7 +281,7 @@
       '<h3>対象者（' + names.length + '人）</h3><p class="names">' + (names.length ? names.map(esc).join('、') : 'メニュー参加の人がいません。') + '</p>' +
       '<p class="note">対象は「メニュー参加」の人です。' + (w.createdBy ? '作成：' + esc(nameOf(w.createdBy)) : '') + (w.templateId && !w.edited ? '。型を直すと、このメニューもそろいます' : '') + '</p>' +
       (can('menu') ? '<div class="actions wrap"><button class="btn" data-act="menu-copy" data-id="' + w.id + '">' + icon('copy') + '別の日にコピー</button><button class="btn" data-act="tpl-from-menu" data-id="' + w.id + '">型にする</button></div>' +
-        '<div class="actions"><button class="btn danger" data-act="menu-del" data-id="' + w.id + '">削除</button><button class="btn primary" data-act="menu-edit" data-id="' + w.id + '">編集</button></div>' : '') +
+        '<div class="actions"><button class="btn danger" data-act="menu-del" data-id="' + w.id + '">消す</button><button class="btn primary" data-act="menu-edit" data-id="' + w.id + '">編集</button></div>' : '') +
       '</div>');
   }
   // 種目のライブラリ（押すとトレーニング内容に足す。回数は目安）
@@ -355,7 +355,7 @@
       (t.note ? '<h3>備考</h3><p class="pre">' + nl2br(t.note) + '</p>' : '') +
       '<p class="note">作成：' + esc(nameOf(t.createdBy)) + '</p>' +
       (can('menu') ? '<div class="actions wrap"><button class="btn" data-act="tpl-use" data-id="' + t.id + '">この型でメニューを作る</button></div>' +
-      '<div class="actions"><button class="btn danger" data-act="tpl-del" data-id="' + t.id + '">削除</button><button class="btn primary" data-act="tpl-edit" data-id="' + t.id + '">編集</button></div>' : '') + '</div>');
+      '<div class="actions"><button class="btn danger" data-act="tpl-del" data-id="' + t.id + '">消す</button><button class="btn primary" data-act="tpl-edit" data-id="' + t.id + '">編集</button></div>' : '') + '</div>');
   }
   function openTemplateForm(id, prefill) {
     const t = id ? (S.data.templates || []).find((x) => x.id === id) : null;

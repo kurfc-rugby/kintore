@@ -10,7 +10,7 @@
  * 最初にやること：スプレッドシートのメニュー「筋トレ管理」→「管理者を登録」
  * 詳しくは 04_ドキュメント/筋トレ管理アプリ_使い方と引き継ぎ.md
  */
-const APP_VERSION = '2.31.1-t2';
+const APP_VERSION = '2.31.1-t3';
 const SCHEMA_VERSION = '14'; // 13：トレーニング内容（やったメニュー）のシート。14：マックス測定のシート
 const TZ = 'Asia/Tokyo';
 const SESSION_DAYS = 90;
@@ -1915,7 +1915,7 @@ function opSaveMenu_(ctx) {
     let w;
     if (src.id) {
       w = table_('menus').rows.filter(function (x) { return x.id === String(src.id) && !x.deletedAt; })[0];
-      if (!w) throw err_('not_found', 'そのメニューは見つかりません。削除された可能性があります。');
+      if (!w) throw err_('not_found', 'そのメニューは見つかりません。ほかの人が消したのかもしれません。画面を読み直してください。');
       const oldDate = w.date;
       const moved = w.date !== data.date || w.group !== data.group || w.positions !== data.positions;
       // 過ぎた日へ動かす・過ぎた日のメニューの対象を変えると、その日に記録の無い人が「実施していない」になる（A-011）。名前や内容だけなら直せる
@@ -2104,7 +2104,7 @@ function opBulkMembers_(ctx) {
 function opImportMembers_(ctx) {
   const me = requireRole_(ctx, ['admin']);
   const rows = Array.isArray(ctx.req.rows) ? ctx.req.rows : [];
-  if (!rows.length) throw err_('empty', '部員がいません。');
+  if (!rows.length) throw err_('empty', '貼り付けた一覧に部員がいません。');
   if (rows.length > 200) throw err_('too_many', '一度に扱えるのは200人までです。');
   // 書いてある項目だけを使う（空の項目で名簿の値を消さない）
   const input = rows.map(function (r) {
@@ -2173,7 +2173,7 @@ function opSetMemberActive_(ctx) {
     const m = memberById_(id);
     if (!m || m.gone) throw err_('not_found', 'その部員は見つかりません。');
     if (!active) {
-      if (m.id === me.id) throw err_('self', '自分自身は外せません。');
+      if (m.id === me.id) throw err_('self', '自分の在籍は外せません。ほかの管理者に頼んでください。');
       if (m.perm === 'admin' && activeAdmins_().length <= 1) throw err_('last_admin', '管理者が1人もいなくなるので外せません。先に別の人を管理者にしてください。');
     }
     rosterUpdate_(m.id, { active: active });
@@ -3075,7 +3075,7 @@ function opRestoreRecord_(ctx) {
       createdBy: x.createdBy, createdAt: x.createdAt, updatedBy: me.id, updatedAt: now }]);
     x.restoredBy = me.id; x.restoredAt = now;
     update_('trash', x);
-    log_(me, '記録を戻す', (m ? m.name : x.memberId) + ' ' + x.date + '：' + ENC.status[x.status]);
+    log_(me, '記録を戻した', (m ? m.name : x.memberId) + ' ' + x.date + '：' + ENC.status[x.status]);
     return { ok: true, date: x.date, records: recordsWire_(x.date, x.date) };
   });
 }
@@ -3164,10 +3164,15 @@ function maxWire_(me) {
 }
 function maxCanEdit_(me, memberId) { return !!me && me.perm !== 'guest' && (me.id === String(memberId) || !!STAFF[me.perm]); }
 /** 入れる（同じ人・同じ測定日は上書き）。本人は自分の分だけ。幹部は全員分（まとめて入れるのも） */
+/** 操作履歴の「○人（名前…）」：同じ人の行が何行あっても名前は1回（行の数がちがうときは「○件・」を前に付ける） */
+function logNames_(names) {
+  const un = names.filter(function (n, i) { return names.indexOf(n) === i; });
+  return (un.length !== names.length ? names.length + '件・' : '') + un.length + '人（' + un.slice(0, 10).join('、') + (un.length > 10 ? 'ほか' : '') + '）';
+}
 function opSaveMax_(ctx) {
   const me = requireRole_(ctx, ['admin', 'manager', 'leader', 'member']);
   const rows = Array.isArray(ctx.req.rows) ? ctx.req.rows : [];
-  if (!rows.length) throw err_('empty', '入力がありません。');
+  if (!rows.length) throw err_('empty', 'ベンチプレス・スクワット・デッドリフトのどれかを入れてください。');
   if (rows.length > 200) throw err_('too_many', '一度に入れられるのは200人分までです。');
   const today = today_();
   const input = rows.map(function (r) {
@@ -3213,7 +3218,7 @@ function opSaveMax_(ctx) {
       names.push(m.name);
     });
     insert_('maxes', ins);
-    log_(me, 'マックスを記録', names.length + '人（' + names.slice(0, 10).join('、') + (names.length > 10 ? 'ほか' : '') + '）');
+    log_(me, 'マックスを記録', logNames_(names));
     return { ok: true, added: ins.length, updated: upd, maxes: maxWire_(me) };
   });
 }
@@ -3257,7 +3262,7 @@ function wkNum_(v, label, max, step) {
 }
 function wkItems_(arr) {
   const list = Array.isArray(arr) ? arr : [];
-  if (list.length > WK_MAX_ITEMS) throw err_('too_many', 'セットは全部で' + WK_MAX_ITEMS + 'までです。');
+  if (list.length > WK_MAX_ITEMS) throw err_('too_many', 'セットは全部で' + WK_MAX_ITEMS + 'セットまでです。');
   const out = [];
   list.forEach(function (it) {
     it = it || {};
@@ -3436,7 +3441,7 @@ function opSaveWorkout_(ctx) {
 function opSaveBody_(ctx) {
   const me = requireRole_(ctx, ['admin', 'manager', 'leader']);
   const rows = Array.isArray(ctx.req.rows) ? ctx.req.rows : [];
-  if (!rows.length) throw err_('empty', '入力がありません。');
+  if (!rows.length) throw err_('empty', '体重・体脂肪率・筋肉量のどれかを入れてください。');
   if (rows.length > 200) throw err_('too_many', '一度に入れられるのは200人分までです。');
   const today = today_();
   const input = rows.map(function (r) {
@@ -3484,7 +3489,7 @@ function opSaveBody_(ctx) {
       names.push(m.name);
     });
     insert_('body', ins);
-    log_(me, '体組成を記録', names.length + '人（' + names.slice(0, 10).join('、') + (names.length > 10 ? 'ほか' : '') + '）');
+    log_(me, '体組成を記録', logNames_(names));
     return { ok: true, added: ins.length, updated: upd, body: bodyWire_(me) };
   });
 }
@@ -3494,7 +3499,7 @@ function opDeleteBody_(ctx) {
   return withLock_(function () {
     const b = table_('body').rows.filter(function (x) { return x.id === id && !x.deletedAt; })[0];
     if (!b) throw err_('not_found', 'その記録は見つかりません。');
-    if (me.perm !== 'admin' && b.createdBy !== me.id) throw err_('forbidden', '自分が入れた記録だけ消せます。');
+    if (me.perm !== 'admin' && b.createdBy !== me.id) throw err_('forbidden', '自分が入れた体重の記録だけ消せます。ほかは管理者に頼んでください。');
     b.deletedBy = me.id; b.deletedAt = now_();
     update_('body', b);
     log_(me, '体組成を削除', ((memberById_(b.memberId) || {}).name || b.memberId) + ' ' + b.date);
@@ -3629,7 +3634,7 @@ function opDismissPinRequest_(ctx) {
     if (!s.pinReqAt) return { ok: true };
     s.pinReqAt = '';
     update_('people', s);
-    log_(me, '再発行の依頼を閉じる', m.name);
+    log_(me, '再発行の依頼を閉じた', m.name);
     return { ok: true };
   });
 }
@@ -3676,7 +3681,7 @@ function opBulkPerms_(ctx) {
     const now = now_();
     const want = {};
     rows.forEach(function (r) { want[String(r.id)] = r.perm; });
-    if (want[me.id] && want[me.id] !== 'admin') throw err_('self', '自分自身の権限はここでは変えられません。');
+    if (want[me.id] && want[me.id] !== 'admin') throw err_('self', '自分の役職は、ここでは変えられません。ほかの管理者に頼んでください。');
     const admins = activeAdmins_().filter(function (m) { return !want[m.id] || want[m.id] === 'admin'; }).length +
       Object.keys(want).filter(function (id) { const m = memberById_(id); return want[id] === 'admin' && m && m.active && !m.gone && m.perm !== 'admin'; }).length;
     if (admins < 1) throw err_('last_admin', '管理者が1人もいなくなるので変更できません。先に別の人を管理者にしてください。');
@@ -4471,11 +4476,11 @@ function opSaveExercise_(ctx) {
       if (!x) throw err_('not_found', 'その種目は見つかりません。');
       Object.assign(x, { name: name, aliases: aliases.join('、'), video: video, parts: parts.join(','), points: points, gear: gear.join(','), updatedBy: me.id, updatedAt: now });
       update_('exercises', x);
-      log_(me, '種目の動画を編集', name);
+      log_(me, '部の種目を編集', name);
     } else {
       x = { id: newId_('x'), name: name, aliases: aliases.join('、'), video: video, parts: parts.join(','), points: points, gear: gear.join(','), createdBy: me.id, createdAt: now, updatedBy: '', updatedAt: '', deletedBy: '', deletedAt: '' };
       insert_('exercises', [x]);
-      log_(me, '種目の動画を登録', name);
+      log_(me, '部の種目を登録', name);
     }
     return { ok: true, exercises: exercisesWire_() };
   });
@@ -4488,7 +4493,7 @@ function opDeleteExercise_(ctx) {
     if (!x) throw err_('not_found', 'その種目は見つかりません。');
     Object.assign(x, { deletedBy: me.id, deletedAt: now_() });
     update_('exercises', x);
-    log_(me, '種目の動画を削除', x.name);
+    log_(me, '部の種目を削除', x.name);
     return { ok: true, exercises: exercisesWire_() };
   });
 }
@@ -4516,7 +4521,7 @@ function opImportExercises_(ctx) {
       try { points = text_(src.points, 400, 'ポイント', false); } catch (e) { points = ''; }
       rows.push({ id: newId_('x'), name: name, aliases: aliases.join('、'), video: video, parts: parts.join(','), points: points, gear: gearOf_(src.gear).join(','), createdBy: me.id, createdAt: now, updatedBy: '', updatedAt: '', deletedBy: '', deletedAt: '' });
     });
-    if (rows.length) { insert_('exercises', rows); log_(me, '種目の動画をまとめて登録', rows.length + '件' + (skipped ? '（' + skipped + '件は登録済みなどで飛ばした）' : '')); }
+    if (rows.length) { insert_('exercises', rows); log_(me, '部の種目をまとめて登録', rows.length + '件' + (skipped ? '（' + skipped + '件は登録済みなどで飛ばした）' : '')); }
     return { ok: true, added: rows.length, skipped: skipped, exercises: exercisesWire_() };
   });
 }
@@ -4830,9 +4835,9 @@ function clipCheck_(ctx, me) {
   const m = memberById_(me.id);
   if (!m || !m.player) throw err_('not_player', '動画を出せるのは選手だけです。');
   const mime = String(ctx.req.mime || '').split(';')[0].trim();
-  if (!has_(CLIP_MIMES, mime)) throw err_('bad_type', 'この形式の動画は送れません。');
+  if (!has_(CLIP_MIMES, mime)) throw err_('bad_type', 'この形式の動画は送れません。アプリの「撮る」で撮り直してください。');
   const at = String(ctx.req.recordedAt || '');
-  if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(at)) throw err_('bad_time', '撮った時刻が正しくありません。');
+  if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(at)) throw err_('bad_time', '撮った時刻が正しくありません。スマホの時計を確かめてから撮り直してください。');
   if (at > nowPlusMin_(10)) throw err_('bad_time', 'スマホの時計がずれています。時刻を合わせてから撮り直してください。');
   if (at < nowPlusMin_(-CLIP_LATE_HOURS * 60)) throw err_('too_late', '撮ってから24時間以上たった動画は送れません。');
   const date = KLogic.dayOfAt(at); // 2.31.0：夜中0〜3時台に撮った動画は前の日の分
@@ -4856,7 +4861,7 @@ function clipDayTaken_(memberId, date, at) {
 }
 function clipThumbArg_(ctx) {
   const thumb = String(ctx.req.thumb || '');
-  if (thumb.length > 40000 || !/^[A-Za-z0-9+/=]*$/.test(thumb)) throw err_('bad_thumb', 'サムネイルが正しくありません。');
+  if (thumb.length > 40000 || !/^[A-Za-z0-9+/=]*$/.test(thumb)) throw err_('bad_thumb', '動画の絵（サムネイル）を読み取れませんでした。撮り直してください。');
   return thumb;
 }
 /** 「送る」・下書きの確認に使う小さな索引（ここ2日分の動画の行だけ）。シートの動画の一覧を毎回読まずに済ませる。
@@ -5202,7 +5207,7 @@ function opClipUpload_(ctx) {
   const me = requireRole_(ctx, ['admin', 'manager', 'leader', 'member']);
   const k = clipCheck_(ctx, me);
   let bytes;
-  try { bytes = Utilities.base64Decode(String(ctx.req.data || '')); } catch (x) { throw err_('bad_data', '動画を読み取れませんでした。'); }
+  try { bytes = Utilities.base64Decode(String(ctx.req.data || '')); } catch (x) { throw err_('bad_data', '動画を読み取れませんでした。撮り直してください。'); }
   if (!bytes.length || bytes.length > CLIP_MAX_BYTES) throw err_('too_big', '動画が大きすぎます（2MBまで）。');
   // 同じ動画を送り直したとき（電波が切れて返事が届かなかったなど）は、前のものを返す
   // 下書きの動画がもう届いている（メモがある）：送られた分は使わず、出す／つける
@@ -5276,7 +5281,7 @@ function opClipDraft_(ctx) {
   const me = requireRole_(ctx, ['admin', 'manager', 'leader', 'member']);
   const k = clipCheck_(ctx, me);
   let bytes;
-  try { bytes = Utilities.base64Decode(String(ctx.req.data || '')); } catch (x) { throw err_('bad_data', '動画を読み取れませんでした。'); }
+  try { bytes = Utilities.base64Decode(String(ctx.req.data || '')); } catch (x) { throw err_('bad_data', '動画を読み取れませんでした。撮り直してください。'); }
   if (!bytes.length || bytes.length > CLIP_MAX_BYTES) throw err_('too_big', '動画が大きすぎます（2MBまで）。');
   const e = clipIndex_().r[me.id + '|' + k.at];
   if ((e && e[1]) || pendGet_(me.id, k.at)) return { ok: true, again: true, saved: true };
@@ -5465,7 +5470,7 @@ function opClipFlag_(ctx) {
     if (!c) throw err_('not_found', 'その動画は見つかりません。');
     if (c.status === 'canceled') throw err_('canceled', CLIP_CANCELED_MSG); // A-022：消えたのではなく、取り消されたと伝える
     if (c.deletedAt) throw err_('gone', CLIP_GONE_MSG); // A-003
-    if (c.memberId === me.id) throw err_('own', '自分の動画には押せません。');
+    if (c.memberId === me.id) throw err_('own', '自分の動画には「審議」を押せません。');
     const f0 = clipFlags_(c), added = on && f0.indexOf(me.id) < 0; // 新しく押した（もう押してある人がもう一度送ったときは数えない）
     const f = f0.filter(function (x) { return x !== me.id; });
     if (on) f.push(me.id);
@@ -5501,7 +5506,7 @@ function notifyNewClip_(me, k, clipId) {
     const name = (k.m && k.m.name) || me.name || '';
     const hm = String(k.at || '').slice(11, 16);
     sendPush_(rows, function () {
-      return { title: withEmoji_(pushEmoji_(me.id, '🎥'), name + ' さんが動画を出しました'), body: '今日の1本' + (hm ? '（' + hm + '）' : '') + '。タップして見る', url: './#clips', tag: 'clipnew-' + clipId };
+      return { title: withEmoji_(pushEmoji_(me.id, '🎥'), name + ' さんが動画を出しました'), body: '今日の1本' + (hm ? '（' + hm + '）' : '') + '。押すと見られます', url: './#clips', tag: 'clipnew-' + clipId };
     }, { light: true });
   } catch (x) { console.error(x); }
 }
@@ -5666,7 +5671,7 @@ function opResetIcon_(ctx) {
     const s = peopleRow_(m);
     if (s.icon) { s.icon = ''; s.updatedAt = now_(); update_('people', s); }
     iconPhotoSet_(m.id, '');
-    log_(me, 'アイコンを元に戻す', m.name);
+    log_(me, 'アイコンを元に戻した', m.name);
     return { ok: true, memberId: m.id, ic: '' };
   });
 }

@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.31.1-t2';
+  const VERSION = '2.31.1-t3';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -224,7 +224,7 @@
     return '<div class="form-err denied"><b>通知が「許可しない」になっています。</b>次の手順で許可してから、アプリを開き直してください。' +
       (isIOS() ? '<ol class="steps"><li>iPhone の<b>「設定」</b>アプリを開く</li><li><b>「通知」</b>→ 一覧から<b>「' + name + '」</b>を選ぶ</li><li><b>「通知を許可」</b>をオンにする</li></ol>'
         : '<ol class="steps"><li>ホーム画面の<b>「' + name + '」</b>のアイコンを<b>長押し</b></li><li><b>「アプリ情報」</b>（ⓘ）→<b>「通知」</b></li><li><b>「通知を許可」</b>（または「すべての通知」）をオンにする</li></ol>' +
-          '<small>見つからないときは、Chrome の右上「︙」→「設定」→「サイトの設定」→「通知」で、このアプリを「許可」に。</small>') + '</div>';
+          '<small>見つからないときは、Chrome の右上「⋮」→「設定」→「サイトの設定」→「通知」で、このアプリを「許可」に。</small>') + '</div>';
   }
   /** この人が受け取れる通知の種類 */
   function pushKindsFor() {
@@ -315,7 +315,7 @@
     if (PWA.prompt) h += '<div class="toolbar"><button class="btn primary" data-act="pwa-install">' + icon('plus') + 'ホーム画面に追加</button></div>';
     else if (isIOS()) h += '<ol class="howto"><li><b>Safari</b> でこのページを開く（LINEの中で開いているときは、右下のメニューから「Safariで開く」）</li><li>下の<b>共有ボタン</b>（□に↑）を押す</li><li><b>「ホーム画面に追加」</b>→ 右上の「追加」</li></ol>' +
       '<p class="note">ホーム画面から開くと、ログイン' + (loginAll() ? '' : 'や自分の名前') + '・文字の大きさの設定はもう一度必要です（Safari とは別に保存されます）。</p>';
-    else h += '<ol class="howto"><li><b>Chrome</b> でこのページを開く</li><li>右上の<b>︙</b>を押す</li><li><b>「ホーム画面に追加」</b>または<b>「アプリをインストール」</b></li></ol>';
+    else h += '<ol class="howto"><li><b>Chrome</b> でこのページを開く</li><li>右上の<b>⋮</b>を押す</li><li><b>「ホーム画面に追加」</b>または<b>「アプリをインストール」</b></li></ol>';
     return h + '<p class="note"><a class="tap" href="#help/install">くわしい手順（絵つき）</a></p></section>'; // 押せる高さを24px以上に（B-010）
   }
 
@@ -713,7 +713,7 @@
   /** 型を削除（keep：明日以降の繰り返しのメニューは残す） */
   async function deleteTemplate(el, t, keep) {
     await busy(el, async () => {
-      try { const r = await api('deleteTemplate', { id: t.id, keepMenus: keep }); closeSheet(); await loadState(); render(); toast('型を削除しました' + (r.removed ? '（メニュー ' + r.removed + '件も削除）' : '')); }
+      try { const r = await api('deleteTemplate', { id: t.id, keepMenus: keep }); closeSheet(); await loadState(); render(); toast('型を消しました' + (r.removed ? '（メニュー ' + r.removed + '件も消しました）' : '')); }
       catch (e) { toast(e.message, 'err'); }
     });
   }
@@ -1615,7 +1615,7 @@
     if (!p) return '<section class="block"><div class="block-h"><h2>自己ベスト</h2></div><p class="empty small">' + (S.hist[m.id] && S.hist[m.id].err ? esc(S.hist[m.id].err) : '読み込み中…') + '</p></section>';
     if (!p.total) return '';
     const ym = (k) => +k.slice(0, 4) + '年' + +k.slice(5, 7) + '月';
-    return '<section class="block"><div class="block-h"><h2>自己ベスト</h2><span class="count">' + (p.first ? md(p.first) + '（' + p.first.slice(0, 4) + '）から' : '') + '</span></div>' +
+    return '<section class="block"><div class="block-h"><h2>自己ベスト</h2><span class="count">' + (p.first ? p.first.slice(0, 4) + '/' + md(p.first) + 'から' : '') + '</span></div>' +
       '<div class="bests">' +
       '<div class="best"><span class="best-k">通算</span><span class="best-v"><b class="num">' + p.total + '</b>回</span></div>' +
       '<div class="best"><span class="best-k">いちばん長い連続</span><span class="best-v"><b class="num">' + p.streakMax + '</b>週</span><small>週' + goal() + '回を続けた週数' + (p.streakNow ? '・いま' + p.streakNow + '週' : '') + '</small></div>' +
@@ -1635,7 +1635,7 @@
     const next = list.filter((b) => !p.earned[b.key]);
     let h = '<section class="block"><div class="block-h"><h2>称号</h2><span class="count">' + got.length + '/' + list.length + '</span></div>';
     const tile = (b, on) => '<li class="badge' + (on ? ' on' : '') + '"><button data-act="badge-open" data-id="' + m.id + '" data-k="' + b.key + '">' + medal(b.key, !on) + '<b>' + esc(b.name) + '</b>' +
-      '<small>' + (on ? md(p.earned[b.key]) + '（' + p.earned[b.key].slice(0, 4) + '）' : 'まだ') + '</small></button></li>';
+      '<small>' + (on ? p.earned[b.key].slice(0, 4) + '/' + md(p.earned[b.key]) : 'まだ') + '</small></button></li>';
     h += '<ul class="badges">' + got.sort((a, b) => (p.earned[a.key] < p.earned[b.key] ? 1 : -1)).map((b) => tile(b, true)).join('') + next.slice(0, 3).map((b) => tile(b, false)).join('') + '</ul>';
     h += '<p class="note">' + (got.length ? 'メダルを押すと、取った日と応援スタンプが見られます。' : '「実施した」がつくと、最初の称号がもらえます。') + '</p>';
     return h + '</section>';
@@ -1646,7 +1646,7 @@
     if (!m || !b) return;
     const on = !!(p && p.earned[key]);
     openSheet('称号：' + b.name, '<div class="badge-detail">' + medal(key, !on) + '<p class="bd-d">' + esc(b.desc) + '</p>' +
-      (on ? '<p class="bd-w">' + esc(m.name) + ' さんが ' + mdw(p.earned[key]) + '（' + p.earned[key].slice(0, 4) + '）に取りました</p>' + stampBar(m.id, 'b:' + key) : '<p class="bd-w">まだ取っていません</p>') + '</div>');
+      (on ? '<p class="bd-w">' + esc(m.name) + ' さんが ' + p.earned[key].slice(0, 4) + '/' + mdw(p.earned[key]) + ' に取りました</p>' + stampBar(m.id, 'b:' + key) : '<p class="bd-w">まだ取っていません</p>') + '</div>');
   }
   /** 称号のメダル。中の文字（数字か短いことば）と、むずかしさで色（銅・銀・金） */
   function medal(key, locked) {
@@ -1722,7 +1722,7 @@
       L.EXRX_LIFTS.map((n) => '<tr><th>' + n + '</th>' + L.exrxLevels(n, w).map((v, i) => '<td' + (i === 1 ? ' class="mid"' : '') + '><b class="num">' + v + '</b>kg</td>').join('') + '</tr>').join('') + '</tbody></table></div>' +
       (own.length ? '<ul class="lifts">' + own.map((x) =>
         '<li><span class="lf-n">' + esc(x.name) + '</span><span class="lf-v"><b class="num">' + kg(x.ratio) + '</b>kg</span><small>体重×' + x.ratio + '</small></li>').join('') + '</ul>' : '') +
-      '<p class="note">ベンチプレス・スクワット・デッドリフトは、ExRx（18〜39歳の男性）の基準です（基本＝初心者・目標＝中級・上級＝上級）。' + (own.length ? 'ほかの種目は、部で決めた体重×倍率です。' : '') + '無理はせず、フォームを優先してください。</p>';
+      '<p class="note">ベンチプレス・スクワット・デッドリフトは、ExRx（18〜39歳の男性）の基準です。基本・目標・上級は、ExRx の初心者・中級・上級にあたります。' + (own.length ? 'ほかの種目は、部で決めた体重×倍率です。' : '') + '無理はせず、フォームを優先してください。</p>';
   }
   function bodyBlock(m) {
     const list = bodyOf(m.id), staff = can('body');
@@ -2157,7 +2157,7 @@
       '<label>別の書き方<span class="opt">任意・「、」で区切る</span><input type="text" name="aliases" maxlength="300" value="' + esc(v.aliases.join('、')) + '" placeholder="例：SQ、バックスクワット" autocomplete="off"></label>' +
       '<p class="hint">メニューの「トレーニング内容」で、行の頭がこの名前（か別の書き方）になっている種目に「フォーム」ボタンが出ます。「スクワット 5×5」も合います。「ブルガリアンスクワット」は別の種目として登録してください。</p>' +
       '<p class="form-err" role="alert" hidden></p>' +
-      '<div class="actions">' + (x ? '<button type="button" class="btn danger" data-act="ex-del" data-id="' + x.id + '">削除</button>' : '<button type="button" class="btn" data-act="sheet-close">やめる</button>') +
+      '<div class="actions">' + (x ? '<button type="button" class="btn danger" data-act="ex-del" data-id="' + x.id + '">消す</button>' : '<button type="button" class="btn" data-act="sheet-close">やめる</button>') +
       '<button type="submit" class="btn primary">保存</button></div></form>');
   }
   /** メニュー・型のフォーム：内容に入っている種目のうち、動画があるもの／ないもの */
@@ -2187,7 +2187,7 @@
       '<h3>対象者（' + names.length + '人）</h3><p class="names">' + (names.length ? names.map(esc).join('、') : 'メニュー参加の人がいません。') + '</p>' +
       '<p class="note">対象は「メニュー参加」の人です。' + (w.createdBy ? '作成：' + esc(nameOf(w.createdBy)) : '') + (w.templateId && !w.edited ? '。型を直すと、このメニューもそろいます' : '') + '</p>' +
       (can('menu') ? '<div class="actions wrap"><button class="btn" data-act="menu-copy" data-id="' + w.id + '">' + icon('copy') + '別の日にコピー</button><button class="btn" data-act="tpl-from-menu" data-id="' + w.id + '">型にする</button></div>' +
-        '<div class="actions"><button class="btn danger" data-act="menu-del" data-id="' + w.id + '">削除</button><button class="btn primary" data-act="menu-edit" data-id="' + w.id + '">編集</button></div>' : '') +
+        '<div class="actions"><button class="btn danger" data-act="menu-del" data-id="' + w.id + '">消す</button><button class="btn primary" data-act="menu-edit" data-id="' + w.id + '">編集</button></div>' : '') +
       '</div>');
   }
   // 種目のライブラリ（押すとトレーニング内容に足す。回数は目安）
@@ -2261,7 +2261,7 @@
       (t.note ? '<h3>備考</h3><p class="pre">' + nl2br(t.note) + '</p>' : '') +
       '<p class="note">作成：' + esc(nameOf(t.createdBy)) + '</p>' +
       (can('menu') ? '<div class="actions wrap"><button class="btn" data-act="tpl-use" data-id="' + t.id + '">この型でメニューを作る</button></div>' +
-      '<div class="actions"><button class="btn danger" data-act="tpl-del" data-id="' + t.id + '">削除</button><button class="btn primary" data-act="tpl-edit" data-id="' + t.id + '">編集</button></div>' : '') + '</div>');
+      '<div class="actions"><button class="btn danger" data-act="tpl-del" data-id="' + t.id + '">消す</button><button class="btn primary" data-act="tpl-edit" data-id="' + t.id + '">編集</button></div>' : '') + '</div>');
   }
   function openTemplateForm(id, prefill) {
     const t = id ? (S.data.templates || []).find((x) => x.id === id) : null;
@@ -2655,7 +2655,7 @@
     openSheet('役職をまとめて付け替え',
       '<form data-form="perms" class="form"><p class="lead-line small">主将・副主将・マネージャーは、会計アプリの名簿の役割で決まります（交代は名簿の役割を変えます）。ここでは管理者だけを付け替えます。変えた人だけ保存します。</p>' +
       '<p class="hint">' + (loginAll() ? '新しく管理者にした人で、まだ登録していない人には、最初の暗証番号を発行して次の画面に出します。もう自分で登録している人は、今の暗証番号のままです（管理者を付け外しした人は、いったんログアウトされます）。' : '新しくログインする人（一般部員から変えた人）には、最初の暗証番号をまとめて発行して、次の画面に出します。一般部員に戻した人はログインできなくなります。') + '自分自身はここでは変えられません。</p>' +
-      '<ul class="pm-list">' + sorted.map((m) => '<li class="pm-top"><span><b>' + esc(m.name) + '</b><small>' + esc(m.grade || '') + (m.player ? '・' + esc(m.position || m.group || '') : '・' + esc(m.clubRole)) + (m.perm !== 'admin' && m.perm !== 'member' ? '・' + esc(PERM[m.perm]) + '（名簿の役割）' : '') + '</small></span>' +
+      '<ul class="pm-list">' + sorted.map((m) => '<li class="pm-top"><span><b>' + esc(m.name) + '</b><small>' + esc(m.grade || '') + (m.player ? '・' + esc(m.position || m.group || '') : '・' + esc(m.clubRole)) + (m.perm !== 'admin' && m.perm !== 'member' ? (!m.player && PERM[m.perm] === m.clubRole ? '' : '・' + esc(PERM[m.perm])) + '（名簿の役割）' : '') + '</small></span>' +
         '<select name="p_' + m.id + '" data-cur="' + (m.perm === 'admin' ? 'admin' : 'member') + '" aria-label="' + esc(m.name) + 'を管理者にするか"' + (m.id === me().id ? ' disabled' : '') + '>' +
         ['member', 'admin'].map((r) => '<option value="' + r + '"' + ((m.perm === 'admin' ? 'admin' : 'member') === r ? ' selected' : '') + '>' + (r === 'admin' ? '管理者' : '管理者でない') + '</option>').join('') + '</select></li>').join('') + '</ul>' +
       '<p class="form-err" hidden></p><div class="actions sticky"><button type="button" class="btn" data-act="sheet-close">やめる</button><button class="btn primary" type="submit">変更を保存</button></div></form>', { wide: true });
@@ -3080,9 +3080,9 @@
   const wkAfter = () => { wkRender(); wkDraftSave(); };
   function wkAdd() {
     wkRead();
-    if (WK.ex.length >= WK_MAX_EX) { toast('種目は' + WK_MAX_EX + 'までです', 'err'); return; }
+    if (WK.ex.length >= WK_MAX_EX) { toast('種目は' + WK_MAX_EX + '個までです', 'err'); return; }
     const room = WK_MAX - wkSetCount();
-    if (room < 1) { toast('セットは全部で' + WK_MAX + 'までです', 'err'); return; }
+    if (room < 1) { toast('セットは全部で' + WK_MAX + 'セットまでです', 'err'); return; }
     WK.ex.push(wkBlank(Math.min(WK_DEF_SETS, room))); wkAfter();
     const l = $$('#sheet-root .wk-n'); if (l.length) l[l.length - 1].focus();
   }
@@ -3091,7 +3091,7 @@
     wkRead();
     const c = WK.ex[ci];
     if (!c) return;
-    if (wkSetCount() >= WK_MAX) { toast('セットは全部で' + WK_MAX + 'までです', 'err'); return; }
+    if (wkSetCount() >= WK_MAX) { toast('セットは全部で' + WK_MAX + 'セットまでです', 'err'); return; }
     c.sets.push({ w: null, r: null }); c.auto = false;
     wkAfter();
   }
@@ -3113,7 +3113,7 @@
     const n = Math.max(c.sets.length, ps.length), out = [];
     for (let i = 0; i < n; i++) { const x = c.sets[i]; out.push(x && wkFilledSet(x) ? x : ps[i] ? { w: ps[i].w, r: ps[i].r } : x || { w: null, r: null }); }
     while (out.length > ps.length && out.length > 1 && !wkFilledSet(out[out.length - 1])) out.pop();
-    if (wkSetCount() - c.sets.length + out.length > WK_MAX) { toast('セットは全部で' + WK_MAX + 'までです', 'err'); return; }
+    if (wkSetCount() - c.sets.length + out.length > WK_MAX) { toast('セットは全部で' + WK_MAX + 'セットまでです', 'err'); return; }
     const same = JSON.stringify(out) === JSON.stringify(c.sets);
     c.sets = out; c.auto = false;
     wkAfter();
@@ -3158,7 +3158,7 @@
     const items = clear ? [] : wkFromEx(WK.ex);
     if (items.some((it) => !it.n)) { sheetError('種目名が空のカードがあります。種目名を入れるか、×で消してください。'); return; }
     if (items.some((it) => [it.w, it.r, it.s].some((v) => v !== null && (!isFinite(v) || v < 0)))) { sheetError('重さ・回数は数で入れてください。'); return; }
-    if (items.length > WK_MAX || wkExCount(items) > WK_MAX_EX) { sheetError('セットは全部で' + WK_MAX + '、種目は' + WK_MAX_EX + 'までです。'); return; }
+    if (items.length > WK_MAX || wkExCount(items) > WK_MAX_EX) { sheetError('セットは全部で' + WK_MAX + 'セット、種目は' + WK_MAX_EX + '個までです。'); return; }
     const note = clear ? '' : (WK.note || '').trim();
     if (!clear && !items.length && !note) { sheetError(WK.had ? '空にするときは「この日の分を消す」を押してください。' : '種目を1つ以上入れてください（ワンタップでも入れられます）。'); return; }
     const m = me(), d = WK.d;
@@ -3423,7 +3423,7 @@
     }).join('') + '</ul>' +
       (zero.length && zero.length < WK_PARTS.length ? '<p class="wk-pwarn">' + zero.join('・') + ' は、この7日 0セットです</p>' : '') +
       (unknown.length ? '<p class="note">部位がわからない種目：' + esc(unknown.slice(0, 6).join('・')) + (unknown.length > 6 ? 'ほか' + (unknown.length - 6) + '種目' : '') + '（辞典にない種目です。幹部が「種目一覧」で部の種目として登録すると数えます）</p>' : '') +
-      '<p class="note">種目辞典の部位で数えます（部で登録した種目は、登録した部位）。1つの種目を、そのすべての部位で数えます。</p></div>';
+      '<p class="note">種目辞典の部位で数えます（部の種目は、登録した部位）。1つの種目を、そのすべての部位で数えます。</p></div>';
   }
   function wkPick() {
     const today = S.data.today;
@@ -4023,7 +4023,7 @@
     h += '<p class="note is-top">部で作った種目辞典の ' + all0.length + ' 種目です。押すと、フォームの動画・やり方・この種目が入っているメニュー' + (exlMineOn() ? '・自分の記録' : '') + 'が見られます。</p>';
     h += exAdminHtml(); // 幹部：動画がまだない種目・記録に出てくる辞典にない種目
     // 部で登録した種目だけにする（前のメニューの「種目の動画」の一覧の代わり）
-    if (nReg) h += '<div class="fbar"><div class="seg small exl-club" role="group" aria-label="種目の範囲"><button data-act="exl2-club" data-v="" aria-pressed="' + !x.club + '">すべての種目</button><button data-act="exl2-club" data-v="1" aria-pressed="' + !!x.club + '">部で登録した種目<small>' + nReg + '</small></button></div></div>';
+    if (nReg) h += '<div class="fbar"><div class="seg small exl-club" role="group" aria-label="種目の範囲"><button data-act="exl2-club" data-v="" aria-pressed="' + !x.club + '">すべての種目</button><button data-act="exl2-club" data-v="1" aria-pressed="' + !!x.club + '">部の種目<small>' + nReg + '</small></button></div></div>';
     h += '<div class="fbar exq-bar"><input type="search" class="search exl-q" data-act-input="exl2-q" value="' + esc(x.q) + '" placeholder="種目名・略語で探す（例：ベンチ、RDL、懸垂）" aria-label="種目を探す"></div>';
     // 部位の数は器具で絞ったあと、器具の数は部位で絞ったあと（探す文字は数に入れない）
     const byGear = all.filter((e) => !x.gear || exlGearOk(e, x.gear)), byPart = all.filter((e) => !x.part || e.parts.indexOf(x.part) >= 0);
@@ -4035,7 +4035,7 @@
     h += '<div class="fbar"><div class="seg small exl-sort" role="group" aria-label="並べ替え">' +
       EXL_SORT.filter((s) => s[0] !== 'mine' || exlMineOn()).map((s) => '<button data-act="exl2-sort" data-v="' + s[0] + '" aria-pressed="' + (x.sort === s[0]) + '">' + s[1] + '</button>').join('') + '</div></div>';
     return h + '<div id="exl2">' + exlListHtml() + '</div>' +
-      '<p class="note exdict-note">動画は SAVAS「筋トレ辞典」と LIFE FIT「マシンの使い方」。ほかに SmartWorkout の解説ページか、YouTube にあるやり方の動画（できるだけ日本語）があるものは、そのページを開きます。どれもない種目は YouTube の検索を開きます。「メニューによく出る順」は、アプリに入っている部のメニューで数えます。</p>';
+      '<p class="note exdict-note">動画は SAVAS「筋トレ辞典」と LIFE FIT「マシンの使い方」。ほかに SmartWorkout の解説ページか、YouTube にあるやり方の動画（できるだけ日本語）があるものは、そのページを開きます。どれもない種目は YouTube の検索を開きます。「メニューに多い順」は、アプリに入っている部のメニューで数えます。</p>';
   }
   /** 種目のページの「自分の記録」（本人だけ。記録がなければ出さない） */
   function exlMineHtml(e) {
@@ -4161,7 +4161,7 @@
     const iosSteps = steps([
       '<b>Safari</b> でこのページを開く。LINE の中で開いているときは、右下の ' + kbd('…') + ' や ' + kbd('⤴') + ' から「Safariで開く」',
       '画面の下（iPad は上）の <b>共有ボタン</b> ' + kbd(icon('share')) + ' を押す',
-      '下へ動かして <b>「ホーム画面に追加」</b> を押す（なければ一番下の「アクションを編集」から追加できます）',
+      '下へ動かして <b>「ホーム画面に追加」</b> を押す（なければいちばん下の「アクションを編集」から追加できます）',
       '右上の <b>「追加」</b> を押す → ホーム画面に「筋トレ」のアイコンができます',
       '<b>これからはアイコンから開く</b>（ホーム画面のアプリは Safari と別なので、' + (loginAll() ? '' : '自分の名前・') + 'ログイン・文字の大きさはもう一度設定します）'
     ]);
@@ -4208,7 +4208,7 @@
   function helpSelf() {
     const players = sortMembers(S.data.members.filter((x) => x.active && x.player));
     return '<p>自分の名前を選んでおくと、こうなります。</p><ul class="dots">' +
-      '<li>ホームの一番上に <b>「わたし」</b>（今週あと何回・何週連続・届いた応援）が出る</li>' +
+      '<li>ホームのいちばん上に <b>「わたし」</b>（今週あと何回・何週連続・届いた応援）が出る</li>' +
       '<li>応援スタンプを送ると、<b>あなたから届いた</b>ことが相手に伝わる</li>' +
       '<li>「今週あと○回」「応援が届いた」の <b>通知</b> を受け取れる</li></ul>' +
       '<label class="guide-self">自分の名前<span>（この端末だけ・あとで変えられます）</span><select data-act-change="pref-self"><option value="">選ばない</option>' +
@@ -4260,12 +4260,13 @@
         '<li>上の<b>「分析」</b>で、FW対BK・ポジション別（ジャージが濃いほど1人あたりの回数が多い）・達成率の分布・集計のルール</li></ul>' +
         '<div class="legend-h">' + ['done', 'not', 'today', 'planned', 'ex', 'none'].map((k) => '<span>' + cellHtml(k) + cellOf(k)[1] + '</span>').join('') + '</div>' +
         tip('「×（実施していない）」はメニューの対象日に記録がなかった日です。翌日から×になります。')],
-      ['member', 'all', '部員のページ', '自己ベスト・称号・体重・届いた応援',
+      ['member', 'all', '部員のページ', '記録・自己ベスト・称号・マックス・体重・届いた応援',
         '<p>ランキングやカレンダーの<b>名前を押す</b>と開きます。</p><ul class="dots">' +
-        '<li>上に<b>今週・今月</b>の回数と、週' + g + '回の連続達成。その下を3つに分けています</li>' +
+        '<li>上に<b>今週・今月</b>の回数と、週' + g + '回の連続達成。その下をタブで分けています</li>' +
         '<li><b>記録</b>：月ごとのカレンダーと履歴、免除</li>' +
+        (loginAll() ? '<li><b>やった種目</b>：残したやったメニューの、種目ごとの重さの推移と自己ベスト（本人と幹部だけに出ます）</li>' : '') +
         '<li><b>実績</b>：自己ベスト（通算・いちばん長い連続・いちばん多い月／週）、<b>称号のメダル</b>（全20種。押すと取った日と応援）、届いた応援</li>' +
-        '<li><b>体重</b>（入力は幹部）：体重のグラフ、目標体重、重さの目安（ベンチプレス・スクワット・デッドリフトは ExRx の基準の 基本・目標・上級）</li></ul>'],
+        '<li><b>MAX・体重</b>：ベンチプレス・スクワット・デッドリフトのマックス（自分で入れられます）、体重のグラフ（入力は幹部）、目標体重、重さの目安（ExRx の基準の 基本・目標・上級）</li></ul>'],
       ['cheer', 'all', '応援スタンプを送る', loginAll() ? '「＋」から9種類' : '「＋」から9種類。ログインなしでOK',
         steps(['ホームの<b>「最近の達成」</b>の「＋応援」、または部員ページの<b>称号</b>の下のスタンプを押す', '数字が増えれば送れています。<b>もう一度押すと取り消し</b>', '相手が通知をオンにしていれば、すぐに「応援が届きました」が届きます']) +
         tip((loginAll() ? 'ログインした人の名前で「○○さんから」と伝わります（見るだけの人は名前なし）。' : '自分の名前を選んでおくと「○○さんから」と伝わります。') + '自分あてのスタンプは押せません。')],
@@ -4285,7 +4286,7 @@
         '<li><b>マシンの動画</b>：ジムのマシン37台の使い方の動画を登録できるようになりました（主将・副主将）</li>' +
         '<li><b>器具の目印</b>：ダンベル・ベンチなどを使う種目に目印。目印がなければ自重でできます</li>' +
         '<li>ホームの<b>「最近の達成」</b>の<b>「＋応援」</b>から、スタンプで応援できます</li>' +
-        '<li>「こうしてほしい」「おかしい」は、<b>設定 → 要望・不具合を送る</b>から</li></ul>'],
+        '<li>「こうしてほしい」「おかしい」は、<b>「設定」→「要望・不具合を送る」</b>から</li></ul>'],
       ['view', 'all', '見やすくする', '文字の大きさ・ダークモード',
         '<p>「設定」→「' + (loginAll() ? '' : '自分の名前・') + '見やすさ」で変えられます（この端末だけ）。</p><ul class="dots"><li><b>文字の大きさ</b>：小・標準・大・特大</li><li><b>画面の明るさ</b>：ライト（はじめはこれ）・ダーク・スマホに合わせる</li></ul>' +
         '<div class="toolbar">' + goBtn('#settings', '設定を開く') + '</div>'],
@@ -4310,7 +4311,7 @@
           '<dt>暗証番号を忘れた</dt><dd>選手は管理者に「登録を消して」と伝えると、もう一度登録できます</dd>' : '') +
         '<dt>週' + g + '回の「週」はいつから？</dt><dd>月曜〜日曜です。月曜にその週の回数が0に戻ります</dd>' +
         '<dt>自主トレの人の実施率が「－」</dt><dd>実施率は主将・副主将のメニューに参加している人だけ。自主トレの人は回数で見ます</dd>' +
-        '<dt>情報が古いまま</dt><dd>画面を<b>一番上で下に引っぱる</b>と最新になります。ホーム画面のアプリで「アプリの新しいバージョンがあります」が出たら「更新する」</dd>' +
+        '<dt>情報が古いまま</dt><dd>画面を<b>いちばん上で下に引っぱる</b>と最新になります。ホーム画面のアプリで「アプリの新しいバージョンがあります」が出たら「更新する」</dd>' +
         '<dt>機種変更した</dt><dd>新しいスマホでホーム画面に追加し直して、' + (loginAll() ? 'ログイン' : '自分の名前') + '・通知をもう一度</dd></dl>'],
       // 幹部
       loginAll() ? ['login', 'all', 'ログイン・暗証番号', 'はじめての登録・忘れたとき',
@@ -4351,7 +4352,7 @@
         '<ul class="dots"><li>メニューを開くと、動画のある種目の行に <b>' + icon('play') + 'フォーム</b> ボタンがあります。押すと<b>アプリの中で</b>動画が流れます（Instagram・YouTube。ほかのサイトの動画はそのサイトで開きます）</li>' +
         '<li>器具（ダンベル・バーベル・ケトルベル・チューブ・ベンチ・椅子など）を使う種目には <span class="gear">' + icon('menu') + 'ダンベル</span> のような目印が付きます。目印がなければ自重でできます</li>' +
         '<li><b>「種目一覧」</b>で、<b>部位別</b>（胸・肩・背中・腕・腹・脚・尻・首・全身）に探せます。種目を押すと、動画・<b>効く筋肉の図</b>・<b>やり方・ポイント・気をつけること</b>（部で書いた説明）・その種目が入っている今後のメニューが見られます。SAVAS・マシンの動画から登録した種目には、動画元の説明を短くまとめたものが最初から入っています</li>' +
-        '<li><b>「種目一覧」</b>（「メニュー」の上の切り替えの右・ホームのいちばん下）：種目辞典の約970種目を、<b>部位・器具</b>で絞ったり、<b>名前順・メニューによく出る順・自分がよくやる順</b>に並べたりできます。自分が記録したことのある種目には、記録した日数の印が付きます。種目のページには<b>自分の記録</b>（日数・最後の日・いちばん重い回）も出ます</li></ul>' +
+        '<li><b>「種目一覧」</b>（「メニュー」の上の切り替えの右・ホームのいちばん下）：種目辞典の約970種目を、<b>部位・器具</b>で絞ったり、<b>名前順・メニューに多い順・自分がよくやる順</b>に並べたりできます。自分が記録したことのある種目には、記録した日数の印が付きます。種目のページには<b>自分の記録</b>（日数・最後の日・いちばん重い回）も出ます</li></ul>' +
         '<h4>登録する（主将・副主将・管理者）</h4>' +
         steps(['<b>「種目一覧」</b>のいちばん上の <b>「SAVASの動画から選ぶ」</b>で、明治 SAVAS「筋トレ辞典」の動画（365本）からまとめて登録できます。同じ名前で別の動画があるものは「②」「③」が付いています。部のメニューに出てくる種目は最初から選んであります', 'ジムのマシン（チェストプレス・ラットプルダウン・レッグプレス・ハックスクワットなど37台）は <b>「マシンの動画から選ぶ」</b>で、LIFE FIT「マシンの使い方」の動画と、やり方とポイントをまとめて登録できます', '1つずつ入れるときは <b>「種目を登録」</b>（「動画がまだない種目」を押すと名前が入ります）', '種目名・動画のURL・<b>部位</b>・<b>器具</b>・<b>やり方とポイント</b>（1行に1つ）を入れて保存。「SQ」などの <b>別の書き方</b> も入れておくと、その書き方のメニューにも出ます']) +
         tip('1回登録すれば、その種目が入っているメニュー（これまで・これからの全部、型も）に出ます。メニューの「トレーニング内容」で、行の頭が種目名になっていれば合います（「スクワット 5×5」もOK）。')],
@@ -4359,7 +4360,7 @@
         steps(['「メニュー」→ <b>「型」</b>→ <b>「型を作る」</b>（今あるメニューの「型にする」からも）', '<b>繰り返す曜日</b>を選ぶ → 4週間先まで自動で作られます（先の分は毎日、自動で足されます）', '型を直すと、手で直していない今日以降の分もそろいます']) +
         '<ul class="dots"><li>曜日を選ばなければ、作るときに「型から作る」で選ぶだけの型になります</li><li>1回だけ別の日にしたいとき：メニューを開いて <b>「別の日にコピー」</b></li></ul>'],
       ['selfrec', 'leader', '自主トレのおすすめ', '型に印を付けて、みんなに見せる',
-        steps(['メニュー → <b>型</b> で型を作る（または開いて編集）', '<b>「自主トレのおすすめとして、部員みんなに見せる」</b>に印を付けて保存', 'メニュー画面の上に、横に並んで出ます' + (loginAll() ? '（部員みんなに見えます）' : '（ログインしていない部員にも見えます）') + ''])],
+        steps(['「メニュー」→ <b>「型」</b>で型を作る（または開いて編集）', '<b>「自主トレのおすすめとして、部員みんなに見せる」</b>に印を付けて保存', 'メニュー画面の上に、横に並んで出ます' + (loginAll() ? '（部員みんなに見えます）' : '（ログインしていない部員にも見えます）') + ''])],
       ['archive', 'leader', '主将・副主将の引き継ぎ', 'これまでのメニューを全部見る',
         steps(['「メニュー」→ <b>「これまでのメニュー一覧（引き継ぎ）」</b>', '種目名で探す・作った人で絞る。いいメニューは <b>「型にする」</b>', '<b>「表（CSV）で保存」</b>で、Excel やスプレッドシートに残せます'])],
       ['members', 'admin', '部員の管理', '追加・まとめて編集・進級',
@@ -4607,12 +4608,12 @@
     ] },
     leader: { name: '主将・副主将', perm: 'menu', steps: [
       { r: 'menus', prep: () => { S.menuTab = 'upcoming'; }, sel: '[data-act="menu-new"]', t: 'メニューを作る', p: '日付・対象（全体・FW・BK・ポジション）・内容を入れて保存すると、対象の人に<b>通知</b>が届きます。' },
-      { r: 'menus', prep: () => { S.menuTab = 'upcoming'; }, sel: '.menus [data-act="menu-open"]', t: 'メニューを直す', p: 'メニューを押すと、編集・コピー・削除ができます。' },
+      { r: 'menus', prep: () => { S.menuTab = 'upcoming'; }, sel: '.menus [data-act="menu-open"]', t: 'メニューを編集', p: 'メニューを押すと、編集・別の日にコピー・型にする・消すができます。' },
       { r: 'menus', sel: '[data-act="menu-tab"][data-v="templates"]', t: '型', p: 'よく使うメニューは<b>「型」</b>にしておくと、曜日ごとにすぐ作れます。' },
       { r: 'exlist', sel: () => { const b = $('.view-exlist [data-act="ex-new"]'); return b ? b.closest('.toolbar') || b : null; }, t: '部の種目を登録', p: '<b>「種目一覧」</b>のいちばん上の<b>「種目を登録」</b>で、種目ごとにフォームの動画を1本登録すると、メニューの種目の横に<b>「フォーム」</b>が出ます。' },
       { r: 'exlist', sel: '.view-exlist [data-act="sv-open"][data-v="savas"]', t: 'SAVASの動画から選ぶ', p: '自重・ダンベルなど<b>365本</b>から、まとめて選んで登録できます。やり方・ポイントも一緒に入ります。' },
       { r: 'exlist', sel: '.view-exlist [data-act="sv-open"][data-v="lifefit"]', t: 'マシンの動画から選ぶ', p: 'ジムのマシン<b>37台</b>の使い方の動画から選べます。' },
-      { r: 'exlist', sel: '.view-exlist .exmiss', t: '動画がない種目', p: 'メニューに出てくるのに動画がない種目が、候補として出ます。押すとそのまま登録できます。' },
+      { r: 'exlist', sel: '.view-exlist .exmiss', t: '動画がない種目', p: 'メニューに出てくるのに動画がない種目が、候補として出ます。押すと、名前が入った登録の画面が開きます。' },
       { r: 'home', login: 1, sel: '[data-act="exreqs-open"]', t: '免除の申し込み', p: '選手から免除の申し込みが届くと、ホームのいちばん上に出ます。押して、期間と理由を見て<b>「認める」</b>か<b>「認めない」</b>。' },
       { r: 'home', sel: '.share-row', t: 'LINEで知らせる', p: '「まだの人」の一覧を、<b>LINE用の文章</b>にしてコピー・送信できます。' }
     ] },
@@ -4890,9 +4891,11 @@
   // who：'player'＝選手だけ・'staff'＝幹部だけ・'all'＝全員（見るだけの人を除く）
   const NEWS_REV = 5;
   const NEWS = [
-    { rev: 5, ver: '2.31.1', date: '2026-12', title: 'マックスの直し方・ログインのロックなど', items: [
+    { rev: 5, ver: '2.31.1', date: '2026-12', title: 'マックスの直し方・種目の説明の見直しなど', items: [
       { who: 'all', i: 'crown', t: 'マックスは今の値を見ながら直せます', p: 'その日の記録があるときは、入れる画面に<b>今の値</b>が出ます。幹部がまとめて入れるときは<b>入れた種目だけ</b>を書きかえ、空の欄は前の値のまま残ります（体重も同じ）。' },
       { who: 'all', i: 'lock', t: '暗証番号のまちがいが続いたとき', p: '同じ名前で5回まちがえると15分、さらに続けてまちがえると<b>1時間・1日</b>とログインできない時間が長くなります。ほかの人のログインは止まりません。' },
+      { who: 'all', i: 'menu', t: '種目の説明を見直しました', p: '約460種目の<b>やり方・ポイント・気をつけること</b>の間違いや言い方を直しました。12種目は名前も直しました（前の名前でも探せます）。' },
+      { who: 'staff', i: 'menu', t: '部の種目は種目一覧に', p: 'メニューの「種目の動画」は<b>種目一覧</b>にまとめました（メニューの上の切り替えの右）。「部の種目」を押すと、部で登録した種目だけが出ます。主将・副主将は、種目一覧のいちばん上の「種目を登録」から登録します。', go: ['#exlist', '種目一覧を開く'] },
       { who: 'staff', i: 'cal', t: '週の途中で入部した人', p: '入部した週は、退部した週と同じく<b>週の目標（マスト）の回数に数えません</b>。次の週から数えます。' }
     ] },
     { rev: 4, ver: '2.31.0', date: '2026-12', title: '動画は1日1本に・種目一覧のご案内', items: [
@@ -4990,7 +4993,7 @@
     h += '<ul class="logs">' + S.logs.list.map((x) =>
       '<li><div class="log-h"><b>' + esc(x.action) + '</b><time>' + esc(x.at.slice(5, 16).replace('-', '/')) + '</time></div>' +
       (x.detail ? '<p>' + esc(x.detail) + '</p>' : '') + '<small>' + esc(x.name || 'スプレッドシート') + (x.role ? '（' + esc(x.role) + '）' : '') + '</small></li>').join('') + '</ul>';
-    if (S.logs.list.length < S.logs.total) h += '<div class="toolbar"><button class="btn" data-act="logs-more">さらに表示</button></div>';
+    if (S.logs.list.length < S.logs.total) h += '<div class="toolbar"><button class="btn" data-act="logs-more">もっと見る</button></div>';
     return h;
   }
   async function loadLogs(offset) {
@@ -5019,7 +5022,7 @@
     let h = '<div class="sub-h"><a class="ibtn" href="#settings" data-act="go-back" aria-label="戻る">' + icon('back') + '</a><h1>要望・不具合</h1></div>';
     if (!S.fb) { loadFeedback(); return h + '<p class="empty">読み込み中…</p>'; }
     if (S.fb.err) return h + '<p class="empty">' + esc(S.fb.err) + '</p>';
-    if (!S.fb.list.length) return h + emptyState('send', 'まだ届いていません', '部員が「設定 → 要望・不具合を送る」から送ると、ここに出ます。');
+    if (!S.fb.list.length) return h + emptyState('send', 'まだ届いていません', '部員が「設定」→「要望・不具合を送る」から送ると、ここに出ます。');
     const open = S.fb.list.filter((x) => !x.done), done = S.fb.list.filter((x) => x.done);
     const li = (x) => '<li class="fb-i' + (x.done ? ' done' : '') + '"><div class="fb-h"><span class="chip fb-' + x.kind + '">' + (FB_KINDS.find((k) => k[0] === x.kind) || ['', 'その他'])[1] + '</span><time>' + esc(x.at.slice(5, 16).replace('-', '/')) + '</time></div>' +
       '<p class="pre">' + nl2br(x.text) + '</p><small>' + esc(x.from || '名前なし') + (x.page ? '・' + esc(x.page) : '') + (x.version ? '・v' + esc(x.version) : '') + '</small>' +
@@ -5262,7 +5265,7 @@
     openSheet('集計を始める日',
       '<form data-form="countfrom" class="form"><p class="lead-line small">この日より前の記録は、ランキング・回数・通算・称号・週の目標などに<b>数えません</b>（記録は消えません。カレンダーと履歴には薄く出ます）。</p>' +
       '<label>集計を始める日<span class="opt">空にすると、はじめの記録から</span><input type="date" name="from" value="' + esc(cur) + '"></label>' +
-      '<p class="hint">週の目標（週' + goal() + '回）は、この日のあとの最初の月曜の週から数えます（例：12/1（火）なら 12/7 の週から）。</p>' +
+      '<p class="hint">週の目標（週' + goal() + '回）は、この日のあとの最初の月曜の週から数えます（例：12/1(火) なら 12/7 の週から）。</p>' +
       '<p class="form-err" role="alert" hidden></p>' +
       '<div class="actions"><button type="button" class="btn" data-act="sheet-close">やめる</button><button class="btn primary" type="submit">保存</button></div></form>');
   }
@@ -5603,7 +5606,7 @@
       body = '<ol class="steps">' +
         '<li>このページを <b>Safari</b> で開く（ほかのアプリの中なら「Safariで開く」）</li>' +
         '<li>画面の下（iPad は上）の <b>共有ボタン</b> ' + kbd(icon('share')) + ' を押す</li>' +
-        '<li>下へ動かして <b>「ホーム画面に追加」</b>（なければ一番下の「アクションを編集」から）</li>' +
+        '<li>下へ動かして <b>「ホーム画面に追加」</b>（なければいちばん下の「アクションを編集」から）</li>' +
         '<li>右上の <b>「追加」</b> → ホーム画面の <b>「' + name + '」</b> のアイコンから開く</li></ol>' +
         '<p class="hint">ホーム画面のアプリは Safari と別なので、ログインはアイコンから開いたほうでしてください。</p>';
     } else {
@@ -6633,7 +6636,7 @@
     openSheet('見るだけの人',
       '<p class="lead-line small">監督・コーチ・OB など、部員名簿にいない人の登録です。ランキング・カレンダー・動画を見られます（動画は出せません）。作ると最初の暗証番号が出るので、本人に直接伝えてください。</p>' +
       (g.length ? '<ul class="exlist">' + g.map((x) => '<li><span class="ex-r"><b>' + esc(x.name) + '</b><small>' + esc(x.note || '') + '</small></span><span class="pr-a">' +
-        '<button class="btn small" data-act="guest-reissue" data-id="' + esc(x.id) + '">暗証番号を出し直す</button><button class="textbtn" data-act="guest-del" data-id="' + esc(x.id) + '">削除</button></span></li>').join('') + '</ul>' : '<p class="empty small">まだいません。</p>') +
+        '<button class="btn small" data-act="guest-reissue" data-id="' + esc(x.id) + '">暗証番号を出し直す</button><button class="textbtn" data-act="guest-del" data-id="' + esc(x.id) + '">消す</button></span></li>').join('') + '</ul>' : '<p class="empty small">まだいません。</p>') +
       '<form data-form="guest" class="form"><label>名前<input name="name" maxlength="30" required></label><label>メモ<span class="opt">任意</span><input name="note" maxlength="60" placeholder="例：監督"></label>' +
       '<p class="form-err" role="alert" hidden></p><div class="actions"><button class="btn primary" type="submit">追加して暗証番号を出す</button></div></form>', { wide: true });
   }
@@ -6741,9 +6744,9 @@
     'menu-edit': (el) => openMenuForm(el.dataset.id),
     'menu-del': async (el) => {
       const w = S.data.menus.find((x) => x.id === el.dataset.id);
-      if (!w || !confirm('「' + w.title + '」（' + mdw(w.date) + '）を削除しますか？\nすでにつけた実施記録は消えません。')) return;
+      if (!w || !confirm('「' + w.title + '」（' + mdw(w.date) + '）を消しますか？\nすでにつけた「実施した」は消えません。')) return;
       await busy(el, async () => {
-        try { await api('deleteMenu', { id: w.id }); closeSheet(); await loadState(); render(); toast('メニューを削除しました'); }
+        try { await api('deleteMenu', { id: w.id }); closeSheet(); await loadState(); render(); toast('メニューを消しました'); }
         catch (e) { toast(e.message, 'err'); }
       });
     },
@@ -7063,9 +7066,9 @@
     },
     'ex-del': async (el) => {
       const x = exList().find((e) => e.id === el.dataset.id);
-      if (!x || !confirm('「' + x.name + '」の動画を削除しますか？\nメニューの「フォーム」ボタンも出なくなります。')) return;
+      if (!x || !confirm('「' + x.name + '」を部の種目から消しますか？\n部で入れた動画とやり方・ポイントが消えます（種目辞典にある種目なら、辞典の説明と動画は残ります）。')) return;
       await busy(el, async () => {
-        try { const r = await api('deleteExercise', { id: x.id }); S.data.exercises = r.exercises; closeSheet(); render(); toast('「' + x.name + '」の動画を削除しました'); }
+        try { const r = await api('deleteExercise', { id: x.id }); S.data.exercises = r.exercises; closeSheet(); render(); toast('「' + x.name + '」を部の種目から消しました'); }
         catch (e) { sheetError(e.message); }
       });
     },
@@ -7074,12 +7077,12 @@
       if (!t) return;
       // 繰り返しのない型：ふつうの確認（キャンセル＝やめる）。繰り返しのある型：メニューをどうするかを3つから選ぶ（C-019）
       if (!t.repeat.length) {
-        if (!confirm('「' + t.title + '」の型を削除しますか？')) return;
+        if (!confirm('「' + t.title + '」の型を消しますか？')) return;
         await deleteTemplate(el, t, true);
         return;
       }
-      openSheet('型を削除',
-        '<p class="lead-line small">「' + esc(t.title) + '」の型を削除します。明日以降の繰り返しのメニュー（手で直していないもの）はどうしますか？</p>' +
+      openSheet('型を消す',
+        '<p class="lead-line small">「' + esc(t.title) + '」の型を消します。明日以降の繰り返しのメニュー（手で直していないもの）はどうしますか？</p>' +
         '<div class="actions tpl-del-choice"><button type="button" class="btn" data-act="sheet-close">やめる</button>' +
         '<button type="button" class="btn" data-act="tpl-del-go" data-id="' + esc(t.id) + '" data-keep="1">メニューは残す</button>' +
         '<button type="button" class="btn danger" data-act="tpl-del-go" data-id="' + esc(t.id) + '" data-keep="0">メニューも消す</button></div>');
@@ -7228,18 +7231,18 @@
     'guests-open': () => openGuests(),
     unreg: async (el) => {
       const name = memberName(el.dataset.id);
-      if (!confirm(name + ' さんの登録を消しますか？　ログインが切れて、もう一度登録できるようになります。')) return;
+      if (!confirm(name + ' さんの登録を消しますか？\nログインが切れて、もう一度登録できるようになります。')) return;
       const back = el.dataset.back;
       await busy(el, async () => { try { await api('unregister', { memberId: el.dataset.id }); await loadState(); render(); if (back === 'member') openMemberForm(el.dataset.id); else openRegs(); toast('登録を消しました'); } catch (e) { toast(e.message, 'err'); } });
     },
     'guest-reissue': async (el) => {
       const g = (S.data.guests || []).find((x) => x.id === el.dataset.id); if (!g) return;
-      if (!confirm(g.name + ' さんの暗証番号を出し直しますか？　今のログインは切れます。')) return;
+      if (!confirm(g.name + ' さんの暗証番号を出し直しますか？\n今のログインは切れます。')) return;
       await busy(el, async () => { try { const r = await api('guestSave', { id: g.id, name: g.name, note: g.note || '', reissue: true }); openSheet('暗証番号を出し直しました', '<div class="pinshow"><p>' + esc(g.name) + ' さんの最初の暗証番号</p><div class="pin num">' + esc(r.tempPin) + '</div></div><p class="note">本人に直接伝えてください。最初のログインで自分の暗証番号に変えてもらいます。</p>'); } catch (e) { toast(e.message, 'err'); } });
     },
     'guest-del': async (el) => {
-      const g = (S.data.guests || []).find((x) => x.id === el.dataset.id); if (!g || !confirm(g.name + ' さんを削除しますか？　ログインできなくなります。')) return;
-      await busy(el, async () => { try { await api('guestDelete', { id: g.id }); await loadState(); render(); openGuests(); toast('削除しました'); } catch (e) { toast(e.message, 'err'); } });
+      const g = (S.data.guests || []).find((x) => x.id === el.dataset.id); if (!g || !confirm(g.name + ' さんを消しますか？\nログインできなくなります。')) return;
+      await busy(el, async () => { try { await api('guestDelete', { id: g.id }); await loadState(); render(); openGuests(); toast('消しました'); } catch (e) { toast(e.message, 'err'); } });
     },
     'draft-resume': () => {
       const d = recDraft();
@@ -7438,7 +7441,7 @@
         try {
           const r = await api('saveTemplate', { template: t });
           closeSheet(); await loadState(); S.menuTab = 'templates'; if (S.route.name !== 'menus') location.hash = '#menus'; render();
-          toast((t.id ? '型を変更しました' : '型を保存しました') + (r.created ? '（メニューを ' + r.created + '件作成）' : '') + (r.updated ? '（' + r.updated + '件をそろえました）' : '') + (r.removed ? '（' + r.removed + '件を削除）' : ''));
+          toast((t.id ? '型を変更しました' : '型を保存しました') + (r.created ? '（メニューを ' + r.created + '件作成）' : '') + (r.updated ? '（' + r.updated + '件をそろえました）' : '') + (r.removed ? '（' + r.removed + '件を消しました）' : ''));
         } catch (e) { sheetError(e.message); }
       });
     },

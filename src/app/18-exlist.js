@@ -177,7 +177,7 @@
     h += '<p class="note is-top">部で作った種目辞典の ' + all0.length + ' 種目です。押すと、フォームの動画・やり方・この種目が入っているメニュー' + (exlMineOn() ? '・自分の記録' : '') + 'が見られます。</p>';
     h += exAdminHtml(); // 幹部：動画がまだない種目・記録に出てくる辞典にない種目
     // 部で登録した種目だけにする（前のメニューの「種目の動画」の一覧の代わり）
-    if (nReg) h += '<div class="fbar"><div class="seg small exl-club" role="group" aria-label="種目の範囲"><button data-act="exl2-club" data-v="" aria-pressed="' + !x.club + '">すべての種目</button><button data-act="exl2-club" data-v="1" aria-pressed="' + !!x.club + '">部で登録した種目<small>' + nReg + '</small></button></div></div>';
+    if (nReg) h += '<div class="fbar"><div class="seg small exl-club" role="group" aria-label="種目の範囲"><button data-act="exl2-club" data-v="" aria-pressed="' + !x.club + '">すべての種目</button><button data-act="exl2-club" data-v="1" aria-pressed="' + !!x.club + '">部の種目<small>' + nReg + '</small></button></div></div>';
     h += '<div class="fbar exq-bar"><input type="search" class="search exl-q" data-act-input="exl2-q" value="' + esc(x.q) + '" placeholder="種目名・略語で探す（例：ベンチ、RDL、懸垂）" aria-label="種目を探す"></div>';
     // 部位の数は器具で絞ったあと、器具の数は部位で絞ったあと（探す文字は数に入れない）
     const byGear = all.filter((e) => !x.gear || exlGearOk(e, x.gear)), byPart = all.filter((e) => !x.part || e.parts.indexOf(x.part) >= 0);
@@ -189,7 +189,7 @@
     h += '<div class="fbar"><div class="seg small exl-sort" role="group" aria-label="並べ替え">' +
       EXL_SORT.filter((s) => s[0] !== 'mine' || exlMineOn()).map((s) => '<button data-act="exl2-sort" data-v="' + s[0] + '" aria-pressed="' + (x.sort === s[0]) + '">' + s[1] + '</button>').join('') + '</div></div>';
     return h + '<div id="exl2">' + exlListHtml() + '</div>' +
-      '<p class="note exdict-note">動画は SAVAS「筋トレ辞典」と LIFE FIT「マシンの使い方」。ほかに SmartWorkout の解説ページか、YouTube にあるやり方の動画（できるだけ日本語）があるものは、そのページを開きます。どれもない種目は YouTube の検索を開きます。「メニューによく出る順」は、アプリに入っている部のメニューで数えます。</p>';
+      '<p class="note exdict-note">動画は SAVAS「筋トレ辞典」と LIFE FIT「マシンの使い方」。ほかに SmartWorkout の解説ページか、YouTube にあるやり方の動画（できるだけ日本語）があるものは、そのページを開きます。どれもない種目は YouTube の検索を開きます。「メニューに多い順」は、アプリに入っている部のメニューで数えます。</p>';
   }
   /** 種目のページの「自分の記録」（本人だけ。記録がなければ出さない） */
   function exlMineHtml(e) {

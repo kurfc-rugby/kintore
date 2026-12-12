@@ -384,9 +384,9 @@
   const wkAfter = () => { wkRender(); wkDraftSave(); };
   function wkAdd() {
     wkRead();
-    if (WK.ex.length >= WK_MAX_EX) { toast('種目は' + WK_MAX_EX + 'までです', 'err'); return; }
+    if (WK.ex.length >= WK_MAX_EX) { toast('種目は' + WK_MAX_EX + '個までです', 'err'); return; }
     const room = WK_MAX - wkSetCount();
-    if (room < 1) { toast('セットは全部で' + WK_MAX + 'までです', 'err'); return; }
+    if (room < 1) { toast('セットは全部で' + WK_MAX + 'セットまでです', 'err'); return; }
     WK.ex.push(wkBlank(Math.min(WK_DEF_SETS, room))); wkAfter();
     const l = $$('#sheet-root .wk-n'); if (l.length) l[l.length - 1].focus();
   }
@@ -395,7 +395,7 @@
     wkRead();
     const c = WK.ex[ci];
     if (!c) return;
-    if (wkSetCount() >= WK_MAX) { toast('セットは全部で' + WK_MAX + 'までです', 'err'); return; }
+    if (wkSetCount() >= WK_MAX) { toast('セットは全部で' + WK_MAX + 'セットまでです', 'err'); return; }
     c.sets.push({ w: null, r: null }); c.auto = false;
     wkAfter();
   }
@@ -417,7 +417,7 @@
     const n = Math.max(c.sets.length, ps.length), out = [];
     for (let i = 0; i < n; i++) { const x = c.sets[i]; out.push(x && wkFilledSet(x) ? x : ps[i] ? { w: ps[i].w, r: ps[i].r } : x || { w: null, r: null }); }
     while (out.length > ps.length && out.length > 1 && !wkFilledSet(out[out.length - 1])) out.pop();
-    if (wkSetCount() - c.sets.length + out.length > WK_MAX) { toast('セットは全部で' + WK_MAX + 'までです', 'err'); return; }
+    if (wkSetCount() - c.sets.length + out.length > WK_MAX) { toast('セットは全部で' + WK_MAX + 'セットまでです', 'err'); return; }
     const same = JSON.stringify(out) === JSON.stringify(c.sets);
     c.sets = out; c.auto = false;
     wkAfter();
@@ -462,7 +462,7 @@
     const items = clear ? [] : wkFromEx(WK.ex);
     if (items.some((it) => !it.n)) { sheetError('種目名が空のカードがあります。種目名を入れるか、×で消してください。'); return; }
     if (items.some((it) => [it.w, it.r, it.s].some((v) => v !== null && (!isFinite(v) || v < 0)))) { sheetError('重さ・回数は数で入れてください。'); return; }
-    if (items.length > WK_MAX || wkExCount(items) > WK_MAX_EX) { sheetError('セットは全部で' + WK_MAX + '、種目は' + WK_MAX_EX + 'までです。'); return; }
+    if (items.length > WK_MAX || wkExCount(items) > WK_MAX_EX) { sheetError('セットは全部で' + WK_MAX + 'セット、種目は' + WK_MAX_EX + '個までです。'); return; }
     const note = clear ? '' : (WK.note || '').trim();
     if (!clear && !items.length && !note) { sheetError(WK.had ? '空にするときは「この日の分を消す」を押してください。' : '種目を1つ以上入れてください（ワンタップでも入れられます）。'); return; }
     const m = me(), d = WK.d;
@@ -727,7 +727,7 @@
     }).join('') + '</ul>' +
       (zero.length && zero.length < WK_PARTS.length ? '<p class="wk-pwarn">' + zero.join('・') + ' は、この7日 0セットです</p>' : '') +
       (unknown.length ? '<p class="note">部位がわからない種目：' + esc(unknown.slice(0, 6).join('・')) + (unknown.length > 6 ? 'ほか' + (unknown.length - 6) + '種目' : '') + '（辞典にない種目です。幹部が「種目一覧」で部の種目として登録すると数えます）</p>' : '') +
-      '<p class="note">種目辞典の部位で数えます（部で登録した種目は、登録した部位）。1つの種目を、そのすべての部位で数えます。</p></div>';
+      '<p class="note">種目辞典の部位で数えます（部の種目は、登録した部位）。1つの種目を、そのすべての部位で数えます。</p></div>';
   }
   function wkPick() {
     const today = S.data.today;

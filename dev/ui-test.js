@@ -435,7 +435,7 @@ async function guideOverflow(pg) {
     await page.click('[data-act="menu-tab"][data-v="templates"]').catch(() => {}); await page.waitForTimeout(300);
     const gone = await tplCard().count() === 0;
     await page.click('[data-act="menu-tab"][data-v="upcoming"]'); await page.waitForTimeout(400);
-    ok(gone && /型を削除しました/.test(tt) && !/件も削除/.test(tt) && await page.locator('.menu-card', { hasText: '火曜の体幹' }).count() >= 1, '「メニューは残す」で型だけ消え、繰り返しのメニューは残る');
+    ok(gone && /型を消しました/.test(tt) && !/件も消しました/.test(tt) && await page.locator('.menu-card', { hasText: '火曜の体幹' }).count() >= 1, '「メニューは残す」で型だけ消え、繰り返しのメニューは残る');
   }
   await go('#archive'); await page.waitForSelector('.arch li');
   ok(await count('.arch li') >= 10, 'これまでのメニューを一覧できる（引き継ぎ）');
@@ -695,7 +695,7 @@ async function guideOverflow(pg) {
       await q.click('.sheet [data-act="tpl-del"]'); await q.waitForTimeout(800);
       q.on('dialog', (d) => d.accept());
       await q.keyboard.press('Escape'); await q.waitForTimeout(300);
-      ok(/削除しますか/.test(msg) && await q.locator('[data-act="tpl-open"]', { hasText: '自重サーキット' }).count() >= 1, '繰り返しのない型は「削除しますか？」の確認が出て、キャンセルなら消えない');
+      ok(/消しますか/.test(msg) && await q.locator('[data-act="tpl-open"]', { hasText: '自重サーキット' }).count() >= 1, '繰り返しのない型は「消しますか？」の確認が出て、キャンセルなら消えない');
       await q.click('[data-act="menu-tab"][data-v="upcoming"]'); await q.waitForTimeout(300);
     }
     await q.click('.sr-card'); await q.waitForSelector('.sheet .detail');
