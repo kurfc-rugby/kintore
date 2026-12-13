@@ -6,7 +6,7 @@
  *  通知（push）… 中身は来ないので、サーバー（pushInbox）に取りに行って表示する
  *  動画（Background Sync・Android）… 画面を閉じても、端末にしまった動画をサーバーに送る
  * 版を上げるときは VERSION と、index.html の ?v= を一緒に変える。 */
-const VERSION = '2.31.4';
+const VERSION = '2.31.5-t1';
 try { importScripts('config.js?v=' + VERSION); } catch (e) { /* 読めなくても画面はしまっておいたもので動く */ }
 // テスト環境（KINTORE_STORE = 'kintoreTest'）は、本番としまう場所の名前を分ける（同じ github.io の中なので）
 const CPREFIX = (self.KINTORE_STORE || 'kintore') + '-';
@@ -156,6 +156,18 @@ async function clipTell(msg, note) {
     try { await self.registration.showNotification(note.title, { body: note.body, tag: 'clip', icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', lang: 'ja', data: { url: './' } }); } catch (e) { /* noop */ }
   }
 }
+// 2.31.5：動画を送る通信の待ち時間（画面の 00-core.js の CLIP_TRY と同じ）。止まったら次の時間で送り直す
+const CLIP_TRY_SW = { clipStart: [12000, 15000, 20000], clipUpload: [25000, 30000, 45000] };
+/** 動画を送れなかったことを操作履歴に残す（2.31.5。画面を閉じていても残せるように、裏の係から直接送る）。届かなくてもかまわない */
+function clipReport(it, stage, j, why, dropped) {
+  try {
+    const W = { network: 'つながらない', timeout: '返事が来ない', busy: '混み合い', auth: 'ログインが切れた', other: 'エラー' };
+    const msg = '動画を送れなかった：' + stage + '・' + W[why] + '（' + String((j && j.error) || 'network').slice(0, 20) + (j && j.n ? '・' + j.n + '回' : '') +
+      (j && j.ms ? '・' + Math.round(j.ms / 1000) + '秒' : '') + '・裏で送る係）' + (dropped ? '・送れない動画として外した：' + String((j && j.message) || '').slice(0, 60) : '・あとで自動で送る') +
+      '・撮影 ' + String(it.at || '').slice(5, 16);
+    fetch(self.KINTORE_API, { method: 'POST', body: JSON.stringify({ op: 'clientError', device: it.device || '', token: it.token || '', message: msg, src: 'sw', line: 0, page: '#clips', version: VERSION, ua: (/Android/.test((self.navigator && self.navigator.userAgent) || '') ? 'Android' : 'スマホ') + '・裏で送る係' }) }).catch(() => {});
+  } catch (e) { /* 記録できなくても送る仕事は止めない */ }
+}
 async function sendClips() {
   if (!self.KINTORE_API) return;
   const db = await clipDb();
@@ -166,19 +178,33 @@ async function sendClips() {
     if (!(await clipTx(db, 'readonly', (st) => st.get(it.at)))) continue; // 画面が先に送った
     // Google が混んでいて断られた（エラーの画面（HTML）・429・5xx・ロック待ち）ときは、少し待って2回までやり直す（F-007）。
     // clipStart・clipUpload は同じ動画を送り直しても二重にならない
+    // 2.31.5：返事が来ないまま止まる（Google 側。本番の実行数に「失敗・0秒」）ことがあるので、待つ時間に上限をつけて、止まったらすぐ送り直す
+    // （前は上限がなく、止まると長く待ち続けていた）。電波が一瞬切れたときは、1.5秒待って1回だけ送り直す。画面の api と同じ考え方
     const post = async (body) => {
+      const tries = (CLIP_TRY_SW[body.op] || [30000]).map((ms) => ms * (+it.tryScale || 1)); // tryScale：開発用サーバーのテストだけ（画面が入れる）
+      let timedOut = 0, netErr = 0, n = 0;
+      const t0 = Date.now();
       for (let k = 0; ; k++) {
         let j = null, busy = false;
+        const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), tries[Math.min(timedOut, tries.length - 1)]);
+        n++;
         try {
-          const r = await fetch(self.KINTORE_API, { method: 'POST', redirect: 'follow', body: JSON.stringify(Object.assign({ device: it.device || '', token: it.token || '', mime: it.mime, thumb: it.thumb || '', recordedAt: it.at, code: it.code }, body)) });
-          try { j = await r.json(); } catch (e) { busy = true; }
-        } catch (e) { return null; } // 電波が無い
+          const r = await fetch(self.KINTORE_API, { method: 'POST', redirect: 'follow', signal: ctl.signal, body: JSON.stringify(Object.assign({ device: it.device || '', token: it.token || '', mime: it.mime, thumb: it.thumb || '', recordedAt: it.at, code: it.code }, body)) });
+          try { j = await r.json(); } catch (e) { if (ctl.signal.aborted) { clearTimeout(timer); if (timedOut < tries.length - 1) { timedOut++; k--; continue; } return { ok: false, error: 'timeout', n: n, ms: Date.now() - t0 }; } busy = true; }
+        } catch (e) {
+          clearTimeout(timer);
+          if (ctl.signal.aborted) { if (timedOut < tries.length - 1) { timedOut++; k--; continue; } return { ok: false, error: 'timeout', n: n, ms: Date.now() - t0 }; } // 返事が来ない（Google 側で止まった）
+          if (!netErr) { netErr++; k--; await new Promise((ok) => setTimeout(ok, 1500)); continue; }
+          return null; // 電波が無い
+        }
+        clearTimeout(timer);
         if (j && j.error === 'busy') busy = true;
         if (!busy) return j;
         if (k >= 2) return j || { ok: false, error: 'busy', message: 'サーバーが混み合っています。' }; // やり直してもだめ（電波ではなくサーバーの混み合い）
         await new Promise((ok) => setTimeout(ok, (k ? 3000 : 1200) + Math.random() * 1500));
       }
     };
+    let stage = '①（実施した）';
     let j = null;
     const tm = { at: it.at, by: '裏（Service Worker）', kb: Math.round(it.buf.byteLength / 1024) };
     // 1. 小さいデータだけ先に送る → すぐ「実施した」
@@ -226,6 +252,7 @@ async function sendClips() {
     if (have) { tm.skip = true; it.started = false; }
     // 2. 動画を送る
     if (it.started) {
+      stage = '動画';
       const s1 = Date.now(); const data = bufToB64(it.buf); tm.prep = Date.now() - s1;
       const s2 = Date.now(); j = await post({ op: 'clipUpload', data: data }); tm.upload = Date.now() - s2; if (j && j.t) tm.uploadSrv = j.t;
     }
@@ -235,10 +262,13 @@ async function sendClips() {
       await clipTell({ clip: 'sent', at: it.at, thumb: it.thumb, r: j, tm: tm }, { title: '🎥 動画を送りました', body: j.pending ? '幹部の確認待ちです（確認されると「実施した」になります）' : day + 'は「実施した」になりました' });
     } else if (j && /^(bad_|too_|not_|forbidden)/.test(String(j.error || ''))) {
       await clipTx(db, 'readwrite', (st) => st.delete(it.at));
+      clipReport(it, stage, j, 'other', true);
       await clipTell({ clip: 'dropped', at: it.at, message: j.message }, { title: '⚠️ 動画を送れませんでした', body: j.message || '' });
     } else {
-      // 電波が無い・サーバーが混んでいる → あとでもう一度（ログインが切れたときは、開いたときに画面が送る）
-      await clipTell({ clip: 'wait', at: it.at, busy: !!(j && j.error === 'busy') }, null); // busy：サーバーの混み合い（画面の言い方を変える）
+      // 電波が無い・サーバーが混んでいる・返事が来ない → あとでもう一度（ログインが切れたときは、開いたときに画面が送る）
+      const why = !j ? 'network' : j.error === 'busy' ? 'busy' : j.error === 'auth' ? 'auth' : j.error === 'timeout' ? 'timeout' : 'other';
+      clipReport(it, stage, j, why, false);
+      await clipTell({ clip: 'wait', at: it.at, busy: why === 'busy', why: why }, null); // 画面の言い方を、わけに合わせる（2.31.5）
       retry = !(j && j.error === 'auth');
       break;
     }

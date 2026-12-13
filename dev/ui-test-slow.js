@@ -13,13 +13,14 @@ const shot = async (p, name) => { if (SHOT) { require('fs').mkdirSync(SHOT, { re
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
   await require('./ui-clock').fixClock(browser, BASE); // ブラウザの時計を模擬サーバー（TODAY で日付を決めて起動）にそろえる（F-020）
-  const mk = async () => {
-    const c = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, reducedMotion: 'reduce', permissions: ['camera', 'background-sync'] });
+  const mk = async (noBg) => { // noBg：裏で送る係（Background Sync）が使えない端末（iPhone のつもり。画面から送る）
+    const c = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, reducedMotion: 'reduce', permissions: noBg ? ['camera'] : ['camera', 'background-sync'] });
     await c.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
     await c.addInitScript(() => {
       localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '5'); localStorage.setItem('kintoreTest.setupDone', '1');
       ['manager', 'leader', 'admin', 'member'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1'));
     });
+    if (noBg) await c.addInitScript(() => { try { if (window.ServiceWorkerRegistration) delete ServiceWorkerRegistration.prototype.sync; Object.defineProperty(ServiceWorkerRegistration.prototype, 'sync', { get: () => undefined }); } catch (e) { /* noop */ } });
     const p = await c.newPage();
     p.on('pageerror', (e) => errors.push(e.message));
     p.on('dialog', (d) => d.accept());
@@ -217,6 +218,79 @@ const shot = async (p, name) => { if (SHOT) { require('fs').mkdirSync(SHOT, { re
     await p.context().close();
   }
 
+  const ex = (b) => fetch(new URL('/exec', BASE), { method: 'POST', body: JSON.stringify(b) }).then((r) => r.json());
+  /** 管理者で操作履歴を読む（動画を送れなかった記録を確かめる） */
+  const logsOf = async () => {
+    const AD = (await ex({ op: 'state' })).people.find((x) => x.name === '管理 太郎').id;
+    const at = (await ex({ op: 'login', memberId: AD, pin: 'test-admin-1' })).token;
+    return ((await ex({ op: 'logs', token: at, limit: 200 })).logs || []);
+  };
+  const myClips = async (p) => {
+    const tok = await p.evaluate(() => JSON.parse(localStorage.getItem('kintoreTest.token')));
+    const me = (await ex({ op: 'state', token: tok })).me.id;
+    return ((await ex({ op: 'clips', nothumb: true, token: tok })).clips || []).filter((c) => c.m === me);
+  };
+  {
+    console.log('■ 返事が来ないまま止まったとき（Google 側の「失敗・0秒」）：裏で送る係（Android）は見切って送り直す（2.31.5）');
+    const { p } = await mk();
+    await register(p, '長谷川 湊', 'hase-pin-1');
+    await p.click('form[data-form="register"] button[type="submit"]'); await p.waitForSelector('.board', { timeout: 25000 }); await skipSetup(p);
+    await p.evaluate(() => localStorage.setItem('kintoreTest.clipTryScale', '0.3')); // 待ち時間を短く（①は 3.6秒→4.5秒→6秒）
+    await hook(p, '/__stall?n=1&op=clipStart'); await opsOf();
+    await shootAndSend(p);
+    await p.waitForFunction(() => /送り終わりました|届きました/.test((document.getElementById('cam-meter') || {}).textContent || '') || !document.querySelector('.cam'), null, { timeout: 40000 }).catch(() => {});
+    const mt = await p.locator('#cam-meter').innerText().catch(() => '');
+    await p.waitForFunction(() => !localStorage.getItem('kintoreTest.clipQueue'), null, { timeout: 30000 }).catch(() => {});
+    await p.waitForTimeout(1500);
+    const ops = (await opsOf()).filter((o) => /^clip(Start|Upload)/.test(o)).map((o) => o.replace(/@\d+/, ''));
+    const my = await myClips(p);
+    ok(ops[0] === 'clipStart~' && ops.filter((o) => o === 'clipStart').length >= 1 && !/電波|返事がなく/.test(mt), '①が止まっても、見切ってすぐ送り直す（' + ops.join(' ') + '）・「電波が弱くて」と出ない');
+    ok(my.length === 1 && my[0].nv === 0, '送り直しで動画は1本だけ届く（' + my.length + '本）');
+    await p.context().close();
+  }
+  {
+    console.log('■ 返事が来ないまま止まったとき：画面から送る端末（iPhone）・止まり続けたら「返事がなく」と出して、記録に残す（2.31.5）');
+    const { p } = await mk(true);
+    await register(p, '村上 樹', 'mura-pin-1');
+    await p.click('form[data-form="register"] button[type="submit"]'); await p.waitForSelector('.board', { timeout: 25000 }); await skipSetup(p);
+    await p.evaluate(() => localStorage.setItem('kintoreTest.clipTryScale', '0.3'));
+    await hook(p, '/__stall?n=3&op=clipStart'); await opsOf();
+    await shootAndSend(p);
+    await p.waitForSelector('[data-act="cam-meter-close"]', { timeout: 40000 }).catch(() => {});
+    const mt = await p.locator('#cam-meter').innerText().catch(() => '');
+    ok(/サーバーから返事がなく、まだ送れていません/.test(mt) && /少しあとで自動で送ります/.test(mt) && !/電波/.test(mt), '止まり続けたら「サーバーから返事がなく、まだ送れていません」（電波のせいにしない）：' + mt.replace(/\s+/g, ' ').slice(0, 60));
+    const ops1 = (await opsOf()).filter((o) => /^clip(Start|Upload)/.test(o)).map((o) => o.replace(/@\d+/, ''));
+    ok(ops1.join(' ') === 'clipStart~ clipStart~ clipStart~', '①を3回送って3回とも止まった（' + ops1.join(' ') + '）');
+    await p.waitForTimeout(2500);
+    const lg = (await logsOf()).filter((l) => /動画を送れなかった/.test(l.detail || ''));
+    ok(lg.length >= 1 && /①（実施した）・返事が来ない（timeout・3回・\d+秒・表示中/.test(lg[0].detail) && /あとで自動で送る/.test(lg[0].detail) && !/裏で送る係/.test(lg[0].detail) && lg[0].name === '村上 樹', '操作履歴に「動画を送れなかった：①・返事が来ない（3回・何秒）・あとで自動で送る」と、だれかが残る：' + (lg[0] ? lg[0].detail.slice(0, 90) : 'なし'));
+    await p.click('[data-act="cam-meter-close"]').catch(() => {});
+    await p.waitForSelector('.cam', { state: 'detached', timeout: 10000 }).catch(() => {});
+    if (await p.locator('.banner [data-act="clip-retry"]').count()) await p.click('.banner [data-act="clip-retry"]');
+    await p.waitForFunction(() => !localStorage.getItem('kintoreTest.clipQueue'), null, { timeout: 40000 }).catch(() => {});
+    await p.waitForTimeout(1500);
+    const my = await myClips(p);
+    ok(!(await p.evaluate(() => localStorage.getItem('kintoreTest.clipQueue'))) && my.length === 1 && my[0].nv === 0, '止まりが直ると送れて、動画は1本だけ（' + my.length + '本）');
+    await p.context().close();
+  }
+  {
+    console.log('■ 返事が来ないまま止まったとき：サーバーは受け取っていた（処理してから黙った）。動画は二重にならない（2.31.5）');
+    const { p } = await mk(true);
+    await register(p, '近藤 蒼', 'kondo-pin-1');
+    await p.click('form[data-form="register"] button[type="submit"]'); await p.waitForSelector('.board', { timeout: 25000 }); await skipSetup(p);
+    await p.evaluate(() => localStorage.setItem('kintoreTest.clipTryScale', '0.3'));
+    await hook(p, '/__stall?n=1&op=clipStart&done=1'); await opsOf();
+    await shootAndSend(p);
+    await p.waitForFunction(() => /送り終わりました|届きました/.test((document.getElementById('cam-meter') || {}).textContent || '') || !document.querySelector('.cam'), null, { timeout: 40000 }).catch(() => {});
+    await p.waitForFunction(() => !localStorage.getItem('kintoreTest.clipQueue'), null, { timeout: 30000 }).catch(() => {});
+    await p.waitForTimeout(1500);
+    const tok = await p.evaluate(() => JSON.parse(localStorage.getItem('kintoreTest.token')));
+    const s2 = await ex({ op: 'state', token: tok });
+    const my = await myClips(p);
+    ok(my.length === 1 && my[0].nv === 0 && (s2.records || []).filter((r) => r[0] === s2.me.id && r[1] === s2.today && +r[2] === 1).length === 1, '1回目が届いていても、送り直しで動画は1本・「実施した」も1つだけ（' + my.length + '本）');
+    await p.context().close();
+  }
+
   {
     console.log('■ 同時に送る本数・混んでいたときのやり直し（F-007）・動画の先読み（F-022）');
     const { p } = await mk();
@@ -274,7 +348,6 @@ const shot = async (p, name) => { if (SHOT) { require('fs').mkdirSync(SHOT, { re
     await p.click('form[data-form="feedback"] button[type="submit"]');
     await p.waitForFunction(() => [...document.querySelectorAll('.toast')].some((t) => /送りました/.test(t.textContent)), null, { timeout: 25000 }).catch(() => {});
     ok((await toasts(p)).some((t) => /送りました/.test(t)) && !/正しい返事がありませんでした/.test(await p.locator('#sheet-root').innerText().catch(() => '')), '送ったあとで HTML が返っても、同じ印のまま自動でやり直して「送りました」（エラーを見せない。2.28.1：対策③）');
-    const ex = (b) => fetch(new URL('/exec', BASE), { method: 'POST', body: JSON.stringify(b) }).then((r) => r.json());
     const AD = (await ex({ op: 'state' })).people.find((x) => x.name === '管理 太郎').id;
     const at = (await ex({ op: 'login', memberId: AD, pin: 'test-admin-1' })).token;
     const n = (await ex({ op: 'feedbackList', token: at })).feedback.filter((f) => f.text === 'A-012 の画面のテスト').length;

@@ -122,7 +122,7 @@ seed();
 if (process.env.SETLOG) { gas.run('withReq', (f) => f.setupTestEnv()); console.log('setlog（テスト環境）で動かします'); }
 
 const TYPES = { '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.webp': 'image/webp', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.mp4': 'video/mp4', '.jpg': 'image/jpeg', '.json': 'application/json; charset=utf-8' };
-let OPDELAY = {}, OPFAIL = {}, FAKEVER = '', OPHTML = null; const OPLOG = [];
+let OPDELAY = {}, OPFAIL = {}, FAKEVER = '', OPHTML = null, OPSTALL = null; const OPLOG = [];
 // 同時に受けている /exec の数（F-007：1台から同時に送る本数を確かめる）。/__inflight で最大値を返して数え直す
 const INF = { n: 0, max: 0, ops: [] };
 // 本物の Apps Script がエラーのときに返す HTML の画面（同時に動ける数の上限・時間切れなど。JSON ではない）（F-003）
@@ -177,6 +177,11 @@ http.createServer((req, res) => {
     OPDELAY = {}; new URL(req.url, 'http://x').searchParams.forEach((v, k) => { OPDELAY[k] = +v; });
     res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: true, delay: OPDELAY })); return;
   }
+  if (url.startsWith('/__stall')) { // テスト用：次の n 本の op に返事をしない（Google 側で通信が止まる「失敗・0秒」のまね。2.31.5）。done=1 なら処理はしてから黙る
+    const q = new URL(req.url, 'http://x').searchParams;
+    OPSTALL = +q.get('n') > 0 ? { n: +q.get('n'), op: q.get('op') || '', done: q.get('done') === '1' } : null;
+    res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: true, stall: OPSTALL })); return;
+  }
   if (url === '/exec') {
     if (req.method !== 'POST') { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: true })); return; }
     let body = '';
@@ -185,6 +190,11 @@ http.createServer((req, res) => {
     req.on('data', (c) => { body += c; });
     req.on('end', () => {
       let op = ''; try { op = JSON.parse(body).op || ''; } catch (e) { /* noop */ }
+      if (OPSTALL && OPSTALL.n > 0 && (!OPSTALL.op || OPSTALL.op === op)) { // 返事をしない（画面が待ちきれずに打ち切るまで、つないだまま）
+        OPSTALL.n--; OPLOG.push(op + '~@' + (Date.now() % 100000));
+        if (OPSTALL.done) { try { gas.run('doPost', { postData: { contents: body } }); } catch (e) { /* noop */ } }
+        return;
+      }
       if (INF.n > INF.max) { INF.max = INF.n; INF.ops = [op]; } else if (INF.n === INF.max) INF.ops.push(op);
       const d = OPDELAY[op] != null ? OPDELAY[op] : OPDELAY.all != null ? OPDELAY.all : +(process.env.DELAY || 120);
       // 本物のエラー画面（HTML）で返す（F-003）。done でなければ処理はしない（同時に動ける数の上限などで、doPost まで来なかったとき）

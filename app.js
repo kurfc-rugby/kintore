@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.31.4';
+  const VERSION = '2.31.5-t1';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -486,6 +486,14 @@
   // 書く操作は読むより時間がかかる（登録は6〜8秒、ほかの人の保存を待つこともある）ので長めに待つ。
   // 1回目がサーバーでまだ動いているときは「処理中」と返るので、少し待って聞き直す（終わっていれば1回目の結果が返る）
   const W_TRY_MS = [15000, 15000, 20000];
+  // 動画を送る通信（2.31.5）：Google 側で、受け取った通信が動かないまま返事が来ないことがある（本番の実行数に「失敗・0秒」。
+  // 同時に動いている数が0〜1本の空いている時間にも起きていた：2026-12-13 調査）。前は①を30秒・動画を60秒待ってから「送れなかった」にしていた。
+  // 止まったら早めに送り直す（同じ動画は二重にならない：サーバーが撮った時刻で見分ける）。ふつうは①が1〜3秒、動画が3〜8秒で返る
+  // 下書き（clipDraft）は送り直さない：届かなくても「送る」のあとで動画を送るので困らない。20秒で見切って、「送る」を待たせない
+  const CLIP_TRY = { clipStart: [12000, 15000, 20000], clipUpload: [25000, 30000, 45000] };
+  /** 開発用サーバーのテストだけ：待ち時間を短くする（localStorage の clipTryScale。本物のサーバーでは使わない） */
+  const clipTryScale = () => (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && +store.get('clipTryScale', 0)) || 1;
+  const clipTries = (op) => CLIP_TRY[op].map((ms) => Math.round(ms * clipTryScale()));
   // ---------- アプリが裏に回ったら、途中の通信を残さない（2.28.1：スクリーンタイムが何時間も数えられる件） ----------
   // iPhone はアプリを裏で止める。途中の通信が残ったまま止まると、その間ずっと「使っている」と数えられることがある
   // （通知で一瞬起こされたときに始めた読み込みが、次に起こされるまで何時間も残っていた：2026-12-03 調査）。
@@ -527,7 +535,11 @@
     }
     const free = await netTake(!!(opt && opt.bg) || !!BG_OPS[op]);
     const W = autoResend(op) && !TIMEOUT_RETRY[op];
-    const tries = TIMEOUT_RETRY[op] ? TRY_MS : W ? W_TRY_MS : null;
+    const C = !!CLIP_TRY[op]; // 動画を送る通信（2.31.5）
+    const tries = TIMEOUT_RETRY[op] ? TRY_MS : C ? clipTries(op) : W ? W_TRY_MS : null;
+    const kind = W ? '書く操作・' : C ? '動画・' : '';
+    /** あきらめるときのエラーに、かかった時間と送った回数をつける（動画を送れなかったときの記録に使う：2.31.5） */
+    const giveUp = (e) => { if (e && typeof e === 'object') { e.ms = Date.now() - t0; e.n = timedOut + netErr + 1; } return e; };
     let timedOut = 0, netErr = 0;
     const t0 = Date.now();
     try {
@@ -535,7 +547,7 @@
         try {
           const r = await apiOnce(op, payload, tries ? tries[timedOut] : 0);
           if (ridKey) RIDS.delete(ridKey);
-          if (timedOut || netErr) reportNet(op, (W ? '書く操作・' : '') + 'やり直しで' + (W ? 'できた' : '読めた'), Date.now() - t0);
+          if (timedOut || netErr) reportNet(op, kind + 'やり直しで' + (W || C ? 'できた' : '読めた'), Date.now() - t0);
           return r;
         } catch (e) {
           // 裏に回って打ち切った：表示に戻るまで待って送り直す（数えない）。送り直して二重になる操作は、ここでエラーにする
@@ -545,12 +557,12 @@
           }
           if (ridKey && !(e && (e.code === 'network' || e.code === 'timeout' || e.busy))) RIDS.delete(ridKey);
           if (e && e.code === 'timeout' && tries && timedOut < tries.length - 1) { timedOut++; k--; continue; } // すぐに送り直す（待たない）
-          if (e && e.code === 'timeout' && timedOut) reportNet(op, (W ? '書く操作・' : '') + 'やり直してもだめだった', Date.now() - t0);
-          // 書く操作：電波が一瞬切れた（届かなかった）ときは、1.5秒待って1回だけ送り直す（印があるので二重にならない）
-          if (W && e && e.code === 'network' && !e.busy && !netErr) { netErr++; k--; await new Promise((ok) => setTimeout(ok, 1500)); continue; }
+          if (e && e.code === 'timeout' && timedOut && !C) reportNet(op, kind + 'やり直してもだめだった', Date.now() - t0); // 動画は送る側（40-clips.js）がくわしく残す
+          // 書く操作・動画：電波が一瞬切れた（届かなかった）ときは、1.5秒待って1回だけ送り直す（印があるので二重にならない）
+          if ((W || C) && e && e.code === 'network' && !e.busy && !netErr) { netErr++; k--; await new Promise((ok) => setTimeout(ok, 1500)); continue; }
           // 1回目がまだサーバーで動いている（印の「処理中」）ときは長めに待つ。混雑・エラー画面はこれまでと同じ回数だけ
           const waits = W && e && /前に押した分/.test(e.message || '') ? W_BUSY_WAIT : RETRY_WAIT;
-          if (!(e && e.busy) || !(RETRY_OK[op] || W) || k >= waits.length) throw e;
+          if (!(e && e.busy) || !(RETRY_OK[op] || W) || k >= waits.length) throw giveUp(e);
           await new Promise((ok) => setTimeout(ok, waits[k] + Math.random() * 1500)); // みんなが同じ時刻にやり直さないよう、少しずらす
         }
       }
@@ -563,7 +575,7 @@
     S.after = null;
     if (AFTER_OPS[op] && S.data && S.data.range && S.data.today === todaySrv()) body.after = { from: S.data.range.from, to: S.data.range.to };
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
-    const timer = ctl ? setTimeout(() => ctl.abort(), waitMs || (op === 'clipUpload' || op === 'clipVideo' ? 60000 : READ_OPS[op] || op === 'ping' ? 15000 : 30000)) : 0;
+    const timer = ctl ? setTimeout(() => ctl.abort(), waitMs || (op === 'clipUpload' || op === 'clipVideo' ? 60000 : op === 'clipDraft' ? 20000 : READ_OPS[op] || op === 'ping' ? 15000 : 30000)) : 0;
     const fl = ctl && !KEEP_IN_BG[op] ? { ctl: ctl, hidden: false } : null;
     if (fl) INFLIGHT.add(fl);
     let res, j;
@@ -591,10 +603,11 @@
   }
 
   // ---------- 画面のエラーを自動で記録（1回の起動で5件まで。通信のエラーなど、想定しているものは送らない） ----------
-  let errSent = 0;
-  function reportError(message, src, line) {
-    if (errSent >= 5 || !message) return;
-    errSent++;
+  let errSent = 0, clipErrSent = 0;
+  /** clip：動画を送れなかった記録（2.31.5）。画面のエラーとは別に、1回の起動で5件まで */
+  function reportError(message, src, line, clip) {
+    if (!message) return;
+    if (clip) { if (clipErrSent >= 5) return; clipErrSent++; } else { if (errSent >= 5) return; errSent++; }
     try {
       const body = { op: 'clientError', device: DEVICE, message: String(message).slice(0, 300), src: String(src || '').slice(0, 200), line: line || 0,
         page: (location.hash || '#home').split('/')[0], version: VERSION, ua: deviceName() };
@@ -5969,7 +5982,7 @@
     let item, stored = false;
     try {
       // token・device も入れておく（Service Worker が画面なしで送るときに使う）
-      item = { at: CAM.at, mime: CAM.mime, buf: await CAM.blob.arrayBuffer(), thumb: CAM.thumb, code: CAM.code || S.data.clipCode, token: S.token || '', device: DEVICE, drafting: !!S.drafts[CAM.at], draftRes: S.draftRes[CAM.at] || '' };
+      item = { at: CAM.at, mime: CAM.mime, buf: await CAM.blob.arrayBuffer(), thumb: CAM.thumb, code: CAM.code || S.data.clipCode, token: S.token || '', device: DEVICE, drafting: !!S.drafts[CAM.at], draftRes: S.draftRes[CAM.at] || '', tryScale: clipTryScale() };
       stored = await CLIPQ.put(item);
       qSet(qList().filter((x) => x.at !== item.at).concat([{ at: item.at }]).slice(-3));
     } finally { CAM.sending = false; }
@@ -6019,9 +6032,10 @@
     const set = (id, v) => { const el = $('#' + id); if (el) el.textContent = v; };
     if (t.dropped || t.queued) {
       M.end = true; clearInterval(CAM.meterTimer);
-      set('cam-meter-lab', t.dropped ? 'この動画は送れませんでした' : t.busy ? 'サーバーが混み合っています' : '電波が弱くて、まだ送れていません');
+      const w = CLIP_WHY[t.why || (t.busy ? 'busy' : 'network')] || CLIP_WHY.other;
+      set('cam-meter-lab', t.dropped ? 'この動画は送れませんでした' : w[0]);
       set('cam-meter-left', '');
-      set('cam-meter-note', t.dropped ? 'この日の「実施した」は元に戻しました。' : t.busy ? '少しあとで自動で送ります。' : 'つながったら自動で送ります。');
+      set('cam-meter-note', t.dropped ? 'この日の「実施した」は元に戻しました。' : w[1]);
       const btn = box.querySelector('.cam-meter-btn');
       if (btn) btn.remove();
       box.insertAdjacentHTML('beforeend', '<button class="btn cam-meter-btn" data-act="cam-meter-close">閉じる</button>');
@@ -6186,13 +6200,33 @@
       if (d.clip === 'started') { tlMark(d.at, 'started'); clipSentUI({ at: d.at, thumb: d.thumb }, d.r || {}, 'start'); render(); return; }
       if (d.clip === 'sent') { tlMark(d.at, 'done'); if (d.tm) saveTimes(d.tm); clipSentUI({ at: d.at, thumb: d.thumb }, d.r || {}, 'video'); }
       else if (d.clip === 'dropped') { tlMark(d.at, 'dropped'); toast(d.message || 'この動画は送れませんでした', 'err'); unmarkLocal(d.at); }
-      else if (d.clip === 'wait') { tlMark(d.at, 'queued'); S.tl[d.at].busy = !!d.busy; qSet(qList().concat(qList().some((x) => x.at === d.at) ? [] : [{ at: d.at }])); }
+      else if (d.clip === 'wait') { tlMark(d.at, 'queued'); S.tl[d.at].busy = !!d.busy; S.tl[d.at].why = d.why || (d.busy ? 'busy' : 'network'); qSet(qList().concat(qList().some((x) => x.at === d.at) ? [] : [{ at: d.at }])); }
       S.clipSending = false;
       render();
     });
   }
+  /** 動画を送れなかったわけ（2.31.5）。前は電波のせいと決めつけていた（Google 側で止まったときも「電波が弱くて」と出ていた）
+   *  network＝つながらない／timeout＝返事が来ない（Google 側で止まる）／busy＝混み合い／auth＝ログインが切れた */
+  const CLIP_WHY = {
+    // [カメラの画面の見出し, その下の説明, 画面の下に出す知らせ]
+    network: ['電波が弱くて、まだ送れていません', 'つながったら自動で送ります。', '電波が弱くて送れませんでした。つながったら自動で送ります'],
+    timeout: ['サーバーから返事がなく、まだ送れていません', '少しあとで自動で送ります。', 'サーバーから返事がなく、送れませんでした。少しあとで自動で送ります'],
+    busy: ['サーバーが混み合っています', '少しあとで自動で送ります。', 'サーバーが混み合っています。少しあとで自動で送ります'],
+    auth: ['ログインが切れていて、まだ送れていません', 'ログインし直すと送ります。', 'ログインが切れていて送れませんでした。ログインし直すと送ります'],
+    other: ['まだ送れていません', '少しあとで自動で送ります。', '動画を送れませんでした。少しあとで自動で送ります']
+  };
+  const clipWhy = (e) => (!navigator.onLine ? 'network' : e && e.busy ? 'busy' : e && e.code === 'auth' ? 'auth' : e && (e.code === 'timeout' || e.code === 'network') ? e.code : 'other');
+  /** 動画を送れなかったことを操作履歴に残す（2.31.5）。だれが・いつ・どの段階で・どう失敗したかを、あとで調べられるように */
+  function reportClip(item, stage, e, why, dropped) {
+    const W = { network: 'つながらない', timeout: '返事が来ない', busy: '混み合い', auth: 'ログインが切れた', other: 'エラー' };
+    const net = navigator.connection && navigator.connection.effectiveType ? '・' + navigator.connection.effectiveType : '';
+    reportError('動画を送れなかった：' + stage + '・' + W[why] + '（' + String((e && e.code) || '?').slice(0, 20) + (e && e.n ? '・' + e.n + '回' : '') +
+      (e && e.ms ? '・' + Math.round(e.ms / 1000) + '秒' : '') + '・' + (document.visibilityState === 'visible' ? '表示中' : '裏') + net + '）' +
+      (dropped ? '・送れない動画として外した：' + String((e && e.message) || '').slice(0, 60) : '・あとで自動で送る') + '・撮影 ' + String(item.at || '').slice(5, 16), 'clip', 0, true);
+  }
   /** 1本送る。結果：sent / queued（電波が悪い・ログインが切れた → あとで送り直す）/ dropped（送れない動画） */
   async function sendClip(item) {
+    let stage = '①（実施した）';
     try {
       // 1. 小さいデータだけ先に送る → すぐ「実施した」
       let one = false; // サーバーが古くて先に送れないときは、動画といっしょに1回で送る
@@ -6229,6 +6263,7 @@
         }
       }
       // 2. 動画を送る
+      stage = '動画';
       const s1 = Date.now();
       const data = await blobToB64(new Blob([item.buf], { type: item.mime }));
       TM.prep = Date.now() - s1;
@@ -6240,8 +6275,11 @@
       clipSentUI(item, r, one ? 'start' : 'video');
       return 'sent';
     } catch (e) {
-      if (/^(bad_|too_|not_|forbidden)/.test(String(e.code || ''))) { tlMark(item.at, 'dropped'); toast(e.message, 'err'); unmarkLocal(item.at); return 'dropped'; }
-      (S.tl[item.at] || (S.tl[item.at] = {})).busy = !!(e && e.busy); // 電波ではなく、サーバーの混み合い（やり直してもだめだった）
+      const why = clipWhy(e);
+      if (/^(bad_|too_|not_|forbidden)/.test(String(e.code || ''))) { reportClip(item, stage, e, why, true); tlMark(item.at, 'dropped'); toast(e.message, 'err'); unmarkLocal(item.at); return 'dropped'; }
+      const t = S.tl[item.at] || (S.tl[item.at] = {});
+      t.busy = why === 'busy'; t.why = why; // 画面の言い方を、わけに合わせる（2.31.5）
+      reportClip(item, stage, e, why, false);
       return 'queued';
     }
   }
@@ -6252,13 +6290,13 @@
     if (!qList().length) return;
     if (!navigator.onLine) { if (byHand) toast('電波がありません。つながったら自動で送ります', 'err'); return; }
     clipRetrying = true; S.clipSending = true; render();
-    let left = false, leftBusy = false;
+    let left = false, leftWhy = '';
     try {
       await clipLock(async () => {
         let fresh = false;
         for (const q of qList()) {
           let item;
-          try { item = await CLIPQ.get(q.at); } catch (e) { left = true; tlMark(q.at, 'queued'); break; } // 端末から読めない：消さずに、あとでもう一度
+          try { item = await CLIPQ.get(q.at); } catch (e) { left = true; leftWhy = 'other'; tlMark(q.at, 'queued'); break; } // 端末から読めない：消さずに、あとでもう一度
           let r = item ? await sendClip(item) : 'gone';
           if (r === 'gone') {
             // 端末にもう無い：ふつうは裏の係（Service Worker）が送り終えた。サーバーの一覧で確かめてから「送れた」にする（F-001）
@@ -6266,13 +6304,13 @@
             if (clipOnServer(q.at) || !navigator.onLine) tlMark(q.at, 'done'); // 電波が無くて確かめられないときは、前と同じく送れたと見る
             else { r = 'dropped'; tlMark(q.at, 'dropped'); unmarkLocal(q.at); toast('送る前の動画が端末から消えていて、送れませんでした。撮り直してください', 'err'); }
           }
-          if (r === 'queued') { left = true; leftBusy = !!(S.tl[q.at] && S.tl[q.at].busy); tlMark(q.at, 'queued'); break; }
+          if (r === 'queued') { left = true; leftWhy = (S.tl[q.at] && S.tl[q.at].why) || 'network'; tlMark(q.at, 'queued'); break; }
           await CLIPQ.del(q.at);
           qSet(qList().filter((x) => x.at !== q.at));
         }
       });
     } finally { clipRetrying = false; S.clipSending = false; render(); }
-    if (left && !CAM.meter) toast(leftBusy ? 'サーバーが混み合っています。少しあとで自動で送ります' : '電波が弱くて送れませんでした。つながったら自動で送ります', 'err');
+    if (left && !CAM.meter) toast((CLIP_WHY[leftWhy] || CLIP_WHY.other)[2], 'err');
     // 送れなかった動画は、電波があれば少しあとで自動で送り直す（サーバーが混んでいたときも）（F-007）。30秒・1分・…と間をあけて6回まで
     if (left && navigator.onLine && clipAgainN < 6) { clearTimeout(clipAgainT); clipAgainT = setTimeout(() => { clipAgainN++; retryClips(); }, 30000 * (clipAgainN + 1)); }
     if (!left) clipAgainN = 0;
