@@ -328,7 +328,7 @@ async function guideOverflow(pg) {
     await p.waitForTimeout(1000);
     await p.click('[data-act="cam-shoot"]'); await p.waitForSelector('[data-act="cam-send"]', { timeout: 8000 });
     await p.route('**/exec', (r) => r.abort('internetdisconnected'));
-    await p.click('[data-act="cam-send"]'); await p.waitForTimeout(1500);
+    await p.click('[data-act="cam-send"]'); await p.waitForSelector('[data-act="cam-meter-close"]', { timeout: 10000 }).catch(() => {}); // 2.31.5：電波が一瞬切れたときは1.5秒待って1回だけ送り直す
     ok(/電波が弱くて/.test(await p.locator('#cam-meter').innerText().catch(() => '')) && await p.locator('[data-act="cam-meter-close"]').count() === 1, '送れないときは、メーターに「電波が弱くて、まだ送れていません」と「閉じる」');
     await p.click('[data-act="cam-meter-close"]'); await p.waitForSelector('.cam', { state: 'detached', timeout: 3000 });
     ok(await p.evaluate(() => JSON.parse(localStorage.getItem('kintoreTest.clipQueue') || '[]').length) === 1, '送れなかった動画は端末に残る');

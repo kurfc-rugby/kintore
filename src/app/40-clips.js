@@ -561,7 +561,7 @@
     let item, stored = false;
     try {
       // token・device も入れておく（Service Worker が画面なしで送るときに使う）
-      item = { at: CAM.at, mime: CAM.mime, buf: await CAM.blob.arrayBuffer(), thumb: CAM.thumb, code: CAM.code || S.data.clipCode, token: S.token || '', device: DEVICE, drafting: !!S.drafts[CAM.at], draftRes: S.draftRes[CAM.at] || '' };
+      item = { at: CAM.at, mime: CAM.mime, buf: await CAM.blob.arrayBuffer(), thumb: CAM.thumb, code: CAM.code || S.data.clipCode, token: S.token || '', device: DEVICE, drafting: !!S.drafts[CAM.at], draftRes: S.draftRes[CAM.at] || '', tryScale: clipTryScale() };
       stored = await CLIPQ.put(item);
       qSet(qList().filter((x) => x.at !== item.at).concat([{ at: item.at }]).slice(-3));
     } finally { CAM.sending = false; }
@@ -611,9 +611,10 @@
     const set = (id, v) => { const el = $('#' + id); if (el) el.textContent = v; };
     if (t.dropped || t.queued) {
       M.end = true; clearInterval(CAM.meterTimer);
-      set('cam-meter-lab', t.dropped ? 'この動画は送れませんでした' : t.busy ? 'サーバーが混み合っています' : '電波が弱くて、まだ送れていません');
+      const w = CLIP_WHY[t.why || (t.busy ? 'busy' : 'network')] || CLIP_WHY.other;
+      set('cam-meter-lab', t.dropped ? 'この動画は送れませんでした' : w[0]);
       set('cam-meter-left', '');
-      set('cam-meter-note', t.dropped ? 'この日の「実施した」は元に戻しました。' : t.busy ? '少しあとで自動で送ります。' : 'つながったら自動で送ります。');
+      set('cam-meter-note', t.dropped ? 'この日の「実施した」は元に戻しました。' : w[1]);
       const btn = box.querySelector('.cam-meter-btn');
       if (btn) btn.remove();
       box.insertAdjacentHTML('beforeend', '<button class="btn cam-meter-btn" data-act="cam-meter-close">閉じる</button>');
@@ -778,13 +779,33 @@
       if (d.clip === 'started') { tlMark(d.at, 'started'); clipSentUI({ at: d.at, thumb: d.thumb }, d.r || {}, 'start'); render(); return; }
       if (d.clip === 'sent') { tlMark(d.at, 'done'); if (d.tm) saveTimes(d.tm); clipSentUI({ at: d.at, thumb: d.thumb }, d.r || {}, 'video'); }
       else if (d.clip === 'dropped') { tlMark(d.at, 'dropped'); toast(d.message || 'この動画は送れませんでした', 'err'); unmarkLocal(d.at); }
-      else if (d.clip === 'wait') { tlMark(d.at, 'queued'); S.tl[d.at].busy = !!d.busy; qSet(qList().concat(qList().some((x) => x.at === d.at) ? [] : [{ at: d.at }])); }
+      else if (d.clip === 'wait') { tlMark(d.at, 'queued'); S.tl[d.at].busy = !!d.busy; S.tl[d.at].why = d.why || (d.busy ? 'busy' : 'network'); qSet(qList().concat(qList().some((x) => x.at === d.at) ? [] : [{ at: d.at }])); }
       S.clipSending = false;
       render();
     });
   }
+  /** 動画を送れなかったわけ（2.31.5）。前は電波のせいと決めつけていた（Google 側で止まったときも「電波が弱くて」と出ていた）
+   *  network＝つながらない／timeout＝返事が来ない（Google 側で止まる）／busy＝混み合い／auth＝ログインが切れた */
+  const CLIP_WHY = {
+    // [カメラの画面の見出し, その下の説明, 画面の下に出す知らせ]
+    network: ['電波が弱くて、まだ送れていません', 'つながったら自動で送ります。', '電波が弱くて送れませんでした。つながったら自動で送ります'],
+    timeout: ['サーバーから返事がなく、まだ送れていません', '少しあとで自動で送ります。', 'サーバーから返事がなく、送れませんでした。少しあとで自動で送ります'],
+    busy: ['サーバーが混み合っています', '少しあとで自動で送ります。', 'サーバーが混み合っています。少しあとで自動で送ります'],
+    auth: ['ログインが切れていて、まだ送れていません', 'ログインし直すと送ります。', 'ログインが切れていて送れませんでした。ログインし直すと送ります'],
+    other: ['まだ送れていません', '少しあとで自動で送ります。', '動画を送れませんでした。少しあとで自動で送ります']
+  };
+  const clipWhy = (e) => (!navigator.onLine ? 'network' : e && e.busy ? 'busy' : e && e.code === 'auth' ? 'auth' : e && (e.code === 'timeout' || e.code === 'network') ? e.code : 'other');
+  /** 動画を送れなかったことを操作履歴に残す（2.31.5）。だれが・いつ・どの段階で・どう失敗したかを、あとで調べられるように */
+  function reportClip(item, stage, e, why, dropped) {
+    const W = { network: 'つながらない', timeout: '返事が来ない', busy: '混み合い', auth: 'ログインが切れた', other: 'エラー' };
+    const net = navigator.connection && navigator.connection.effectiveType ? '・' + navigator.connection.effectiveType : '';
+    reportError('動画を送れなかった：' + stage + '・' + W[why] + '（' + String((e && e.code) || '?').slice(0, 20) + (e && e.n ? '・' + e.n + '回' : '') +
+      (e && e.ms ? '・' + Math.round(e.ms / 1000) + '秒' : '') + '・' + (document.visibilityState === 'visible' ? '表示中' : '裏') + net + '）' +
+      (dropped ? '・送れない動画として外した：' + String((e && e.message) || '').slice(0, 60) : '・あとで自動で送る') + '・撮影 ' + String(item.at || '').slice(5, 16), 'clip', 0, true);
+  }
   /** 1本送る。結果：sent / queued（電波が悪い・ログインが切れた → あとで送り直す）/ dropped（送れない動画） */
   async function sendClip(item) {
+    let stage = '①（実施した）';
     try {
       // 1. 小さいデータだけ先に送る → すぐ「実施した」
       let one = false; // サーバーが古くて先に送れないときは、動画といっしょに1回で送る
@@ -821,6 +842,7 @@
         }
       }
       // 2. 動画を送る
+      stage = '動画';
       const s1 = Date.now();
       const data = await blobToB64(new Blob([item.buf], { type: item.mime }));
       TM.prep = Date.now() - s1;
@@ -832,8 +854,11 @@
       clipSentUI(item, r, one ? 'start' : 'video');
       return 'sent';
     } catch (e) {
-      if (/^(bad_|too_|not_|forbidden)/.test(String(e.code || ''))) { tlMark(item.at, 'dropped'); toast(e.message, 'err'); unmarkLocal(item.at); return 'dropped'; }
-      (S.tl[item.at] || (S.tl[item.at] = {})).busy = !!(e && e.busy); // 電波ではなく、サーバーの混み合い（やり直してもだめだった）
+      const why = clipWhy(e);
+      if (/^(bad_|too_|not_|forbidden)/.test(String(e.code || ''))) { reportClip(item, stage, e, why, true); tlMark(item.at, 'dropped'); toast(e.message, 'err'); unmarkLocal(item.at); return 'dropped'; }
+      const t = S.tl[item.at] || (S.tl[item.at] = {});
+      t.busy = why === 'busy'; t.why = why; // 画面の言い方を、わけに合わせる（2.31.5）
+      reportClip(item, stage, e, why, false);
       return 'queued';
     }
   }
@@ -844,13 +869,13 @@
     if (!qList().length) return;
     if (!navigator.onLine) { if (byHand) toast('電波がありません。つながったら自動で送ります', 'err'); return; }
     clipRetrying = true; S.clipSending = true; render();
-    let left = false, leftBusy = false;
+    let left = false, leftWhy = '';
     try {
       await clipLock(async () => {
         let fresh = false;
         for (const q of qList()) {
           let item;
-          try { item = await CLIPQ.get(q.at); } catch (e) { left = true; tlMark(q.at, 'queued'); break; } // 端末から読めない：消さずに、あとでもう一度
+          try { item = await CLIPQ.get(q.at); } catch (e) { left = true; leftWhy = 'other'; tlMark(q.at, 'queued'); break; } // 端末から読めない：消さずに、あとでもう一度
           let r = item ? await sendClip(item) : 'gone';
           if (r === 'gone') {
             // 端末にもう無い：ふつうは裏の係（Service Worker）が送り終えた。サーバーの一覧で確かめてから「送れた」にする（F-001）
@@ -858,13 +883,13 @@
             if (clipOnServer(q.at) || !navigator.onLine) tlMark(q.at, 'done'); // 電波が無くて確かめられないときは、前と同じく送れたと見る
             else { r = 'dropped'; tlMark(q.at, 'dropped'); unmarkLocal(q.at); toast('送る前の動画が端末から消えていて、送れませんでした。撮り直してください', 'err'); }
           }
-          if (r === 'queued') { left = true; leftBusy = !!(S.tl[q.at] && S.tl[q.at].busy); tlMark(q.at, 'queued'); break; }
+          if (r === 'queued') { left = true; leftWhy = (S.tl[q.at] && S.tl[q.at].why) || 'network'; tlMark(q.at, 'queued'); break; }
           await CLIPQ.del(q.at);
           qSet(qList().filter((x) => x.at !== q.at));
         }
       });
     } finally { clipRetrying = false; S.clipSending = false; render(); }
-    if (left && !CAM.meter) toast(leftBusy ? 'サーバーが混み合っています。少しあとで自動で送ります' : '電波が弱くて送れませんでした。つながったら自動で送ります', 'err');
+    if (left && !CAM.meter) toast((CLIP_WHY[leftWhy] || CLIP_WHY.other)[2], 'err');
     // 送れなかった動画は、電波があれば少しあとで自動で送り直す（サーバーが混んでいたときも）（F-007）。30秒・1分・…と間をあけて6回まで
     if (left && navigator.onLine && clipAgainN < 6) { clearTimeout(clipAgainT); clipAgainT = setTimeout(() => { clipAgainN++; retryClips(); }, 30000 * (clipAgainN + 1)); }
     if (!left) clipAgainN = 0;
