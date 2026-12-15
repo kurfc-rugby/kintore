@@ -13,6 +13,21 @@ function eq(a, b, label) { const same = JSON.stringify(a) === JSON.stringify(b);
 function throws(fn, re, label) { try { fn(); ok(false, label + '（エラーにならなかった）'); } catch (e) { ok(re.test(e.message), label + (re.test(e.message) ? '' : '  → ' + e.message)); } }
 
 const gas = create();
+
+// シートの列を変えたのに、シートの形の版（SCHEMA_VERSION）を上げ忘れていないか（2.31.6-t1 で上げ忘れて、テスト環境が「列がありません」で止まった）。
+// 版を上げないと、すでにあるシートに新しい列が足されない（ensureSchema_ は版が新しいときだけ列を足す）
+{
+  const fs = require('fs'), crypto = require('crypto'), path = require('path');
+  const code = fs.readFileSync(path.join(__dirname, '..', 'gas', 'Code.gs'), 'utf8');
+  const blk = code.slice(code.indexOf('const DEF = {'), code.indexOf('const ENC = {'));
+  const cols = [...blk.matchAll(/\['([A-Za-z0-9_]+)', '([^']*)'\]/g)].map((m) => [m[1], m[2]]);
+  const h = crypto.createHash('sha256').update(JSON.stringify(cols)).digest('hex').slice(0, 16);
+  const v = (code.match(/const SCHEMA_VERSION = '(\d+)'/) || [])[1];
+  const lock = JSON.parse(fs.readFileSync(path.join(__dirname, 'schema-lock.json'), 'utf8'));
+  section('シートの形の版（SCHEMA_VERSION）');
+  ok(lock.cols === h ? lock.version === v : Number(v) > Number(lock.version), 'シートの列を変えたら SCHEMA_VERSION を上げている（今：版 ' + v + '・列 ' + h + '／記録：版 ' + lock.version + '・列 ' + lock.cols + '）');
+  ok(lock.cols === h && lock.version === v, 'dev/schema-lock.json が今の列と版に合っている（合っていなければ {"version":"' + v + '","cols":"' + h + '"} に書きかえる）');
+}
 gas.setToday('2026-11-13'); // 金曜日
 // シートのキャッシュの確かめ：state を読むたびに、キャッシュを使わずにもう一度読んで、同じになるかを見る
 const api0 = gas.api;
@@ -1484,13 +1499,20 @@ section('版のちがい（F-004・F-005・F-008）');
   ok(L.newerVersion('2.27.3-t12', '2.27.3-t11') && L.newerVersion('2.28.0', '2.27.9') && L.newerVersion('2.27.10', '2.27.9'), '版の比べ方：数字のかたまりを数として比べる（2.27.10 は 2.27.9 より新しい）');
   ok(!L.newerVersion('2.27.3', '2.27.3') && !L.newerVersion('2.27.2', '2.27.3') && !L.newerVersion('', '2.27.3'), '同じ版・古い版・空のときは「新しい」としない');
   const sv = gas.props.getProperty('SCHEMA');
-  ok(sv === '14', 'シートの形の版が記録されている');
+  ok(sv === '15', 'シートの形の版が記録されている');
   gas.props.setProperty('SCHEMA', '99'); gas.forget();
   api({ op: 'state' });
   ok(gas.props.getProperty('SCHEMA') === '99', 'シートの形の版が、このコードより新しいときは、作り直さない（古い版のコードに戻したとき：F-004）');
-  gas.props.setProperty('SCHEMA', '13'); gas.forget();
+  gas.props.setProperty('SCHEMA', '14'); gas.forget();
   api({ op: 'state' });
-  ok(gas.props.getProperty('SCHEMA') === '14', 'シートの形の版が古いときは、いまの版に直す');
+  ok(gas.props.getProperty('SCHEMA') === '15', 'シートの形の版が古いときは、いまの版に直す');
+  { // 2.31.6-t1 の不具合の再現：列を足したのに版が古いままのシート（「動画」に「審議の理由」が無い）でも、版を上げてあれば列が足されて読める
+    const d = gas.dump()['動画'], col = d[0].indexOf('審議の理由');
+    if (col >= 0) d.forEach((r) => r.splice(col, 1));
+    gas.props.setProperty('SCHEMA', '14'); gas.forget();
+    const r0 = api({ op: 'state', token: A });
+    ok(r0.ok !== false && !r0.error && gas.dump()['動画'][0].indexOf('審議の理由') >= 0, '前の版のシート（「審議の理由」の列が無い）でも、開くと列が足されて読める（2.31.6）：' + (r0.message || 'OK'));
+  }
   // 知らせの TTL は受け箱（6時間）に合わせる
   const t = api({ op: 'state', token: A }).today;
   gas.push.sent.length = 0;

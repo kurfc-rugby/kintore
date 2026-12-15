@@ -10,8 +10,8 @@
  * 最初にやること：スプレッドシートのメニュー「筋トレ管理」→「管理者を登録」
  * 詳しくは 04_ドキュメント/筋トレ管理アプリ_使い方と引き継ぎ.md
  */
-const APP_VERSION = '2.31.5';
-const SCHEMA_VERSION = '14'; // 13：トレーニング内容（やったメニュー）のシート。14：マックス測定のシート
+const APP_VERSION = '2.31.6';
+const SCHEMA_VERSION = '15'; // 13：トレーニング内容（やったメニュー）のシート。14：マックス測定のシート。15：動画の「審議の理由」の列（2.31.6）
 const TZ = 'Asia/Tokyo';
 const SESSION_DAYS = 90;
 const VIEW_SESSION_DAYS = 180;
@@ -100,13 +100,15 @@ const DEF = {
   clips: { name: '動画', cols: [
     ['id', '動画ID'], ['memberId', '部員ID'], ['date', '日付'], ['recordedAt', '撮影日時'], ['uploadedAt', '送信日時'], ['fileId', 'ファイルID'],
     ['mime', '形式'], ['size', '大きさ'], ['code', '今日の数字'], ['status', '状態'], ['flags', '気になる（部員ID）'],
-    ['canceledBy', '取り消した人ID'], ['canceledAt', '取り消し日時'], ['reason', '取り消しの理由'], ['checkedBy', '確認した人ID'], ['deletedAt', '削除日時']] },
+    ['canceledBy', '取り消した人ID'], ['canceledAt', '取り消し日時'], ['reason', '取り消しの理由'], ['checkedBy', '確認した人ID'], ['deletedAt', '削除日時'],
+    ['flagWhy', '審議の理由']] }, // 2.31.6：{部員ID: 理由}（JSON）。幹部にだけ見せる
   clipThumbs: { name: '動画のサムネイル', cols: [['id', '動画ID'], ['thumb', 'サムネイル（JPEG）']] },
   // 120日より前の動画の行（動画のファイルはもう消えている）。毎回読む「動画」のシートを小さく保つため、毎日の手入れでここへ移す
   clipsOld: { name: '動画（古い）', cols: [
     ['id', '動画ID'], ['memberId', '部員ID'], ['date', '日付'], ['recordedAt', '撮影日時'], ['uploadedAt', '送信日時'], ['fileId', 'ファイルID'],
     ['mime', '形式'], ['size', '大きさ'], ['code', '今日の数字'], ['status', '状態'], ['flags', '気になる（部員ID）'],
-    ['canceledBy', '取り消した人ID'], ['canceledAt', '取り消し日時'], ['reason', '取り消しの理由'], ['checkedBy', '確認した人ID'], ['deletedAt', '削除日時']] },
+    ['canceledBy', '取り消した人ID'], ['canceledAt', '取り消し日時'], ['reason', '取り消しの理由'], ['checkedBy', '確認した人ID'], ['deletedAt', '削除日時'],
+    ['flagWhy', '審議の理由']] }, // 2.31.6：{部員ID: 理由}（JSON）。幹部にだけ見せる
   // 免除の申し込み（全員ログイン版）：選手が自分で申し込み、主将・副主将（名簿の役割）か管理者が認める
   exemptReqs: { name: '免除の申し込み', cols: [
     ['id', 'ID'], ['memberId', '部員ID'], ['from', '開始日'], ['to', '終了日'], ['reason', '理由'], ['note', 'メモ'], ['status', '状態'],
@@ -4785,7 +4787,8 @@ function clipWire_(c, me) {
   const flags = clipFlags_(c);
   return { id: c.id, m: c.memberId, d: c.date, at: c.recordedAt, st: c.status, gone: !!c.deletedAt, nv: !c.fileId && !c.deletedAt && !pendGet_(c.memberId, c.recordedAt) ? 1 : 0,
     nf: staff && !(me && me.id === c.memberId) ? flags.length : undefined, /* 審議の数：本人（幹部でも）には見せない */
-    fb: staff && !(me && me.id === c.memberId) && flags.length ? flags.slice() : undefined, /* 審議を押した人（2.31.3）：幹部だけ。本人（幹部でも）には見せない */ mine: !!(me && flags.indexOf(me.id) >= 0), why: (staff || (me && me.id === c.memberId)) ? (c.reason || '') : '' };
+    fb: staff && !(me && me.id === c.memberId) && flags.length ? flags.slice() : undefined, /* 審議を押した人（2.31.3）：幹部だけ。本人（幹部でも）には見せない */
+    fw: staff && !(me && me.id === c.memberId) && flags.length ? clipFlagWhyOf_(c, flags) : undefined, /* 審議の理由（2.31.6）：幹部だけ。本人（幹部でも）には見せない */ mine: !!(me && flags.indexOf(me.id) >= 0), why: (staff || (me && me.id === c.memberId)) ? (c.reason || '') : '' };
 }
 /** 幹部の「確認」の一覧に入るか。審議だけの動画は、出した本人（主将など）の一覧には入れない（だれかが押したことが本人に伝わらないように） */
 // 幹部も、自分の動画は「問題なし」「確認して実施した」「取り消す」ができない。確認の一覧にも出さない（E-005：免除の申し込みと同じく、ほかの幹部が判断）
@@ -4798,6 +4801,8 @@ function clipInQueue_(c, me) {
   return c.status === 'ok' && !c.checkedBy && clipFlags_(c).length > 0 && !(me && me.id === c.memberId);
 }
 function clipFlags_(c) { try { const a = JSON.parse(c.flags || '[]'); return Array.isArray(a) ? a : []; } catch (x) { return []; } }
+/** 審議の理由（2.31.6）：{部員ID: 理由}。押した人が書いたときだけ入る（任意） */
+function clipFlagWhy_(c) { try { const o = JSON.parse(c.flagWhy || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (x) { return {}; } }
 /** state に足すもの：今日の数字、最近7日の動画（サムネイルなし）、幹部には確認が要る数。
  *  2.31.1：35日分 → 7日分（毎回読む量と端末にしまう量を減らす：F-002・ユーザーの決定）。それより前の日の一覧は、開いたときに clips で読む */
 const STATE_CLIP_DAYS = 7; // 今日を入れて7日（画面の STATE_CLIP_DAYS と同じ）
@@ -5466,6 +5471,7 @@ function opClipVideo_(ctx) {
 function opClipFlag_(ctx) {
   const me = requireRole_(ctx, ['admin', 'manager', 'leader', 'member']);
   const on = ctx.req.on !== false;
+  const why = on ? text_(ctx.req.reason, 80, '理由', false) : ''; // 2.31.6：審議の理由（任意）
   return withLock_(function () {
     const c = table_('clips').rows.filter(function (x) { return x.id === String(ctx.req.id || '') && shown_(x); })[0];
     if (!c) throw err_('not_found', 'その動画は見つかりません。');
@@ -5476,6 +5482,10 @@ function opClipFlag_(ctx) {
     const f = f0.filter(function (x) { return x !== me.id; });
     if (on) f.push(me.id);
     c.flags = JSON.stringify(f);
+    // 審議の理由（2.31.6）：押したときに書いた理由を入れる。外したら、その人の理由も消す。もう押してある人が送り直したときは、書いた理由で置きかえる（空なら前の理由のまま）
+    const w = clipFlagWhy_(c);
+    if (!on) delete w[me.id]; else if (why) w[me.id] = why;
+    c.flagWhy = Object.keys(w).length ? JSON.stringify(w) : '';
     // 「問題なし」（確認ずみ）の動画に、新しく審議がついた：確認ずみを外して確認の一覧に戻し、幹部がもう一度見る（A-002。
     // 同じ人が外してまた押しても戻る。それでよいと決めた）
     const reopen = added && c.status === 'ok' && !!c.checkedBy;
@@ -5483,10 +5493,16 @@ function opClipFlag_(ctx) {
     update_('clips', c);
     if (added && (f.length === 1 || reopen)) {
       const m = memberById_(c.memberId);
-      notifyStaffClip_(withEmoji_(pushEmoji_(m, '⚖️'), '審議の動画があります'), (m ? m.name : '') + ' さんの ' + md_(c.date) + ' の動画に「審議」がつきました（押した人：' + me.name + '）。動画を見て確認してください。', c.memberId);
+      notifyStaffClip_(withEmoji_(pushEmoji_(m, '⚖️'), '審議の動画があります'), (m ? m.name : '') + ' さんの ' + md_(c.date) + ' の動画に「審議」がつきました（押した人：' + me.name + (why ? '・理由：' + why : '') + '）。動画を見て確認してください。', c.memberId);
     }
     return { ok: true, clip: clipWire_(c, me) };
   });
+}
+/** いま審議を押している人の理由だけ（外した人の理由は出さない）。書いていない人は入れない */
+function clipFlagWhyOf_(c, flags) {
+  const w = clipFlagWhy_(c), out = {};
+  flags.forEach(function (id) { if (w[id]) out[id] = String(w[id]); });
+  return Object.keys(out).length ? out : undefined;
 }
 function notifyStaffClip_(title, body, exceptId) {
   try {

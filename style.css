@@ -2034,3 +2034,12 @@ html[data-theme="dark"] .mfig-c { filter: brightness(.85); }
 html[data-size="l"] .menu-tabs .seg-link, html[data-size="xl"] .menu-tabs .seg-link { border-left: 0; }
 /* 種目一覧の「すべての種目／部で登録した種目」 */
 .exl-club button small { margin-left: 4px; font-weight: 600; opacity: .8; }
+/* 審議の理由（2.31.6）：理由を書く欄と、幹部に見せる「だれが・なぜ」 */
+.clip-flag-form { margin-top: 12px; }
+div.clip-flag-by { text-align: left; }
+div.clip-flag-by > p { margin: 0 0 4px; text-align: center; }
+.clip-flag-why { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.clip-flag-why li { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; padding: 6px 10px; border-radius: 10px; background: var(--soft); }
+.clip-flag-why li b { font-weight: 700; flex: none; }
+.clip-flag-why li span { flex: 1 1 12em; min-width: 0; overflow-wrap: anywhere; text-wrap: pretty; }
+.clip-flag-why li span.none { color: var(--sub); font-size: 12px; }
