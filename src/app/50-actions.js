@@ -512,19 +512,17 @@
     'clip-flag': async (el) => {
       // 押したらすぐ画面に出す（サーバーには裏で送る。送れなかったら元に戻す）
       const c = findClip(el.dataset.id); if (!c || S.flagBusy) return;
-      const want = !c.mine;
-      clipUpdated({ id: c.id, mine: want });
-      el.classList.toggle('on', want); el.setAttribute('aria-pressed', String(want)); el.textContent = want ? '審議を取り消す' : '審議';
-      toast(want ? '審議にしました。幹部が動画を確認します' : '審議を取り消しました');
-      S.flagBusy = true;
-      try { const r = await api('clipFlag', { id: c.id, on: want }); clipUpdated(r.clip); }
-      catch (e) {
-        clipUpdated({ id: c.id, mine: !want });
-        toast('審議を送れませんでした：' + e.message, 'err');
-        if (e.code === 'canceled' || e.code === 'gone') { closeSheet(); S.clipCache = {}; await loadState(); render(); } // ほかの幹部が先に取り消した・消えた：一覧を読み直す（A-022）
-        else if ($('.sheet [data-act="clip-flag"]')) openClip(c.id);
-      } finally { S.flagBusy = false; }
+      // 2.31.6：まだ押していないときは、理由（任意）を書く欄を出す。「審議にする」で送る
+      const box = $('#clip-flag-form');
+      if (!c.mine && box) { // 外すとき（c.mine）は、今までどおりすぐ外す
+        if (!box.hidden) { box.hidden = true; return; }
+        box.hidden = false; box.scrollIntoView({ block: 'end', behavior: reduceMotion() ? 'auto' : 'smooth' });
+        const inp = box.querySelector('input[name="reason"]'); if (inp) setTimeout(() => inp.focus({ preventScroll: true }), 50);
+        return;
+      }
+      return flagSend(c, el, '');
     },
+    'clip-flag-close': () => { const b = $('#clip-flag-form'); if (b) b.hidden = true; },
     'clip-approve': async (el) => {
       await busy(el, async () => {
         try {
@@ -629,6 +627,13 @@
           await loadState(); render(); toast('登録しました。ようこそ、' + r.me.name + ' さん'); openSetup(afterLogin);
         } catch (e) { sheetErrorIn(f, e.message); }
       });
+    },
+    clipflag: async (f) => { // 2.31.6：審議の理由（任意）を書いて「審議にする」
+      const c = findClip(f.id.value); if (!c || S.flagBusy) return;
+      const el = $('.sheet [data-act="clip-flag"]');
+      const b = $('#clip-flag-form'); if (b) b.hidden = true;
+      const why = f.reason.value.trim(); f.reason.value = '';
+      return flagSend(c, el, why);
     },
     clipcancel: async (f, btn) => {
       await busy(btn, async () => {

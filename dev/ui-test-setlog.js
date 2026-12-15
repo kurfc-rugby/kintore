@@ -223,8 +223,21 @@ async function guideOverflow(pg) {
   ok(await b.p.locator('.sheet .stamps').count() === 1, '応援スタンプを押せる');
   await shot(b.p, '08-player');
   await b.p.click('[data-act="clip-flag"]'); await b.p.waitForTimeout(150);
-  ok(/審議を取り消す/.test(await b.p.locator('.sheet').innerText()), '「審議」は押したらすぐ反映');
-  ok(/筋トレしているように見えないときに押します/.test(await b.p.locator('.sheet .clip-flag-note').innerText().catch(() => '')) && /本人には伝わりません/.test(await b.p.locator('.sheet .clip-flag-note').innerText().catch(() => '')) && /押した人の名前は幹部にだけ見えます/.test(await b.p.locator('.sheet .clip-flag-note').innerText().catch(() => '')), '「審議」のボタンの下に、いつ押すか・押した人の名前は幹部にだけ見えること・本人には伝わらないことの説明');
+  ok(await b.p.locator('#clip-flag-form').isVisible() && /審議の理由/.test(await b.p.locator('#clip-flag-form').innerText()) && /任意・幹部にだけ見えます/.test(await b.p.locator('#clip-flag-form').innerText()), '「審議」を押すと、理由（任意）を書く欄が出る（2.31.6）');
+  await b.p.click('#clip-flag-form [data-act="clip-flag-close"]'); await b.p.waitForTimeout(100);
+  ok(!(await b.p.locator('#clip-flag-form').isVisible()) && /^審議$/.test((await b.p.locator('.sheet [data-act="clip-flag"]').innerText()).trim()), '「やめる」で閉じる（審議にはならない）');
+  await b.p.click('[data-act="clip-flag"]'); await b.p.waitForTimeout(150);
+  await b.p.fill('#clip-flag-form input[name="reason"]', 'ずっとスマホを見ている');
+  await b.p.click('#clip-flag-form button[type="submit"]'); await b.p.waitForTimeout(150);
+  ok(/審議を取り消す/.test(await b.p.locator('.sheet').innerText()) && !(await b.p.locator('#clip-flag-form').isVisible()), '「審議にする」で押したらすぐ反映');
+  await b.p.waitForTimeout(1500);
+  { const ex1 = (o) => fetch(new URL('/exec', BASE), { method: 'POST', body: JSON.stringify(o) }).then((r) => r.json());
+    const mgId = (await ex1({ op: 'state' })).people.find((x) => x.name === 'マネ 花子').id;
+    const mt = (await ex1({ op: 'login', memberId: mgId, pin: 'test-mgr-01' })).token;
+    const sv = (await ex1({ op: 'state', token: mt })).clips.find((x) => Array.isArray(x.fb) && x.fw && /ずっとスマホを見ている/.test(Object.values(x.fw).join()));
+    ok(!!sv, '書いた理由がサーバーに届き、幹部には見える（2.31.6）');
+    await ex1({ op: 'logout', token: mt }); }
+  ok(/筋トレしているように見えないときに押します/.test(await b.p.locator('.sheet .clip-flag-note').innerText().catch(() => '')) && /本人には伝わりません/.test(await b.p.locator('.sheet .clip-flag-note').innerText().catch(() => '')) && /押した人の名前と理由は幹部にだけ見えます/.test(await b.p.locator('.sheet .clip-flag-note').innerText().catch(() => '')), '「審議」のボタンの下に、いつ押すか・押した人の名前は幹部にだけ見えること・本人には伝わらないことの説明');
   ok(await b.p.locator('.sheet .clip-flag-by').count() === 0, '部員には、審議を押した人の欄は出ない');
   await b.p.waitForTimeout(1200);
 
@@ -1613,7 +1626,7 @@ async function guideOverflow(pg) {
     await x.c.close();
 
     // A-022：マネージャーが動画を開いている間に、ほかの幹部が取り消した
-    ok((await ex({ op: 'clipFlag', token: adTok, id: c0.id, on: true })).ok, '（準備）管理者が「審議」を押して、マネージャーの確認の一覧に入る');
+    ok((await ex({ op: 'clipFlag', token: adTok, id: c0.id, on: true, reason: '画面が暗くて見えない' })).ok, '（準備）管理者が理由を書いて「審議」を押して、マネージャーの確認の一覧に入る');
     const y = await mk();
     await y.c.addInitScript(() => { localStorage.setItem('kintoreTest.setupDone', '1'); });
     await y.p.goto(BASE); await y.p.waitForSelector('.login-gate');
@@ -1626,7 +1639,7 @@ async function guideOverflow(pg) {
     ok(await card.count() === 1, '（準備）確認の一覧に出ている');
     await card.click(); await y.p.waitForSelector('[data-act="clip-approve"]', { timeout: 5000 });
     { const by = await y.p.locator('.sheet .clip-flag-by').innerText().catch(() => '');
-      ok(/審議を押した人：管理/.test(by) && /幹部にだけ見えます/.test(by), '幹部が動画を開くと「審議を押した人」が名前で出る（2.31.3）：' + by.replace(/\s+/g, ' ')); }
+      ok(/審議を押した人/.test(by) && /管理 太郎/.test(by) && /画面が暗くて見えない/.test(by) && /名前と理由は幹部にだけ見えます/.test(by), '幹部が動画を開くと「審議を押した人」が名前と理由で出る（2.31.3・2.31.6）：' + by.replace(/\s+/g, ' ')); }
     ok((await ex({ op: 'clipCancel', token: adTok, id: c0.id, reason: '先に取り消し' })).ok, '（準備）開いている間に、管理者が取り消す');
     await y.p.click('[data-act="clip-approve"]'); await y.p.waitForTimeout(600);
     const tt3 = await y.p.locator('#toast-root').innerText().catch(() => '');

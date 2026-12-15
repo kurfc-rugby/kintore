@@ -1205,6 +1205,29 @@
     for (const k of Object.keys(S.clipCache)) { const l = S.clipCache[k]; if (Array.isArray(l)) { const c = l.find((x) => x.id === id); if (c) return c; } }
     return (S.data.clips || []).find((x) => x.id === id) || null;
   }
+  /** 審議を押す・外す。押したらすぐ画面に出す（サーバーには裏で送る。送れなかったら元に戻す）。reason：審議の理由（任意。2.31.6） */
+  async function flagSend(c, el, reason) {
+    const want = !c.mine;
+    clipUpdated({ id: c.id, mine: want });
+    if (el) { el.classList.toggle('on', want); el.setAttribute('aria-pressed', String(want)); el.textContent = want ? '審議を取り消す' : '審議'; }
+    toast(want ? '審議にしました。幹部が動画を確認します' : '審議を取り消しました');
+    S.flagBusy = true;
+    try { const r = await api('clipFlag', { id: c.id, on: want, reason: want ? reason || '' : '' }); clipUpdated(r.clip); }
+    catch (e) {
+      clipUpdated({ id: c.id, mine: !want });
+      toast('審議を送れませんでした：' + e.message, 'err');
+      if (e.code === 'canceled' || e.code === 'gone') { closeSheet(); S.clipCache = {}; await loadState(); render(); } // ほかの幹部が先に取り消した・消えた：一覧を読み直す（A-022）
+      else if ($('.sheet [data-act="clip-flag"]')) openClip(c.id);
+    } finally { S.flagBusy = false; }
+  }
+  /** 幹部に見せる「審議を押した人」（2.31.3）。理由を書いた人は、名前のあとに理由も出す（2.31.6） */
+  function flagByHtml(c) {
+    const fw = c.fw && typeof c.fw === 'object' ? c.fw : {};
+    const nm = (id) => esc(memberName(id) || '名簿にいない人');
+    if (!c.fb.some((id) => fw[id])) return '<p class="clip-flag-by">審議を押した人：' + c.fb.map(nm).join('・') + '<small>（幹部にだけ見えます）</small></p>';
+    return '<div class="clip-flag-by"><p>審議を押した人<small>（名前と理由は幹部にだけ見えます）</small></p><ul class="clip-flag-why">' +
+      c.fb.map((id) => '<li><b>' + nm(id) + '</b>' + (fw[id] ? '<span>' + esc(fw[id]) + '</span>' : '<span class="none">理由なし</span>') + '</li>').join('') + '</ul></div>';
+  }
   async function openClip(id) {
     const c = findClip(id);
     if (!c) return;
@@ -1224,9 +1247,13 @@
       (c.st === 'canceled' ? '<p class="note err">取り消されました' + (c.why ? '（' + esc(c.why) + '）' : '') + '。</p>' : '') +
       (c.gone && c.st !== 'canceled' ? '<p class="note">3か月たったので、動画は消えました。</p>' : '') +
       (c.st !== 'canceled' && !c.local ? stampBar(c.m, 'c:' + c.id) : '') +
-      (staff && !own && Array.isArray(c.fb) && c.fb.length ? '<p class="clip-flag-by">審議を押した人：' + c.fb.map((id) => esc(memberName(id) || '名簿にいない人')).join('・') + '<small>（幹部にだけ見えます）</small></p>' : '') + // 2.31.3
+      (staff && !own && Array.isArray(c.fb) && c.fb.length ? flagByHtml(c) : '') + // 2.31.3・理由は 2.31.6
       (acts.length ? '<div class="toolbar clip-acts">' + acts.join('') + '</div>' : '') +
-      (acts.length && acts[0].indexOf('clip-flag') >= 0 ? '<p class="clip-flag-note">「審議」は、筋トレしているように見えないときに押します。幹部が動画を見て判断します。押した人の名前は幹部にだけ見えます（動画を出した本人には伝わりません）。</p>' : '') +
+      (acts.length && acts[0].indexOf('clip-flag') >= 0 ? '<p class="clip-flag-note">「審議」は、筋トレしているように見えないときに押します。幹部が動画を見て判断します。理由も書けます（任意）。押した人の名前と理由は幹部にだけ見えます（動画を出した本人には伝わりません）。</p>' : '') +
+      // 2.31.6：審議の理由（任意）。「審議」を押すと出る。空のままでも押せる
+      (acts.length && acts[0].indexOf('clip-flag') >= 0 ? '<div class="clip-flag-form" id="clip-flag-form" hidden><form data-form="clipflag" class="form"><input type="hidden" name="id" value="' + esc(c.id) + '">' +
+        '<label>審議の理由<span class="opt">任意・幹部にだけ見えます</span><input name="reason" maxlength="80" placeholder="例：途中から筋トレしていない" autocomplete="off"></label>' +
+        '<p class="form-err" role="alert" hidden></p><div class="actions"><button type="button" class="btn" data-act="clip-flag-close">やめる</button><button class="btn primary" type="submit">審議にする</button></div></form></div>' : '') +
       '<div class="clip-cancel" id="clip-cancel" hidden><form data-form="clipcancel" class="form"><input type="hidden" name="id" value="' + esc(c.id) + '">' +
       '<label>取り消す理由<span class="opt">任意・本人に届きます</span><input name="reason" maxlength="80" placeholder="例：ジムで撮った動画ではない"></label>' +
       '<p class="form-err" role="alert" hidden></p><div class="actions"><button type="button" class="btn" data-act="clip-cancel-close">やめる</button><button class="btn danger" type="submit">取り消す</button></div></form></div>' +
