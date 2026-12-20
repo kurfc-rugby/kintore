@@ -16,7 +16,7 @@
     menu: ['FW 向けに来週のメニューの案を出して', '最近のメニューでかたよっている部位は？'],
     team: ['今週、声をかけたほうがいい人は？', '最近がんばっている人は？', '部全体の傾向をまとめて']
   };
-  const AI_MODEL_LABEL = { 'gemini-3.5-flash-lite': 'Gemini 3.5 Flash-Lite', 'gemini-3.1-flash-lite': 'Gemini 3.1 Flash-Lite', 'gemini-flash-latest': 'Gemini Flash（最新）', 'gemini-3.6-flash': 'Gemini 3.6 Flash' };
+  const AI_MODEL_LABEL = { 'gemini-3.8-flash': 'Gemini 3.8 Flash', 'gemini-3.5-flash-lite': 'Gemini 3.5 Flash-Lite', 'gemini-3.1-flash-lite': 'Gemini 3.1 Flash-Lite', 'gemini-flash-latest': 'Gemini Flash（最新）', 'gemini-3.6-flash': 'Gemini 3.6 Flash' };
   const aiModelName = (id) => {
     const k = String(id || '').replace(/^models\//, '');
     if (AI_MODEL_LABEL[k]) return AI_MODEL_LABEL[k];

@@ -1882,7 +1882,7 @@ async function guideOverflow(pg) {
     await x.click('form[data-form="ai"] button[type="submit"]');
     await x.waitForSelector('.ai-a .ai-model', { timeout: 15000 }).catch(() => {});
     const aa = await x.locator('.ai-log').innerText().catch(() => '');
-    ok(/テストのAIの答え/.test(aa) && /Gemini 3\.5 Flash-Lite で回答/.test(aa) && /今日 1\/5回/.test(await x.locator('.ai-used').innerText()), '答えと、使ったモデル（Gemini 3.5 Flash-Lite）・今日の回数が出る');
+    ok(/テストのAIの答え/.test(aa) && /Gemini 3\.8 Flash で回答/.test(aa) && /今日 1\/5回/.test(await x.locator('.ai-used').innerText()), '答えと、使ったモデル（Gemini 3.8 Flash）・今日の回数が出る');
     await shot(x, '63-ai');
     await x.fill('form[data-form="ai"] textarea', 'つづき');
     await x.click('form[data-form="ai"] button[type="submit"]');

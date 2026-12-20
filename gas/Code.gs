@@ -10,7 +10,7 @@
  * 最初にやること：スプレッドシートのメニュー「筋トレ管理」→「管理者を登録」
  * 詳しくは 04_ドキュメント/筋トレ管理アプリ_使い方と引き継ぎ.md
  */
-const APP_VERSION = '2.32.0-t1';
+const APP_VERSION = '2.32.0-t2';
 const SCHEMA_VERSION = '17'; // 13：トレーニング内容（やったメニュー）のシート。14：マックス測定のシート。15：動画の「審議の理由」の列（2.31.6）。16：部員設定の「動画の特例」の列（2.32.0）。17：AIとの会話のシート（2.32.0）
 const TZ = 'Asia/Tokyo';
 const SESSION_DAYS = 90;
@@ -4363,10 +4363,11 @@ function notifyMenu_(w) {
 //   アプリが記録から数字を出し（その画面に合わせた分だけ）、AIはその数字だけで答える。部全体の質問では、名前を「部員A」などにかえて送る
 //   無料枠の上限はモデルごと・プロジェクトごと。上限（429）や混雑（503）のモデルはしばらく飛ばして、次のモデルを使う
 // ---------------------------------------------------------------------------
-const AI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-flash-latest', 'gemini-3.6-flash'];
-const AI_MODEL_NAMES = { 'gemini-3.5-flash-lite': 'Gemini 3.5 Flash-Lite', 'gemini-3.1-flash-lite': 'Gemini 3.1 Flash-Lite', 'gemini-flash-latest': 'Gemini Flash（最新）', 'gemini-3.6-flash': 'Gemini 3.6 Flash' };
+// 2.32.0-t2：まず 3.8 Flash（1日20回ほど）。上限（429）に来たら、回数の多い Flash-Lite に切りかえる（ユーザーの決定 12/20）
+const AI_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.6-flash'];
+const AI_MODEL_NAMES = { 'gemini-3.8-flash': 'Gemini 3.8 Flash', 'gemini-3.5-flash-lite': 'Gemini 3.5 Flash-Lite', 'gemini-3.1-flash-lite': 'Gemini 3.1 Flash-Lite', 'gemini-3.6-flash': 'Gemini 3.6 Flash' };
 // 会計アプリで2026年9月に測った無料枠の目安（Google は数字を返さないので、目安として出すだけ）
-const AI_FREE_HINT = 'Flash-Lite は1日500回・Flash は1日20回ほど（2026年9月に会計アプリで測った目安。プロジェクトごと）';
+const AI_FREE_HINT = 'まず 3.8 Flash（1日20回ほど）、上限に来たら Flash-Lite（1日500回ほど）で答えます（2026年9月に会計アプリで測った目安。プロジェクトごと）';
 const AI_KINDS = { general: '筋トレ全般', ex: 'この種目', me: '自分の記録', menu: 'メニュー作り', team: '部全体' };
 const AI_Q_MAX = 500, AI_CTX_MAX = 3000, AI_BUDGET_MS = 25000, AI_HISTORY = 6;
 const AI_SYSTEM = [
@@ -4487,7 +4488,7 @@ function aiCall_(key, contents) {
     try {
       res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
         method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key }, muteHttpExceptions: true,
-        payload: JSON.stringify({ systemInstruction: { parts: [{ text: AI_SYSTEM }] }, contents: contents, generationConfig: { temperature: 0.4, maxOutputTokens: 2048 } })
+        payload: JSON.stringify({ systemInstruction: { parts: [{ text: AI_SYSTEM }] }, contents: contents, generationConfig: { temperature: 0.4, maxOutputTokens: 4096 } })
       });
     } catch (x) { last = 'net'; skipped.push(model); continue; }
     const code = res.getResponseCode();
