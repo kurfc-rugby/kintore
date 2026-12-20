@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.32.0-t4';
+  const VERSION = '2.32.0-t5';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -424,7 +424,7 @@
 
   // ---------- 通信 ----------
   // 待つ時間の上限（電波が弱くて返事が来ないとき、ずっと待たない）。読むだけは15秒、保存などは30秒
-  const READ_OPS = { workouts: 1, wkPRs: 1, state: 1, memberHistory: 1, logs: 1, feedbackList: 1, sessions: 1, trash: 1, menuArchive: 1, clips: 1, clipVideo: 1, aiChats: 1, aiUsage: 1 };
+  const READ_OPS = { workouts: 1, wkPRs: 1, state: 1, memberHistory: 1, logs: 1, feedbackList: 1, sessions: 1, trash: 1, menuArchive: 1, clips: 1, clipVideo: 1, aiChats: 1, aiUsage: 1, aiProgress: 1 };
   const RESEND_OK = { saveRecords: 1, saveRecordsWeek: 1, saveWorkout: 1 }; // 送り直しても二重にならない
   // 押し直しても二重にできない操作（作るもの：A-012）。同じ中身で送り直すときは同じ印（rid）を付け、サーバーは2回目に1回目の結果を返す。
   // 返事が来たら（うまくいった・中身のまちがい）印を捨てる。時間切れ・通信のエラー・混雑のときだけ残す（押し直しのため）。サーバーの ONCE_OPS と同じ
@@ -581,7 +581,7 @@
     S.after = null;
     if (AFTER_OPS[op] && S.data && S.data.range && S.data.today === todaySrv()) body.after = { from: S.data.range.from, to: S.data.range.to };
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
-    const timer = ctl ? setTimeout(() => ctl.abort(), waitMs || (op === 'clipUpload' || op === 'clipVideo' || op === 'aiAsk' ? 60000 : op === 'clipDraft' ? 20000 : READ_OPS[op] || op === 'ping' ? 15000 : 30000)) : 0;
+    const timer = ctl ? setTimeout(() => ctl.abort(), waitMs || (op === 'aiAsk' ? 390000 : op === 'clipUpload' || op === 'clipVideo' ? 60000 : op === 'clipDraft' ? 20000 : READ_OPS[op] || op === 'ping' ? 15000 : 30000)) : 0;
     const fl = ctl && !KEEP_IN_BG[op] ? { ctl: ctl, hidden: false } : null;
     if (fl) INFLIGHT.add(fl);
     let res, j;

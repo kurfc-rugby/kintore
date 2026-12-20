@@ -63,6 +63,7 @@
     'ai-back': () => { AI.view = 'chat'; aiRefresh(); aiScroll('end'); },
     'ai-thread': (el) => aiOpenThread(el.dataset.v),
     'ai-retry': (el) => aiRetry(+el.dataset.i),
+    'ai-stopwait': () => { const it = AI.items.find((x) => x.wait); if (it && it.stop) it.stop(); },
     'ai-copy': (el) => aiCopy(+el.dataset.i),
     'ai-ex': (el) => aiFromEx(el.dataset.k),
     'ai-settings-open': () => aiSettingsOpen(),

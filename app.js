@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.32.0-t4';
+  const VERSION = '2.32.0-t5';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -424,7 +424,7 @@
 
   // ---------- 通信 ----------
   // 待つ時間の上限（電波が弱くて返事が来ないとき、ずっと待たない）。読むだけは15秒、保存などは30秒
-  const READ_OPS = { workouts: 1, wkPRs: 1, state: 1, memberHistory: 1, logs: 1, feedbackList: 1, sessions: 1, trash: 1, menuArchive: 1, clips: 1, clipVideo: 1, aiChats: 1, aiUsage: 1 };
+  const READ_OPS = { workouts: 1, wkPRs: 1, state: 1, memberHistory: 1, logs: 1, feedbackList: 1, sessions: 1, trash: 1, menuArchive: 1, clips: 1, clipVideo: 1, aiChats: 1, aiUsage: 1, aiProgress: 1 };
   const RESEND_OK = { saveRecords: 1, saveRecordsWeek: 1, saveWorkout: 1 }; // 送り直しても二重にならない
   // 押し直しても二重にできない操作（作るもの：A-012）。同じ中身で送り直すときは同じ印（rid）を付け、サーバーは2回目に1回目の結果を返す。
   // 返事が来たら（うまくいった・中身のまちがい）印を捨てる。時間切れ・通信のエラー・混雑のときだけ残す（押し直しのため）。サーバーの ONCE_OPS と同じ
@@ -581,7 +581,7 @@
     S.after = null;
     if (AFTER_OPS[op] && S.data && S.data.range && S.data.today === todaySrv()) body.after = { from: S.data.range.from, to: S.data.range.to };
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
-    const timer = ctl ? setTimeout(() => ctl.abort(), waitMs || (op === 'clipUpload' || op === 'clipVideo' || op === 'aiAsk' ? 60000 : op === 'clipDraft' ? 20000 : READ_OPS[op] || op === 'ping' ? 15000 : 30000)) : 0;
+    const timer = ctl ? setTimeout(() => ctl.abort(), waitMs || (op === 'aiAsk' ? 390000 : op === 'clipUpload' || op === 'clipVideo' ? 60000 : op === 'clipDraft' ? 20000 : READ_OPS[op] || op === 'ping' ? 15000 : 30000)) : 0;
     const fl = ctl && !KEEP_IN_BG[op] ? { ctl: ctl, hidden: false } : null;
     if (fl) INFLIGHT.add(fl);
     let res, j;
@@ -5480,8 +5480,41 @@
       return q + '<li class="ai-msg ai err">' + av + '<div class="ai-body"><div class="ai-ans" role="alert"><p>' + esc(x.err) + '</p>' +
         (x.retry ? '<button type="button" class="btn small" data-act="ai-retry" data-i="' + i + '">' + icon('reload') + 'もう一度送る</button>' : '') + '</div></div></li>';
     }
-    return q + '<li class="ai-msg ai wait">' + av + '<div class="ai-body"><div class="ai-ans"><span class="ai-dots" aria-hidden="true"><i></i><i></i><i></i></span>' +
-      '<span>考えています…（10〜20秒ほど）</span></div></div></li>';
+    if (x.parked) { // 待つのをやめた：サーバーは続けているので、できた答えは「履歴」に入る
+      return q + '<li class="ai-msg ai parked">' + av + '<div class="ai-body"><div class="ai-ans"><p>待つのをやめました。答えができたら「履歴」に入ります（この会話の続きにも入ります）。</p>' +
+        '<button type="button" class="btn small" data-act="ai-hist">' + icon('clock') + '履歴を見る</button></div></div></li>';
+    }
+    return q + '<li class="ai-msg ai wait" data-w="' + esc(x.wid || '') + '">' + av + '<div class="ai-body"><div class="ai-ans" aria-live="polite">' + aiStepsHtml(x) + '</div></div></li>';
+  }
+  // ---------- 待っている間の段階（2.32.0-t5）：サーバーが書く段階（aiProgress）を2〜4秒ごとに見て出す ----------
+  // 時間では打ち切らない（ユーザーの決定 12/21「制限時間を無制限に」）。アプリが裏に回って通信が切れても、戻ったら続きを見て答えを受け取る
+  const AI_STEP_SENT = { me: '自分の記録', menu: '部のメニュー', team: '部全体の記録', ex: '種目の説明' };
+  const AI_WHY_TEXT = { day: '今日の上限', min: '1分あたりの上限', zero: 'このキーでは無料枠なし', lim: '上限', '404': '使えないモデル', busy: '混雑', net: 'つながらない', empty: '答えが空' };
+  function aiStepsHtml(x) {
+    const sec = Math.max(0, Math.round((Date.now() - (x.t0 || Date.now())) / 1000)), steps = x.steps || [], rows = [];
+    const d = steps.find((y) => y.k === 'data');
+    if (!d) rows.push(['run', x.lost ? 'つながるのを待っています…' : '送っています…']);
+    else if (!d.ok) rows.push(['run', '記録とメニューをまとめています…']);
+    else rows.push(['ok', (d.keys || []).filter((k) => AI_STEP_SENT[k]).map((k) => AI_STEP_SENT[k]).join('・') + 'をまとめました（名前は「部員A」などに）']);
+    steps.filter((y) => y.k === 'ask').forEach((y) => {
+      const nm = aiModelName(y.m);
+      if (y.ok) rows.push(['ok', nm + ' が答えました']);
+      else if (y.why) rows.push(['ng', nm + '：' + (AI_WHY_TEXT[y.why] || '使えなかった') + (y.skip ? '（休ませ中）' : '') + ' → 次のモデルへ']);
+      else rows.push(['run', nm + ' が答えを書いています…']);
+    });
+    return '<ol class="ai-steps">' + rows.map((r, k) => '<li class="' + r[0] + '">' +
+      (r[0] === 'ok' ? icon('check') : r[0] === 'ng' ? '<span class="ai-ng" aria-hidden="true">×</span>' : '<span class="spin" aria-hidden="true"></span>') +
+      '<span>' + esc(r[1]) + (k === rows.length - 1 && r[0] === 'run' ? '<span class="ai-sec">（' + sec + '秒）</span>' : '') + '</span></li>').join('') + '</ol>' +
+      (sec >= 30 ? '<p class="ai-slow">くわしい答えは、2〜3分かかることがあります。閉じても、できた答えは「履歴」に入ります。' +
+        '<button type="button" class="ai-link" data-act="ai-stopwait">待つのをやめる</button></p>' : '');
+  }
+  /** 待っている吹き出しだけを書きかえる（会話ぜんぶは作り直さない）。下まで見ていたら下のまま */
+  function aiPaintWait(x) {
+    const el = $('#sheet-root .ai-msg.wait[data-w="' + x.wid + '"] .ai-ans');
+    if (!el) return;
+    const sc = $('#sheet-root .ai-scroll'), atEnd = sc && sc.scrollHeight - sc.scrollTop - sc.clientHeight < 60;
+    el.innerHTML = aiStepsHtml(x);
+    if (atEnd) sc.scrollTop = sc.scrollHeight;
   }
   /**
    * AIの答え（かんたんな Markdown：見出し・箇条書き・番号つき・太字）を HTML に。中身は必ず esc してから
@@ -5570,22 +5603,69 @@
     const ta = $('#sheet-root .ai-compose textarea');
     const q = String(text != null ? text : ta ? ta.value : '').trim();
     if (!q) { if (ta) ta.focus(); return; }
-    const item = { q: q, a: '', err: '' };
+    const item = { q: q, a: '', err: '', wait: true, wid: newRid(), rid: newRid(), steps: [], t0: Date.now() };
     AI.items.push(item); AI.sending = true;
     if (text == null && ta) { ta.value = ''; aiGrow(ta); }
     aiRefresh(); aiScroll('end');
-    let ok = false;
-    try {
-      const r = await api('aiAsk', { q: q, thread: AI.th, ref: AI.ref, ctx: AI.ref ? AI.ctx : '', exs: aiExMentioned(q), guide: aiGuideText() });
-      if (AI.items.indexOf(item) >= 0) { Object.assign(item, r.item); AI.th = r.item.th; } // 待っている間に「新しい会話」にしたときは、前の会話に入れない
-      AI.used = r.used; AI.lim = r.lim; ok = true;
-    } catch (e) {
+    aiWaitFor(item, { q: q, thread: AI.th, ref: AI.ref, ctx: AI.ref ? AI.ctx : '', exs: aiExMentioned(q), guide: aiGuideText() });
+  }
+  /**
+   * 答えを待つ（2.32.0-t5）。aiAsk の返事か、aiProgress の「できた」の早いほうで受け取る。
+   * aiAsk が時間切れ・通信が止まった・アプリが裏に回った（network）ときも、サーバーは続けているので、様子を見て待ち続ける。
+   * サーバーに着いた様子がない（段階が出ない）まま40秒（aiAsk が先に切れたときは15秒）たったら、届かなかったとみなして1回だけ送り直す。
+   * 7分たってもできない（Apps Script は6分で止まる）ときは、作れなかったと出す
+   */
+  function aiWaitFor(item, payload) {
+    const sentAt = Date.now();
+    let fin = false, seen = false, polls = 0, mainDead = false, resent = false;
+    const tick = setInterval(() => { if (!fin) aiPaintWait(item); }, 1000);
+    const end = (fn) => {
+      if (fin) return;
+      fin = true; clearInterval(tick);
+      item.wait = false; item.stop = null; AI.sending = false;
+      fn();
+      aiRefresh(); aiScroll(item.a ? 'answer' : 'end');
+    };
+    const ok = (r) => end(() => {
+      if (AI.items.indexOf(item) >= 0) { Object.assign(item, r.item); if (r.item.th) AI.th = r.item.th; } // 待っている間に「新しい会話」にしたときは、前の会話に入れない
+      AI.used = r.used; AI.lim = r.lim;
+    });
+    const bad = (e) => end(() => {
       item.err = (e && e.message) || 'うまくいきませんでした。少し待ってもう一度試してください。';
       item.retry = !(e && /^(ai_limit|ai_off|ai_key|forbidden|not_player)$/.test(e.code || ''));
       if (e && e.code === 'ai_limit' && aiLim()) AI.used = aiLim(); // 下の回数も「今日 5/5回」に
-    }
-    AI.sending = false;
-    aiRefresh(); aiScroll(ok ? 'answer' : 'end');
+    });
+    item.stop = () => end(() => { item.parked = true; });
+    const send = () => {
+      const rid = item.rid;
+      api('aiAsk', Object.assign({}, payload, { rid: rid })).then((r) => { if (item.rid === rid) ok(r); }, (e) => {
+        if (fin || item.rid !== rid) return;
+        if (e && (e.code === 'timeout' || e.code === 'network' || e.code === 'hidden')) { mainDead = true; item.lost = true; return; }
+        bad(e);
+      });
+    };
+    const poll = async () => {
+      if (fin) return;
+      let p = null, got = false;
+      try { const r = await api('aiProgress', { rid: item.rid }); p = r ? r.p : null; got = true; } catch (e) { /* 読めないときは次にまた見る */ }
+      if (fin) return;
+      const age = Date.now() - sentAt;
+      if (got) {
+        polls++;
+        if (p) {
+          seen = true; item.lost = false; item.steps = p.steps || [];
+          if (p.done) { ok(p.done); return; }
+          if (p.err) { bad({ code: p.err.code, message: p.err.message }); return; }
+        } else if (!seen && !resent && polls >= 3 && age > (mainDead ? 15000 : 40000)) {
+          resent = true; item.rid = newRid(); item.lost = false; send(); // 届かなかった（Google 側で止まった）：1回だけ送り直す
+        }
+        if (age > 7 * 60000) { bad({ code: 'server_timeout', message: '6分たっても答えができませんでした（サーバーの時間の上限）。質問を短くするか、少し待ってからもう一度試してください。' }); return; }
+        aiPaintWait(item);
+      }
+      setTimeout(poll, polls < 12 ? 2500 : 4000);
+    };
+    send();
+    setTimeout(poll, 1500);
   }
   function aiRetry(i) {
     const it = AI.items[i];
@@ -5748,7 +5828,7 @@
   });
 
   // ---------- 管理者：AIの設定と、使った回数 ----------
-  // 管理者の「いまのモデルの状態」（サーバーの aiWhy_ の理由）。msg：Google の返事の言葉（どうして使えないかを見るため）
+  // 管理者の「いまのモデルの状態」（サーバーの aiWhy_ の理由）。last：前回の失敗（いつ・理由・Google の言葉。6時間残す：2.32.0-t5）
   const AI_BUSY_LABEL = { day: '今日の上限（夕方5時ごろ戻る）', min: '1分あたりの上限（すぐ戻る）', zero: 'このキーでは無料枠がない（6時間後にまた試す）', lim: '上限（5分後にまた試す）', '404': '使えない（6時間後にまた試す）', busy: '混雑中（1分ほど）', net: 'つながらない（1分ほど）', empty: '答えが空だった（1分ほど）' };
   async function aiSettingsOpen() {
     openSheet('AI（Gemini）', '<p class="empty small"><span class="spin"></span>読み込み中…</p>');
@@ -5784,7 +5864,7 @@
       '<p class="ai-u-sum">今日 <b class="num">' + (u.byDay[u.today] || 0) + '</b>回・この7日 <b class="num">' + days.reduce((s, d) => s + u.byDay[d], 0) + '</b>回</p>' +
       '<h4>今日のモデルごと</h4>' + (models.length ? '<ul class="ai-u-list">' + models.map((k) => '<li><span>' + esc(aiModelName(k)) + '</span><b class="num">' + u.byModel[k] + '</b>回</li>').join('') + '</ul>' : '<p class="empty small">まだ使っていません。</p>') +
       '<h4>いまのモデルの状態</h4><ul class="ai-u-list">' + u.models.map((x) => '<li><span>' + esc(x.name) + '</span><b>' + esc(AI_BUSY_LABEL[x.busy] || (x.busy ? '混雑中（1分ほど）' : '使える')) + '</b>' +
-        (x.msg ? '<small class="ai-u-msg">' + esc(x.msg) + '</small>' : '') + '</li>').join('') + '</ul>' +
+        (x.last ? '<small class="ai-u-msg">前回の失敗（' + esc(x.last.at) + '）：' + esc(AI_WHY_TEXT[x.last.why] || x.last.why || '') + (x.last.msg ? '・' + esc(x.last.msg) : '') + '</small>' : '') + '</li>').join('') + '</ul>' +
       '<p class="hint">' + esc(u.hint) + '。Google は残りの回数を教えてくれないので、上限は目安です。</p>' +
       '<h4>人ごと（今日・7日）</h4>' + (u.members.length ? '<ul class="ai-u-list">' + u.members.slice(0, 30).map((x) => '<li><span>' + esc(x.name) + '</span><b class="num">' + x.today + '・' + x.week + '</b></li>').join('') + '</ul>' : '<p class="empty small">まだいません。</p>') +
       '<p class="note">見られるのは回数だけです。質問と答えの中身は、本人しか見られません。</p>';
@@ -7302,6 +7382,7 @@
     'ai-back': () => { AI.view = 'chat'; aiRefresh(); aiScroll('end'); },
     'ai-thread': (el) => aiOpenThread(el.dataset.v),
     'ai-retry': (el) => aiRetry(+el.dataset.i),
+    'ai-stopwait': () => { const it = AI.items.find((x) => x.wait); if (it && it.stop) it.stop(); },
     'ai-copy': (el) => aiCopy(+el.dataset.i),
     'ai-ex': (el) => aiFromEx(el.dataset.k),
     'ai-settings-open': () => aiSettingsOpen(),

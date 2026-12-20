@@ -1923,6 +1923,32 @@ async function guideOverflow(pg) {
     ok(!!sent3 && /■ 種目の説明：ベンチプレス.*（この種目の画面から聞いています）/.test(sent3.text), '種目の説明を一緒に送る');
     await x.click('[data-act="ai-unref"]'); await x.waitForTimeout(200);
     ok(await x.locator('.ai-chip').isHidden(), '×で「説明つき」を外せる');
+    // 待っている間の段階（2.32.0-t5）：サーバーが書く段階を見て出す（ここでは段階の返事を作り、aiAsk の返事を5秒遅らせる）
+    await x.setViewportSize({ width: 390, height: 844 }); await x.waitForTimeout(200);
+    await x.route(BASE + 'exec', async (route) => {
+      let op = '';
+      try { op = JSON.parse(route.request().postData() || '{}').op; } catch (e) { /* noop */ }
+      if (op === 'aiProgress') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, p: { at: Date.now(), steps: [{ k: 'data', ok: 1, keys: ['me', 'menu', 'guide'] }, { k: 'ask', m: 'gemini-3.8-flash', why: 'busy' }, { k: 'ask', m: 'gemini-3.5-flash-lite' }] } }) });
+      if (op === 'aiAsk') await new Promise((ok) => setTimeout(ok, 5000));
+      return route.continue();
+    });
+    await x.fill('form[data-form="ai"] textarea', 'テスト段階'); await x.click('.ai-send');
+    await x.waitForTimeout(3500);
+    const steps = await x.locator('.ai-msg.wait .ai-steps').innerText().catch(() => '');
+    ok(/自分の記録・部のメニューをまとめました（名前は「部員A」などに）/.test(steps) && /Gemini 3\.8 Flash：混雑 → 次のモデルへ/.test(steps) && /Gemini 3\.5 Flash-Lite が答えを書いています…（\d+秒）/.test(steps) && await x.locator('.ai-steps li.ok .ic').count() === 1 && await x.locator('.ai-steps li.ng').count() === 1,
+      '待っている間：まとめた（✓）・3.8 Flash は混雑（×）・3.5 Flash-Lite が書いている（くるくる・秒）が出る');
+    await shot(x, '64-ai-steps');
+    await x.waitForFunction(() => !document.querySelector('.ai-msg.wait'), null, { timeout: 15000 }).catch(() => {});
+    await x.unroute(BASE + 'exec');
+    ok(await x.locator('.ai-msg.wait').count() === 0 && /テストのAIの答え/.test(await x.locator('.ai-msg.ai .ai-ans').last().innerText()), '返事が来たら、段階は消えて答えが出る');
+    // 返事が画面に届かなくても（Google 側で通信が止まった・アプリが裏に回った）、サーバーが作った答えを受け取る（送り直さない）
+    await fetch(BASE + '__stall?n=1&op=aiAsk&done=1');
+    const nAns = await x.locator('.ai-msg.ai .ai-model').count();
+    await x.fill('form[data-form="ai"] textarea', 'テスト止まる'); await x.click('.ai-send');
+    await x.waitForFunction((n) => document.querySelectorAll('.ai-msg.ai .ai-model').length > n, nAns, { timeout: 15000 }).catch(() => {});
+    const hist = await ex({ op: 'aiChats', token: mori });
+    ok(await x.locator('.ai-msg.ai .ai-model').count() === nAns + 1 && await x.locator('.ai-msg.err').count() === 0 && hist.items.filter((y) => y.q === 'テスト止まる').length === 1,
+      '返事が届かなくても、作られた答えを受け取って出す（エラーにならず、同じ答えを2つ作らない）');
     await c.close();
     // 幹部：部全体の記録も一緒に送る
     ({ c, x } = await ctx(adm));

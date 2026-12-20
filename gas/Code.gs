@@ -10,7 +10,7 @@
  * 最初にやること：スプレッドシートのメニュー「筋トレ管理」→「管理者を登録」
  * 詳しくは 04_ドキュメント/筋トレ管理アプリ_使い方と引き継ぎ.md
  */
-const APP_VERSION = '2.32.0-t4';
+const APP_VERSION = '2.32.0-t5';
 const SCHEMA_VERSION = '17'; // 13：トレーニング内容（やったメニュー）のシート。14：マックス測定のシート。15：動画の「審議の理由」の列（2.31.6）。16：部員設定の「動画の特例」の列（2.32.0）。17：AIとの会話のシート（2.32.0）
 const TZ = 'Asia/Tokyo';
 const SESSION_DAYS = 90;
@@ -259,7 +259,7 @@ const ONCE_OPS = { saveMenu: 1, copyMenu: 1, saveTemplate: 1, saveExempt: 1, sav
   importMembers: 1, setMemberActive: 1, promote: 1, deleteExempt: 1, resetPin: 1, saveSettings: 1, deleteBody: 1, saveBodyGoal: 1, deleteExercise: 1,
   stamp: 1, pinRequest: 1, dismissPinRequest: 1, logoutSession: 1, bulkPerms: 1, feedbackDone: 1, aiSettings: 1 };
 /** 「送る」のメモをシートに書かずに済ませる操作（速さが大事なもの）。ほかの操作は、読む前に必ず書く */
-const NO_FLUSH = { clipStart: 1, clipDraft: 1, clipDraftDrop: 1, ping: 1 };
+const NO_FLUSH = { clipStart: 1, clipDraft: 1, clipDraftDrop: 1, ping: 1, aiProgress: 1 }; // aiProgress：AIを待っている間に2〜4秒ごとに来る（軽く・速く）
 function handle_(req) {
   REQ_ = { tables: {}, ss: null, roster: null, t0: Date.now(), wantT: !!(req && req.timing) };
   try {
@@ -403,6 +403,7 @@ function dispatch_(op, ctx) {
     case 'feedbackDone': return opFeedbackDone_(ctx);
     case 'saveBodyGoal': return opSaveBodyGoal_(ctx);
     case 'aiAsk': return opAiAsk_(ctx);
+    case 'aiProgress': return opAiProgress_(ctx);
     case 'aiChats': return opAiChats_(ctx);
     case 'aiSettings': return opAiSettings_(ctx);
     case 'aiUsage': return opAiUsage_(ctx);
@@ -413,7 +414,7 @@ function dispatch_(op, ctx) {
   }
 }
 /** 書いたあとの最新の情報を付けない操作（読むだけ・ログインまわり・動画を送るなど） */
-const NO_AFTER = { wkPRs: 1, wkNames: 1, workouts: 1, ping: 1, state: 1, login: 1, logout: 1, register: 1, viewLogin: 1, changePin: 1, clipStart: 1, clipDraft: 1, clipDraftDrop: 1, clipUpload: 1, clipVideo: 1, clips: 1, clipThumbs: 1, icons: 1, logs: 1, sessions: 1, trash: 1, feedbackList: 1, memberHistory: 1, menuArchive: 1, pushInbox: 1, pushMove: 1, clientError: 1 };
+const NO_AFTER = { wkPRs: 1, wkNames: 1, workouts: 1, ping: 1, aiProgress: 1, state: 1, login: 1, logout: 1, register: 1, viewLogin: 1, changePin: 1, clipStart: 1, clipDraft: 1, clipDraftDrop: 1, clipUpload: 1, clipVideo: 1, clips: 1, clipThumbs: 1, icons: 1, logs: 1, sessions: 1, trash: 1, feedbackList: 1, memberHistory: 1, menuArchive: 1, pushInbox: 1, pushMove: 1, clientError: 1 };
 
 /** 許可リスト（ふつうのオブジェクト）に、その名前が本当にあるか。constructor・toString などは「ない」とする（D-001） */
 function has_(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
@@ -4370,7 +4371,11 @@ const AI_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flas
 const AI_MODEL_NAMES = { 'gemini-3.8-flash': 'Gemini 3.8 Flash', 'gemini-3.5-flash-lite': 'Gemini 3.5 Flash-Lite', 'gemini-3.1-flash-lite': 'Gemini 3.1 Flash-Lite', 'gemini-3.6-flash': 'Gemini 3.6 Flash' };
 // 会計アプリで2026年9月に測った無料枠の目安（Google は数字を返さないので、目安として出すだけ）
 const AI_FREE_HINT = 'まず 3.8 Flash（1日20回ほど）、上限に来たら Flash-Lite（1日500回ほど）で答えます（2026年9月に会計アプリで測った目安。プロジェクトごと）';
-const AI_Q_MAX = 500, AI_CTX_MAX = 3000, AI_EX_MAX = 1500, AI_GUIDE_MAX = 9000, AI_BUDGET_MS = 25000, AI_HISTORY = 6;
+// AI_BUDGET_MS（2.32.0-t5）：次のモデルを試すのは、聞き始めてからこの時間まで。3.8 Flash はくわしい答えに85〜180秒かかる（12/21 のテスト）ので、
+// 画面は時間で打ち切らずに待つ（ユーザーの決定 12/21「制限時間を無制限に」）。Apps Script は1回6分で止まるので、その前（4分半）まで
+const AI_Q_MAX = 500, AI_CTX_MAX = 3000, AI_EX_MAX = 1500, AI_GUIDE_MAX = 9000, AI_BUDGET_MS = 270000, AI_HISTORY = 6;
+// 考える深さは決めない（モデルのはじめのまま。ユーザーの決定 12/21「変えなくていい」）。温度（temperature）も決めない（1.0 のまま）：
+// Google は Gemini 3 では 1.0 のままを強くすすめている（下げると、同じことのくり返し・遅れ・答えの質が下がることがある）
 const AI_SYSTEM = [
   'あなたは鹿児島大学ラグビー部（KURFC）の筋トレ管理アプリの中のアシスタントです。部員・マネージャー・主将などからの質問に、日本語で、わかりやすく答えます。',
   '筋トレのやり方・メニュー作り・食事や睡眠や休み方・ラグビーのための体づくり・アプリの使い方など、何でも答えます。「アプリのデータ」に答えがないことは、ふつうの知識で答えます（「データにありません」だけで終わらせない）。',
@@ -4525,6 +4530,21 @@ function aiDataMenu_(today) {
   ].join('\n');
 }
 /**
+ * 待っている間の段階（2.32.0-t5）：画面が aiProgress で2〜4秒ごとに見る。キャッシュ ai-prog:<rid>（1時間）。
+ * steps：{ k:'data', keys, ok } と、モデルごとの { k:'ask', m, ok | why, skip }。名前や質問の中身は入れない。
+ * 答えができたら done（item・used・lim）も入れる：返事が画面に届かなかったとき（時間切れ・通信が止まった）でも、画面が受け取れるように
+ */
+function aiProg_(rid, who) {
+  const c = CacheService.getScriptCache(), st = { who: who, at: Date.now(), steps: [] };
+  const save = function () { if (!rid) return; try { c.put('ai-prog:' + rid, JSON.stringify(st), 3600); } catch (x) { /* noop */ } };
+  return {
+    step: function (x) { st.steps.push(x); save(); return x; },
+    upd: save,
+    done: function (out) { st.done = out; save(); },
+    fail: function (code, message) { st.err = { code: code, message: message }; save(); }
+  };
+}
+/**
  * 失敗したモデルを休ませる理由と長さ（2.32.0-t4）。429 は Google の返事の中の上限の種類を見る：
  * day＝1日の上限（太平洋時間の0時まで）・min＝1分あたりの上限（返事の「何秒待つ」か1分）・zero＝このプロジェクトでは無料枠なし（6時間）・
  * lim＝上限だが種類がわからない（5分）・404＝モデルがない（6時間）・busy＝混雑や Google 側のエラー（1分）・net＝つながらない・empty＝答えが空（1分）
@@ -4549,35 +4569,44 @@ function aiWhy_(code, j) {
 const AI_WHY_SHORT = { day: '今日の上限', min: '1分あたりの上限', zero: 'このキーでは無料枠なし', lim: '上限', '404': '使えないモデル', busy: '混雑', net: 'つながらない', empty: '答えが空' };
 const aiWhyOf_ = function (v) { v = String(v || ''); return v === '429' ? 'day' : AI_WHY_SHORT[v] ? v : v ? 'busy' : ''; };
 /** Gemini に聞く。上限・混雑のモデルは飛ばして次へ。{ text, model（使ったモデルのID）, note（切りかえたときの説明）} */
-function aiCall_(key, contents) {
+function aiCall_(key, contents, prog) {
   const c = CacheService.getScriptCache(), t0 = Date.now(), skipped = [];
+  prog = prog || { step: function (x) { return x; }, upd: function () {} };
+  // 休ませる印（短い）と、前回の失敗（いつ・理由・Google の言葉。管理者の「いまのモデルの状態」に6時間出す）
   const park = function (model, why, sec, msg) {
-    try { c.put('ai-busy:' + model, why, sec); c.put('ai-why:' + model, String(msg || '').replace(/[\x00-\x1f]/g, ' ').slice(0, 160), Math.max(sec, 600)); } catch (x) { /* noop */ }
+    try {
+      c.put('ai-busy:' + model, why, sec);
+      const t = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm:ss'); // 例 2026-12-21 01:47:34 → 12/21 01:47
+      c.put('ai-last:' + model, JSON.stringify({ at: Number(t.slice(5, 7)) + '/' + Number(t.slice(8, 10)) + ' ' + t.slice(11, 16), why: why, msg: String(msg || '').replace(/[\x00-\x1f]/g, ' ').slice(0, 200) }), 21600);
+    } catch (x) { /* noop */ }
   };
   for (let i = 0; i < AI_MODELS.length; i++) {
     const model = AI_MODELS[i], busy = c.get('ai-busy:' + model);
-    if (busy) { skipped.push({ model: model, why: aiWhyOf_(busy) }); continue; }
+    if (busy) { skipped.push({ model: model, why: aiWhyOf_(busy) }); prog.step({ k: 'ask', m: model, why: aiWhyOf_(busy), skip: 1 }); continue; }
     if (Date.now() - t0 > AI_BUDGET_MS) break;
+    const st = prog.step({ k: 'ask', m: model });
     let res;
     try {
       res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
         method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key }, muteHttpExceptions: true,
-        payload: JSON.stringify({ systemInstruction: { parts: [{ text: AI_SYSTEM }] }, contents: contents, generationConfig: { temperature: 0.5, maxOutputTokens: 4096 } })
+        payload: JSON.stringify({ systemInstruction: { parts: [{ text: AI_SYSTEM }] }, contents: contents, generationConfig: { maxOutputTokens: 8192 } }) // 考える分も入る（Google の説明）
       });
-    } catch (x) { park(model, 'net', 60, String(x && x.message || x)); skipped.push({ model: model, why: 'net' }); continue; }
+    } catch (x) { park(model, 'net', 60, String(x && x.message || x)); st.why = 'net'; prog.upd(); skipped.push({ model: model, why: 'net' }); continue; }
     const code = res.getResponseCode();
     let j = null;
     try { j = JSON.parse(res.getContentText()); } catch (x) { j = null; }
     if (code === 200 && j) {
       const cand = (j.candidates || [])[0] || {};
-      const text = ((cand.content || {}).parts || []).map(function (p) { return p.text || ''; }).join('').trim();
-      if (!text) { park(model, 'empty', 60, 'finishReason ' + String(cand.finishReason || '')); skipped.push({ model: model, why: 'empty' }); continue; }
+      const text = ((cand.content || {}).parts || []).filter(function (p) { return !p.thought; }).map(function (p) { return p.text || ''; }).join('').trim();
+      if (!text) { park(model, 'empty', 60, 'finishReason ' + String(cand.finishReason || '')); st.why = 'empty'; prog.upd(); skipped.push({ model: model, why: 'empty' }); continue; }
+      st.ok = 1; prog.upd();
       return { text: text, model: String(j.modelVersion || model), note: aiNote_(skipped, model) };
     }
     const msg = j && j.error ? String(j.error.message || '') : '';
     if (code === 400 && /API key/i.test(msg) || code === 401 || code === 403) throw err_('ai_key', 'AIのキーが正しくないか、使えなくなっています。管理者に伝えてください。');
     const w = aiWhy_(code, j);
     park(model, w.why, w.sec, code + ' ' + msg);
+    st.why = w.why; prog.upd();
     skipped.push({ model: model, why: w.why });
   }
   const whys = skipped.map(function (x) { return x.why; });
@@ -4612,6 +4641,18 @@ function opAiAsk_(ctx) {
   const prev = /^t[0-9a-f]{10}$/.test(th) ? table_('aiChats').rows.filter(function (r) { return r.threadId === th && r.memberId === me.id; }).sort(function (a, b) { return a.at < b.at ? -1 : 1; }) : [];
   if (!prev.length) th = newId_('t');
   const today = today_();
+  const rid = /^[A-Za-z0-9_-]{8,40}$/.test(String(ctx.req.rid || '')) ? String(ctx.req.rid) : '';
+  const prog = aiProg_(rid, me.id);
+  try {
+    return aiAskRun_(ctx, me, m, staff, q, th, prev, today, lim, used, prog);
+  } catch (e) {
+    prog.fail((e && e.code) || 'error', (e && e.message) || String(e));
+    throw e;
+  }
+}
+/** opAiAsk_ の本体（送るものを作る → Gemini に聞く → 残す）。段階を prog に書く */
+function aiAskRun_(ctx, me, m, staff, q, th, prev, today, lim, used, prog) {
+  const ds = prog.step({ k: 'data' });
   // 送るもの（えらばない・毎回ぜんぶ：ユーザーの決定 12/21）。種類は「見たもの」として残す（me・menu・team・ex・guide）
   const team = staff ? sortedPeople_() : [];
   const masker = aiMasker_(aiMaskPeople_(team));
@@ -4630,11 +4671,25 @@ function opAiAsk_(ctx) {
     contents.push({ role: 'user', parts: [{ text: masker.mask(r.q) }] }, { role: 'model', parts: [{ text: masker.mask(r.a) }] });
   });
   contents.push({ role: 'user', parts: [{ text: '【アプリのデータ】\n' + blocks.join('\n\n') + '\n\n【質問】\n' + masker.mask(q) }] });
+  ds.keys = keys; ds.ok = 1; prog.upd();
   const t0 = Date.now();
-  const out = aiCall_(prop_('AI_KEY'), contents);
+  const out = aiCall_(prop_('AI_KEY'), contents, prog);
   const row = { id: newId_('a'), memberId: me.id, threadId: th, at: now_(), day: today, kind: keys.join('+'), ref: names.join('・').slice(0, 200), q: q, a: masker.unmask(out.text).slice(0, 8000), model: out.model, note: out.note, ms: String(Date.now() - t0) };
   withLock_(function () { insert_('aiChats', [row]); });
-  return { ok: true, item: aiWire_(row), used: used + 1, lim: lim };
+  const out2 = { ok: true, item: aiWire_(row), used: used + 1, lim: lim };
+  prog.done({ item: out2.item, used: out2.used, lim: out2.lim });
+  return out2;
+}
+/** 待っている間の段階（2.32.0-t5）：聞いた本人だけ読める。キャッシュを読むだけ（軽い） */
+function opAiProgress_(ctx) {
+  const me = requireRole_(ctx, ['admin', 'manager', 'leader', 'member']);
+  const rid = String(ctx.req.rid || '');
+  if (!/^[A-Za-z0-9_-]{8,40}$/.test(rid)) return { ok: true, p: null };
+  let p = null;
+  try { p = JSON.parse(CacheService.getScriptCache().get('ai-prog:' + rid) || 'null'); } catch (x) { p = null; }
+  if (!p || p.who !== me.id) return { ok: true, p: null };
+  delete p.who;
+  return { ok: true, p: p };
 }
 /** 部全体の質問で並べる人：数える人（選手・動画の特例）で、在籍している人。部員の一覧と同じ順 */
 function sortedPeople_() {
@@ -4678,7 +4733,12 @@ function opAiUsage_(ctx) {
   });
   const members = Object.keys(byMember).map(function (id) { const m = memberById_(id); return { id: id, name: m ? m.name : id, today: byMember[id].today, week: byMember[id].week }; })
     .sort(function (a, b) { return b.today - a.today || b.week - a.week; });
-  const busy = AI_MODELS.map(function (k) { const b = c.get('ai-busy:' + k) || ''; return { model: k, name: AI_MODEL_NAMES[k], busy: aiWhyOf_(b), msg: b ? c.get('ai-why:' + k) || '' : '' }; });
+  const busy = AI_MODELS.map(function (k) {
+    const b = c.get('ai-busy:' + k) || '';
+    let last = null;
+    try { last = JSON.parse(c.get('ai-last:' + k) || 'null'); } catch (x) { last = null; }
+    return { model: k, name: AI_MODEL_NAMES[k], busy: aiWhyOf_(b), last: last };
+  });
   return { ok: true, today: today, byDay: byDay, members: members, byModel: byModel, models: busy, hint: AI_FREE_HINT };
 }
 
