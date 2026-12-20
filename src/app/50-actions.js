@@ -56,15 +56,15 @@
     'sheet-close': () => { if (!sheetLocked) closeSheet(); },
     // AIに聞く（2.32.0）
     'ai-open': () => openAi(),
-    'ai-kind': (el) => { if (AI.items.length || AI.sending) return; AI.kind = el.dataset.v; aiRefresh(); },
     'ai-eg': (el) => aiSend(null, el.dataset.v), // 「たとえば」を押すと、そのまま送る
-    'ai-new': () => { if (AI.sending) return; AI.th = ''; AI.items = []; AI.view = 'chat'; aiRefresh(); },
+    'ai-new': () => { if (AI.sending) return; AI.th = ''; AI.items = []; AI.ref = ''; AI.ctx = ''; AI.view = 'chat'; aiRefresh(); },
+    'ai-unref': () => { if (AI.sending) return; AI.ref = ''; AI.ctx = ''; if (!AI.items.length) aiRefresh(); else aiCompSync(); },
     'ai-hist': () => { if (!AI.sending) aiHistory(); },
     'ai-back': () => { AI.view = 'chat'; aiRefresh(); aiScroll('end'); },
     'ai-thread': (el) => aiOpenThread(el.dataset.v),
     'ai-retry': (el) => aiRetry(+el.dataset.i),
     'ai-copy': (el) => aiCopy(+el.dataset.i),
-    'ai-ex': () => aiFromEx(),
+    'ai-ex': (el) => aiFromEx(el.dataset.k),
     'ai-settings-open': () => aiSettingsOpen(),
     'sheet-bg': () => { if (!sheetLocked) closeSheet(); },
     'go-back': (el, ev) => { if (history.length > 1 && prevHash) { ev.preventDefault(); history.back(); } },

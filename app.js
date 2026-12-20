@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.32.0-t3';
+  const VERSION = '2.32.0-t4';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -3855,7 +3855,7 @@
       '<div class="detail"><p class="detail-meta exparts">' + e.parts.map((p) => '<i>' + p + '</i>').join('') + (e.gear.length ? gearTag(e.gear) : '<span class="nogear">器具なし（自重）</span>') +
       (e.reg ? '<i class="exs-club">部で登録</i>' : '') + '</p>' +
       (e.en ? '<p class="exen">' + esc(e.en) + '</p>' : '') +
-      '<div class="exbtns">' + exVideoButtons(e) + (aiOn() ? '<button type="button" class="btn ai-exbtn" data-act="ai-ex">' + icon('spark') + 'この種目をAIに聞く</button>' : '') + '</div>' +
+      '<div class="exbtns">' + exVideoButtons(e) + (aiOn() ? '<button type="button" class="btn ai-exbtn" data-act="ai-ex" data-k="' + esc(e.key) + '">' + icon('spark') + 'この種目をAIに聞く</button>' : '') + '</div>' +
       (!e.videos.length && !e.sw && e.yt ? '<p class="hint exythint">YouTube にある、この種目のやり方の動画です（' + (e.ytEn ? '英語。日本語の動画は見つかりませんでした' : '日本語') + '）。部で作った動画ではありません。</p>' :
         !e.videos.length && !e.sw ? '<p class="hint">この種目はまだ部の動画がないので、YouTube の検索を開きます。</p>' : '') +
       (guide ? exGuideHtml(guide) : e.dict && !EXGUIDE ? (GUIDE_ERR && !exGuideLoading ? '<p class="hint" role="alert">説明を読み込めませんでした。<button type="button" class="btn small" data-act="guide-retry" data-k="' + esc(e.key) + '">もう一度</button></p>' : '<p class="hint exguide-wait" data-k="' + esc(e.key) + '">説明を読み込んでいます…</p>') : '') +
@@ -4977,8 +4977,8 @@
   const NEWS_REV = 7;
   const NEWS = [
     { rev: 7, ver: '2.32.0', date: '2026-12', title: 'AIに聞く・称号が43種類に・自分のページへの入口', items: [
-      { who: 'all', i: 'spark', on: 'ai', t: 'AIに聞く', p: '上のバーの<b>「AI」</b>で、筋トレの質問や<b>自分の記録</b>の相談ができます（Google の Gemini）。アプリが数えた数字を使って答えます。やりとりは「履歴」から見返せます（見られるのは自分だけ）。' },
-      { who: 'staff', i: 'users', on: 'ai', t: 'AIに部全体の相談', p: '幹部は<b>「部全体」</b>「メニュー作り」も聞けます。Google には名前を送らず「部員A」などにかえて送ります。' },
+      { who: 'all', i: 'spark', on: 'ai', t: 'AIに聞く', p: '上のバーの<b>「AI」</b>で、筋トレのやり方・メニュー作り・食事や休み方・アプリの使い方など、<b>何でも</b>聞けます（Google の Gemini）。<b>自分の記録</b>と部のメニューも一緒に送って答えます。名前は送りません。やりとりは「履歴」から見返せます（見られるのは自分だけ）。' },
+      { who: 'staff', i: 'users', on: 'ai', t: 'AIに部全体の相談', p: '幹部が聞くと、<b>部全体の記録</b>も一緒に送って答えます（「今週、声をかけたほうがいい人は？」など）。Google には名前を送らず「部員A」などにかえて送ります。' },
       { who: 'all', i: 'users', t: '自分のページは上のアイコンから', p: '上のバーの<b>自分のアイコン</b>を押すと、どの画面からでも自分のページが開きます。「部員」の一覧でも、いちばん上に自分が出ます。' },
       { who: 'all', i: 'crown', t: '称号が43種類になりました', p: '<b>マックス・やったメニュー・朝トレ・応援</b>の称号と、取るまで中身がわからない<b>隠し称号</b>が増えました。自分のページの「実績」で<b>次の称号まであと何回</b>かが見られます。ランキングの名前の横には、いちばん新しい称号が出ます。' },
       { who: 'staff', i: 'cam', t: '選手でない人の「動画の特例」', p: '管理者は、部員の「編集」で、マネージャーなど<b>選手でない人も動画を出せる</b>ようにできます。回数・ランキング・称号には入り、週の目標（マスト）には入りません。' }
@@ -5381,27 +5381,20 @@
   }
 
   // ===== src/app/22-ai.js：AIに聞く（2.32.0。Google の Gemini の無料枠） =====
-  // どの画面からでも上のバーの「AI」で開く。開いた画面に合わせて「何について聞くか」を選んでおく（会話の前なら変えられる）
-  // 送るのは、質問と、アプリが数えた数字だけ（部全体の相談は名前を「部員A」などにかえて送る：サーバーの aiMasker_）
-  // 画面（2.32.0-t3）：チャットの形。上に会話の内容と「履歴」「新しい会話」、まん中に会話（ここだけ動く）、下に入力欄（固定）
-  const AI_KIND_LABEL = { general: '筋トレ全般', me: '自分の記録', ex: 'この種目', menu: 'メニュー作り', team: '部全体' };
-  const AI_KIND_SUB = { general: '何でも聞ける', me: '回数・マックス・体重', ex: 'この種目の説明から', menu: '最近のメニューから', team: '名前は送りません' };
-  const AI_KIND_ICON = { general: 'spark', me: 'person', ex: 'book', menu: 'menu', team: 'team' };
-  const AI_KIND_HINT = {
-    general: '筋トレ全般の質問に答えます。',
-    me: '自分の回数・連続・マックス・体重・やったメニュー・称号の数字を使って答えます。名前は送りません。',
-    ex: 'この種目のやり方・ポイントを使って答えます。',
-    menu: '最近とこれからのメニューを見て、メニュー作りを手伝います。',
-    team: '部員みんなの回数・連続・マックスを使って答えます。Google には名前を送らず「部員A」などにかえて送り、答えで名前にもどします。'
-  };
+  // どの画面からでも上のバーの「AI」で開く。2.32.0-t4：何でも聞ける（何について聞くかは選ばない）
+  // 送るもの（毎回ぜんぶ：ユーザーの決定 12/21）：質問・自分の記録・部のメニュー・使い方ガイドの要点・種目の説明（種目の画面から／質問に種目名があるとき）・
+  // 幹部は部全体の記録。名前は送らない（サーバーの aiMasker_ で「部員A」などにかえる）
+  // 画面（2.32.0-t3）：チャットの形。上に会話の題（最初の質問）と「履歴」「新しい会話」、まん中に会話（ここだけ動く）、下に入力欄（固定）
+  // 「たとえば」：立場で変える（選手・幹部・種目の画面から）。押すとそのまま聞く
   const AI_EG = {
-    general: ['ベンチプレスを伸ばすコツは？', '試合の前の週の筋トレはどうする？', '筋肉痛のときはやすむべき？'],
-    me: ['最近の調子はどう？', '次にねらえる称号は？', 'マックスはどのくらい伸びた？'],
-    ex: ['よくあるまちがいは？', 'この種目の代わりになる種目は？', '何回・何セットがいい？'],
-    menu: ['FW 向けに来週のメニューの案を出して', '最近のメニューでかたよっている部位は？'],
-    team: ['今週、声をかけたほうがいい人は？', '最近がんばっている人は？', '部全体の傾向をまとめて']
+    player: ['胸のメニューを作って', '最近の調子はどう？', 'ベンチプレスを伸ばすコツは？', '通知を受け取るには？'],
+    staff: ['今週、声をかけたほうがいい人は？', 'FW 向けに来週のメニューの案を出して', '最近がんばっている人は？', '胸のメニューを作って'],
+    other: ['胸のメニューを作って', 'ベンチプレスを伸ばすコツは？', '筋肉痛のときは休むべき？', '通知を受け取るには？'],
+    ex: ['よくあるまちがいは？', '代わりになる種目は？', '何回・何セットがいい？']
   };
-  const AI_FINE = 'Google の Gemini（無料枠）が答えます。答えはまちがうことがあります。けがや痛みは、トレーナーや病院に相談してください。';
+  const AI_FINE = 'Google の Gemini（無料枠）が答えます。答えはまちがうことがあります。送った内容は Google のサービスの改善に使われ、人が読むこともあります。名前やけがなど、個人のことは書かないでください。けがや痛みは、トレーナーや病院に相談してください。';
+  // 見たもの（サーバーが「me+menu+team+ex+guide」の形で残す。guide はいつも送るので出さない）。2.32.0-t3 までの会話は general・me・ex・menu・team のどれか
+  const AI_SAW = { me: '自分の記録', menu: '部のメニュー', team: '部全体の記録（名前なし）' };
   const AI_MODEL_LABEL = { 'gemini-3.8-flash': 'Gemini 3.8 Flash', 'gemini-3.5-flash-lite': 'Gemini 3.5 Flash-Lite', 'gemini-3.1-flash-lite': 'Gemini 3.1 Flash-Lite', 'gemini-flash-latest': 'Gemini Flash（最新）', 'gemini-3.6-flash': 'Gemini 3.6 Flash' };
   const aiModelName = (id) => {
     const k = String(id || '').replace(/^models\//, '');
@@ -5409,51 +5402,43 @@
     return k.replace(/^gemini-/, 'Gemini ').replace(/-flash-lite/i, ' Flash-Lite').replace(/-flash/i, ' Flash').replace(/-pro/i, ' Pro').replace(/-preview.*$/i, '（プレビュー）');
   };
   const aiOn = () => !!(loginAll() && S.data && S.data.ai && S.data.ai.on && me() && me().perm !== 'guest');
-  // view：chat（会話）・hist（履歴）。threads：履歴の会話（null は読み込み中）
-  const AI = { kind: 'general', th: '', items: [], ref: '', ctx: '', used: null, lim: null, sending: false, view: 'chat', threads: null, histErr: '' };
-  function aiKinds() {
-    const k = [];
-    if (AI.ref) k.push('ex');
-    k.push('general');
-    if (mePlayer()) k.push('me');
-    if (can('anyStaff')) k.push('menu', 'team');
-    return k;
-  }
-  const aiKindName = (k) => (k === 'ex' ? AI.ref || AI_KIND_LABEL.ex : AI_KIND_LABEL[k] || '');
-  const aiKindIcon = (k) => icon(AI_KIND_ICON[k] || 'spark');
-  /** 開いた画面から、聞く内容を決める */
-  function aiDefaultKind() {
-    const r = S.route.name, staff = can('anyStaff');
-    if (r === 'member' && me() && S.route.arg === me().id && mePlayer()) return 'me';
-    if ((r === 'menus' || r === 'archive') && staff) return 'menu';
-    if ((r === 'home' || r === 'rank' || r === 'cal' || r === 'members' || r === 'record' || r === 'clips') && staff) return 'team';
-    return 'general';
+  // view：chat（会話）・hist（履歴）。threads：履歴の会話（null は読み込み中）。ref・ctx：種目の画面から開いたときの種目名と説明。guide：使い方ガイドの要点（開くたびに作る）
+  const AI = { th: '', items: [], ref: '', ctx: '', used: null, lim: null, sending: false, view: 'chat', threads: null, histErr: '', guide: null };
+  /** この人について送る記録の説明（画面の案内に使う。サーバーの opAiAsk_ と同じ決め方） */
+  function aiSends() {
+    const out = [];
+    if (mePlayer()) out.push('自分の記録（回数・マックス・体重など）');
+    out.push('部のメニュー');
+    if (can('anyStaff')) out.push('部全体の記録');
+    return out;
   }
   /**
-   * opt：{ kind, ref（種目名）, ctx（種目の説明）, th（続ける会話）, items }
+   * opt：{ ref（種目名）, ctx（種目の説明）, th（続ける会話）, items }
    * 何も指定せずに開いたときは、さっきの会話の続きを出す（閉じてしまっても消えない）。「新しい会話」で消す
    */
   function openAi(opt) {
     opt = opt || {};
-    if (opt.kind || opt.th || !AI.items.length) {
+    if (opt.ref || opt.th || !AI.items.length) {
       AI.ref = opt.ref || ''; AI.ctx = opt.ctx || '';
       AI.th = opt.th || ''; AI.items = opt.items || [];
-      AI.kind = opt.kind && aiKinds().indexOf(opt.kind) >= 0 ? opt.kind : aiDefaultKind();
     }
-    AI.view = 'chat';
+    AI.view = 'chat'; AI.guide = null;
     openSheet('AIに聞く', '<div class="ai-wrap">' + aiTop() + '<div class="ai-scroll">' + aiMain() + '</div>' + aiCompose() + '</div>', { wide: true, cls: 'chat' });
     aiCompSync();
     aiViewportWatch();
-    if (AI.items.length) aiScroll('end'); // 会話の前（えらぶ画面）は上から見せる
+    if (AI.items.length) aiScroll('end'); // 会話の前は上から見せる
+    // 質問に種目名があれば、その種目の説明も送る（辞典と説明を、まだなら読んでおく。読めなくても聞ける）
+    dictNeed();
+    if (!EXGUIDE && !exGuideLoading && !GUIDE_ERR) loadGuide();
   }
-  /** 上の帯：会話の内容（または「新しい会話」）と、「履歴」「新しい会話」 */
+  /** 上の帯：会話の題（最初の質問。会話の前は「新しい会話」）と、「履歴」「新しい会話」 */
   function aiTop() {
     if (AI.view === 'hist') {
       return '<div class="ai-top"><button type="button" class="ai-tool" data-act="ai-back" aria-label="もどる">' + icon('back') + '<span class="ai-tl">もどる</span></button>' +
         '<span class="ai-ctx"><b>これまでの会話</b></span></div>';
     }
     const conv = AI.items.length > 0;
-    return '<div class="ai-top"><span class="ai-ctx">' + (conv ? aiKindIcon(AI.kind) + '<b>' + esc(aiKindName(AI.kind)) + '</b><span>について</span>' : '<span>新しい会話</span>') + '</span>' +
+    return '<div class="ai-top"><span class="ai-ctx">' + (conv ? '<b>' + esc(AI.items[0].q) + '</b>' : '<span>新しい会話</span>') + '</span>' +
       '<button type="button" class="ai-tool" data-act="ai-hist" aria-label="履歴"' + (AI.sending ? ' disabled' : '') + '>' + icon('clock') + '<span class="ai-tl">履歴</span></button>' +
       (conv ? '<button type="button" class="ai-tool" data-act="ai-new" aria-label="新しい会話"' + (AI.sending ? ' disabled' : '') + '>' + icon('plus') + '<span class="ai-tl">新しい会話</span></button>' : '') + '</div>';
   }
@@ -5462,26 +5447,33 @@
     if (!AI.items.length) return aiWelcome();
     return '<ol class="ai-log" role="log" aria-live="polite" aria-label="AIとの会話">' + AI.items.map(aiItemHtml).join('') + '</ol>';
   }
-  /** 会話の前：何について聞くか（カード）と「たとえば」 */
+  /** 会話の前：何でも聞ける・何を一緒に送るか・「たとえば」 */
   function aiWelcome() {
-    const k = AI.kind;
+    const eg = AI.ref ? AI_EG.ex : can('anyStaff') ? AI_EG.staff : mePlayer() ? AI_EG.player : AI_EG.other;
     return '<div class="ai-hello">' +
-      '<div class="ai-hello-h"><span class="ai-mark" aria-hidden="true">' + icon('spark') + '</span><h3>何について聞きますか？</h3></div>' +
-      '<div class="ai-kinds" role="group" aria-label="何について聞くか">' + aiKinds().map((x) =>
-        '<button type="button" class="k-' + x + '" data-act="ai-kind" data-v="' + x + '" aria-pressed="' + (k === x) + '">' + aiKindIcon(x) +
-        '<b>' + esc(aiKindName(x)) + '</b><small>' + AI_KIND_SUB[x] + '</small></button>').join('') + '</div>' +
-      '<p class="ai-desc">' + AI_KIND_HINT[k] + '</p>' +
-      '<div class="ai-eg"><p class="ai-label">たとえば</p><ul class="ai-sugg">' + AI_EG[k].map((t) =>
+      '<div class="ai-hello-h"><span class="ai-mark" aria-hidden="true">' + icon('spark') + '</span><h3>' + (AI.ref ? esc(AI.ref) + 'について聞く' : '何でも聞いてください') + '</h3></div>' +
+      '<p class="ai-desc">' + (AI.ref ? 'この種目のやり方・ポイントも一緒に送って答えます。ほかのことも聞けます。' : '筋トレのやり方・メニュー作り・食事や休み方・アプリの使い方など、何でも聞けます。') + '</p>' +
+      '<p class="ai-desc ai-sends">' + icon('lock') + '<span>' + aiSends().join('・') + 'も一緒に送って答えます。名前は送らず「部員A」などにかえます。</span></p>' +
+      '<div class="ai-eg"><p class="ai-label">たとえば</p><ul class="ai-sugg">' + eg.map((t) =>
         '<li><button type="button" data-act="ai-eg" data-v="' + esc(t) + '"><span>' + esc(t) + '</span>' + icon('send') + '</button></li>').join('') + '</ul></div>' +
       '<p class="ai-fine">' + AI_FINE + 'やりとりは「履歴」から見返せます（見られるのは自分だけ）。</p></div>';
+  }
+  /** 答えの下の「見たもの」：自分の記録・部のメニュー・部全体の記録（名前なし）・○○の説明 */
+  function aiSaw(x) {
+    const k = String(x.kind || ''), keys = k.indexOf('+') >= 0 || /^(me|menu|team|ex|guide)$/.test(k) ? k.split('+') : [];
+    const out = keys.filter((y) => AI_SAW[y]).map((y) => AI_SAW[y]);
+    if (keys.indexOf('ex') >= 0 && x.ref) out.push(x.ref + 'の説明');
+    return out.length ? '見たもの：' + out.join('・') : '';
   }
   function aiItemHtml(x, i) {
     const q = '<li class="ai-msg me"><div class="ai-bub">' + esc(x.q) + '</div></li>';
     const av = '<span class="ai-av" aria-hidden="true">' + icon('spark') + '</span>';
     if (x.a) {
+      const saw = aiSaw(x);
       return q + '<li class="ai-msg ai">' + av + '<div class="ai-body"><div class="ai-ans">' + aiText(x.a) + '</div>' +
         '<div class="ai-meta"><span class="ai-model">' + esc(aiModelName(x.model)) + ' で回答</span>' +
         '<button type="button" class="ai-copy" data-act="ai-copy" data-i="' + i + '">' + icon('copy') + 'コピー</button>' +
+        (saw ? '<span class="ai-saw">' + esc(saw) + '</span>' : '') +
         (x.note ? '<span class="ai-switch">' + esc(x.note) + '</span>' : '') + '</div></div></li>';
     }
     if (x.err) {
@@ -5518,12 +5510,13 @@
   /** 下の入力欄（会話を書きかえても、これは作り直さない：入れかけの文とキーボードを残すため） */
   function aiCompose() {
     return '<form data-form="ai" class="ai-compose" novalidate>' +
+      '<p class="ai-chip" hidden><span>' + icon('book') + '<b></b>の説明つき</span><button type="button" data-act="ai-unref" aria-label="種目の説明を外す">×</button></p>' +
       '<div class="ai-field"><textarea name="q" rows="1" maxlength="500" placeholder="' + esc(aiPlaceholder()) + '" aria-label="AIへの質問"></textarea>' +
       '<button class="ai-send" type="submit" aria-label="送る" disabled>' + icon('send') + '</button></div>' +
       '<p class="ai-foot"><span class="ai-used"></span><span class="ai-cnt"></span></p></form>';
   }
-  // 入力欄の案内は短く（せまい画面で文字を大きくしても1行に入るように）。何について聞くかは、上の帯とカードで見せる
-  function aiPlaceholder() { return AI.items.length ? '続けて聞く' : '質問を書く'; }
+  // 入力欄の案内は短く（せまい画面で文字を大きくしても1行に入るように）
+  function aiPlaceholder() { return AI.items.length ? '続けて聞く' : '何でも聞く'; }
   function aiLim() { return AI.lim != null ? AI.lim : (S.data && S.data.ai && S.data.ai.lim) || 0; }
   function aiUsedText() {
     const lim = aiLim();
@@ -5542,6 +5535,9 @@
     b.innerHTML = AI.sending ? '<span class="spin"></span>' : icon('send');
     b.setAttribute('aria-label', AI.sending ? '答えを待っています' : '送る');
     $('.ai-used', f).textContent = aiUsedText();
+    const chip = $('.ai-chip', f);
+    chip.hidden = !AI.ref;
+    $('b', chip).textContent = AI.ref;
     $('.ai-cnt', f).textContent = n > 400 ? 'あと' + (500 - n) + '字' : '';
   }
   /** 入力欄の高さを文の長さに合わせる（5行くらいまで） */
@@ -5580,7 +5576,7 @@
     aiRefresh(); aiScroll('end');
     let ok = false;
     try {
-      const r = await api('aiAsk', { q: q, kind: AI.kind, thread: AI.th, ref: AI.kind === 'ex' ? AI.ref : '', ctx: AI.kind === 'ex' ? AI.ctx : '' });
+      const r = await api('aiAsk', { q: q, thread: AI.th, ref: AI.ref, ctx: AI.ref ? AI.ctx : '', exs: aiExMentioned(q), guide: aiGuideText() });
       if (AI.items.indexOf(item) >= 0) { Object.assign(item, r.item); AI.th = r.item.th; } // 待っている間に「新しい会話」にしたときは、前の会話に入れない
       AI.used = r.used; AI.lim = r.lim; ok = true;
     } catch (e) {
@@ -5639,9 +5635,9 @@
         h += (cur ? '</ul>' : '') + '<h3>' + (d === today ? '今日' : d === yest ? 'きのう' : mdw(d)) + '</h3><ul class="ai-threads">';
         cur = d;
       }
-      const k = t[0].kind;
+      const ref = (t.find((x) => x.ref) || {}).ref || '';
       h += '<li><button type="button" data-act="ai-thread" data-v="' + esc(t[0].th) + '"><span class="ai-th-q">' + esc(t[0].q) + '</span>' +
-        '<span class="ai-th-m">' + icon(AI_KIND_ICON[k] || 'spark') + esc(k === 'ex' ? t[0].ref || AI_KIND_LABEL.ex : AI_KIND_LABEL[k] || '') + '・' + t.length + '回・' + esc(String(last.at).slice(11, 16)) + '</span></button></li>';
+        '<span class="ai-th-m">' + icon('spark') + t.length + '回・' + esc(String(last.at).slice(11, 16)) + (ref ? '・' + esc(ref) : '') + '</span></button></li>';
     });
     return '<div class="ai-hist">' + h + '</ul><p class="ai-fine">見られるのは自分だけです（管理者も中身は見られません。回数だけ）。</p></div>';
   }
@@ -5650,16 +5646,70 @@
     if (!items.length) return;
     const last = items[items.length - 1];
     AI.items = items.map((x) => Object.assign({}, x)); AI.th = th;
-    AI.ref = last.kind === 'ex' ? last.ref : ''; AI.ctx = '';
-    AI.kind = last.kind; AI.view = 'chat';
+    AI.ref = ''; AI.ctx = ''; AI.view = 'chat'; // 続きでは、種目の説明はもう送らない（前の答えに入っている）。質問に種目名があれば送る
     aiRefresh(); aiScroll('end');
   }
-  /** 種目の画面から：その種目の説明（画面に出ている文）を一緒に送る */
-  function aiFromEx() {
-    const d = $('#sheet-root .detail'), h = $('#sheet-root .sheet-h h2');
-    const name = h ? h.textContent.trim() : '';
-    const ctx = d ? d.innerText.replace(/\n{2,}/g, '\n').slice(0, 2800) : '';
-    openAi({ kind: 'ex', ref: name, ctx: ctx });
+  /** 種目の画面から：その種目の説明（辞典と部で書いた説明から作る。なければ画面に出ている文）を一緒に送る */
+  function aiFromEx(key) {
+    const e = key ? exEntryByKey(key) : null, h = $('#sheet-root .sheet-h h2'), d = $('#sheet-root .detail');
+    const name = e ? e.name : h ? h.textContent.trim() : '';
+    const ctx = (e && aiExText(e)) || (d ? d.innerText.replace(/\n{2,}/g, '\n').slice(0, 2800) : '');
+    openAi({ ref: name, ctx: ctx });
+  }
+  /** 1種目の説明（AIに送る文）：部位・器具・効く筋肉・やり方・ポイント・気をつけること */
+  function aiExText(e) {
+    const g = e.dict && EXGUIDE ? EXGUIDE[e.dict.id] || null : null, lines = [];
+    if (e.parts && e.parts.length) lines.push('部位：' + e.parts.join('・'));
+    lines.push('器具：' + (e.gear && e.gear.length ? e.gear.join('・') : 'なし（自重）'));
+    if (g) {
+      const lv = (n) => MUSCLES.map((m) => m[0]).filter((k) => g.m && g.m[k] === n), main = lv(2), sub = lv(1);
+      if (main.length) lines.push('効く筋肉：' + muscleNames(main) + (sub.length ? '（サブ：' + muscleNames(sub) + '）' : ''));
+      if (g.s && g.s.length) lines.push('やり方：' + g.s.join(' / '));
+      if (g.p && g.p.length) lines.push('ポイント：' + g.p.join(' / '));
+      if (g.c && g.c.length) lines.push('気をつけること：' + g.c.join(' / '));
+    }
+    if (e.points && !(g && e.psrc)) lines.push('部のポイント：' + String(e.points).replace(/\n+/g, ' / '));
+    return lines.join('\n').slice(0, 1500);
+  }
+  /** 質問に出てきた種目（名前か別名。3文字以上・長い名前を先に・重ならないもの）の説明を2つまで。辞典がまだなら送らない */
+  function aiExMentioned(q) {
+    if (!DICT || !S.data) return [];
+    const t = String(q || ''), hits = [];
+    exEntries().forEach((e) => {
+      [e.name].concat(e.aliases || []).forEach((n) => { const at = n && n.length >= 3 ? t.indexOf(n) : -1; if (at >= 0) hits.push({ e: e, n: n, at: at }); });
+    });
+    hits.sort((a, b) => b.n.length - a.n.length || a.at - b.at);
+    const spans = [], out = [];
+    hits.forEach((h) => {
+      if (out.length >= 2 || out.some((o) => o.e === h.e) || (AI.ref && h.e.name === AI.ref)) return;
+      if (spans.some((u) => h.at < u[1] && u[0] < h.at + h.n.length)) return;
+      spans.push([h.at, h.at + h.n.length]); out.push(h);
+    });
+    return out.map((h) => ({ n: h.e.name, t: aiExText(h.e) }));
+  }
+  /**
+   * 使い方ガイドの要点（AIに送る文）：使い方ガイドの文を、その人の立場の分だけ文字にする（9000字まで）。開くたびに一度だけ作る
+   * 幹部：みんな向け＋幹部向け＋自分の立場向け。管理者はぜんぶ
+   */
+  function aiGuideText() {
+    if (AI.guide != null) return AI.guide;
+    let out = '';
+    try {
+      const m = me(), r = m && m.perm === 'captain' ? 'leader' : (m && m.perm) || '', staff = can('anyStaff');
+      const show = (k) => k === 'all' || (staff && (k === 'staff' || k === r || r === 'admin'));
+      const toText = (h) => {
+        const doc = new DOMParser().parseFromString('<div>' + String(h).replace(/<li\b[^>]*>/gi, '\n・').replace(/<\/(p|h3|h4|li|ol|ul|div|summary)>|<br\s*\/?>/gi, '\n') + '</div>', 'text/html');
+        return (doc.body.textContent || '').replace(/[ \t\u00a0]+/g, ' ').replace(/ *\n[ \n]*/g, '\n').trim();
+      };
+      // 幹部は、自分の立場の使い方を先に（長いと9000字で切れるので）
+      const secs = helpSections().filter((x) => x && show(x[1]));
+      if (staff) secs.sort((a, b) => (a[1] === 'all' ? 1 : 0) - (b[1] === 'all' ? 1 : 0));
+      secs.forEach((x) => {
+        if (out.length < 9000) out += '【' + x[2] + '】' + toText(x[4]) + '\n';
+      });
+    } catch (e) { out = ''; }
+    AI.guide = out.slice(0, 9000).trim();
+    return AI.guide;
   }
   // スマホのキーボード：見えている高さに合わせて、シートをキーボードの上にのせる（入力欄が隠れないように）
   let aiVv = false;
@@ -5678,7 +5728,8 @@
     if (innerWidth >= 560) { sh.style.removeProperty('--kb'); sh.style.removeProperty('--vvh'); return; }
     const z = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--zoom')) || 1;
     const kb = Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop));
-    const sc = $('.ai-scroll', sh), atEnd = sc && sc.scrollHeight - sc.scrollTop - sc.clientHeight < 40;
+    // 会話を下まで見ていたら、キーボードが出ても下のまま（会話の前は上から見せるので動かさない）
+    const sc = $('.ai-scroll', sh), atEnd = AI.items.length > 0 && AI.view === 'chat' && sc && sc.scrollHeight - sc.scrollTop - sc.clientHeight < 40;
     sh.style.setProperty('--kb', kb / z + 'px');
     sh.style.setProperty('--vvh', vv.height / z + 'px');
     if (atEnd) sc.scrollTop = sc.scrollHeight;
@@ -5697,6 +5748,8 @@
   });
 
   // ---------- 管理者：AIの設定と、使った回数 ----------
+  // 管理者の「いまのモデルの状態」（サーバーの aiWhy_ の理由）。msg：Google の返事の言葉（どうして使えないかを見るため）
+  const AI_BUSY_LABEL = { day: '今日の上限（夕方5時ごろ戻る）', min: '1分あたりの上限（すぐ戻る）', zero: 'このキーでは無料枠がない（6時間後にまた試す）', lim: '上限（5分後にまた試す）', '404': '使えない（6時間後にまた試す）', busy: '混雑中（1分ほど）', net: 'つながらない（1分ほど）', empty: '答えが空だった（1分ほど）' };
   async function aiSettingsOpen() {
     openSheet('AI（Gemini）', '<p class="empty small"><span class="spin"></span>読み込み中…</p>');
     let r;
@@ -5706,6 +5759,7 @@
     openSheet('AI（Gemini）',
       '<form data-form="aisettings" class="form">' +
       '<p class="lead-line small">部員が「AIに聞く」で使う、Google の Gemini（無料枠）の設定です。お金はかかりません（支払いの設定をしないかぎり）。</p>' +
+      '<p class="hint">送るもの：質問と、その人の記録・部のメニュー・使い方ガイドの要点（幹部が聞くときは部全体の記録も）。名前は送らず「部員A」などにかえます。無料枠では、送った内容が Google のサービスの改善に使われ、人が読むこともあります。</p>' +
       '<label class="check"><input type="checkbox" name="on"' + (a.on ? ' checked' : '') + '><span>AIに聞くを使えるようにする</span></label>' +
       '<label>APIキー<span class="opt">' + (a.keySet ? '登録済み（…' + esc(a.keyTail) + '）。変えるときだけ貼る' : 'まだ登録していません') + '</span>' +
       '<input type="password" name="key" autocomplete="off" spellcheck="false" placeholder="' + (a.keySet ? '変えないときは空のまま' : 'Google AI Studio で作ったキーを貼る') + '"></label>' +
@@ -5729,7 +5783,8 @@
     el.innerHTML = '<h3>使った回数</h3>' +
       '<p class="ai-u-sum">今日 <b class="num">' + (u.byDay[u.today] || 0) + '</b>回・この7日 <b class="num">' + days.reduce((s, d) => s + u.byDay[d], 0) + '</b>回</p>' +
       '<h4>今日のモデルごと</h4>' + (models.length ? '<ul class="ai-u-list">' + models.map((k) => '<li><span>' + esc(aiModelName(k)) + '</span><b class="num">' + u.byModel[k] + '</b>回</li>').join('') + '</ul>' : '<p class="empty small">まだ使っていません。</p>') +
-      '<h4>いまのモデルの状態</h4><ul class="ai-u-list">' + u.models.map((x) => '<li><span>' + esc(x.name) + '</span><b>' + (x.busy === '429' ? '今日の上限（夕方に戻る）' : x.busy === '404' ? '使えない（しばらく試さない）' : x.busy ? '混雑中（1分ほど）' : '使える') + '</b></li>').join('') + '</ul>' +
+      '<h4>いまのモデルの状態</h4><ul class="ai-u-list">' + u.models.map((x) => '<li><span>' + esc(x.name) + '</span><b>' + esc(AI_BUSY_LABEL[x.busy] || (x.busy ? '混雑中（1分ほど）' : '使える')) + '</b>' +
+        (x.msg ? '<small class="ai-u-msg">' + esc(x.msg) + '</small>' : '') + '</li>').join('') + '</ul>' +
       '<p class="hint">' + esc(u.hint) + '。Google は残りの回数を教えてくれないので、上限は目安です。</p>' +
       '<h4>人ごと（今日・7日）</h4>' + (u.members.length ? '<ul class="ai-u-list">' + u.members.slice(0, 30).map((x) => '<li><span>' + esc(x.name) + '</span><b class="num">' + x.today + '・' + x.week + '</b></li>').join('') + '</ul>' : '<p class="empty small">まだいません。</p>') +
       '<p class="note">見られるのは回数だけです。質問と答えの中身は、本人しか見られません。</p>';
@@ -7240,15 +7295,15 @@
     'sheet-close': () => { if (!sheetLocked) closeSheet(); },
     // AIに聞く（2.32.0）
     'ai-open': () => openAi(),
-    'ai-kind': (el) => { if (AI.items.length || AI.sending) return; AI.kind = el.dataset.v; aiRefresh(); },
     'ai-eg': (el) => aiSend(null, el.dataset.v), // 「たとえば」を押すと、そのまま送る
-    'ai-new': () => { if (AI.sending) return; AI.th = ''; AI.items = []; AI.view = 'chat'; aiRefresh(); },
+    'ai-new': () => { if (AI.sending) return; AI.th = ''; AI.items = []; AI.ref = ''; AI.ctx = ''; AI.view = 'chat'; aiRefresh(); },
+    'ai-unref': () => { if (AI.sending) return; AI.ref = ''; AI.ctx = ''; if (!AI.items.length) aiRefresh(); else aiCompSync(); },
     'ai-hist': () => { if (!AI.sending) aiHistory(); },
     'ai-back': () => { AI.view = 'chat'; aiRefresh(); aiScroll('end'); },
     'ai-thread': (el) => aiOpenThread(el.dataset.v),
     'ai-retry': (el) => aiRetry(+el.dataset.i),
     'ai-copy': (el) => aiCopy(+el.dataset.i),
-    'ai-ex': () => aiFromEx(),
+    'ai-ex': (el) => aiFromEx(el.dataset.k),
     'ai-settings-open': () => aiSettingsOpen(),
     'sheet-bg': () => { if (!sheetLocked) closeSheet(); },
     'go-back': (el, ev) => { if (history.length > 1 && prevHash) { ev.preventDefault(); history.back(); } },

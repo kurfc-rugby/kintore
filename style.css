@@ -2090,11 +2090,8 @@ div.clip-flag-by > p { margin: 0 0 4px; text-align: center; }
 .ai-tool { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 34px; padding: 0 12px 0 9px; border: 1.5px solid var(--pchip-line); border-radius: 999px; background: var(--paper); color: var(--text); font-weight: 700; font-size: 12.5px; }
 .ai-tool .ic { width: 15px; height: 15px; }
 .ai-tool:disabled { opacity: .4; }
-/* 上の帯：幅が足りないときは「について」を省き（中で約400pxより狭いとき）、さらに狭いときはボタンをアイコンだけにする（約340px）。
-   文字の大きさ（大 1.15・特大 1.3）の分だけ、切りかえる幅も広くする */
-@media (max-width: 399px) { .ai-ctx b + span { display: none; } }
-@media (max-width: 459px) { html[data-size="l"] .ai-ctx b + span { display: none; } }
-@media (max-width: 519px) { html[data-size="xl"] .ai-ctx b + span { display: none; } }
+/* 上の帯：狭いときはボタンをアイコンだけにする（中で約340px）。文字の大きさ（大 1.15・特大 1.3）の分だけ、切りかえる幅も広くする。
+   会話の題（最初の質問）は1行で、入らない分は「…」 */
 @media (max-width: 339px) { .ai-tool .ai-tl { display: none; } .ai-tool { padding: 0 9px; } }
 @media (max-width: 390px) { html[data-size="l"] .ai-tool .ai-tl { display: none; } html[data-size="l"] .ai-tool { padding: 0 9px; } }
 @media (max-width: 441px) { html[data-size="xl"] .ai-tool .ai-tl { display: none; } html[data-size="xl"] .ai-tool { padding: 0 9px; } }
@@ -2102,21 +2099,12 @@ div.clip-flag-by > p { margin: 0 0 4px; text-align: center; }
 /* 会話の前 */
 .ai-hello { display: flex; flex-direction: column; gap: 14px; }
 .ai-hello-h { display: flex; align-items: center; gap: 10px; }
-.ai-hello-h h3 { margin: 0; font-size: 18px; font-weight: 800; color: var(--ink); }
+.ai-hello-h h3 { margin: 0; font-size: 18px; font-weight: 800; color: var(--ink); text-wrap: balance; } /* 2行になるときは、行の長さをそろえる（「何でも聞いて／ください」） */
 .ai-mark { flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--enji-bg); color: #fff; display: grid; place-items: center; }
 .ai-mark .ic { width: 22px; height: 22px; }
-.ai-kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.ai-kinds button { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 9px; row-gap: 1px; min-height: 62px; padding: 10px 12px; text-align: left; border: 1.5px solid var(--line); border-radius: 12px; background: var(--paper); color: var(--text); }
-.ai-kinds button .ic { grid-row: 1 / span 2; width: 22px; height: 22px; color: var(--enji); }
-.ai-kinds b { font-size: 14px; font-weight: 800; overflow-wrap: anywhere; line-height: 1.3; }
-.ai-kinds small { font-size: 11.5px; color: var(--sub); line-height: 1.35; }
-.ai-kinds button[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); background: var(--enji-tint); }
-.ai-kinds .k-ex { grid-column: 1 / -1; }
-/* 狭い画面や文字が大きいときは、カードを1列に（名前と説明が細かく折り返さないように）。
-   幅は「画面の幅 ÷ 文字の大きさ（大 1.15・特大 1.3）」で考える（中で約345pxより狭いとき1列） */
-@media (max-width: 344px) { .ai-kinds { grid-template-columns: 1fr; } .ai-kinds button { min-height: 54px; } }
-@media (max-width: 396px) { html[data-size="l"] .ai-kinds { grid-template-columns: 1fr; } html[data-size="l"] .ai-kinds button { min-height: 54px; } }
-@media (max-width: 448px) { html[data-size="xl"] .ai-kinds { grid-template-columns: 1fr; } html[data-size="xl"] .ai-kinds button { min-height: 54px; } }
+/* 何を一緒に送るか（2.32.0-t4：何でも聞ける。毎回ぜんぶ送る） */
+.ai-sends { display: flex; align-items: flex-start; gap: 7px; padding: 9px 12px; border-radius: 10px; background: var(--soft); }
+.ai-sends .ic { flex: none; width: 15px; height: 15px; margin-top: 3px; color: var(--enji); }
 .ai-desc { margin: 0; font-size: 13px; line-height: 1.65; color: var(--sub); }
 .ai-label { margin: 0 0 6px; font-size: 12px; font-weight: 800; color: var(--sub); }
 .ai-sugg { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
@@ -2147,6 +2135,15 @@ div.clip-flag-by > p { margin: 0 0 4px; text-align: center; }
 .ai-copy { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--sub); font-size: 12px; font-weight: 700; }
 .ai-copy .ic { width: 14px; height: 14px; }
 .ai-switch { flex-basis: 100%; line-height: 1.5; }
+.ai-saw { flex-basis: 100%; line-height: 1.5; }
+.ai-saw + .ai-switch { margin-top: 2px; }
+/* 種目の画面から開いたとき：入力欄の上に「○○の説明つき ×」（×で外すと、もう送らない） */
+.ai-chip { display: flex; align-items: center; width: fit-content; max-width: 100%; gap: 2px; margin: 0 2px 8px; padding: 0 2px 0 11px; border-radius: 999px; background: var(--enji-tint); font-size: 12.5px; color: var(--text); }
+.ai-chip[hidden] { display: none; }
+.ai-chip > span { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+.ai-chip b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; }
+.ai-chip .ic { flex: none; width: 15px; height: 15px; color: var(--enji); }
+.ai-chip button { flex: none; width: 32px; height: 32px; border: 0; border-radius: 50%; background: transparent; color: var(--sub); font-size: 18px; line-height: 1; }
 .ai-msg.wait .ai-ans { display: flex; align-items: center; gap: 10px; color: var(--sub); font-size: 14px; }
 .ai-dots { display: inline-flex; gap: 4px; }
 .ai-dots i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: .3; animation: ai-dot 1.2s ease-in-out infinite; }
@@ -2185,7 +2182,8 @@ div.clip-flag-by > p { margin: 0 0 4px; text-align: center; }
 .ai-usage h4 { margin: 12px 0 4px; font-size: 13px; color: var(--sub); }
 .ai-u-sum b { font-size: 18px; }
 .ai-u-list { list-style: none; margin: 0; padding: 0; }
-.ai-u-list li { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.ai-u-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.ai-u-msg { flex-basis: 100%; font-size: 11px; line-height: 1.45; color: var(--sub); overflow-wrap: anywhere; }
 /* 2.32.0：上のバーに自分のアイコン・AI が増えたので、狭いときや文字が大きいときは小さくして、画面名を切らない（B-006） */
 @media (max-width: 400px) {
   .top { gap: 6px; }

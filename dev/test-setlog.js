@@ -1399,59 +1399,109 @@ section('AIに聞く（2.32.0）：Gemini の無料枠。キーは画面に返�
   ok(api({ op: 'state', token: MG }).ai.lim === 0, '幹部は無制限（0）');
   ok(!api({ op: 'state', token: G }).ai, '見るだけの人には出さない');
   ok(api({ op: 'aiAsk', token: G, q: 'こんにちは' }).error === 'forbidden', '見るだけの人は聞けない');
-  // 1回目
-  r = api({ op: 'aiAsk', token: ISHI, q: 'ベンチを伸ばすには？', kind: 'general' });
+  const lastText = () => { const c = lastSent().body.contents; return c[c.length - 1].parts[0].text; };
+  const names = api({ op: 'state', token: A }).members.map((m) => m.name);
+  // 1回目（2.32.0-t4：何について聞くかは選ばない。毎回、その人が見られるものを全部送る：ユーザーの決定 12/21「送る量はB」）
+  r = api({ op: 'aiAsk', token: ISHI, q: 'ベンチを伸ばすには？' });
   ok(r.ok && /テストのAIの答え/.test(r.item.a) && r.item.model === 'gemini-3.8-flash' && !r.item.note && r.used === 1 && r.lim === 2 && /^t[0-9a-f]{10}$/.test(r.item.th), '聞くと答えと使ったモデルが返る（まず 3.8 Flash）');
-  ok(lastSent().key === KEY && /アシスタント/.test(lastSent().body.systemInstruction.parts[0].text) && /データにない数字/.test(lastSent().body.systemInstruction.parts[0].text), 'キーはヘッダーで送り、データにない数字を作らないように指示している');
+  const sys = lastSent().body.systemInstruction.parts[0].text;
+  ok(lastSent().key === KEY && /アシスタント/.test(sys) && /何でも答えます/.test(sys) && /ふつうの知識で答えます/.test(sys) && /作ってはいけません/.test(sys) && !/データにないことを聞かれたら「アプリのデータにはありません」と答えます/.test(sys),
+    'キーはヘッダーで送る。何でも答え、データにないことはふつうの知識で答える（記録の数字・名前は作らない）ように指示している');
+  ok(/■ 聞いている人：立場：一般部員・選手/.test(lastText()) && /■ 自分の記録/.test(lastText()) && /通算の実施/.test(lastText()) && /■ 部のメニュー/.test(lastText()) && !/■ 部全体の記録/.test(lastText()) && r.item.kind === 'me+menu',
+    '部員：自分の記録と部のメニューを毎回送る（部全体の記録は送らない）。見たものを残す');
+  ok(names.every((n) => JSON.stringify(lastSent().body).indexOf(n) < 0), 'だれの名前も送らない');
   const th1 = r.item.th;
-  r = api({ op: 'aiAsk', token: ISHI, q: 'もう少しくわしく', kind: 'general', thread: th1 });
-  ok(r.ok && r.item.th === th1 && lastSent().body.contents.length === 3 && lastSent().body.contents[0].parts[0].text === 'ベンチを伸ばすには？', '同じ会話の続きは、前のやりとりも一緒に送る');
-  ok(api({ op: 'aiAsk', token: ISHI, q: 'もう1回', kind: 'general' }).error === 'ai_limit', '1日の回数（2回）を超えると断る');
+  r = api({ op: 'aiAsk', token: ISHI, q: 'もう少しくわしく', thread: th1 });
+  ok(r.ok && r.item.th === th1 && lastSent().body.contents.length === 3 && lastSent().body.contents[0].parts[0].text === 'ベンチを伸ばすには？' && /■ 自分の記録/.test(lastText()), '同じ会話の続きは、前のやりとりも一緒に送る（記録も毎回）');
+  ok(api({ op: 'aiAsk', token: ISHI, q: 'もう1回' }).error === 'ai_limit', '1日の回数（2回）を超えると断る');
   ok(gas.sheet('AIとの会話').data.filter((row) => row.indexOf(id['石川 大地']) >= 0).length === 2, 'やりとりは「AIとの会話」のシートに残る');
   api({ op: 'aiSettings', token: A, save: true, on: true, perDay: '', staffPerDay: '' });
   ok(api({ op: 'aiSettings', token: A }).ai.keySet, 'キーを入れずに保存しても、前のキーはそのまま');
-  // 自分の記録
-  r = api({ op: 'aiAsk', token: ISHI, q: '最近の調子は？', kind: 'me' });
-  const meText = lastSent().body.contents[lastSent().body.contents.length - 1].parts[0].text;
-  ok(r.ok && /通算の実施/.test(meText) && /週ごとの実施/.test(meText) && meText.indexOf('石川') < 0, '自分の記録：アプリが数えた数字を送る（名前は送らない）');
-  // 部全体（幹部だけ・名前は部員A…にかえる）
-  ok(api({ op: 'aiAsk', token: ISHI, q: '部全体は？', kind: 'team' }).error === 'forbidden', '部全体の相談は幹部だけ');
-  r = api({ op: 'aiAsk', token: MG, q: '石川 大地と森はどう？', kind: 'team' });
+  // 種目の説明（種目の画面から：ref と ctx。質問に出てきた種目：exs）と、使い方ガイドの要点（guide）
+  r = api({ op: 'aiAsk', token: ISHI, q: 'スクワットとどっちが大事？', ref: 'ベンチプレス', ctx: 'やり方：胸に下ろして押し上げる', exs: [{ n: 'スクワット', t: 'やり方：しゃがんで立つ' }, { n: 'ベンチプレス', t: '重ねて送らない' }, { n: 'x', t: '' }],
+    guide: '【ホームの見かた】部全体の数字が出ます' });
+  ok(r.ok && /■ 種目の説明：ベンチプレス（この種目の画面から聞いています）\nやり方：胸に下ろして押し上げる/.test(lastText()) && /■ 種目の説明：スクワット\nやり方：しゃがんで立つ/.test(lastText()) && lastText().indexOf('重ねて送らない') < 0 &&
+    /■ アプリの使い方（使い方ガイドの要点）\n【ホームの見かた】/.test(lastText()) && r.item.kind === 'me+menu+ex+guide' && r.item.ref === 'ベンチプレス・スクワット', '種目の説明（画面から＋質問に出た種目。同じ種目は1回）と使い方ガイドも送り、見たものに残す');
+  r = api({ op: 'aiAsk', token: ISHI, q: '部全体は？', kind: 'team' });
+  ok(r.ok && !/■ 部全体の記録/.test(lastText()), '前の画面（2.32.0-t3）の kind は気にしない（部員には部全体の記録を送らない）');
+  // 名前は全員分かえる（部員の質問でも）。答えの「部員A」は名前にもどす
+  r = api({ op: 'aiAsk', token: ISHI, q: '石川 大地と森くんはどう？' });
+  ok(r.ok && names.every((n) => JSON.stringify(lastSent().body).indexOf(n) < 0) && lastText().indexOf('森くん') < 0 && /部員[A-Z]+くん/.test(lastText()), '部員の質問の中の名前もかえる（「森くん」も）');
+  ok(names.some((n) => r.item.a.indexOf(n) >= 0) && r.item.a.indexOf('部員') < 0 && r.item.q === '石川 大地と森くんはどう？', '答えの「部員A」は本当の名前にもどして返す（質問はそのまま残す）');
+  // 名前のかえ方（2.32.0-t4）：ほかの言葉の一部はかえない・1文字の名は「くん」などがつくときだけ・同じ姓が2人なら（名前）
+  const mk = gas.run('aiMasker_', [{ id: 'p1', name: '東 太郎' }, { id: 'p2', name: '石川 大地' }, { id: 'p3', name: '前田 剛' }, { id: 'p4', name: '田中 一郎' }, { id: 'p5', name: '田中 健太' }, { id: 'p6', name: '森 力' }]);
+  ok(mk.mask('東京遠征で東さんと話した') === '東京遠征で部員Aさんと話した', '「東京」の東はかえない（東さんはかえる）');
+  ok(mk.mask('大地震のときの大地くん、大地は') === '大地震のときの部員Bくん、部員Bは', '「大地震」の大地はかえない');
+  ok(mk.mask('剛性と剛くんと剛は') === '剛性と部員Cくんと剛は', '1文字の名は「くん」などがつくときだけかえる');
+  ok(mk.mask('力をつけたい。力くんは？') === '力をつけたい。部員Fくんは？' && mk.mask('森林と森は') === '森林と部員Fは', '「力をつける」「森林」はかえない');
+  ok(mk.mask('田中はどう？健太くんは？') === '（名前）はどう？部員Eくんは？', '同じ姓が2人いるときは（名前）にする（名だけならその人）');
+  ok(mk.mask('石川大地と前田 剛') === '部員Bと部員C' && mk.unmask('部員Bは強い。（名前）は？部員Z') === '石川 大地は強い。（名前）は？部員Z', '姓名（空白なしも）はかえる。もどすのは表にある人だけ');
+  // 幹部：部全体の記録も毎回（名前は部員A…）
+  r = api({ op: 'aiAsk', token: MG, q: '石川 大地と森はどう？' });
   const body = JSON.stringify(lastSent().body);
-  const names = api({ op: 'state', token: A }).members.map((m) => m.name);
-  ok(r.ok && names.every((n) => body.indexOf(n) < 0) && body.indexOf('部員A') >= 0, '部全体：Google には名前を送らない（部員A などにかえる。質問の中の名前もかえる）');
+  ok(r.ok && names.every((n) => body.indexOf(n) < 0) && /■ 部全体の記録/.test(lastText()) && /部員A｜/.test(lastText()) && /■ 聞いている人：立場：マネージャー・選手ではない/.test(lastText()) && !/■ 自分の記録/.test(lastText()) && r.item.kind === 'menu+team',
+    '幹部：部全体の記録も送る（名前は部員A などにかえる。選手でないマネージャーに自分の記録はない）');
   ok(body.indexOf('石川') < 0 && body.indexOf('森') < 0, '質問の中の姓だけ（ほかと重ならないもの）もかえる');
-  ok(names.some((n) => r.item.a.indexOf(n) >= 0) && r.item.a.indexOf('部員A') < 0 && r.item.q === '石川 大地と森はどう？', '答えの「部員A」は本当の名前にもどして返す（質問はそのまま残す）');
-  ok(api({ op: 'aiAsk', token: MG, q: '自分の記録', kind: 'me' }).error === 'not_player', '選手でない人は「自分の記録」を聞けない');
-  r = api({ op: 'aiAsk', token: ISHI, q: 'コツは？', kind: 'ex', ref: 'ベンチプレス', ctx: 'やり方：胸に下ろして押し上げる' });
-  ok(r.ok && r.item.ref === 'ベンチプレス' && /やり方：胸に下ろして押し上げる/.test(JSON.stringify(lastSent().body)), 'この種目：種目の説明を一緒に送る');
-  // 上限（429）のモデルは飛ばして次へ。しばらく覚えておく
+  ok(names.some((n) => r.item.a.indexOf(n) >= 0) && r.item.a.indexOf('部員A') < 0, '答えの名前はもどす');
+  // 上限（429）：Google の返事の上限の種類を見て、休ませる長さを決める
+  const q429 = (id, extra) => ({ code: 429, json: { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded', details: [{ '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaMetric: 'generativelanguage.googleapis.com/generate_content_free_tier_requests', quotaId: id, quotaValue: '20' }] }].concat(extra || []) } } });
+  const ttl = {};
+  const put0 = gas.cache.put;
+  gas.cache.put = (k, v, t) => { ttl[k] = t; return put0(k, v, t); };
   clearBusy();
-  gas.ai.respond = (model, b) => (model === 'gemini-3.8-flash' ? { code: 429, json: { error: { message: 'Resource exhausted' } } } : defaultAi(model, b));
+  gas.ai.respond = (model, b) => (model === 'gemini-3.8-flash' ? q429('GenerateRequestsPerDayPerProjectPerModel-FreeTier') : defaultAi(model, b));
   r = api({ op: 'aiAsk', token: ISHI, q: '混んでる？' });
-  ok(r.ok && r.item.model === 'gemini-3.5-flash-lite' && /3\.8 Flash が混んでいた（上限）ので、Gemini 3\.5 Flash-Lite で答えました/.test(r.item.note), '3.8 Flash が上限のときは 3.5 Flash-Lite で答え、切りかえたことを書く');
+  ok(r.ok && r.item.model === 'gemini-3.5-flash-lite' && r.item.note === 'Gemini 3.8 Flash が今日の上限だったので、Gemini 3.5 Flash-Lite で答えました' && gas.cache.get('ai-busy:gemini-3.8-flash') === 'day' && ttl['ai-busy:gemini-3.8-flash'] >= 60,
+    '1日の上限のときは、太平洋時間の0時まで休ませ、切りかえた理由を書く');
   const n0 = gas.ai.sent.length;
   r = api({ op: 'aiAsk', token: ISHI, q: 'もう一度' });
-  ok(r.ok && gas.ai.sent.length === n0 + 1 && lastSent().model === 'gemini-3.5-flash-lite', '上限だったモデルは、しばらく試さない（すぐ次のモデル）');
+  ok(r.ok && gas.ai.sent.length === n0 + 1 && lastSent().model === 'gemini-3.5-flash-lite' && /今日の上限/.test(r.item.note), '休ませているモデルは試さない（すぐ次のモデル）');
   clearBusy();
-  gas.ai.respond = (model, b) => (model === 'gemini-3.6-flash' ? { code: 200, json: { modelVersion: 'gemini-3.6-flash-002', candidates: [{ content: { parts: [{ text: 'ok' }] } }] } } : { code: 503, json: {} });
+  gas.ai.respond = (model, b) => (model === 'gemini-3.8-flash' ? q429('GenerateRequestsPerMinutePerProjectPerModel-FreeTier', [{ '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '7s' }]) : defaultAi(model, b));
+  r = api({ op: 'aiAsk', token: ISHI, q: '1分' });
+  ok(r.ok && /1分あたりの上限だったので/.test(r.item.note) && gas.cache.get('ai-busy:gemini-3.8-flash') === 'min' && ttl['ai-busy:gemini-3.8-flash'] === 10, '1分あたりの上限は少しだけ休ませる（「何秒待つ」が短ければ10秒）');
+  clearBusy();
+  gas.ai.respond = (model, b) => (model === 'gemini-3.8-flash' ? { code: 429, json: { error: { message: 'Quota exceeded for metric: x, limit: 0, model: gemini-3.8-flash' } } } : defaultAi(model, b));
+  r = api({ op: 'aiAsk', token: ISHI, q: '無料枠なし' });
+  ok(r.ok && /無料枠なし/.test(r.item.note) && gas.cache.get('ai-busy:gemini-3.8-flash') === 'zero' && ttl['ai-busy:gemini-3.8-flash'] === 21600 && /limit: 0/.test(gas.cache.get('ai-why:gemini-3.8-flash')), '無料枠がない（limit: 0）ときは6時間休ませ、Google の言葉を管理者用に残す');
+  clearBusy();
+  gas.ai.respond = (model, b) => (model === 'gemini-3.8-flash' ? { code: 429, json: {} } : model === 'gemini-3.5-flash-lite' ? { code: 404, json: { error: { message: 'models/x is not found' } } } : defaultAi(model, b));
+  r = api({ op: 'aiAsk', token: ISHI, q: 'わからない上限' });
+  ok(r.ok && r.item.model === 'gemini-3.1-flash-lite' && r.item.note === 'Gemini 3.8 Flash（上限）・Gemini 3.5 Flash-Lite（使えないモデル） が使えなかったので、Gemini 3.1 Flash-Lite で答えました' &&
+    gas.cache.get('ai-busy:gemini-3.8-flash') === 'lim' && ttl['ai-busy:gemini-3.8-flash'] === 300 && gas.cache.get('ai-busy:gemini-3.5-flash-lite') === '404', '種類のわからない上限は5分、ないモデルは6時間休ませる');
+  clearBusy();
+  gas.cache.put('ai-busy:gemini-3.8-flash', '429', 600);
+  gas.ai.respond = defaultAi;
+  r = api({ op: 'aiAsk', token: ISHI, q: '前の版の印' });
+  ok(r.ok && /Gemini 3\.8 Flash が今日の上限だったので/.test(r.item.note), '前の版（2.32.0-t3）が残した「429」は1日の上限として読む');
+  clearBusy();
+  gas.ai.respond = (model) => (model === 'gemini-3.6-flash' ? { code: 200, json: { modelVersion: 'gemini-3.6-flash-002', candidates: [{ content: { parts: [{ text: 'ok' }] } }] } } : { code: 503, json: {} });
   r = api({ op: 'aiAsk', token: ISHI, q: '最新は？' });
-  ok(r.ok && r.item.model === 'gemini-3.6-flash-002' && /3\.8 Flash・Gemini 3\.5 Flash-Lite・Gemini 3\.1 Flash-Lite が混んでいた/.test(r.item.note), 'どれも混んでいたら最後のモデルまで試し、返事にあるモデルの名前を残す');
+  ok(r.ok && r.item.model === 'gemini-3.6-flash-002' && /3\.8 Flash（混雑）・Gemini 3\.5 Flash-Lite（混雑）・Gemini 3\.1 Flash-Lite（混雑） が使えなかった/.test(r.item.note), 'どれも混んでいたら最後のモデルまで試し、返事にあるモデルの名前を残す');
   clearBusy();
-  gas.ai.respond = () => ({ code: 429, json: {} });
-  ok(api({ op: 'aiAsk', token: ISHI, q: '全部だめ' }).error === 'ai_busy', 'どのモデルも上限なら「使い切った」と返す');
+  gas.ai.respond = () => q429('GenerateRequestsPerDayPerProjectPerModel-FreeTier');
+  ok(/使い切りました/.test(api({ op: 'aiAsk', token: ISHI, q: '全部だめ' }).message || '') , 'どのモデルも1日の上限なら「今日は使い切った」と返す');
+  clearBusy();
+  gas.ai.respond = () => q429('GenerateRequestsPerMinutePerProjectPerModel-FreeTier');
+  r = api({ op: 'aiAsk', token: ISHI, q: '全部1分' });
+  ok(r.error === 'ai_busy' && /1分ほど/.test(r.message || ''), 'どのモデルも1分あたりの上限なら「1分ほどして」と返す');
   clearBusy();
   gas.ai.respond = () => ({ code: 403, json: { error: { message: 'API key not valid' } } });
   ok(api({ op: 'aiAsk', token: ISHI, q: 'キー' }).error === 'ai_key', 'キーがおかしいときは管理者に伝えるように返す');
+  gas.cache.put = put0;
   gas.ai.respond = defaultAi; clearBusy();
   // 履歴・使った回数
   r = api({ op: 'aiChats', token: MG });
-  ok(r.ok && r.items.length === 1 && r.items[0].kind === 'team', '履歴は自分の分だけ');
+  ok(r.ok && r.items.length === 1 && r.items[0].kind === 'menu+team', '履歴は自分の分だけ');
   r = api({ op: 'aiChats', token: ISHI });
   ok(r.ok && r.items.length >= 6 && r.items.every((x) => x.q && x.a && x.model), '自分の履歴（質問・答え・モデル）');
   ok(api({ op: 'aiUsage', token: MG }).error === 'forbidden', '使った回数を見られるのは管理者だけ');
   r = api({ op: 'aiUsage', token: A });
   ok(r.ok && r.members.some((x) => x.name === '石川 大地' && x.today >= 6) && r.byModel['gemini-3.8-flash'] >= 1 && r.models.length === 4 && /Flash-Lite/.test(r.hint) && JSON.stringify(r).indexOf('ベンチを伸ばすには') < 0, '管理者は人ごと・モデルごとの回数を見られる（中身は見えない）');
+  gas.cache.put('ai-busy:gemini-3.8-flash', 'zero', 600); gas.cache.put('ai-why:gemini-3.8-flash', '429 limit: 0', 600);
+  r = api({ op: 'aiUsage', token: A });
+  ok(r.models[0].busy === 'zero' && r.models[0].msg === '429 limit: 0' && r.models[1].busy === '' && r.models[1].msg === '', 'いまのモデルの状態に、休ませている理由と Google の言葉が出る');
+  clearBusy();
   r = api({ op: 'aiSettings', token: A, save: true, on: false, clearKey: true });
   ok(r.ok && !r.ai.on && !r.ai.keySet && api({ op: 'aiAsk', token: ISHI, q: 'x' }).error === 'ai_off', 'オフにしてキーを消すと使えない');
 }

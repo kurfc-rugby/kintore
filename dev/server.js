@@ -177,6 +177,10 @@ http.createServer((req, res) => {
     OPDELAY = {}; new URL(req.url, 'http://x').searchParams.forEach((v, k) => { OPDELAY[k] = +v; });
     res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: true, delay: OPDELAY })); return;
   }
+  if (url === '/__ai-last') { // テスト用：AI（Gemini のまね）に最後に送った質問の文（2.32.0-t4：何を一緒に送ったかを見る）
+    const x = gas.ai.sent[gas.ai.sent.length - 1], c = x ? x.body.contents : [];
+    res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ model: x ? x.model : '', text: c.length ? c[c.length - 1].parts[0].text : '' })); return;
+  }
   if (url.startsWith('/__stall')) { // テスト用：次の n 本の op に返事をしない（Google 側で通信が止まる「失敗・0秒」のまね。2.31.5）。done=1 なら処理はしてから黙る
     const q = new URL(req.url, 'http://x').searchParams;
     OPSTALL = +q.get('n') > 0 ? { n: +q.get('n'), op: q.get('op') || '', done: q.get('done') === '1' } : null;
