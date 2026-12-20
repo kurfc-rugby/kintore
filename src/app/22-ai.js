@@ -86,53 +86,125 @@
   function aiItemHtml(x, i) {
     const q = '<li class="ai-msg me"><div class="ai-bub">' + esc(x.q) + '</div></li>';
     const av = '<span class="ai-av" aria-hidden="true">' + icon('spark') + '</span>';
+    // この画面で聞いたものだけ、かかった時間と流れを出す（履歴から開いた会話にはない）。すぐ断られたエラー（段階がない）には出さない
+    const flow = x.wid && x.took != null && (x.a || (x.steps && x.steps.length)) ? aiFlowHtml(x) : '';
     if (x.a) {
       const saw = aiSaw(x);
-      return q + '<li class="ai-msg ai">' + av + '<div class="ai-body"><div class="ai-ans">' + aiText(x.a) + '</div>' +
+      return q + '<li class="ai-msg ai">' + av + '<div class="ai-body">' + flow + '<div class="ai-ans">' + aiText(x.a) + '</div>' +
         '<div class="ai-meta"><span class="ai-model">' + esc(aiModelName(x.model)) + ' で回答</span>' +
         '<button type="button" class="ai-copy" data-act="ai-copy" data-i="' + i + '">' + icon('copy') + 'コピー</button>' +
         (saw ? '<span class="ai-saw">' + esc(saw) + '</span>' : '') +
         (x.note ? '<span class="ai-switch">' + esc(x.note) + '</span>' : '') + '</div></div></li>';
     }
     if (x.err) {
-      return q + '<li class="ai-msg ai err">' + av + '<div class="ai-body"><div class="ai-ans" role="alert"><p>' + esc(x.err) + '</p>' +
+      return q + '<li class="ai-msg ai err">' + av + '<div class="ai-body">' + flow + '<div class="ai-ans" role="alert"><p>' + esc(x.err) + '</p>' +
         (x.retry ? '<button type="button" class="btn small" data-act="ai-retry" data-i="' + i + '">' + icon('reload') + 'もう一度送る</button>' : '') + '</div></div></li>';
     }
     if (x.parked) { // 待つのをやめた：サーバーは続けているので、できた答えは「履歴」に入る
       return q + '<li class="ai-msg ai parked">' + av + '<div class="ai-body"><div class="ai-ans"><p>待つのをやめました。答えができたら「履歴」に入ります（この会話の続きにも入ります）。</p>' +
         '<button type="button" class="btn small" data-act="ai-hist">' + icon('clock') + '履歴を見る</button></div></div></li>';
     }
-    return q + '<li class="ai-msg ai wait" data-w="' + esc(x.wid || '') + '">' + av + '<div class="ai-body"><div class="ai-ans" aria-live="polite">' + aiStepsHtml(x) + '</div></div></li>';
+    return q + '<li class="ai-msg ai wait" data-w="' + esc(x.wid || '') + '">' + av + '<div class="ai-body">' + aiFlowHtml(x) + '</div></li>';
   }
-  // ---------- 待っている間の段階（2.32.0-t5）：サーバーが書く段階（aiProgress）を2〜4秒ごとに見て出す ----------
-  // 時間では打ち切らない（ユーザーの決定 12/21「制限時間を無制限に」）。アプリが裏に回って通信が切れても、戻ったら続きを見て答えを受け取る
-  const AI_STEP_SENT = { me: '自分の記録', menu: '部のメニュー', team: '部全体の記録', ex: '種目の説明' };
+  // ---------- どう進んでいるか（2.32.0-t6：ユーザーの希望 12/21「何をやっているかを詳しく・折りたたむ・時間はカウント式」） ----------
+  // ふだんは1行（いま何をしているか・送ってからの時間 0:12 が数えて進む・›）。押すと時刻つきの流れが開き、もう一度押すと閉じる。
+  // 答えが出たあとも「✓ 0:34 で答えました ›」として答えの上に残る（この画面で聞いたものだけ）。
+  // 流れの中身は、サーバーが書く段階（aiProgress を2〜4秒ごとに見る）と、画面で起きたこと（送った・通信が切れた・送り直した・届いた）。
+  // 時間では打ち切らない（12/21「制限時間を無制限に」）。裏に回っても、戻ったら続きを見て受け取る
   const AI_WHY_TEXT = { day: '今日の上限', min: '1分あたりの上限', zero: 'このキーでは無料枠なし', lim: '上限', '404': '使えないモデル', busy: '混雑', net: 'つながらない', empty: '答えが空' };
-  function aiStepsHtml(x) {
-    const sec = Math.max(0, Math.round((Date.now() - (x.t0 || Date.now())) / 1000)), steps = x.steps || [], rows = [];
-    const d = steps.find((y) => y.k === 'data');
-    if (!d) rows.push(['run', x.lost ? 'つながるのを待っています…' : '送っています…']);
-    else if (!d.ok) rows.push(['run', '記録とメニューをまとめています…']);
-    else rows.push(['ok', (d.keys || []).filter((k) => AI_STEP_SENT[k]).map((k) => AI_STEP_SENT[k]).join('・') + 'をまとめました（名前は「部員A」などに）']);
-    steps.filter((y) => y.k === 'ask').forEach((y) => {
-      const nm = aiModelName(y.m);
-      if (y.ok) rows.push(['ok', nm + ' が答えました']);
-      else if (y.why) rows.push(['ng', nm + '：' + (AI_WHY_TEXT[y.why] || '使えなかった') + (y.skip ? '（休ませ中）' : '') + ' → 次のモデルへ']);
-      else rows.push(['run', nm + ' が答えを書いています…']);
+  const aiClock = (ms) => { const sec = Math.max(0, Math.floor((ms || 0) / 1000)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); };
+  const aiNum = (n) => Number(n || 0).toLocaleString('ja-JP');
+  const aiMD = (d) => { const m = /^\d{4}-(\d\d)-(\d\d)$/.exec(d || ''); return m ? Number(m[1]) + '/' + Number(m[2]) : ''; };
+  /** 流れの行 { t：送ってから何ミリ秒, s：ok｜ng｜note, text }。サーバーの段階の t は、画面の時計に合わせた off を足す */
+  function aiRows(x) {
+    // 同じ時刻のときの順：「質問を送った」→ サーバーの段階 → 画面で起きたこと（答えが届いた など）
+    const st = x.steps || [], off = Math.max(0, x.off || 0), rows = (x.ev || []).map((e, i) => Object.assign({ o: i ? 2 : 0 }, e));
+    const send = st.find((y) => y.k === 'send'), asks = st.filter((y) => y.k === 'ask' && !y.skip);
+    st.forEach((y) => {
+      const t = off + (y.t || 0), nm = aiModelName(y.m);
+      const add = (sx, text, tt) => rows.push({ t: tt != null ? tt : t, s: sx, text: text, o: 1 });
+      if (y.k === 'recv') add('ok', '質問を受け取った' + (y.prev ? '（前のやりとり' + y.prev + 'つも一緒に）' : ''));
+      else if (y.k === 'me') {
+        add('ok', '自分の記録を集めた（' + [(y.weeks || 12) + '週分の回数', y.max ? 'マックス' + y.max + '回分' : '', y.bw ? '体重' + y.bw + '回分' : '',
+          y.titles ? '称号' + y.titles + '個' : '', y.wk ? 'やったメニュー' + y.wk + '日分' : ''].filter(Boolean).join('・') + '）');
+      } else if (y.k === 'menu') add('ok', y.n ? '部のメニューを集めた（' + y.n + '件・' + aiMD(y.from) + '〜' + aiMD(y.to) + '）' : '部のメニューを見た（この時期はなし）');
+      else if (y.k === 'team') add('ok', '部全体の記録を集めた（' + y.n + '人分）');
+      else if (y.k === 'ex') add('ok', '種目の説明を入れた（' + (y.names || []).join('・') + '）');
+      else if (y.k === 'guide') add('ok', '使い方ガイドを入れた（約\u2060' + aiNum(y.n) + '字）'); // \u2060：「約」と数のあいだでは折らない
+      else if (y.k === 'mask') add('ok', '名前を「部員A」などにかえた（部員' + y.n + '人分）');
+      else if (y.k === 'ask' && y.skip) add('ng', nm + '：' + (AI_WHY_TEXT[y.why] || '使えない') + 'で休ませ中 → とばした');
+      else if (y.k === 'ask') {
+        add('ok', nm + ' に送った' + (y === asks[0] && send ? '（約\u2060' + aiNum(send.n) + '字）' : ''));
+        if (y.why) {
+          const nx = asks[asks.indexOf(y) + 1];
+          add('ng', nm + '：' + (AI_WHY_TEXT[y.why] || '使えなかった') + (y.code ? '（Googleの返事 ' + y.code + '）' : '') + (nx ? ' → ' + aiModelName(nx.m) + ' へ' : ''), t + (y.d || 0));
+        }
+      } else if (y.k === 'answer') add('ok', nm + ' から答えを受け取った（' + aiNum(y.n) + '字）');
+      else if (y.k === 'save') add('ok', '名前をもとにもどして保存した');
     });
-    return '<ol class="ai-steps">' + rows.map((r, k) => '<li class="' + r[0] + '">' +
-      (r[0] === 'ok' ? icon('check') : r[0] === 'ng' ? '<span class="ai-ng" aria-hidden="true">×</span>' : '<span class="spin" aria-hidden="true"></span>') +
-      '<span>' + esc(r[1]) + (k === rows.length - 1 && r[0] === 'run' ? '<span class="ai-sec">（' + sec + '秒）</span>' : '') + '</span></li>').join('') + '</ol>' +
-      (sec >= 30 ? '<p class="ai-slow">くわしい答えは、2〜3分かかることがあります。閉じても、できた答えは「履歴」に入ります。' +
-        '<button type="button" class="ai-link" data-act="ai-stopwait">待つのをやめる</button></p>' : '');
+    return rows.map((r, k) => Object.assign({ k: k }, r)).sort((a, b) => a.t - b.t || a.o - b.o || a.k - b.k);
   }
-  /** 待っている吹き出しだけを書きかえる（会話ぜんぶは作り直さない）。下まで見ていたら下のまま */
-  function aiPaintWait(x) {
-    const el = $('#sheet-root .ai-msg.wait[data-w="' + x.wid + '"] .ai-ans');
-    if (!el) return;
-    const sc = $('#sheet-root .ai-scroll'), atEnd = sc && sc.scrollHeight - sc.scrollTop - sc.clientHeight < 60;
-    el.innerHTML = aiStepsHtml(x);
+  /** いま何をしているか（たたんだ1行と、流れのいちばん下） */
+  function aiNow(x) {
+    const st = x.steps || [], has = (k) => st.some((y) => y.k === k);
+    if (!st.length) return x.lost ? 'つながるのを待っています' : '送っています';
+    if (has('save')) return '答えを受け取っています';
+    if (has('answer')) return '名前をもとにもどして保存しています';
+    const a = st.filter((y) => y.k === 'ask' && !y.skip).pop();
+    if (a && !a.ok && !a.why) return aiModelName(a.m) + ' が答えを書いています';
+    if (a) return '次のモデルに切りかえています';
+    return has('send') ? 'Gemini に送っています' : '記録とメニューをまとめています';
+  }
+  function aiRowsHtml(x) {
+    const out = aiRows(x).map((r) => '<li class="' + r.s + '"><span class="ai-t">' + aiClock(r.t) + '</span>' +
+      (r.s === 'ok' ? icon('check') : r.s === 'ng' ? '<span class="ai-ng" aria-hidden="true">×</span>' : '<span class="ai-dot" aria-hidden="true"></span>') + '<span class="ai-tx">' + esc(r.text) + '</span></li>');
+    if (x.wait) out.push('<li class="run"><span class="ai-t"></span><span class="spin" aria-hidden="true"></span><span class="ai-tx">' + esc(aiNow(x)) + '…</span></li>');
+    return out.join('');
+  }
+  /** たたんだ1行（押すと開く）と、時刻つきの流れ。時計は読み上げない（毎秒変わるため） */
+  function aiFlowHtml(x) {
+    const wait = !!x.wait, open = !!x.open, id = 'ai-fl-' + esc(x.wid || '');
+    const head = wait ? '<span class="spin" aria-hidden="true"></span><span class="ai-now" aria-live="polite">' + esc(aiNow(x)) + '</span><span class="ai-clock" aria-hidden="true">' + aiClock(Date.now() - x.t0) + '</span>'
+      : x.err ? '<span class="ai-ng" aria-hidden="true">×</span><span class="ai-now">' + aiClock(x.took) + ' で止まりました</span>'
+        : icon('check') + '<span class="ai-now">' + aiClock(x.took) + ' で答えました</span>';
+    return '<div class="ai-flow ' + (wait ? 'run' : x.err ? 'ng' : 'ok') + '">' +
+      '<button type="button" class="ai-fh" data-act="ai-flow" data-w="' + esc(x.wid || '') + '" aria-expanded="' + open + '" aria-controls="' + id + '">' + head +
+      '<span class="ai-chev" aria-hidden="true">' + icon('next') + '</span></button>' +
+      '<ol class="ai-steps" id="' + id + '"' + (open ? '' : ' hidden') + '>' + (open ? aiRowsHtml(x) : '') + '</ol>' +
+      (wait ? '<p class="ai-slow"' + (Date.now() - x.t0 < 30000 ? ' hidden' : '') + '>くわしい答えは、2〜3分かかることがあります。閉じても、できた答えは「履歴」に入ります。' +
+        '<button type="button" class="ai-link" data-act="ai-stopwait">待つのをやめる</button></p>' : '') + '</div>';
+  }
+  /** 開く・閉じる（その吹き出しだけ。ボタンは作り直さない） */
+  function aiFlowToggle(el) {
+    const it = AI.items.find((y) => y.wid && y.wid === el.dataset.w), list = el.nextElementSibling;
+    if (!it || !list) return;
+    it.open = !it.open;
+    el.setAttribute('aria-expanded', String(it.open));
+    const h = it.open ? aiRowsHtml(it) : '';
+    list.innerHTML = h; list.dataset.h = h;
+    list.hidden = !it.open;
+  }
+  /**
+   * 待っている吹き出しを書きかえる。clock：毎秒（時計と「2〜3分かかる」だけ）。そうでなければ、いま何をしているかと流れも（変わったときだけ）。
+   * ボタンは作り直さない（押したところ・読み上げを保つ）。下まで見ていたら下のまま
+   */
+  function aiPaintWait(x, clock) {
+    const box = $('#sheet-root .ai-msg.wait[data-w="' + x.wid + '"]');
+    if (!box) return;
+    const sc = $('#sheet-root .ai-scroll'), atEnd = sc && sc.scrollHeight - sc.scrollTop - sc.clientHeight < 60, ms = Date.now() - x.t0;
+    $('.ai-clock', box).textContent = aiClock(ms);
+    $('.ai-slow', box).hidden = ms < 30000;
+    if (!clock) {
+      const now = aiNow(x), n = $('.ai-now', box), list = $('.ai-steps', box);
+      if (n.textContent !== now) n.textContent = now;
+      if (x.open) { const h = aiRowsHtml(x); if (list.dataset.h !== h) { list.innerHTML = h; list.dataset.h = h; } }
+    }
     if (atEnd) sc.scrollTop = sc.scrollHeight;
+  }
+  /** 終わったあとに段階が届いたとき（エラーのあと）：開いていれば流れを書きかえる。まだ出していなければ会話を作り直す */
+  function aiFlowRepaint(x) {
+    const b = $('#sheet-root [data-act="ai-flow"][data-w="' + x.wid + '"]');
+    if (b) { if (x.open && b.nextElementSibling) b.nextElementSibling.innerHTML = aiRowsHtml(x); } else if (AI.items.indexOf(x) >= 0 && AI.view === 'chat') aiRefresh();
   }
   /**
    * AIの答え（かんたんな Markdown：見出し・箇条書き・番号つき・太字）を HTML に。中身は必ず esc してから
@@ -221,7 +293,7 @@
     const ta = $('#sheet-root .ai-compose textarea');
     const q = String(text != null ? text : ta ? ta.value : '').trim();
     if (!q) { if (ta) ta.focus(); return; }
-    const item = { q: q, a: '', err: '', wait: true, wid: newRid(), rid: newRid(), steps: [], t0: Date.now() };
+    const item = { q: q, a: '', err: '', wait: true, wid: newRid(), rid: newRid(), steps: [], t0: Date.now(), ev: [{ t: 0, s: 'ok', text: '質問を送った' }] };
     AI.items.push(item); AI.sending = true;
     if (text == null && ta) { ta.value = ''; aiGrow(ta); }
     aiRefresh(); aiScroll('end');
@@ -236,17 +308,28 @@
   function aiWaitFor(item, payload) {
     const sentAt = Date.now();
     let fin = false, seen = false, polls = 0, mainDead = false, resent = false;
-    const tick = setInterval(() => { if (!fin) aiPaintWait(item); }, 1000);
+    const tick = setInterval(() => { if (!fin) aiPaintWait(item, true); }, 1000);
+    const note = (text) => { item.ev.push({ t: Date.now() - item.t0, s: 'note', text: text }); };
+    // サーバーの時刻を画面の時計に合わせる：受け取った時刻 −（サーバーで経った時間 now − at）＝ サーバーが始めた時刻。
+    // 通信にかかった分だけ遅めに出るので、いちばん早い（小さい）値を使う。端末とサーバーの時計のずれには左右されない
+    const align = (at, now, got) => {
+      if (!at || !now) return;
+      if (item.offAt !== at) { item.offAt = at; item.off = null; } // サーバーの別の回（送り直しなど）なら、合わせ直す
+      const o = got - (now - at) - item.t0;
+      item.off = Math.max(0, item.off == null ? o : Math.min(item.off, o));
+    };
     const end = (fn) => {
       if (fin) return;
       fin = true; clearInterval(tick);
-      item.wait = false; item.stop = null; AI.sending = false;
+      item.wait = false; item.stop = null; AI.sending = false; item.took = Date.now() - item.t0;
       fn();
       aiRefresh(); aiScroll(item.a ? 'answer' : 'end');
     };
     const ok = (r) => end(() => {
       if (AI.items.indexOf(item) >= 0) { Object.assign(item, r.item); if (r.item.th) AI.th = r.item.th; } // 待っている間に「新しい会話」にしたときは、前の会話に入れない
       AI.used = r.used; AI.lim = r.lim;
+      item.ev.push({ t: item.took, s: 'ok', text: '答えが届いた' });
+      item.open = false; // 答えが出たら流れはたたむ（答えを読めるように。押せばまた開く）
     });
     const bad = (e) => end(() => {
       item.err = (e && e.message) || 'うまくいきませんでした。少し待ってもう一度試してください。';
@@ -256,26 +339,36 @@
     item.stop = () => end(() => { item.parked = true; });
     const send = () => {
       const rid = item.rid;
-      api('aiAsk', Object.assign({}, payload, { rid: rid })).then((r) => { if (item.rid === rid) ok(r); }, (e) => {
+      api('aiAsk', Object.assign({}, payload, { rid: rid })).then((r) => {
+        if (item.rid !== rid) return;
+        if (!fin && r && r.prog) { item.steps = r.prog.steps || item.steps; align(r.prog.at, r.prog.now, Date.now()); }
+        ok(r);
+      }, (e) => {
         if (fin || item.rid !== rid) return;
-        if (e && (e.code === 'timeout' || e.code === 'network' || e.code === 'hidden')) { mainDead = true; item.lost = true; return; }
+        if (e && (e.code === 'timeout' || e.code === 'network' || e.code === 'hidden')) {
+          if (!mainDead) { note('通信が切れた（アプリが裏に回ったなど）。サーバーは続けているので、できるのを待つ'); mainDead = true; item.lost = true; aiPaintWait(item); }
+          return;
+        }
         bad(e);
+        // 使えなかったときの段階（どのモデルがなぜ）を、もう1回だけ見に行って流れに入れる
+        api('aiProgress', { rid: rid }).then((r) => { if (r && r.p) { item.steps = r.p.steps || item.steps; align(r.p.at, r.now, Date.now()); aiFlowRepaint(item); } }, () => {});
       });
     };
     const poll = async () => {
       if (fin) return;
-      let p = null, got = false;
-      try { const r = await api('aiProgress', { rid: item.rid }); p = r ? r.p : null; got = true; } catch (e) { /* 読めないときは次にまた見る */ }
+      let p = null, got = false, now = 0;
+      try { const r = await api('aiProgress', { rid: item.rid }); p = r ? r.p : null; now = (r && r.now) || 0; got = true; } catch (e) { /* 読めないときは次にまた見る */ }
       if (fin) return;
       const age = Date.now() - sentAt;
       if (got) {
         polls++;
         if (p) {
-          seen = true; item.lost = false; item.steps = p.steps || [];
+          seen = true; item.lost = false; item.steps = p.steps || []; align(p.at, now, Date.now());
           if (p.done) { ok(p.done); return; }
           if (p.err) { bad({ code: p.err.code, message: p.err.message }); return; }
         } else if (!seen && !resent && polls >= 3 && age > (mainDead ? 15000 : 40000)) {
-          resent = true; item.rid = newRid(); item.lost = false; send(); // 届かなかった（Google 側で止まった）：1回だけ送り直す
+          resent = true; item.rid = newRid(); item.lost = false; item.steps = []; item.off = null; // 届かなかった（Google 側で止まった）：1回だけ送り直す
+          note('サーバーに届いていなかったので、送り直した'); send();
         }
         if (age > 7 * 60000) { bad({ code: 'server_timeout', message: '6分たっても答えができませんでした（サーバーの時間の上限）。質問を短くするか、少し待ってからもう一度試してください。' }); return; }
         aiPaintWait(item);

@@ -1415,9 +1415,18 @@ section('AIに聞く（2.32.0）：Gemini の無料枠。キーは画面に返�
   // 待っている間の段階（2.32.0-t5）：rid ごとにサーバーが書き、聞いた本人だけ読める。答えができたら done に答えも入る
   r = api({ op: 'aiAsk', token: ISHI, q: 'もう少しくわしく', thread: th1, rid: 'rid-test-0001' });
   let pg = api({ op: 'aiProgress', token: ISHI, rid: 'rid-test-0001' });
-  ok(pg.ok && pg.p && !('who' in pg.p) && pg.p.steps[0].k === 'data' && pg.p.steps[0].ok === 1 && pg.p.steps[0].keys.join('+') === 'me+menu' &&
-    pg.p.steps[1].k === 'ask' && pg.p.steps[1].m === 'gemini-3.8-flash' && pg.p.steps[1].ok === 1 && pg.p.done && pg.p.done.item.id === r.item.id && pg.p.done.used === r.used,
-    '待っている間の段階：記録をまとめた → 3.8 Flash が答えた → できた答え（画面に返事が届かなくても受け取れる）');
+  ok(pg.ok && pg.p && !('who' in pg.p) && pg.p.done && pg.p.done.item.id === r.item.id && pg.p.done.used === r.used,
+    '待っている間の段階：できた答えも入る（画面に返事が届かなくても受け取れる）');
+  // 2.32.0-t6：段階をくわしく（受け取った → 自分の記録 → メニュー → 名前をかえた → 送った字数 → モデル → 答えの字数 → 保存）。どれも始めてからのミリ秒つき
+  const sk = pg.p.steps, byK = (k) => sk.find((x) => x.k === k);
+  ok(sk.map((x) => x.k).join(',') === 'recv,me,menu,mask,send,ask,answer,save' && sk.every((x, i) => typeof x.t === 'number' && x.t >= 0 && (!i || x.t >= sk[i - 1].t)),
+    '段階の順：受け取った・自分の記録・メニュー・名前をかえた・送った・モデル・答え・保存（時刻つき・順に並ぶ）');
+  ok(byK('recv').prev === 1 && byK('me').weeks === 12 && typeof byK('me').max === 'number' && typeof byK('me').titles === 'number' && typeof byK('menu').n === 'number' &&
+    byK('mask').n > 0 && byK('send').n > 1000 && byK('send').keys.join('+') === 'me+menu' && byK('ask').m === 'gemini-3.8-flash' && byK('ask').ok === 1 && typeof byK('ask').d === 'number' &&
+    byK('answer').m === 'gemini-3.8-flash' && byK('answer').n > 0,
+    '段階の中身：前のやりとりの数・自分の記録（12週分など）・メニューの件数・名前をかえた人数・送った字数・モデルとかかった時間・答えの字数');
+  ok(!JSON.stringify(sk).match(/石|森|田中/) && typeof pg.now === 'number' && pg.now >= pg.p.at, '段階に名前や質問の中身は入れない。サーバーの時刻（now）も返す（画面の時計と合わせる）');
+  ok(r.prog && r.prog.steps.map((x) => x.k).join(',') === sk.map((x) => x.k).join(',') && r.prog.at === pg.p.at && r.prog.now >= r.prog.at, '答えの返事にも、ここまでの段階と時刻が入る');
   ok(api({ op: 'aiProgress', token: MG, rid: 'rid-test-0001' }).p === null && api({ op: 'aiProgress', token: ISHI, rid: 'x' }).p === null && api({ op: 'aiProgress', token: ISHI, rid: 'rid-none-0001' }).p === null,
     '段階は聞いた本人だけ読める（ほかの人・おかしい印・ない印は空）');
   ok(api({ op: 'aiProgress', rid: 'rid-test-0001' }).error === 'auth', 'ログインしていないと読めない');

@@ -64,6 +64,7 @@
     'ai-thread': (el) => aiOpenThread(el.dataset.v),
     'ai-retry': (el) => aiRetry(+el.dataset.i),
     'ai-stopwait': () => { const it = AI.items.find((x) => x.wait); if (it && it.stop) it.stop(); },
+    'ai-flow': (el) => aiFlowToggle(el), // 「いま何をしているか」の1行：押すと時刻つきの流れが開く・閉じる
     'ai-copy': (el) => aiCopy(+el.dataset.i),
     'ai-ex': (el) => aiFromEx(el.dataset.k),
     'ai-settings-open': () => aiSettingsOpen(),

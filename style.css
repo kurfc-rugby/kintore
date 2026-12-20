@@ -2144,16 +2144,39 @@ div.clip-flag-by > p { margin: 0 0 4px; text-align: center; }
 .ai-chip b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; }
 .ai-chip .ic { flex: none; width: 15px; height: 15px; color: var(--enji); }
 .ai-chip button { flex: none; width: 32px; height: 32px; border: 0; border-radius: 50%; background: transparent; color: var(--sub); font-size: 18px; line-height: 1; }
-/* 待っている間の段階（2.32.0-t5）：✓ できた・× 使えなかった・くるくる いまやっている（秒） */
-.ai-msg.wait .ai-ans { color: var(--sub); font-size: 13.5px; line-height: 1.55; }
-.ai-ans .ai-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; } /* 答えの番号つきの並び（.ai-ans ol）の字下げは使わない */
-.ai-steps li { display: flex; align-items: flex-start; gap: 8px; }
-.ai-steps li > .ic, .ai-steps .ai-ng, .ai-steps .spin { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+/* どう進んでいるか（2.32.0-t6）：ふだんは1行（いま何をしているか・数える時計・›）。押すと時刻つきの流れ。
+   待っている間は答えの吹き出しの形、答えが出たら答えの上に小さく「✓ 0:34 で答えました ›」 */
+.ai-flow.run { border-radius: 4px 18px 18px 18px; background: var(--soft); }
+.ai-fh { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 46px; padding: 10px 12px 10px 14px; border: 0; border-radius: 4px 18px 18px 18px; background: none; color: var(--sub); font: inherit; font-size: 14px; line-height: 1.45; text-align: left; cursor: pointer; }
+.ai-flow:not(.run) .ai-fh { width: fit-content; max-width: 100%; min-height: 34px; margin: -4px 0 2px; padding: 6px 8px 6px 2px; border-radius: 8px; font-size: 12.5px; }
+.ai-fh:focus-visible { outline: 2px solid var(--enji); outline-offset: 2px; }
+.ai-fh .spin { flex: none; width: 15px; height: 15px; color: var(--enji); }
+.ai-fh > .ic, .ai-fh > .ai-ng { flex: none; width: 14px; height: 14px; }
+.ai-flow.ok .ai-fh > .ic { color: var(--done); }
+.ai-fh > .ai-ng { display: inline-flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 800; line-height: 1; color: var(--err-fg); }
+.ai-now { flex: 1 1 auto; min-width: 0; color: var(--text); font-weight: 700; word-break: auto-phrase; text-wrap: balance; } /* 2行になるときは、ことばの切れ目で折る（「答えを書い／ています」にしない） */
+.ai-flow:not(.run) .ai-now { flex: 0 1 auto; color: var(--sub); }
+.ai-clock { flex: none; color: var(--sub); font-weight: 700; font-variant-numeric: tabular-nums; }
+.ai-chev { flex: none; display: inline-flex; color: var(--sub); transition: transform .18s ease; }
+.ai-chev .ic { width: 14px; height: 14px; }
+.ai-fh[aria-expanded="true"] .ai-chev { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .ai-chev { transition: none; } }
+/* 時刻つきの流れ：時刻・✓ × ・ くるくる・何をしたか */
+.ai-steps { list-style: none; margin: 0; padding: 2px 14px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; line-height: 1.5; color: var(--sub); }
+.ai-steps[hidden] { display: none; }
+.ai-flow:not(.run) .ai-steps { margin: 0 0 8px; padding: 10px 12px; border-radius: 12px; background: var(--soft); }
+.ai-steps li { display: flex; align-items: flex-start; gap: 7px; }
+.ai-steps .ai-t { flex: none; width: 2.5em; text-align: right; font-variant-numeric: tabular-nums; }
+.ai-steps li > .ic, .ai-steps .ai-ng, .ai-steps .spin, .ai-steps .ai-dot { flex: none; width: 14px; height: 14px; margin-top: 2px; }
 .ai-steps li.ok > .ic { color: var(--done); }
-.ai-steps .ai-ng { display: inline-flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 800; line-height: 1; color: var(--err-fg); }
+.ai-steps .ai-ng { display: inline-flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 800; line-height: 1; color: var(--err-fg); }
+.ai-steps .ai-dot { display: inline-flex; align-items: center; justify-content: center; }
+.ai-steps .ai-dot::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.ai-steps .spin { color: var(--enji); }
 .ai-steps li.run { color: var(--text); font-weight: 700; }
-.ai-steps .ai-sec { margin-left: 2px; font-weight: 400; color: var(--sub); font-variant-numeric: tabular-nums; }
-.ai-slow { margin: 10px 0 0; font-size: 12px; line-height: 1.6; }
+.ai-steps .ai-tx { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; word-break: auto-phrase; }
+.ai-slow { margin: 0; padding: 0 14px 12px; font-size: 12px; line-height: 1.6; color: var(--sub); }
+.ai-slow[hidden] { display: none; }
 .ai-link { margin-left: 4px; padding: 6px 2px; border: 0; background: none; color: var(--enji); font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
 .ai-msg.parked .ai-ans { color: var(--sub); font-size: 14px; }
 .ai-msg.parked .ai-ans .btn { margin-top: 8px; }

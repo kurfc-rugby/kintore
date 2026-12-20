@@ -1923,24 +1923,56 @@ async function guideOverflow(pg) {
     ok(!!sent3 && /■ 種目の説明：ベンチプレス.*（この種目の画面から聞いています）/.test(sent3.text), '種目の説明を一緒に送る');
     await x.click('[data-act="ai-unref"]'); await x.waitForTimeout(200);
     ok(await x.locator('.ai-chip').isHidden(), '×で「説明つき」を外せる');
-    // 待っている間の段階（2.32.0-t5）：サーバーが書く段階を見て出す（ここでは段階の返事を作り、aiAsk の返事を5秒遅らせる）
+    // どう進んでいるか（2.32.0-t6）：ふだんは1行（いま何をしているか・数える時計）。押すと時刻つきの流れ。ここでは段階の返事を作り、aiAsk の返事を5秒遅らせる
     await x.setViewportSize({ width: 390, height: 844 }); await x.waitForTimeout(200);
     await x.route(BASE + 'exec', async (route) => {
       let op = '';
       try { op = JSON.parse(route.request().postData() || '{}').op; } catch (e) { /* noop */ }
-      if (op === 'aiProgress') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, p: { at: Date.now(), steps: [{ k: 'data', ok: 1, keys: ['me', 'menu', 'guide'] }, { k: 'ask', m: 'gemini-3.8-flash', why: 'busy' }, { k: 'ask', m: 'gemini-3.5-flash-lite' }] } }) });
-      if (op === 'aiAsk') await new Promise((ok) => setTimeout(ok, 5000));
+      if (op === 'aiProgress') {
+        const now = Date.now();
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, now: now, p: { at: now - 2500, steps: [
+          { k: 'recv', t: 0, prev: 1 }, { k: 'me', t: 300, weeks: 12, max: 3, bw: 5, titles: 4, wk: 8 }, { k: 'menu', t: 400, n: 14, from: '2026-10-29', to: '2026-12-03' },
+          { k: 'guide', t: 450, n: 6200 }, { k: 'mask', t: 500, n: 38 }, { k: 'send', t: 550, n: 12400, keys: ['me', 'menu', 'guide'] },
+          { k: 'ask', t: 600, m: 'gemini-3.8-flash', why: 'busy', code: 503, d: 1400 }, { k: 'ask', t: 2050, m: 'gemini-3.5-flash-lite' }] } }) });
+      }
+      if (op === 'aiAsk') await new Promise((ok) => setTimeout(ok, 12000));
       return route.continue();
     });
     await x.fill('form[data-form="ai"] textarea', 'テスト段階'); await x.click('.ai-send');
     await x.waitForTimeout(3500);
-    const steps = await x.locator('.ai-msg.wait .ai-steps').innerText().catch(() => '');
-    ok(/自分の記録・部のメニューをまとめました（名前は「部員A」などに）/.test(steps) && /Gemini 3\.8 Flash：混雑 → 次のモデルへ/.test(steps) && /Gemini 3\.5 Flash-Lite が答えを書いています…（\d+秒）/.test(steps) && await x.locator('.ai-steps li.ok .ic').count() === 1 && await x.locator('.ai-steps li.ng').count() === 1,
-      '待っている間：まとめた（✓）・3.8 Flash は混雑（×）・3.5 Flash-Lite が書いている（くるくる・秒）が出る');
+    const head = await x.locator('.ai-msg.wait .ai-fh').innerText().catch(() => '');
+    const clk1 = await x.locator('.ai-msg.wait .ai-clock').innerText().catch(() => '');
+    ok(/Gemini 3\.5 Flash-Lite が答えを書いています/.test(head) && /^0:0[2-5]$/.test(clk1) && await x.locator('.ai-msg.wait .ai-steps').isHidden() && (await x.getAttribute('.ai-msg.wait .ai-fh', 'aria-expanded')) === 'false',
+      '待っている間：ふだんは1行（いま何をしているか・送ってからの時間）にたたんである');
+    await x.waitForTimeout(1300);
+    const clk2 = await x.locator('.ai-msg.wait .ai-clock').innerText().catch(() => '');
+    ok(clk2 !== clk1 && /^0:0\d$/.test(clk2), '時間は数えて進む（' + clk1 + ' → ' + clk2 + '）');
+    await x.click('.ai-msg.wait .ai-fh'); await x.waitForTimeout(250);
+    const fl = (await x.locator('.ai-msg.wait .ai-steps').innerText().catch(() => '')).replace(/\u2060/g, '').replace(/\s+/g, ' '); // \u2060：「約」と数のあいだで折らない印
+    const want = ['質問を送った', '質問を受け取った（前のやりとり1つも一緒に）', '自分の記録を集めた（12週分の回数・マックス3回分・体重5回分・称号4個・やったメニュー8日分）', '部のメニューを集めた（14件・10/29〜12/3）',
+      '使い方ガイドを入れた（約6,200字）', '名前を「部員A」などにかえた（部員38人分）', 'Gemini 3.8 Flash に送った（約12,400字）', 'Gemini 3.8 Flash：混雑（Googleの返事 503） → Gemini 3.5 Flash-Lite へ',
+      'Gemini 3.5 Flash-Lite に送った', 'Gemini 3.5 Flash-Lite が答えを書いています…'];
+    const miss = want.filter((w) => fl.indexOf(w) < 0);
+    const ts = await x.locator('.ai-msg.wait .ai-steps .ai-t').allInnerTexts();
+    const secs = ts.filter(Boolean).map((t) => { const m = /^(\d+):(\d\d)$/.exec(t); return m ? +m[1] * 60 + +m[2] : -1; });
+    ok((await x.getAttribute('.ai-msg.wait .ai-fh', 'aria-expanded')) === 'true' && !miss.length && await x.locator('.ai-msg.wait .ai-steps li.ng').count() === 1 && await x.locator('.ai-msg.wait .ai-steps li.run').count() === 1,
+      '押すと時刻つきの流れが開く（受け取った・集めた記録・名前をかえた・送った字数・混雑で次へ・いま書いている）' + (miss.length ? ' 足りない：' + miss.join('／') : ''));
+    ok(secs.length === 9 && secs[0] === 0 && secs.every((v, i) => v >= 0 && (!i || v >= secs[i - 1])) && secs[secs.length - 1] <= 5, '流れの時刻は送ってからの時間で、順に並ぶ（' + ts.filter(Boolean).join(' ') + '）');
     await shot(x, '64-ai-steps');
+    await x.waitForTimeout(2600); // 次に段階を見に行ったあとも、開いたまま
+    ok(await x.locator('.ai-msg.wait .ai-steps').isVisible().catch(() => false) && (await x.getAttribute('.ai-msg.wait .ai-fh', 'aria-expanded').catch(() => '')) === 'true', '段階が新しくなっても、開いたまま');
+    await x.click('.ai-msg.wait .ai-fh'); await x.waitForTimeout(200);
+    ok(await x.locator('.ai-msg.wait .ai-steps').isHidden().catch(() => false), 'もう一度押すと閉じる');
     await x.waitForFunction(() => !document.querySelector('.ai-msg.wait'), null, { timeout: 15000 }).catch(() => {});
     await x.unroute(BASE + 'exec');
-    ok(await x.locator('.ai-msg.wait').count() === 0 && /テストのAIの答え/.test(await x.locator('.ai-msg.ai .ai-ans').last().innerText()), '返事が来たら、段階は消えて答えが出る');
+    const last = x.locator('.ai-msg.ai').last();
+    ok(await x.locator('.ai-msg.wait').count() === 0 && /テストのAIの答え/.test(await last.locator('.ai-ans').innerText()) && /^[0-9]:\d\d で答えました$/.test((await last.locator('.ai-fh').innerText().catch(() => '')).trim()) &&
+      await last.locator('.ai-steps').isHidden(), '答えが来たら、答えの上に「✓ 0:05 で答えました ›」（たたんである）');
+    await last.locator('.ai-fh').click(); await x.waitForTimeout(200);
+    const fl2 = (await last.locator('.ai-steps').innerText().catch(() => '')).replace(/\s+/g, ' ');
+    ok(/0:00 質問を送った/.test(fl2) && /Gemini 3\.8 Flash から答えを受け取った（[\d,]+字）/.test(fl2) && /名前をもとにもどして保存した/.test(fl2) && /\d:\d\d 答えが届いた$/.test(fl2) && await last.locator('.ai-steps li.run').count() === 0,
+      '押すと、答えができるまでの流れ（サーバーの段階と、答えが届いた時刻）が見られる');
+    await shot(x, '65-ai-flow-done');
     // 返事が画面に届かなくても（Google 側で通信が止まった・アプリが裏に回った）、サーバーが作った答えを受け取る（送り直さない）
     await fetch(BASE + '__stall?n=1&op=aiAsk&done=1');
     const nAns = await x.locator('.ai-msg.ai .ai-model').count();
@@ -1949,6 +1981,30 @@ async function guideOverflow(pg) {
     const hist = await ex({ op: 'aiChats', token: mori });
     ok(await x.locator('.ai-msg.ai .ai-model').count() === nAns + 1 && await x.locator('.ai-msg.err').count() === 0 && hist.items.filter((y) => y.q === 'テスト止まる').length === 1,
       '返事が届かなくても、作られた答えを受け取って出す（エラーにならず、同じ答えを2つ作らない）');
+    ok(/で答えました/.test(await x.locator('.ai-msg.ai').last().locator('.ai-fh').innerText().catch(() => '')), '様子を見て受け取ったときも、かかった時間が出る');
+    // 使えなかったとき（2.32.0-t6）：エラーの上にも「× 0:02 で止まりました ›」。押すと、どのモデルがなぜ使えなかったか
+    await x.route(BASE + 'exec', async (route) => {
+      let op = '';
+      try { op = JSON.parse(route.request().postData() || '{}').op; } catch (e) { /* noop */ }
+      const now = Date.now(), msg = 'いまAIが混み合っています（1分あたりの上限）。1分ほど待ってから、もう一度送ってください。';
+      const steps = [{ k: 'recv', t: 0 }, { k: 'menu', t: 200, n: 3, from: '2026-11-10', to: '2026-11-20' }, { k: 'mask', t: 250, n: 9 }, { k: 'send', t: 300, n: 5000, keys: ['menu'] },
+        { k: 'ask', t: 350, m: 'gemini-3.8-flash', why: 'min', code: 429, d: 400 }, { k: 'ask', t: 800, m: 'gemini-3.5-flash-lite', why: 'busy', code: 503, d: 300 }];
+      if (op === 'aiProgress') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, now: now, p: { at: now - 1200, steps: steps, err: { code: 'ai_busy', message: msg } } }) });
+      if (op === 'aiAsk') { await new Promise((ok) => setTimeout(ok, 2500)); return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'ai_busy', message: msg }) }); }
+      return route.continue();
+    });
+    await x.fill('form[data-form="ai"] textarea', 'テスト使えない'); await x.click('.ai-send');
+    await x.waitForSelector('.ai-msg.err', { timeout: 10000 }).catch(() => {});
+    await x.waitForTimeout(400);
+    const eh = x.locator('.ai-msg.err').last();
+    ok(/^×\s*\d:\d\d で止まりました$/.test((await eh.locator('.ai-fh').innerText().catch(() => '')).trim()) && /混み合っています/.test(await eh.locator('.ai-ans').innerText()) && await eh.locator('[data-act="ai-retry"]').count() === 1,
+      '使えなかったときも、エラーの上に「× 0:02 で止まりました ›」（エラーの中身と「もう一度送る」はそのまま）');
+    await eh.locator('.ai-fh').click(); await x.waitForTimeout(200);
+    const fe = (await eh.locator('.ai-steps').innerText().catch(() => '')).replace(/\s+/g, ' ');
+    ok(/Gemini 3\.8 Flash：1分あたりの上限（Googleの返事 429） → Gemini 3\.5 Flash-Lite へ/.test(fe) && /Gemini 3\.5 Flash-Lite：混雑（Googleの返事 503）/.test(fe) && await eh.locator('.ai-steps li.ng').count() === 2,
+      '押すと、どのモデルがなぜ使えなかったか（Google の返事）が時刻つきで見られる');
+    await shot(x, '66-ai-flow-err');
+    await x.unroute(BASE + 'exec');
     await c.close();
     // 幹部：部全体の記録も一緒に送る
     ({ c, x } = await ctx(adm));
