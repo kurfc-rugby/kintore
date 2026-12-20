@@ -4,6 +4,8 @@
   const TITLE = { clips: '動画', home: 'ホーム', rank: 'ランキング', record: '実施記録', cal: 'カレンダー', menus: 'メニュー', members: '部員', member: '部員', settings: '設定', exlist: '種目一覧', logs: '操作履歴', archive: 'これまでのメニュー', help: '使い方', feedback: '要望・不具合' };
   // 長い画面名は、狭いときに区切りの所で2行にする（切れて「これまでの…」にならないように：B-006）
   const TITLE_WRAP = { archive: 'これまでの<wbr>メニュー', feedback: '要望・<wbr>不具合' };
+  // 右上の役割（管理者・マネージャーなど）。長い名前（マネージャー）は、幅が足りない画面では隠す（2.32.0：上のバーに自分のアイコン・AI が増えたため。設定の画面には出ている）
+  const whoChip = (t) => '<span class="who' + (String(t).length > 4 ? ' long' : '') + '">' + esc(t) + '</span>';
   /** 保存した時刻を「今日 10:36」「11/16 21:05」の形に */
   function savedLabel(ms) {
     const j = new Date(ms + 9 * 3600 * 1000).toISOString();
@@ -24,7 +26,7 @@
       '<a class="top-help' + (r === 'help' ? ' on' : '') + '" href="#help" aria-label="使い方ガイド">' + icon('help') + '</a>' +
       (aiOn() ? '<button class="top-ai" data-act="ai-open" aria-label="AIに聞く">' + icon('spark') + '<span>AI</span></button>' : '') +
       (selfId ? '<a class="top-me' + (r === 'member' && S.route.arg === selfId ? ' on' : '') + '" href="#member/' + selfId + '" aria-label="自分のページ"' + (r === 'member' && S.route.arg === selfId ? ' aria-current="page"' : '') + '>' + (avatar(memberById(selfId), 'av-sm') || icon('users')) + '</a>' : '') +
-      '<a class="top-acct' + (navOn === 'settings' ? ' on' : '') + '" href="#settings" aria-label="設定">' + (m && (STAFF_P[m.perm] || !loginAll()) ? '<span class="who">' + permLabel(memberById(m.id) || m) + '</span>' : hint && hint.who && (STAFF_P[hint.perm] || !loginAll()) ? '<span class="who">' + esc(hint.who) + '</span>' : '') + icon('gear') + '</a></header>' +
+      '<a class="top-acct' + (navOn === 'settings' ? ' on' : '') + '" href="#settings" aria-label="設定">' + (m && (STAFF_P[m.perm] || !loginAll()) ? whoChip(permLabel(memberById(m.id) || m)) : hint && hint.who && (STAFF_P[hint.perm] || !loginAll()) ? whoChip(hint.who) : '') + icon('gear') + '</a></header>' +
       '<div class="hoops" aria-hidden="true"></div>' +
       '<nav class="nav n' + items.length + '" aria-label="画面の切り替え">' + items.map((n) =>
         (n[0] === 'shoot' ? '<button class="rec shoot" data-act="cam-open" aria-label="動画を撮る">' + icon(n[2]) + '<span>' + n[1] + '</span></button>' :

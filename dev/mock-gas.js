@@ -150,7 +150,7 @@ function create(opts) {
   const ai = { sent: [], respond: (model, body) => {
     const last = body.contents[body.contents.length - 1].parts[0].text;
     const who = (last.match(/部員[A-Z]+/) || [])[0];
-    return { code: 200, json: { modelVersion: model, candidates: [{ content: { parts: [{ text: 'テストのAIの答えです。' + (who ? who + 'は今週がんばっています。' : '') + '（' + model + '）' }] } }] } };
+    return { code: 200, json: { modelVersion: model, candidates: [{ content: { parts: [{ text: 'テストのAIの答えです。' + (who ? who + 'は今週がんばっています。' : '') + '\n\n## ポイント\n- **フォーム**を先に固める\n- 重さは少しずつ上げる\n\n気になるときはトレーナーに相談してください。（' + model + '）' }] } }] } };
   } };
   const libProps = propStore(), libCache = cacheStore();
   const uiLog = [];

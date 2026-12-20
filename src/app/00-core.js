@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.32.0-t2';
+  const VERSION = '2.32.0-t3';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -330,6 +330,11 @@
     help: '<circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.5 9.5a2.6 2.6 0 0 1 5 .9c0 1.8-2.5 2.2-2.5 3.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="17.3" r="1.2"/>',
     star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
     spark: '<path d="M10 2.5 11.9 8 17.5 10 11.9 12 10 17.5 8.1 12 2.5 10 8.1 8z"/><path d="M18 13.5l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1z"/>',
+    // 2.32.0-t3：AIに聞く（履歴・自分・部全体・種目の説明）
+    clock: '<circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7.6V12l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    person: '<circle cx="12" cy="8" r="3.8"/><path d="M4.5 20.5c0-4.2 3.4-7 7.5-7s7.5 2.8 7.5 7z"/>',
+    team: '<circle cx="12" cy="7.6" r="3.2"/><path d="M6 19.5c0-3.5 2.7-5.9 6-5.9s6 2.4 6 5.9z"/><circle cx="5" cy="9.6" r="2.4"/><path d="M.9 17.6c0-2.5 1.8-4.2 4.1-4.2 1 0 1.8.3 2.5.8A7.7 7.7 0 0 0 5 17.6z"/><circle cx="19" cy="9.6" r="2.4"/><path d="M23.1 17.6c0-2.5-1.8-4.2-4.1-4.2-1 0-1.8.3-2.5.8a7.7 7.7 0 0 1 2.5 3.4z"/>',
+    book: '<path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v14H6.5A1.5 1.5 0 0 0 5 18.5zM5 18.5A1.5 1.5 0 0 0 6.5 20H19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
     play: '<path d="M8 5v14l11-7z"/>',
     scale: '<path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm7 3a5 5 0 0 0-4.6 3h3.1l1.5-2 .5.4-1 1.6H16.6A5 5 0 0 0 12 7z" fill-rule="evenodd"/>',
     trash: '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>',
@@ -754,7 +759,7 @@
     sheetLocked = !!opt.locked;
     $('#sheet-root').innerHTML =
       '<div class="sheet-bg' + (replacing ? ' still' : '') + '" data-act="sheet-bg"></div>' +
-      '<section class="sheet' + (opt.wide ? ' wide' : '') + (replacing ? ' swap' : '') + (opt.locked ? ' locked' : '') + '" role="dialog" aria-modal="true" aria-label="' + esc(title) + '">' +
+      '<section class="sheet' + (opt.wide ? ' wide' : '') + (opt.cls ? ' ' + opt.cls : '') + (replacing ? ' swap' : '') + (opt.locked ? ' locked' : '') + '" role="dialog" aria-modal="true" aria-label="' + esc(title) + '">' +
       '<header class="sheet-h"><h2>' + esc(title) + '</h2>' +
       (opt.locked ? '' : '<button class="xbtn" data-act="sheet-close" aria-label="閉じる">×</button>') + '</header>' +
       '<div class="sheet-b">' + html + '</div></section>';

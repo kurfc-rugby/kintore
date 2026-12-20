@@ -57,10 +57,13 @@
     // AIに聞く（2.32.0）
     'ai-open': () => openAi(),
     'ai-kind': (el) => { if (AI.items.length || AI.sending) return; AI.kind = el.dataset.v; aiRefresh(); },
-    'ai-eg': (el) => { const t = $('#sheet-root textarea[name="q"]'); if (t) { t.value = el.dataset.v; t.focus(); } },
-    'ai-new': () => { if (AI.sending) return; AI.th = ''; AI.items = []; aiRefresh(); },
+    'ai-eg': (el) => aiSend(null, el.dataset.v), // 「たとえば」を押すと、そのまま送る
+    'ai-new': () => { if (AI.sending) return; AI.th = ''; AI.items = []; AI.view = 'chat'; aiRefresh(); },
     'ai-hist': () => { if (!AI.sending) aiHistory(); },
+    'ai-back': () => { AI.view = 'chat'; aiRefresh(); aiScroll('end'); },
     'ai-thread': (el) => aiOpenThread(el.dataset.v),
+    'ai-retry': (el) => aiRetry(+el.dataset.i),
+    'ai-copy': (el) => aiCopy(+el.dataset.i),
     'ai-ex': () => aiFromEx(),
     'ai-settings-open': () => aiSettingsOpen(),
     'sheet-bg': () => { if (!sheetLocked) closeSheet(); },
