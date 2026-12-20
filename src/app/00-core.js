@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.31.6';
+  const VERSION = '2.32.0-t1';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -329,6 +329,7 @@
     bell: '<path d="M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 21h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>',
     help: '<circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.5 9.5a2.6 2.6 0 0 1 5 .9c0 1.8-2.5 2.2-2.5 3.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="17.3" r="1.2"/>',
     star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
+    spark: '<path d="M10 2.5 11.9 8 17.5 10 11.9 12 10 17.5 8.1 12 2.5 10 8.1 8z"/><path d="M18 13.5l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1z"/>',
     play: '<path d="M8 5v14l11-7z"/>',
     scale: '<path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm7 3a5 5 0 0 0-4.6 3h3.1l1.5-2 .5.4-1 1.6H16.6A5 5 0 0 0 12 7z" fill-rule="evenodd"/>',
     trash: '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>',
@@ -418,7 +419,7 @@
 
   // ---------- 通信 ----------
   // 待つ時間の上限（電波が弱くて返事が来ないとき、ずっと待たない）。読むだけは15秒、保存などは30秒
-  const READ_OPS = { workouts: 1, wkPRs: 1, state: 1, memberHistory: 1, logs: 1, feedbackList: 1, sessions: 1, trash: 1, menuArchive: 1, clips: 1, clipVideo: 1 };
+  const READ_OPS = { workouts: 1, wkPRs: 1, state: 1, memberHistory: 1, logs: 1, feedbackList: 1, sessions: 1, trash: 1, menuArchive: 1, clips: 1, clipVideo: 1, aiChats: 1, aiUsage: 1 };
   const RESEND_OK = { saveRecords: 1, saveRecordsWeek: 1, saveWorkout: 1 }; // 送り直しても二重にならない
   // 押し直しても二重にできない操作（作るもの：A-012）。同じ中身で送り直すときは同じ印（rid）を付け、サーバーは2回目に1回目の結果を返す。
   // 返事が来たら（うまくいった・中身のまちがい）印を捨てる。時間切れ・通信のエラー・混雑のときだけ残す（押し直しのため）。サーバーの ONCE_OPS と同じ
@@ -427,7 +428,7 @@
     register: 1, login: 1, changePin: 1, unregister: 1, regsAck: 1, clipFlag: 1, clipCancel: 1, clipApprove: 1, setIcon: 1, resetIcon: 1,
     exemptDecide: 1, exemptCancel: 1, guestDelete: 1, deleteRecord: 1, restoreRecord: 1, deleteMenu: 1, deleteTemplate: 1, saveMember: 1, bulkMembers: 1,
     importMembers: 1, setMemberActive: 1, promote: 1, deleteExempt: 1, resetPin: 1, saveSettings: 1, deleteBody: 1, saveBodyGoal: 1, deleteExercise: 1,
-    stamp: 1, pinRequest: 1, dismissPinRequest: 1, logoutSession: 1, bulkPerms: 1, feedbackDone: 1 };
+    stamp: 1, pinRequest: 1, dismissPinRequest: 1, logoutSession: 1, bulkPerms: 1, feedbackDone: 1, aiSettings: 1 };
   const RIDS = new Map();
   // サーバーの時計とのずれ（D-013）。返事に now（サーバーの今の時刻）があれば、往復の真ん中の時刻と比べて覚える。
   // 「今日」と撮った時刻はサーバーの時計で決める（スマホの時計がずれていても、0時の前後に撮れない・日曜の夜の分が次の週に入る、にならないように）
@@ -575,7 +576,7 @@
     S.after = null;
     if (AFTER_OPS[op] && S.data && S.data.range && S.data.today === todaySrv()) body.after = { from: S.data.range.from, to: S.data.range.to };
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
-    const timer = ctl ? setTimeout(() => ctl.abort(), waitMs || (op === 'clipUpload' || op === 'clipVideo' ? 60000 : op === 'clipDraft' ? 20000 : READ_OPS[op] || op === 'ping' ? 15000 : 30000)) : 0;
+    const timer = ctl ? setTimeout(() => ctl.abort(), waitMs || (op === 'clipUpload' || op === 'clipVideo' || op === 'aiAsk' ? 60000 : op === 'clipDraft' ? 20000 : READ_OPS[op] || op === 'ping' ? 15000 : 30000)) : 0;
     const fl = ctl && !KEEP_IN_BG[op] ? { ctl: ctl, hidden: false } : null;
     if (fl) INFLIGHT.add(fl);
     let res, j;

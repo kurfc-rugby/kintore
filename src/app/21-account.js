@@ -89,6 +89,8 @@
       '<fieldset><legend>サブのポジション<span class="opt">複数可</span></legend>' + posPicker('subs', v.subs || []) + '</fieldset>' +
       '<fieldset><legend>取り組み方</legend><div class="radios">' + radio('mode', 'leader', 'メニュー参加', v.mode) + radio('mode', 'self', '自主トレ', v.mode) + '</div>' +
       '<p class="hint">ポジションと取り組み方の変更は今日から反映され、昨日までの記録や集計は変わりません。</p></fieldset>' +
+      (m && loginAll() && (!m.player || m.extra) ? '<fieldset class="extra-set"><legend>動画の特例</legend><label class="check"><input type="checkbox" name="clipOk"' + (m.extra ? ' checked' : '') + '><span>選手ではないが、動画を出せるようにする</span></label>' +
+        '<p class="hint">付けると、動画を出せて「実施した」が回数・ランキング・称号に入ります。週の目標（マスト）・落ちてきている人・免除には入りません。</p></fieldset>' : '') +
       '<div class="perm-now"><span>筋トレアプリの権限</span><b>' + (m ? (v.perm === 'admin' ? '管理者' : permLabel(v)) : '名簿の役割どおり') + '</b></div>' +
       '<label class="check"><input type="checkbox" name="admin"' + (v.perm === 'admin' ? ' checked' : '') + (m && m.id === me().id ? ' disabled' : '') + '><span>管理者にする</span></label>' +
       '<p class="hint">主将・副主将・マネージャーの権限は、上の「役割」（会計アプリの名簿と同じ）で決まります。ここで付けられるのは管理者だけです。' + (loginAll() ? '一般部員は自分で登録してログインし、動画を送ります。' : '') + 'マネージャーは実施記録' + (loginAll() ? 'と動画の確認' : '') + '、主将・副主将はメニュー作り' + (loginAll() ? 'と免除の申し込みの確認' : '') + '、管理者はすべてを操作できます。</p>' +

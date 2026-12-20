@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.31.6';
+  const VERSION = '2.32.0-t1';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -329,6 +329,7 @@
     bell: '<path d="M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 21h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>',
     help: '<circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.5 9.5a2.6 2.6 0 0 1 5 .9c0 1.8-2.5 2.2-2.5 3.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="17.3" r="1.2"/>',
     star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
+    spark: '<path d="M10 2.5 11.9 8 17.5 10 11.9 12 10 17.5 8.1 12 2.5 10 8.1 8z"/><path d="M18 13.5l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1z"/>',
     play: '<path d="M8 5v14l11-7z"/>',
     scale: '<path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm7 3a5 5 0 0 0-4.6 3h3.1l1.5-2 .5.4-1 1.6H16.6A5 5 0 0 0 12 7z" fill-rule="evenodd"/>',
     trash: '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>',
@@ -418,7 +419,7 @@
 
   // ---------- 通信 ----------
   // 待つ時間の上限（電波が弱くて返事が来ないとき、ずっと待たない）。読むだけは15秒、保存などは30秒
-  const READ_OPS = { workouts: 1, wkPRs: 1, state: 1, memberHistory: 1, logs: 1, feedbackList: 1, sessions: 1, trash: 1, menuArchive: 1, clips: 1, clipVideo: 1 };
+  const READ_OPS = { workouts: 1, wkPRs: 1, state: 1, memberHistory: 1, logs: 1, feedbackList: 1, sessions: 1, trash: 1, menuArchive: 1, clips: 1, clipVideo: 1, aiChats: 1, aiUsage: 1 };
   const RESEND_OK = { saveRecords: 1, saveRecordsWeek: 1, saveWorkout: 1 }; // 送り直しても二重にならない
   // 押し直しても二重にできない操作（作るもの：A-012）。同じ中身で送り直すときは同じ印（rid）を付け、サーバーは2回目に1回目の結果を返す。
   // 返事が来たら（うまくいった・中身のまちがい）印を捨てる。時間切れ・通信のエラー・混雑のときだけ残す（押し直しのため）。サーバーの ONCE_OPS と同じ
@@ -427,7 +428,7 @@
     register: 1, login: 1, changePin: 1, unregister: 1, regsAck: 1, clipFlag: 1, clipCancel: 1, clipApprove: 1, setIcon: 1, resetIcon: 1,
     exemptDecide: 1, exemptCancel: 1, guestDelete: 1, deleteRecord: 1, restoreRecord: 1, deleteMenu: 1, deleteTemplate: 1, saveMember: 1, bulkMembers: 1,
     importMembers: 1, setMemberActive: 1, promote: 1, deleteExempt: 1, resetPin: 1, saveSettings: 1, deleteBody: 1, saveBodyGoal: 1, deleteExercise: 1,
-    stamp: 1, pinRequest: 1, dismissPinRequest: 1, logoutSession: 1, bulkPerms: 1, feedbackDone: 1 };
+    stamp: 1, pinRequest: 1, dismissPinRequest: 1, logoutSession: 1, bulkPerms: 1, feedbackDone: 1, aiSettings: 1 };
   const RIDS = new Map();
   // サーバーの時計とのずれ（D-013）。返事に now（サーバーの今の時刻）があれば、往復の真ん中の時刻と比べて覚える。
   // 「今日」と撮った時刻はサーバーの時計で決める（スマホの時計がずれていても、0時の前後に撮れない・日曜の夜の分が次の週に入る、にならないように）
@@ -575,7 +576,7 @@
     S.after = null;
     if (AFTER_OPS[op] && S.data && S.data.range && S.data.today === todaySrv()) body.after = { from: S.data.range.from, to: S.data.range.to };
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
-    const timer = ctl ? setTimeout(() => ctl.abort(), waitMs || (op === 'clipUpload' || op === 'clipVideo' ? 60000 : op === 'clipDraft' ? 20000 : READ_OPS[op] || op === 'ping' ? 15000 : 30000)) : 0;
+    const timer = ctl ? setTimeout(() => ctl.abort(), waitMs || (op === 'clipUpload' || op === 'clipVideo' || op === 'aiAsk' ? 60000 : op === 'clipDraft' ? 20000 : READ_OPS[op] || op === 'ping' ? 15000 : 30000)) : 0;
     const fl = ctl && !KEEP_IN_BG[op] ? { ctl: ctl, hidden: false } : null;
     if (fl) INFLIGHT.add(fl);
     let res, j;
@@ -1093,7 +1094,7 @@
   function rankRow(r) {
     return '<li class="rrank' + (r.rank && r.rank <= 3 ? ' is-top' : '') + '"><a href="#member/' + r.id + '">' +
       '<span class="rk">' + (r.rank === null ? '－' : r.rank + '<small>位</small>') + '</span>' +
-      (iconsOn() ? '<span class="rname has-av">' + avatarOf(r.id, 'av-sm') + '<span>' : '<span class="rname">') + '<b>' + esc(r.name) + '</b><small><span class="pos-tag g-' + (r.group || 'X') + '">' + posLabel(r) + '</span></small></span>' + (iconsOn() ? '</span>' : '') +
+      (iconsOn() ? '<span class="rname has-av">' + avatarOf(r.id, 'av-sm') + '<span>' : '<span class="rname">') + '<b>' + esc(r.name) + '</b><small><span class="pos-tag g-' + (r.group || 'X') + '">' + posLabel(r) + '</span>' + titleTag(r.id) + '</small></span>' + (iconsOn() ? '</span>' : '') +
       '<span class="rcount"><span class="num">' + r.done + '</span>回</span>' +
       '<span class="rrate">' + (r.rate === null ? '<span class="dash">－</span>' : '<span class="num">' + Math.round(r.rate * 100) + '</span>%') + '</span>' +
       '</a></li>';
@@ -1235,13 +1236,13 @@
     const sum = stampSum(recent);
     const hit = nd.need && c >= nd.need;
     // 連続は「いまいくつか」と分かる書き方に（未達のときの数は先週までの連続：C-004）
-    const state = (nd.pre ? '週の目標は' + mdw(S.idx.goalFrom) + 'の週から' : nd.need === 0 ? '今週は免除' : hit ? '今週の週' + nd.need + '回を達成' : '今週はあと' + (nd.need - c) + '回で達成') +
+    const state = (nd.extra ? '今週' + c + '回（動画の特例）' : nd.pre ? '週の目標は' + mdw(S.idx.goalFrom) + 'の週から' : nd.need === 0 ? '今週は免除' : hit ? '今週の週' + nd.need + '回を達成' : '今週はあと' + (nd.need - c) + '回で達成') +
       (streak ? (hit ? '・' : '・いま') + streak + '週連続中' : '');
     if (hit && !store.get('cele:' + m.id + ':' + ws, 0)) S.celebrate = { key: 'cele:' + m.id + ':' + ws, text: '今週の週' + nd.need + '回を達成しました' };
     const ms = milestoneOf(m);
     if (ms && !store.get('cele:' + m.id + ':' + ms.key, 0)) S.celebrate = { key: 'cele:' + m.id + ':' + ms.key, text: '通算' + ms.n + '回になりました' };
     return '<a class="selfcard' + (ms ? ' mile' : '') + '" href="#member/' + m.id + '"><span class="self-j">' + jersey({ num: c, name: m.name.split(/\s+/)[0] }) + '</span>' +
-      '<span class="self-t"><small>わたし</small>' + avatar(m, 'av-xs') + '<b>' + esc(m.name) + '</b>' + (ms ? '<span class="self-m">通算<b class="num">' + ms.n + '</b>回 達成！</span>' : '') +
+      '<span class="self-t"><small>わたし</small>' + avatar(m, 'av-xs') + '<b>' + esc(m.name) + '</b>' + titleTag(m.id) + (ms ? '<span class="self-m">通算<b class="num">' + ms.n + '</b>回 達成！</span>' : '') +
       '<span class="self-s' + (hit ? ' ok' : '') + '">' + state + '</span>' +
       '<span class="self-p">' + vsLastWeek(c, lastWeekSoFar(m, today)) + '</span>' +
       (sum.total ? '<span class="self-c">' + fromNames(recent) + '応援が届いています ' + sum.html + '</span>' : '') + '</span>' + icon('next') + '</a>';
@@ -1504,8 +1505,8 @@
     const row = (m) => {
       const r = cnt[m.id];
       return '<li><a href="#member/' + m.id + '">' +
-        '<span class="rec-pos g-' + (m.player ? (m.group || 'X') : 'X') + '">' + (m.player ? esc(m.position || m.group || '－') : 'MG') + '</span>' +
-        '<span class="mrow-n">' + (iconsOn() ? '<b class="has-av">' + avatar(m, 'av-xs') + esc(m.name) + '</b>' : '<b>' + esc(m.name) + '</b>') + '<small>' + (m.grade ? esc(m.grade) + '・' : '') + (m.player ? posText(m) + '・' + MODE[m.mode] : esc(m.clubRole)) +
+        '<span class="rec-pos g-' + (m.player && !m.extra ? (m.group || 'X') : 'X') + '">' + (m.player && !m.extra ? esc(m.position || m.group || '－') : 'MG') + '</span>' +
+        '<span class="mrow-n">' + (iconsOn() ? '<b class="has-av">' + avatar(m, 'av-xs') + esc(m.name) + '</b>' : '<b>' + esc(m.name) + '</b>') + '<small>' + (m.grade ? esc(m.grade) + '・' : '') + (m.player && !m.extra ? posText(m) + '・' + MODE[m.mode] : esc(m.clubRole) + (m.extra ? '・動画の特例' : '')) +
         (m.perm !== 'member' && (m.player || m.clubRole !== permLabel(m)) ? '<span class="chip role">' + permLabel(m) + '</span>' : '') + '</small></span>' +
         (m.player ? '<span class="mrow-c">今月<span class="num">' + (r ? r.done : 0) + '</span>回</span>' : '<span class="mrow-c"></span>') + '</a></li>';
     };
@@ -1517,14 +1518,17 @@
         '<button class="btn" data-act="promote-open">進級（学年を上げる）</button></div>' +
         '<p class="note is-top">名簿は会計アプリと共通です。学年・在籍・ポジションはどちらで変えても両方に反映されます。名前の変更と「財務」は会計アプリで行ってください。</p>';
     }
+    // 自分をいちばん上に（2.32.0）
+    const selfM = (() => { const id = loginAll() ? (me() && me().perm !== 'guest' ? me().id : '') : PREF.self; const x = id && memberById(id); return x && x.active ? x : null; })();
+    if (selfM) h += '<section class="block self-block"><div class="block-h"><h2>自分</h2></div><ul class="mlist">' + row(selfM) + '</ul></section>';
     const groups = [['FW', 'FW（フォワード）'], ['BK', 'BK（バックス）'], ['', 'ポジション未設定']];
     groups.forEach((g) => {
-      const list = sortMembers(act.filter((m) => m.player && (m.group || '') === g[0]));
+      const list = sortMembers(act.filter((m) => m.player && !m.extra && (m.group || '') === g[0]));
       if (!list.length && !g[0]) return;
       h += '<section class="block"><div class="block-h"><h2>' + g[1] + '</h2><span class="count">' + list.length + '人</span></div>' +
         (list.length ? '<ul class="mlist">' + list.map(row).join('') + '</ul>' : '<p class="empty">まだいません。</p>') + '</section>';
     });
-    const staff = act.filter((m) => !m.player).sort((a, b) => a.sort - b.sort);
+    const staff = act.filter((m) => !m.player || m.extra).sort((a, b) => a.sort - b.sort);
     if (staff.length) h += '<section class="block"><div class="block-h"><h2>マネージャーなど</h2><span class="count">' + staff.length + '人</span></div><ul class="mlist">' + staff.map(row).join('') + '</ul></section>';
     const gone = d.members.filter((m) => !m.active).sort((a, b) => a.sort - b.sort);
     if (can('admin') && gone.length) h += '<details class="block gone-box"><summary><h2>在籍していない部員</h2><span class="count">' + gone.length + '人</span></summary><ul class="mlist gone">' + gone.map(row).join('') + '</ul></details>';
@@ -1547,8 +1551,8 @@
     let h = '<div class="profile"><a class="ibtn back" href="#members" data-act="go-back" aria-label="戻る">' + icon('back') + '</a>' +
       '<div class="profile-j">' + jersey({ num: pos ? pos.numbers[0] : '', name: m.name.split(/\s+/)[0] }) + '</div>' +
       '<div class="profile-t"><h1>' + (iconsOn() ? avatar(m, 'av-md') : '') + esc(m.name) + '</h1>' +
-      '<p class="profile-pos">' + (m.player ? (pos ? '<b>' + esc(pos.code) + '</b>' + esc(pos.name) : '<b>' + esc(m.group || '－') + '</b>ポジション未設定') + (m.subs && m.subs.length ? '<span>サブ ' + m.subs.map(esc).join('・') + '</span>' : '') : '<b>' + esc(m.clubRole) + '</b>') + '</p>' +
-      '<div class="chips">' + (m.grade ? '<span class="chip">' + esc(m.grade) + '</span>' : '') + (m.player ? '<span class="chip mode-' + m.mode + '">' + MODE[m.mode] + '</span>' : '') +
+      '<p class="profile-pos">' + (m.player && !m.extra ? (pos ? '<b>' + esc(pos.code) + '</b>' + esc(pos.name) : '<b>' + esc(m.group || '－') + '</b>ポジション未設定') + (m.subs && m.subs.length ? '<span>サブ ' + m.subs.map(esc).join('・') + '</span>' : '') : '<b>' + esc(m.clubRole) + '</b>') + '</p>' +
+      '<div class="chips">' + (m.grade ? '<span class="chip">' + esc(m.grade) + '</span>' : '') + (m.player && !m.extra ? '<span class="chip mode-' + m.mode + '">' + MODE[m.mode] + '</span>' : '') + (m.extra ? '<span class="chip extra">動画の特例</span>' : '') + titleTag(m.id) +
       (m.perm !== 'member' && (m.player || m.clubRole !== permLabel(m)) ? '<span class="chip role">' + permLabel(m) + '</span>' : '') + ((m.clubRole === '主将' || m.clubRole === '副主将') && m.clubRole !== permLabel(m) ? '<span class="chip">' + esc(m.clubRole) + '</span>' : '') + (!m.active ? '<span class="chip">在籍なし</span>' : '') + '</div></div>' +
       (can('admin') ? '<button class="btn small" data-act="member-edit" data-id="' + m.id + '">編集</button>' : '') + '</div>';
     if (iconsOn() && me() && me().perm !== 'guest') {
@@ -1561,14 +1565,15 @@
       stampBar(m.id, ms.key, { small: true }) + '</div></section>';
     h += '<div class="tiles">' +
       (wn.need === 0
-        ? '<div class="tile"><div class="tile-k">今週</div><div class="tile-v"><span class="num">' + sw.done + '</span>回</div><div class="tile-s">' + (wn.pre ? '週の目標は' + mdw(S.idx.goalFrom) + 'の週から' : '今週は免除') + '</div></div>'
+        ? '<div class="tile"><div class="tile-k">今週</div><div class="tile-v"><span class="num">' + sw.done + '</span>回</div><div class="tile-s">' + (wn.extra ? '週の目標はありません（動画の特例）' : wn.pre ? '週の目標は' + mdw(S.idx.goalFrom) + 'の週から' : '今週は免除') + '</div></div>'
         : '<div class="tile' + (wc >= wn.need ? ' t-ok' : '') + '"><div class="tile-k">今週</div><div class="tile-v"><span class="num">' + sw.done + '</span>回<small>/' + wn.need + '</small></div>' +
           '<div class="tile-s">' + (wc >= wn.need ? '週' + wn.need + '回 達成' : 'あと' + (wn.need - wc) + '回') + (wn.ex ? '（免除' + wn.ex + '日）' : '') + '</div>' +
           '<div class="tile-s cmp">' + vsLastWeek(wc, lastWeekSoFar(m, today)) + '</div></div>') +
       '<div class="tile"><div class="tile-k">今月</div><div class="tile-v"><span class="num">' + sm.done + '</span>回</div></div>' +
       '<div class="tile"><div class="tile-k">今月の実施率</div><div class="tile-v">' + (sm.rate === null ? '<span class="dash">－</span>' : '<span class="num">' + Math.round(sm.rate * 100) + '</span>%') + '</div>' +
       '<div class="tile-s">' + (sm.rate === null ? (m.mode === 'self' ? '自主トレは回数で見ます' : 'まだ対象日がありません') : sm.doneT + '/' + sm.targetDays + '日') + '</div></div>' +
-      '<div class="tile"><div class="tile-k">週' + g + '回の連続達成</div><div class="tile-v"><span class="num">' + streak + '</span>週</div></div></div>';
+      (m.extra ? '<div class="tile"><div class="tile-k">通算</div><div class="tile-v"><span class="num">' + ((S.data.life && S.data.life[m.id] && S.data.life[m.id][0]) || 0) + '</span>回</div></div></div>'
+        : '<div class="tile"><div class="tile-k">週' + g + '回の連続達成</div><div class="tile-v"><span class="num">' + streak + '</span>週</div></div></div>');
     // 3つに分けて見せる：記録（カレンダー・履歴・免除）／実績（自己ベスト・称号・応援）／体（体重）
     // やった種目（任意のトレーニング内容）は、本人と幹部にだけタブを出す
     const tabs = [['rec', '記録']].concat(loginAll() && wkCanSee(m.id) ? [['wk', 'やった種目']] : [], [['best', '実績'], ['body', 'MAX・体重']]);
@@ -1621,7 +1626,7 @@
     S.hist[id] = Object.assign(S.hist[id] || {}, { loading: true });
     try {
       const r = await api('memberHistory', { memberId: id });
-      S.hist[id] = { at: Date.now(), records: r.records, exempts: r.exempts };
+      S.hist[id] = { at: Date.now(), records: r.records, exempts: r.exempts, xb: r.xb || null };
     } catch (e) { S.hist[id] = { at: Date.now(), err: e.message }; }
     if (S.route.name === 'member' && S.route.arg === id) render();
   }
@@ -1629,7 +1634,7 @@
     const h = S.hist[m.id];
     if (!h || !h.records) return null;
     const ix = L.buildIndex({ records: h.records, exempts: h.exempts, goalHist: S.data.goalHist });
-    return L.personal(ix, m, S.data.today, goal());
+    return L.personal(ix, m, S.data.today, goal(), L.badgeExtra(S.data.maxes, S.data.body, h.xb, m.id)); // 2.32.0：マックス・やったメニュー・応援などの称号も
   }
   function bestsBlock(m, p) {
     if (!p) return '<section class="block"><div class="block-h"><h2>自己ベスト</h2></div><p class="empty small">' + (S.hist[m.id] && S.hist[m.id].err ? esc(S.hist[m.id].err) : '読み込み中…') + '</p></section>';
@@ -1648,33 +1653,77 @@
     const g = p && p.earned[key] && p.earnedGoal && p.earnedGoal[key];
     return L.badgeList(g || goal()).find((x) => x.key === key);
   }
+  // 2.32.0：称号の種類（すべての称号を種類ごとに並べる）
+  const BADGE_CATS = [['count', '回数・連続'], ['time', '時間帯・曜日'], ['max', 'マックス'], ['wk', 'やったメニュー'], ['cheer', '応援'], ['hidden', '隠し称号']];
   function badgesBlock(m, p) {
     if (!p) return '';
-    const list = L.badgeList(goal()).map((b) => badgeOf(p, b.key));
+    const list = L.badgeList(goal()).map((b) => Object.assign({}, b, badgeOf(p, b.key), { cat: b.cat, hidden: b.hidden }));
     const got = list.filter((b) => p.earned[b.key]);
-    const next = list.filter((b) => !p.earned[b.key]);
+    // 次の称号：まだ取っていない（隠し称号は除く）うち、いちばん近いもの3つ。「あと何回」のバーつき
+    const next = list.filter((b) => !p.earned[b.key] && !b.hidden && p.prog && p.prog[b.key] && p.prog[b.key][1] > 0)
+      .map((b) => ({ b: b, r: Math.min(1, p.prog[b.key][0] / p.prog[b.key][1]) }))
+      .sort((a, b) => b.r - a.r || p.prog[a.b.key][1] - p.prog[b.b.key][1]).slice(0, 3);
     let h = '<section class="block"><div class="block-h"><h2>称号</h2><span class="count">' + got.length + '/' + list.length + '</span></div>';
-    const tile = (b, on) => '<li class="badge' + (on ? ' on' : '') + '"><button data-act="badge-open" data-id="' + m.id + '" data-k="' + b.key + '">' + medal(b.key, !on) + '<b>' + esc(b.name) + '</b>' +
+    const tile = (b, on) => '<li class="badge' + (on ? ' on' : '') + (b.hidden && !on ? ' secret' : '') + '"><button data-act="badge-open" data-id="' + m.id + '" data-k="' + b.key + '">' + medal(b.key, !on, b.hidden && !on) + '<b>' + (b.hidden && !on ? '？？？' : esc(b.name)) + '</b>' +
       '<small>' + (on ? p.earned[b.key].slice(0, 4) + '/' + md(p.earned[b.key]) : 'まだ') + '</small></button></li>';
-    h += '<ul class="badges">' + got.sort((a, b) => (p.earned[a.key] < p.earned[b.key] ? 1 : -1)).map((b) => tile(b, true)).join('') + next.slice(0, 3).map((b) => tile(b, false)).join('') + '</ul>';
+    if (got.length) h += '<ul class="badges">' + got.sort((a, b) => (p.earned[a.key] < p.earned[b.key] ? 1 : -1)).map((b) => tile(b, true)).join('') + '</ul>';
+    if (next.length) {
+      h += '<div class="badge-next"><h3>次の称号</h3><ul>' + next.map((x) => {
+        const pr = p.prog[x.b.key], left = Math.max(0, pr[1] - pr[0]);
+        return '<li><button data-act="badge-open" data-id="' + m.id + '" data-k="' + x.b.key + '">' + medal(x.b.key, true) + '<span class="bn-t"><b>' + esc(x.b.name) + '</b>' +
+          '<span class="bn-bar" role="progressbar" aria-valuemin="0" aria-valuemax="' + pr[1] + '" aria-valuenow="' + Math.min(pr[0], pr[1]) + '"><i style="width:' + Math.round(x.r * 100) + '%"></i></span>' +
+          '<small>' + progLabel(x.b.key, pr, left) + '</small></span></button></li>';
+      }).join('') + '</ul></div>';
+    }
+    h += '<details class="badge-all"><summary>すべての称号（' + list.length + '）</summary>' + BADGE_CATS.map((c) => {
+      const xs = list.filter((b) => b.cat === c[0]);
+      return xs.length ? '<h3>' + c[1] + '<span>' + xs.filter((b) => p.earned[b.key]).length + '/' + xs.length + '</span></h3><ul class="badges">' + xs.map((b) => tile(b, !!p.earned[b.key])).join('') + '</ul>' : '';
+    }).join('') + '</details>';
     h += '<p class="note">' + (got.length ? 'メダルを押すと、取った日と応援スタンプが見られます。' : '「実施した」がつくと、最初の称号がもらえます。') + '</p>';
     return h + '</section>';
+  }
+  /** 「あと何回」の書き方（種類ごとに単位を変える） */
+  function progLabel(key, pr, left) {
+    if (/^bp/.test(key)) return '今 体重の' + (pr[0] / 100).toFixed(2) + '倍・あと' + ((pr[1] - pr[0]) / 100).toFixed(2) + '倍';
+    if (/^b3/.test(key)) return '今 ' + pr[0] + 'kg・あと' + left + 'kg';
+    if (/^s\d/.test(key)) return '今 ' + pr[0] + '週連続・あと' + left + '週';
+    if (/^m\d/.test(key)) return '今月 ' + pr[0] + '回・あと' + left + '回';
+    if (key === 'w5') return '今週 ' + pr[0] + '回・あと' + left + '回';
+    if (/^wk/.test(key)) return pr[0] + '日分・あと' + left + '日';
+    if (key === 'am10') return pr[0] + '本・あと' + left + '本';
+    return pr[0] + '回・あと' + left + '回';
+  }
+  /** 名前の横に出す、いちばん新しい称号（2.32.0。サーバーが10分ごとに数え直す） */
+  function titleTag(id) {
+    const k = S.data && S.data.titles && S.data.titles[id];
+    const b = k && L.badgeList(goal()).find((x) => x.key === k);
+    return b ? '<span class="ttag" title="いちばん新しい称号">' + medal(k, false) + esc(b.name) + '</span>' : '';
   }
   function openBadge(memberId, key) {
     const m = memberById(memberId), p = m && personalOf(m);
     const b = badgeOf(p, key);
     if (!m || !b) return;
-    const on = !!(p && p.earned[key]);
-    openSheet('称号：' + b.name, '<div class="badge-detail">' + medal(key, !on) + '<p class="bd-d">' + esc(b.desc) + '</p>' +
+    const on = !!(p && p.earned[key]), sec = !on && L.badgeList(goal()).some((x) => x.key === key && x.hidden);
+    openSheet('称号：' + (sec ? '？？？' : b.name), '<div class="badge-detail">' + medal(key, !on, sec) + '<p class="bd-d">' + (sec ? '隠し称号です。取ると中身がわかります。' : esc(b.desc)) + '</p>' +
       (on ? '<p class="bd-w">' + esc(m.name) + ' さんが ' + p.earned[key].slice(0, 4) + '/' + mdw(p.earned[key]) + ' に取りました</p>' + stampBar(m.id, 'b:' + key) : '<p class="bd-w">まだ取っていません</p>') + '</div>');
   }
-  /** 称号のメダル。中の文字（数字か短いことば）と、むずかしさで色（銅・銀・金） */
-  function medal(key, locked) {
+  /** 称号のメダル。中の文字（数字か短いことば）と、むずかしさで色（銅・銀・金・プラチナ）。secret：隠し称号のまだの分（？） */
+  const MEDAL_FACE = { first: '1st', goal1: '✓', pm: '皆', back: '再', w5: '5', we10: '土日', am10: '朝', pr: 'PR', ton10: '10t', d7: '7日', night: '夜', ny: '元', xmas: '聖' };
+  const MEDAL_CAP = { s: '週連続', t: '通算', m: '月', bp: 'ベンチ', b: 'BIG3', wk: '記録', cs: '送った', cg: 'もらった' };
+  function medalTier(key) {
     const k = key.replace(/^([a-z]+)(\d*)$/, '$1'), n = +key.replace(/^\D+/, '') || 0;
-    const face = k === 'first' ? '1st' : k === 'goal1' ? '✓' : k === 'pm' ? '皆' : k === 'back' ? '再' : k === 'w5' ? '5' : String(n);
-    const tier = (k === 's' && n >= 12) || (k === 't' && n >= 200) || (k === 'm' && n >= 20) || k === 'pm' ? 'gold'
-      : (k === 's' && n >= 8) || (k === 't' && n >= 50) || (k === 'm' && n >= 15) || k === 'w5' || k === 'back' ? 'silver' : 'bronze';
-    const cap = k === 's' ? '週連続' : k === 't' ? '通算' : k === 'm' ? '月' : '';
+    if ((k === 's' && n >= 52) || (k === 't' && n >= 500) || key === 'bp150' || key === 'b3500') return 'plat';
+    if ((k === 's' && n >= 12) || (k === 't' && n >= 200) || (k === 'm' && n >= 20) || k === 'pm' || key === 'bp125' || key === 'b3400' || (k === 'wk' && n >= 50) || key === 'ton10' || ((k === 'cs' || k === 'cg') && n >= 100) || k === 'd7') return 'gold';
+    if ((k === 's' && n >= 8) || (k === 't' && n >= 50) || (k === 'm' && n >= 15) || k === 'w5' || k === 'back' || key === 'bp100' || key === 'b3300' || (k === 'wk' && n >= 10) || ((k === 'cs' || k === 'cg') && n >= 50) || k === 'am10' || k === 'we10' || k === 'night' || k === 'ny' || k === 'xmas') return 'silver';
+    return 'bronze';
+  }
+  function medal(key, locked, secret) {
+    const k = key.replace(/^([a-z]+)(\d*)$/, '$1'), n = +key.replace(/^\D+/, '') || 0;
+    let face = MEDAL_FACE[key] || String(n), cap = MEDAL_FACE[key] ? '' : (MEDAL_CAP[k] || '');
+    if (k === 'bp') { face = '×' + (n / 100); cap = 'ベンチ'; }
+    if (k === 'b') { face = String(n).slice(1); cap = 'BIG3'; } // b3300 → 300
+    if (secret) { face = '？'; cap = ''; }
+    const tier = secret ? 'bronze' : medalTier(key);
     return '<span class="medal m-' + tier + (locked ? ' locked' : '') + '" aria-hidden="true"><svg viewBox="0 0 40 40"><circle class="md-r" cx="20" cy="20" r="18"/><circle class="md-f" cx="20" cy="20" r="14"/>' +
       '<text class="md-t' + (face.length > 2 ? ' long' : '') + '" x="20" y="' + (cap ? 21 : 25) + '" text-anchor="middle">' + esc(face) + '</text>' + (cap ? '<text class="md-c" x="20" y="30" text-anchor="middle">' + cap + '</text>' : '') + '</svg></span>';
   }
@@ -1825,6 +1874,7 @@
   const EX_REASONS = ['けが', '病気・体調不良', '試験', '就活・実習', '家の用事', 'その他'];
   const OFF_REASONS = ['試験期間', '合宿・遠征', '年末年始', 'オフ', 'その他'];
   function exemptBlock(m) {
+    if (m.extra) return ''; // 動画の特例の人は週の目標がないので、免除もない（2.32.0）
     const d = S.data, today = d.today;
     const mine = (d.exempts || []).filter((e) => e.memberId === m.id).sort((a, b) => (a.from < b.from ? 1 : -1));
     const staff = can('record');
@@ -2639,6 +2689,7 @@
         backupItem() +
         '</ul><h3 class="sub3">部のルール</h3><ul class="links">' +
         '<li><button data-act="goal-open">週の目標回数（マスト）<small>いまは週' + goal() + '回以上' + goalPlans().map((x) => '・' + mdw(x.from) + 'の週から週' + x.goal + '回（予定）').join('') + '</small></button></li>' +
+        (can('admin') && loginAll() ? '<li><button data-act="ai-settings-open">AI（Gemini）<small>' + (S.data.ai ? 'オン：部員が「AIに聞く」を使えます' : 'オフ（キーの登録とオンにするのはここ）') + '</small></button></li>' : '') +
         (can('admin') ? '<li><button data-act="countfrom-open">集計を始める日<small>' + (S.data.countFrom ? mdw(S.data.countFrom) + 'から数えています' : 'はじめの記録から数えています') + '</small></button></li>' : '') +
         '<li><button data-act="offs-open">部全体のオフ期間<small>試験期間・合宿など、全員の目標をなしにする期間</small></button></li>' +
         '<li><button data-act="lifts-open">重さの目安<small>ベンチプレス・スクワット・デッドリフトは ExRx の基準。ほかの種目：' + esc(wkOwnLifts().map((x) => x.name + '×' + x.ratio).join('・') || 'なし') + '</small></button></li>' +
@@ -3799,7 +3850,7 @@
       '<div class="detail"><p class="detail-meta exparts">' + e.parts.map((p) => '<i>' + p + '</i>').join('') + (e.gear.length ? gearTag(e.gear) : '<span class="nogear">器具なし（自重）</span>') +
       (e.reg ? '<i class="exs-club">部で登録</i>' : '') + '</p>' +
       (e.en ? '<p class="exen">' + esc(e.en) + '</p>' : '') +
-      '<div class="exbtns">' + exVideoButtons(e) + '</div>' +
+      '<div class="exbtns">' + exVideoButtons(e) + (aiOn() ? '<button type="button" class="btn ai-exbtn" data-act="ai-ex">' + icon('spark') + 'この種目をAIに聞く</button>' : '') + '</div>' +
       (!e.videos.length && !e.sw && e.yt ? '<p class="hint exythint">YouTube にある、この種目のやり方の動画です（' + (e.ytEn ? '英語。日本語の動画は見つかりませんでした' : '日本語') + '）。部で作った動画ではありません。</p>' :
         !e.videos.length && !e.sw ? '<p class="hint">この種目はまだ部の動画がないので、YouTube の検索を開きます。</p>' : '') +
       (guide ? exGuideHtml(guide) : e.dict && !EXGUIDE ? (GUIDE_ERR && !exGuideLoading ? '<p class="hint" role="alert">説明を読み込めませんでした。<button type="button" class="btn small" data-act="guide-retry" data-k="' + esc(e.key) + '">もう一度</button></p>' : '<p class="hint exguide-wait" data-k="' + esc(e.key) + '">説明を読み込んでいます…</p>') : '') +
@@ -4173,7 +4224,7 @@
     h += '<div class="rhead"><span>順位</span><span>名前</span><span>' + MAX_EV.find((x) => x[0] === ev)[2] + '</span><span>測定日</span></div><ol class="rlist full">' + rk.map((r) =>
       '<li class="rrank' + (r.rank <= 3 ? ' is-top' : '') + '"><a href="#member/' + r.id + '">' +
       '<span class="rk">' + r.rank + '<small>位</small></span>' +
-      (iconsOn() ? '<span class="rname has-av">' + avatarOf(r.id, 'av-sm') + '<span>' : '<span class="rname">') + '<b>' + esc(r.name) + '</b><small><span class="pos-tag g-' + (r.group || 'X') + '">' + posLabel(r) + '</span></small></span>' + (iconsOn() ? '</span>' : '') +
+      (iconsOn() ? '<span class="rname has-av">' + avatarOf(r.id, 'av-sm') + '<span>' : '<span class="rname">') + '<b>' + esc(r.name) + '</b><small><span class="pos-tag g-' + (r.group || 'X') + '">' + posLabel(r) + '</span>' + titleTag(r.id) + '</small></span>' + (iconsOn() ? '</span>' : '') +
       '<span class="rcount"><span class="num">' + maxKg(r.v) + '</span>kg</span><span class="rrate"><small>' + md(r.d) + '</small></span></a></li>').join('') + '</ol>' +
       '<p class="note">一人一人のいちばん重い記録で並べます（同じ重さは同じ順位）。合計は3種目のベストを足した数で、3種目そろった人だけ出ます。在籍中の選手だけです。</p></section>';
     return h;
@@ -4269,7 +4320,7 @@
         '<li>動画が24時間届かないときも、「実施した」は自動で外れます</li></ul>' +
         tip('「今日の数字」は毎日変わる数字です。アプリのカメラで、その日に撮ったことがわかるようにしています。')] : null,
       loginAll() ? ['icon', 'all', '自分のアイコン', '絵文字・写真',
-        steps(['ホームの<b>「わたし」</b>を押して自分のページを開く → <b>「アイコンを決める」</b>', '<b>絵文字</b>と背景の色を選ぶ、または<b>写真</b>（撮る／アルバムから）を選んで、指で動かして丸に合わせる', '<b>「これにする」</b>']) +
+        steps(['上のバーの<b>自分のアイコン</b>（またはホームの<b>「わたし」</b>）を押して自分のページを開く → <b>「アイコンを決める」</b>', '<b>絵文字</b>と背景の色を選ぶ、または<b>写真</b>（撮る／アルバムから）を選んで、指で動かして丸に合わせる', '<b>「これにする」</b>']) +
         '<ul class="dots"><li>ランキング・動画・まだの人・部員の一覧などで、名前の横に出ます</li><li>決めていない人は、名前の頭文字が出ます</li>' +
         '<li>部のみんなが見ます。ふさわしくない写真は、管理者・マネージャーが元に戻すことがあります</li></ul>'] : null,
       ['install', 'all', 'ホーム画面に追加する', 'アプリのように1タップで開ける', helpInstall()],
@@ -4320,7 +4371,7 @@
         '<p>「設定」→「' + (loginAll() ? '' : '自分の名前・') + '見やすさ」で変えられます（この端末だけ）。</p><ul class="dots"><li><b>文字の大きさ</b>：小・標準・大・特大</li><li><b>画面の明るさ</b>：ライト（はじめはこれ）・ダーク・スマホに合わせる</li></ul>' +
         '<div class="toolbar">' + goBtn('#settings', '設定を開く') + '</div>'],
       loginAll() ? ['exempt', 'all', 'けが・病気・試験で休むとき', '免除を申し込む',
-        steps(['自分のページ（ホームの<b>「わたし」</b>）の<b>「免除」</b>で<b>「免除を申し込む」</b>', '期間・理由（けが・病気・試験など）・メモを入れて<b>「申し込む」</b>', '<b>主将・副主将</b>が認めると「免除」になります（通知が届きます）']) +
+        steps(['自分のページ（上のバーの<b>自分のアイコン</b>）の<b>「免除」</b>で<b>「免除を申し込む」</b>', '期間・理由（けが・病気・試験など）・メモを入れて<b>「申し込む」</b>', '<b>主将・副主将</b>が認めると「免除」になります（通知が届きます）']) +
         '<p>免除の日数に合わせて、その週に必要な回数が減ります' + '（例：3日免除なら週' + Math.ceil(g * 4 / 7) + '回、7日とも免除ならその週は数えません）' + '。免除の日はメニューの×にもなりません。</p>' +
         '<ul class="dots"><li>2週間前の分まで申し込めます。それより前や、幹部に直接頼みたいときは、マネージャーに伝えてください</li>' +
         '<li>申し込み中なら<b>「取り消す」</b>で取り消せます。認められなかったときは、理由が届きます</li></ul>' +
@@ -4607,7 +4658,7 @@
   const segOf = (sel) => () => { const b = $(sel); return b ? b.closest('.seg') || b : null; };
   const TOURS = {
     all: { name: 'みんな', steps: [
-      { r: 'home', sel: '.selfcard', t: 'わたし', p: '自分の今週の回数と、<b>あと何回で達成</b>かが出ます。届いた応援もここ。押すと自分のページ（自己ベスト・称号・体重の変化）。' },
+      { r: 'home', sel: '.selfcard', t: 'わたし', p: '自分の今週の回数と、<b>あと何回で達成</b>かが出ます。届いた応援もここ。押すと自分のページ（自己ベスト・称号・体重の変化）。上のバーの<b>自分のアイコン</b>からも、どの画面からでも開けます。' },
       { r: 'home', sel: '.home-clips', login: 1, t: '今日の1本を撮る', p: () => (mePlayer() ? '筋トレをしたら' : '選手は筋トレをしたら') + '<b>「今日の1本を撮る」</b>（または下の<b>「撮る」</b>）で<b>2秒の動画</b>を送ります。日時と今日の数字は自動で入り、送るとその日は<b>「実施した」</b>になります。みんなの動画もここで見られます。' },
       { r: 'clips', login: 1, sel: () => $('.view-clips .clip-grid') || $('.view-clips .clip-unit') || $('.view-clips .toolbar'), t: 'みんなの動画・審議',
         p: () => 'ここが<b>みんなの動画</b>です（ホームの「今日の動画」→「すべて見る」で来られます）。部員みんなのその日の動画が見られます（日・週で切り替え）。押すと大きく見られて、応援スタンプも送れます。' +
@@ -4918,8 +4969,15 @@
   // ---------- アップデート情報（2.28.1。2.31.0 で「新しくなったこと」から名前を変えた）：本番に新しい機能を出したとき、前から使っている人に1回だけ知らせる ----------
   // 新しい機能を出すたびに NEWS の先頭に1つ足して NEWS_REV を上げる。はじめて使う人（紹介を見る人）には出さない
   // who：'player'＝選手だけ・'staff'＝幹部だけ・'all'＝全員（見るだけの人を除く）
-  const NEWS_REV = 6;
+  const NEWS_REV = 7;
   const NEWS = [
+    { rev: 7, ver: '2.32.0', date: '2026-12', title: 'AIに聞く・称号が43種類に・自分のページへの入口', items: [
+      { who: 'all', i: 'spark', on: 'ai', t: 'AIに聞く', p: '上のバーの<b>「AI」</b>で、筋トレの質問や<b>自分の記録</b>の相談ができます（Google の Gemini）。アプリが数えた数字を使って答えます。やりとりは「履歴」から見返せます（見られるのは自分だけ）。' },
+      { who: 'staff', i: 'users', on: 'ai', t: 'AIに部全体の相談', p: '幹部は<b>「部全体」</b>「メニュー作り」も聞けます。Google には名前を送らず「部員A」などにかえて送ります。' },
+      { who: 'all', i: 'users', t: '自分のページは上のアイコンから', p: '上のバーの<b>自分のアイコン</b>を押すと、どの画面からでも自分のページが開きます。「部員」の一覧でも、いちばん上に自分が出ます。' },
+      { who: 'all', i: 'crown', t: '称号が43種類になりました', p: '<b>マックス・やったメニュー・朝トレ・応援</b>の称号と、取るまで中身がわからない<b>隠し称号</b>が増えました。自分のページの「実績」で<b>次の称号まであと何回</b>かが見られます。ランキングの名前の横には、いちばん新しい称号が出ます。' },
+      { who: 'staff', i: 'cam', t: '選手でない人の「動画の特例」', p: '管理者は、部員の「編集」で、マネージャーなど<b>選手でない人も動画を出せる</b>ようにできます。回数・ランキング・称号には入り、週の目標（マスト）には入りません。' }
+    ] },
     { rev: 6, ver: '2.31.6', date: '2026-12', title: '「審議」に理由を書けるようになりました', items: [
       { who: 'all', i: 'flag', t: '「審議」に理由を書けます（任意）', p: '動画の「審議」を押すと、<b>理由を書く欄</b>が出ます。書かなくても押せます。' },
       { who: 'staff', i: 'users', t: '審議を押した人と理由が見られます', p: '審議が押された動画を開くと、<b>押した人と理由</b>が並んで出ます。幹部への通知にも理由が入ります。' },
@@ -4956,7 +5014,7 @@
   ];
   function newsItems(n) {
     const m = me(), pl = !!mePlayer(), st = !!(m && m.perm !== 'guest' && can('anyStaff'));
-    return n.items.filter((x) => x.who === 'all' ? !!(m && m.perm !== 'guest') : x.who === 'player' ? pl : st);
+    return n.items.filter((x) => (!x.on || (x.on === 'ai' && aiOn())) && (x.who === 'all' ? !!(m && m.perm !== 'guest') : x.who === 'player' ? pl : st));
   }
   /** 前から使っている人に、まだ見ていない「アップデート情報」を出す。出したら true */
   function maybeNews() {
@@ -5001,7 +5059,7 @@
       '<div class="guide-av">' + avatar(mm, 'av-lg') + '</div><h2>自分のアイコンを決めませんか？</h2>' +
       '<p>ランキング・応援・動画の一覧で、<b>名前の横</b>に出ます。<b>絵文字</b>か<b>写真</b>で決められます（1分）。</p>' +
       '<div class="actions"><button class="btn" data-act="icon-ask-later">あとで</button><button class="btn primary" data-act="icon-ask-go" autofocus>アイコンを決める</button></div>' +
-      '<p class="guide-n">あとからでも「わたし」→ 自分のページで決められます</p></section>';
+      '<p class="guide-n">あとからでも、上のバーの自分のアイコン → 自分のページで決められます</p></section>';
     document.body.classList.add('sheet-open');
     const b = $('#guide-root [autofocus]'); if (b) b.focus();
     return true;
@@ -5131,6 +5189,8 @@
       '<fieldset><legend>サブのポジション<span class="opt">複数可</span></legend>' + posPicker('subs', v.subs || []) + '</fieldset>' +
       '<fieldset><legend>取り組み方</legend><div class="radios">' + radio('mode', 'leader', 'メニュー参加', v.mode) + radio('mode', 'self', '自主トレ', v.mode) + '</div>' +
       '<p class="hint">ポジションと取り組み方の変更は今日から反映され、昨日までの記録や集計は変わりません。</p></fieldset>' +
+      (m && loginAll() && (!m.player || m.extra) ? '<fieldset class="extra-set"><legend>動画の特例</legend><label class="check"><input type="checkbox" name="clipOk"' + (m.extra ? ' checked' : '') + '><span>選手ではないが、動画を出せるようにする</span></label>' +
+        '<p class="hint">付けると、動画を出せて「実施した」が回数・ランキング・称号に入ります。週の目標（マスト）・落ちてきている人・免除には入りません。</p></fieldset>' : '') +
       '<div class="perm-now"><span>筋トレアプリの権限</span><b>' + (m ? (v.perm === 'admin' ? '管理者' : permLabel(v)) : '名簿の役割どおり') + '</b></div>' +
       '<label class="check"><input type="checkbox" name="admin"' + (v.perm === 'admin' ? ' checked' : '') + (m && m.id === me().id ? ' disabled' : '') + '><span>管理者にする</span></label>' +
       '<p class="hint">主将・副主将・マネージャーの権限は、上の「役割」（会計アプリの名簿と同じ）で決まります。ここで付けられるのは管理者だけです。' + (loginAll() ? '一般部員は自分で登録してログインし、動画を送ります。' : '') + 'マネージャーは実施記録' + (loginAll() ? 'と動画の確認' : '') + '、主将・副主将はメニュー作り' + (loginAll() ? 'と免除の申し込みの確認' : '') + '、管理者はすべてを操作できます。</p>' +
@@ -5315,6 +5375,204 @@
       '<div class="actions"><button type="button" class="btn" data-act="sheet-close">やめる</button><button class="btn primary" type="submit">保存</button></div></form>');
   }
 
+  // ===== src/app/22-ai.js：AIに聞く（2.32.0。Google の Gemini の無料枠） =====
+  // どの画面からでも上のバーの「AI」で開く。開いた画面に合わせて「何について聞くか」を選んでおく（あとから変えられる）
+  // 送るのは、質問と、アプリが数えた数字だけ（部全体の相談は名前を「部員A」などにかえて送る：サーバーの aiMasker_）
+  const AI_KIND_LABEL = { general: '筋トレ全般', me: '自分の記録', ex: 'この種目', menu: 'メニュー作り', team: '部全体' };
+  const AI_KIND_HINT = {
+    general: '筋トレ全般の質問に答えます。',
+    me: '自分の回数・連続・マックス・体重・やったメニュー・称号の数字を使って答えます（名前は送りません）。',
+    ex: 'この種目のやり方・ポイントを使って答えます。',
+    menu: '最近とこれからのメニューを見て、メニュー作りを手伝います。',
+    team: '部員みんなの回数・連続・マックスを使って答えます。Google には名前を送らず「部員A」などにかえて送り、答えはスマホで名前にもどします。'
+  };
+  const AI_EG = {
+    general: ['ベンチプレスを伸ばすコツは？', '試合の前の週の筋トレはどうする？', '筋肉痛のときはやすむべき？'],
+    me: ['最近の調子はどう？', '次にねらえる称号は？', 'マックスはどのくらい伸びた？'],
+    ex: ['よくあるまちがいは？', 'この種目の代わりになる種目は？', '何回・何セットがいい？'],
+    menu: ['FW 向けに来週のメニューの案を出して', '最近のメニューでかたよっている部位は？'],
+    team: ['今週、声をかけたほうがいい人は？', '最近がんばっている人は？', '部全体の傾向をまとめて']
+  };
+  const AI_MODEL_LABEL = { 'gemini-3.5-flash-lite': 'Gemini 3.5 Flash-Lite', 'gemini-3.1-flash-lite': 'Gemini 3.1 Flash-Lite', 'gemini-flash-latest': 'Gemini Flash（最新）', 'gemini-3.6-flash': 'Gemini 3.6 Flash' };
+  const aiModelName = (id) => {
+    const k = String(id || '').replace(/^models\//, '');
+    if (AI_MODEL_LABEL[k]) return AI_MODEL_LABEL[k];
+    return k.replace(/^gemini-/, 'Gemini ').replace(/-flash-lite/i, ' Flash-Lite').replace(/-flash/i, ' Flash').replace(/-pro/i, ' Pro').replace(/-preview.*$/i, '（プレビュー）');
+  };
+  const aiOn = () => !!(loginAll() && S.data && S.data.ai && S.data.ai.on && me() && me().perm !== 'guest');
+  const AI = { kind: 'general', th: '', items: [], ref: '', ctx: '', used: null, lim: null, sending: false };
+  function aiKinds() {
+    const k = ['general'];
+    if (mePlayer()) k.push('me');
+    if (AI.ref) k.push('ex');
+    if (can('anyStaff')) k.push('menu', 'team');
+    return k;
+  }
+  /** 開いた画面から、聞く内容を決める */
+  function aiDefaultKind() {
+    const r = S.route.name, staff = can('anyStaff');
+    if (r === 'member' && me() && S.route.arg === me().id && mePlayer()) return 'me';
+    if ((r === 'menus' || r === 'archive') && staff) return 'menu';
+    if ((r === 'home' || r === 'rank' || r === 'cal' || r === 'members' || r === 'record' || r === 'clips') && staff) return 'team';
+    return 'general';
+  }
+  /** opt：{ kind, ref（種目名）, ctx（種目の説明）, th（続ける会話）, items } */
+  function openAi(opt) {
+    opt = opt || {};
+    AI.ref = opt.ref || ''; AI.ctx = opt.ctx || '';
+    AI.th = opt.th || ''; AI.items = opt.items || [];
+    AI.kind = opt.kind && aiKinds().indexOf(opt.kind) >= 0 ? opt.kind : aiDefaultKind();
+    AI.sending = false;
+    openSheet('AIに聞く', '<div class="ai-wrap">' + aiBody() + '</div>', { wide: true });
+    aiScroll();
+  }
+  function aiBody() {
+    const kinds = aiKinds();
+    const lim = AI.lim != null ? AI.lim : (S.data.ai && S.data.ai.lim) || 0;
+    return '<div class="seg ai-kinds" role="group" aria-label="何について聞くか">' + kinds.map((k) =>
+      '<button type="button" data-act="ai-kind" data-v="' + k + '" aria-pressed="' + (AI.kind === k) + '"' + (AI.items.length ? ' disabled' : '') + '>' + (k === 'ex' ? esc(AI.ref) : AI_KIND_LABEL[k]) + '</button>').join('') + '</div>' +
+      '<p class="hint ai-hint">' + AI_KIND_HINT[AI.kind] + (AI.items.length ? '（会話の途中は変えられません。「新しい会話」から）' : '') + '</p>' +
+      '<div class="ai-log" aria-live="polite">' + (AI.items.length ? AI.items.map(aiItemHtml).join('') :
+        '<div class="ai-eg"><p>たとえば</p>' + AI_EG[AI.kind].map((t) => '<button type="button" class="chip-btn" data-act="ai-eg" data-v="' + esc(t) + '">' + esc(t) + '</button>').join('') + '</div>') + '</div>' +
+      '<form data-form="ai" class="form ai-form"><textarea name="q" rows="2" maxlength="500" placeholder="AIに聞きたいことを書く" aria-label="AIへの質問" required></textarea>' +
+      '<p class="form-err" role="alert" hidden></p>' +
+      '<div class="ai-bar"><button type="button" class="btn small" data-act="ai-hist">' + icon('list') + '履歴</button>' +
+      (AI.items.length ? '<button type="button" class="btn small" data-act="ai-new">' + icon('plus') + '新しい会話</button>' : '') +
+      '<span class="ai-used">' + (AI.used != null ? '今日 ' + AI.used + (lim ? '/' + lim : '') + '回' : lim ? '1日' + lim + '回まで' : '') + '</span>' +
+      '<button class="btn primary" type="submit"' + (AI.sending ? ' disabled' : '') + '>' + icon('send') + '送る</button></div></form>' +
+      '<p class="note ai-note">AIの答えはまちがうことがあります。けがや痛みは、トレーナーや病院に相談してください。やりとりはあとで「履歴」から見返せます（見られるのは自分だけ）。</p>';
+  }
+  function aiItemHtml(x) {
+    return '<div class="ai-q"><p>' + esc(x.q) + '</p></div>' +
+      (x.a ? '<div class="ai-a">' + aiText(x.a) + '<p class="ai-model">' + icon('spark') + esc(aiModelName(x.model)) + ' で回答' + (x.note ? '<br>' + esc(x.note) : '') + '</p></div>'
+        : x.err ? '<div class="ai-a err"><p>' + esc(x.err) + '</p></div>'
+          : '<div class="ai-a wait"><p><span class="spin"></span>考えています…（10〜20秒ほど）</p></div>');
+  }
+  /** AIの答え（かんたんな Markdown：見出し・箇条書き・太字）を HTML に。中身は必ず esc してから */
+  function aiText(t) {
+    const out = [];
+    let list = null;
+    const inl = (s) => esc(s).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+    String(t || '').split('\n').forEach((line) => {
+      const m = /^\s*(?:[-*・•]|\d+[.)．])\s+(.*)$/.exec(line);
+      if (m) { if (!list) { list = []; out.push(list); } list.push('<li>' + inl(m[1]) + '</li>'); return; }
+      list = null;
+      if (!line.trim()) return;
+      const h = /^\s*#{1,6}\s*(.*)$/.exec(line);
+      out.push(h ? '<h4>' + inl(h[1]) + '</h4>' : '<p>' + inl(line) + '</p>');
+    });
+    return out.map((x) => (Array.isArray(x) ? '<ul>' + x.join('') + '</ul>' : x)).join('');
+  }
+  function aiRefresh() {
+    const w = $('#sheet-root .ai-wrap');
+    if (!w) return;
+    const ta = $('textarea[name="q"]', w), keep = ta ? ta.value : '';
+    w.innerHTML = aiBody();
+    const t2 = $('textarea[name="q"]', w);
+    if (t2) t2.value = keep;
+    aiScroll();
+  }
+  function aiScroll() {
+    const log = $('#sheet-root .ai-log');
+    if (!log || !AI.items.length) return;
+    const last = log.lastElementChild;
+    if (last && last.scrollIntoView) last.scrollIntoView({ block: 'nearest' });
+  }
+  async function aiSend(f) {
+    if (AI.sending) return;
+    const q = f.q.value.trim();
+    if (!q) return;
+    const item = { q: q, a: '', err: '' };
+    AI.items.push(item); AI.sending = true;
+    f.q.value = '';
+    aiRefresh();
+    try {
+      const r = await api('aiAsk', { q: q, kind: AI.kind, thread: AI.th, ref: AI.kind === 'ex' ? AI.ref : '', ctx: AI.kind === 'ex' ? AI.ctx : '' });
+      Object.assign(item, r.item); AI.th = r.item.th; AI.used = r.used; AI.lim = r.lim;
+    } catch (e) {
+      item.err = (e && e.message) || 'うまくいきませんでした。少し待ってもう一度試してください。';
+      AI.items.pop(); // 失敗した質問は会話に残さず、入れた文を戻す
+      AI.sending = false;
+      aiRefresh();
+      const t = $('#sheet-root textarea[name="q"]');
+      if (t) t.value = q;
+      sheetError(item.err);
+      return;
+    }
+    AI.sending = false;
+    aiRefresh();
+  }
+  /** 履歴：会話ごとに（新しい順） */
+  async function aiHistory() {
+    openSheet('AIとの会話の履歴', '<p class="empty small"><span class="spin"></span>読み込み中…</p>');
+    let r;
+    try { r = await api('aiChats', {}); } catch (e) { if ($('#sheet-root .sheet')) openSheet('AIとの会話の履歴', '<p class="empty small" role="alert">' + esc(e.message) + '</p>'); return; }
+    S.aiChats = r.items || [];
+    AI.used = r.used; AI.lim = r.lim;
+    const by = {};
+    S.aiChats.forEach((x) => { (by[x.th] = by[x.th] || []).push(x); });
+    const threads = Object.keys(by).map((k) => by[k].sort((a, b) => (a.at < b.at ? -1 : 1))).sort((a, b) => (a[a.length - 1].at < b[b.length - 1].at ? 1 : -1));
+    if (!$('#sheet-root .sheet')) return;
+    openSheet('AIとの会話の履歴', (threads.length ? '<ul class="ai-threads">' + threads.map((t) =>
+      '<li><button data-act="ai-thread" data-v="' + esc(t[0].th) + '"><b>' + esc(t[0].q.slice(0, 60)) + '</b>' +
+      '<small>' + esc(t[t.length - 1].at.slice(5, 16).replace('-', '/')) + '・' + esc(t[0].kind === 'ex' ? t[0].ref : AI_KIND_LABEL[t[0].kind] || '') + '・' + t.length + '回</small></button></li>').join('') + '</ul>'
+      : '<p class="empty small">まだありません。</p>') +
+      '<p class="note">見られるのは自分だけです（管理者も中身は見られません。回数だけ）。</p>' +
+      '<div class="actions"><button type="button" class="btn" data-act="ai-open">' + icon('spark') + 'AIに聞く</button></div>');
+  }
+  function aiOpenThread(th) {
+    const items = (S.aiChats || []).filter((x) => x.th === th).sort((a, b) => (a.at < b.at ? -1 : 1));
+    if (!items.length) return;
+    const last = items[items.length - 1];
+    openAi({ kind: last.kind, ref: last.kind === 'ex' ? last.ref : '', ctx: '', th: th, items: items });
+    if (last.kind === 'ex') { AI.kind = 'ex'; aiRefresh(); }
+  }
+  /** 種目の画面から：その種目の説明（画面に出ている文）を一緒に送る */
+  function aiFromEx() {
+    const d = $('#sheet-root .detail'), h = $('#sheet-root .sheet-h h2');
+    const name = h ? h.textContent.trim() : '';
+    const ctx = d ? d.innerText.replace(/\n{2,}/g, '\n').slice(0, 2800) : '';
+    openAi({ kind: 'ex', ref: name, ctx: ctx });
+  }
+
+  // ---------- 管理者：AIの設定と、使った回数 ----------
+  async function aiSettingsOpen() {
+    openSheet('AI（Gemini）', '<p class="empty small"><span class="spin"></span>読み込み中…</p>');
+    let r;
+    try { r = await api('aiSettings', {}); } catch (e) { openSheet('AI（Gemini）', '<p class="empty small" role="alert">' + esc(e.message) + '</p>'); return; }
+    if (!$('#sheet-root .sheet')) return;
+    const a = r.ai;
+    openSheet('AI（Gemini）',
+      '<form data-form="aisettings" class="form">' +
+      '<p class="lead-line small">部員が「AIに聞く」で使う、Google の Gemini（無料枠）の設定です。お金はかかりません（支払いの設定をしないかぎり）。</p>' +
+      '<label class="check"><input type="checkbox" name="on"' + (a.on ? ' checked' : '') + '><span>AIに聞くを使えるようにする</span></label>' +
+      '<label>APIキー<span class="opt">' + (a.keySet ? '登録済み（…' + esc(a.keyTail) + '）。変えるときだけ貼る' : 'まだ登録していません') + '</span>' +
+      '<input type="password" name="key" autocomplete="off" spellcheck="false" placeholder="' + (a.keySet ? '変えないときは空のまま' : 'Google AI Studio で作ったキーを貼る') + '"></label>' +
+      '<p class="hint">部のアカウントで Google AI Studio を開き、<b>筋トレアプリ用の新しいプロジェクト</b>でキーを作ってください（会計アプリ・練習休みアプリと分けると、無料枠の上限も分かれます）。キーは画面にも操作履歴にも出しません。</p>' +
+      (a.keySet ? '<label class="check"><input type="checkbox" name="clearKey"><span>登録したキーを消す</span></label>' : '') +
+      '<div class="two"><label>部員の1日の回数<span class="opt">空なら無制限</span><input type="number" name="perDay" min="1" max="1000" inputmode="numeric" value="' + (a.perDay || '') + '"></label>' +
+      '<label>幹部の1日の回数<span class="opt">空なら無制限</span><input type="number" name="staffPerDay" min="1" max="1000" inputmode="numeric" value="' + (a.staffPerDay || '') + '"></label></div>' +
+      '<p class="hint">無料枠の上限は部全体で分け合います。1人が使いすぎてほかの人が使えなくなるときは、回数を決めてください。</p>' +
+      '<p class="form-err" role="alert" hidden></p>' +
+      '<div class="actions"><button type="button" class="btn" data-act="sheet-close">やめる</button><button class="btn primary" type="submit">保存</button></div></form>' +
+      '<div class="ai-usage"><p class="empty small"><span class="spin"></span>使った回数を読み込み中…</p></div>');
+    aiUsageLoad();
+  }
+  async function aiUsageLoad() {
+    let u;
+    try { u = await api('aiUsage', {}); } catch (e) { const el = $('#sheet-root .ai-usage'); if (el) el.innerHTML = '<p class="empty small" role="alert">' + esc(e.message) + '</p>'; return; }
+    const el = $('#sheet-root .ai-usage');
+    if (!el) return;
+    const days = Object.keys(u.byDay).sort();
+    const models = Object.keys(u.byModel);
+    el.innerHTML = '<h3>使った回数</h3>' +
+      '<p class="ai-u-sum">今日 <b class="num">' + (u.byDay[u.today] || 0) + '</b>回・この7日 <b class="num">' + days.reduce((s, d) => s + u.byDay[d], 0) + '</b>回</p>' +
+      '<h4>今日のモデルごと</h4>' + (models.length ? '<ul class="ai-u-list">' + models.map((k) => '<li><span>' + esc(aiModelName(k)) + '</span><b class="num">' + u.byModel[k] + '</b>回</li>').join('') + '</ul>' : '<p class="empty small">まだ使っていません。</p>') +
+      '<h4>いまのモデルの状態</h4><ul class="ai-u-list">' + u.models.map((x) => '<li><span>' + esc(x.name) + '</span><b>' + (x.busy === '429' ? '今日の上限（夕方に戻る）' : x.busy === '404' ? '使えない（しばらく試さない）' : x.busy ? '混雑中（1分ほど）' : '使える') + '</b></li>').join('') + '</ul>' +
+      '<p class="hint">' + esc(u.hint) + '。Google は残りの回数を教えてくれないので、上限は目安です。</p>' +
+      '<h4>人ごと（今日・7日）</h4>' + (u.members.length ? '<ul class="ai-u-list">' + u.members.slice(0, 30).map((x) => '<li><span>' + esc(x.name) + '</span><b class="num">' + x.today + '・' + x.week + '</b></li>').join('') + '</ul>' : '<p class="empty small">まだいません。</p>') +
+      '<p class="note">見られるのは回数だけです。質問と答えの中身は、本人しか見られません。</p>';
+  }
   // ===== src/app/30-render.js：全体の描画（render） =====
   // ---------- 全体の描画 ----------
   const NAV = [['home', 'ホーム', 'home'], ['rank', 'ランキング', 'rank'], ['record', '記録', 'check'], ['cal', 'カレンダー', 'cal'], ['menus', 'メニュー', 'menu'], ['members', '部員', 'users']];
@@ -5329,6 +5587,8 @@
   function shell(inner) {
     const r = S.route.name, m = me(), hint = m ? null : navHint(); // 確かめている間は、前回の並びのまま（B-011）
     const navOn = r === 'member' ? 'members' : (r === 'logs' || r === 'help' || r === 'feedback') ? 'settings' : r === 'archive' ? 'menus' : r === 'exlist' ? (/^#menus/.test(S.exl.from || '') ? 'menus' : 'home') : r;
+    // 自分のページへの入口（2.32.0）：上のバーの自分のアイコン。全員ログイン版はログインした本人（見るだけの人を除く）、前の版は設定で選んだ名前
+    const selfId = S.data && S.data.members ? (loginAll() ? (m && m.perm !== 'guest' && memberById(m.id) ? m.id : '') : (PREF.self && memberById(PREF.self) ? PREF.self : '')) : '';
     const shoot = loginAll() && (m ? !!mePlayer() : !!(hint && hint.player));
     const canRec = m ? can('mark') : !!(hint && (hint.perm === 'admin' || (hint.perm === 'manager' && !loginAll())));
     // 選手は真ん中が「撮る」。記録もつける人（選手でもある管理者・マネージャー）は「記録」も残す（「撮る」を真ん中に）
@@ -5337,6 +5597,8 @@
     return '<header class="top"><a class="brand" href="#home" aria-label="ホーム"><img class="mark" src="crest.webp?v=1" alt="" width="30" height="32"><span class="brand-t"><b>KURFC</b>筋トレ</span></a>' +
       '<span class="top-title">' + (TITLE_WRAP[r] ? '<span class="two">' + TITLE_WRAP[r] + '</span>' : '<span>' + (TITLE[r] || '') + '</span>') + '</span>' +
       '<a class="top-help' + (r === 'help' ? ' on' : '') + '" href="#help" aria-label="使い方ガイド">' + icon('help') + '</a>' +
+      (aiOn() ? '<button class="top-ai" data-act="ai-open" aria-label="AIに聞く">' + icon('spark') + '<span>AI</span></button>' : '') +
+      (selfId ? '<a class="top-me' + (r === 'member' && S.route.arg === selfId ? ' on' : '') + '" href="#member/' + selfId + '" aria-label="自分のページ"' + (r === 'member' && S.route.arg === selfId ? ' aria-current="page"' : '') + '>' + (avatar(memberById(selfId), 'av-sm') || icon('users')) + '</a>' : '') +
       '<a class="top-acct' + (navOn === 'settings' ? ' on' : '') + '" href="#settings" aria-label="設定">' + (m && (STAFF_P[m.perm] || !loginAll()) ? '<span class="who">' + permLabel(memberById(m.id) || m) + '</span>' : hint && hint.who && (STAFF_P[hint.perm] || !loginAll()) ? '<span class="who">' + esc(hint.who) + '</span>' : '') + icon('gear') + '</a></header>' +
       '<div class="hoops" aria-hidden="true"></div>' +
       '<nav class="nav n' + items.length + '" aria-label="画面の切り替え">' + items.map((n) =>
@@ -6813,6 +7075,15 @@
   };
   const acts = {
     'sheet-close': () => { if (!sheetLocked) closeSheet(); },
+    // AIに聞く（2.32.0）
+    'ai-open': () => openAi(),
+    'ai-kind': (el) => { if (AI.items.length || AI.sending) return; AI.kind = el.dataset.v; aiRefresh(); },
+    'ai-eg': (el) => { const t = $('#sheet-root textarea[name="q"]'); if (t) { t.value = el.dataset.v; t.focus(); } },
+    'ai-new': () => { if (AI.sending) return; AI.th = ''; AI.items = []; aiRefresh(); },
+    'ai-hist': () => { if (!AI.sending) aiHistory(); },
+    'ai-thread': (el) => aiOpenThread(el.dataset.v),
+    'ai-ex': () => aiFromEx(),
+    'ai-settings-open': () => aiSettingsOpen(),
     'sheet-bg': () => { if (!sheetLocked) closeSheet(); },
     'go-back': (el, ev) => { if (history.length > 1 && prevHash) { ev.preventDefault(); history.back(); } },
     kind: (el) => { if (S.kind === el.dataset.v) return; S.kind = el.dataset.v; store.set('kind', S.kind); vt(render, 'swap'); },
@@ -7365,6 +7636,17 @@
   };
 
   const forms = {
+    ai: async (f) => aiSend(f),
+    aisettings: async (f, btn) => {
+      await busy(btn, async () => {
+        try {
+          const r = await api('aiSettings', { save: true, on: f.on.checked, key: f.key.value.trim(), clearKey: !!(f.clearKey && f.clearKey.checked), perDay: f.perDay.value.trim(), staffPerDay: f.staffPerDay.value.trim() });
+          f.key.value = '';
+          closeSheet(); toast(r.ai.on && r.ai.keySet ? 'AIの設定を保存しました（オン）' : 'AIの設定を保存しました（オフ）');
+          await loadState(); render();
+        } catch (e) { sheetError(e.message); }
+      });
+    },
     mlogin: async (f, btn) => {
       await busy(btn, async () => {
         try {
@@ -7461,6 +7743,7 @@
       const member = { id: f.id ? f.id.value : '', grade: f.grade.value, clubRole: f.clubRole.value, position: pos, subs: subs, mode: ($('input[name="mode"]:checked', f) || {}).value || 'self', start: f.start.value };
       if (f.admin && !f.admin.disabled) member.perm = f.admin.checked ? 'admin' : 'member';
       if (!member.id) member.name = f.name.value;
+      if (f.clipOk) member.clipOk = f.clipOk.checked; // 動画の特例（2.32.0）
       await busy(btn, async () => {
         try {
           const r = await api('saveMember', { member: member });

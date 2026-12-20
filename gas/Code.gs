@@ -10,8 +10,8 @@
  * 最初にやること：スプレッドシートのメニュー「筋トレ管理」→「管理者を登録」
  * 詳しくは 04_ドキュメント/筋トレ管理アプリ_使い方と引き継ぎ.md
  */
-const APP_VERSION = '2.31.6';
-const SCHEMA_VERSION = '15'; // 13：トレーニング内容（やったメニュー）のシート。14：マックス測定のシート。15：動画の「審議の理由」の列（2.31.6）
+const APP_VERSION = '2.32.0-t1';
+const SCHEMA_VERSION = '17'; // 13：トレーニング内容（やったメニュー）のシート。14：マックス測定のシート。15：動画の「審議の理由」の列（2.31.6）。16：部員設定の「動画の特例」の列（2.32.0）。17：AIとの会話のシート（2.32.0）
 const TZ = 'Asia/Tokyo';
 const SESSION_DAYS = 90;
 const VIEW_SESSION_DAYS = 180;
@@ -52,7 +52,7 @@ const DEF = {
     ['start', '開始日'], ['left', '退部日'],
     ['pinHash', '暗証番号ハッシュ'], ['pinSalt', 'ソルト'], ['mustChange', '要変更'], ['failCount', '失敗回数'],
     ['lockUntil', 'ロック解除'], ['createdAt', '作成日時'], ['updatedAt', '更新日時'], ['pinReqAt', '暗証番号の再発行依頼'],
-    ['targetWeight', '目標体重(kg)'], ['targetDate', '目標体重の期日'], ['icon', 'アイコン']] },
+    ['targetWeight', '目標体重(kg)'], ['targetDate', '目標体重の期日'], ['icon', 'アイコン'], ['clipOk', '動画の特例']] },
   history: { name: '設定変更履歴', cols: [
     ['memberId', '部員ID'], ['effDate', '適用開始日'], ['group', 'グループ'], ['mode', '取り組み方'],
     ['position', 'ポジション'], ['subPositions', 'サブポジション'], ['by', '変更者ID'], ['at', '変更日時']] },
@@ -131,7 +131,11 @@ const DEF = {
   // 見られるのは本人と幹部（管理者・マネージャー・主将・副主将）だけ。「実施した」の数え方には使わない
   workouts: { name: 'トレーニング内容', cols: [
     ['id', 'ID'], ['memberId', '部員ID'], ['date', '日付'], ['items', '種目（JSON）'], ['note', 'メモ'],
-    ['createdBy', '記録者ID'], ['createdAt', '記録日時'], ['updatedBy', '修正者ID'], ['updatedAt', '修正日時'], ['deletedAt', '削除日時']] }
+    ['createdBy', '記録者ID'], ['createdAt', '記録日時'], ['updatedBy', '修正者ID'], ['updatedAt', '修正日時'], ['deletedAt', '削除日時']] },
+  // AIとの会話（2.32.0）：1行＝1回の質問と答え。見られるのは本人だけ（管理者は回数だけ見る）。部全体の質問でも、Google には名前を送らない
+  aiChats: { name: 'AIとの会話', cols: [
+    ['id', 'ID'], ['memberId', '部員ID'], ['threadId', '会話ID'], ['at', '日時'], ['day', '日付'], ['kind', '種類'], ['ref', '対象'],
+    ['q', '質問'], ['a', '答え'], ['model', 'モデル'], ['note', 'メモ'], ['ms', 'かかった時間(ms)']] }
 };
 /** 種目の部位（筋トレ辞典の部位別にならう。ラグビー部なので「首」も） */
 const EX_PARTS = ['胸', '肩', '背中', '腕', '腹', '脚', '尻', '首', '全身'];
@@ -253,7 +257,7 @@ const ONCE_OPS = { saveMenu: 1, copyMenu: 1, saveTemplate: 1, saveExempt: 1, sav
   register: 1, login: 1, changePin: 1, unregister: 1, regsAck: 1, clipFlag: 1, clipCancel: 1, clipApprove: 1, setIcon: 1, resetIcon: 1,
   exemptDecide: 1, exemptCancel: 1, guestDelete: 1, deleteRecord: 1, restoreRecord: 1, deleteMenu: 1, deleteTemplate: 1, saveMember: 1, bulkMembers: 1,
   importMembers: 1, setMemberActive: 1, promote: 1, deleteExempt: 1, resetPin: 1, saveSettings: 1, deleteBody: 1, saveBodyGoal: 1, deleteExercise: 1,
-  stamp: 1, pinRequest: 1, dismissPinRequest: 1, logoutSession: 1, bulkPerms: 1, feedbackDone: 1 };
+  stamp: 1, pinRequest: 1, dismissPinRequest: 1, logoutSession: 1, bulkPerms: 1, feedbackDone: 1, aiSettings: 1 };
 /** 「送る」のメモをシートに書かずに済ませる操作（速さが大事なもの）。ほかの操作は、読む前に必ず書く */
 const NO_FLUSH = { clipStart: 1, clipDraft: 1, clipDraftDrop: 1, ping: 1 };
 function handle_(req) {
@@ -398,6 +402,10 @@ function dispatch_(op, ctx) {
     case 'feedbackList': return opFeedbackList_(ctx);
     case 'feedbackDone': return opFeedbackDone_(ctx);
     case 'saveBodyGoal': return opSaveBodyGoal_(ctx);
+    case 'aiAsk': return opAiAsk_(ctx);
+    case 'aiChats': return opAiChats_(ctx);
+    case 'aiSettings': return opAiSettings_(ctx);
+    case 'aiUsage': return opAiUsage_(ctx);
     case 'saveExercise': return opSaveExercise_(ctx);
     case 'deleteExercise': return opDeleteExercise_(ctx);
     case 'importExercises': return opImportExercises_(ctx);
@@ -734,9 +742,10 @@ function rowArray_(t, o) {
   return arr;
 }
 /** 足すだけの表（操作の記録）。シート全体を読まずに、最後の行のあとへ書く */
-const APPEND_ONLY = { logs: 1, clipThumbs: 1, records: 1, clipsOld: 1 }; // 書き足すとき、まだ読んでいなければ全部を読まずに最後に足す
+const APPEND_ONLY = { logs: 1, clipThumbs: 1, records: 1, clipsOld: 1, aiChats: 1 }; // 書き足すとき、まだ読んでいなければ全部を読まずに最後に足す
 function insert_(tkey, objs) {
   if (!objs.length) return;
+  titlesDirty_(tkey);
   if (tkey === 'clips' && REQ_) REQ_.clipDirty = true;
   if (tkey === 'people') bumpPeopleGen_();
   if (APPEND_ONLY[tkey] && !(REQ_ && REQ_.tables[tkey] && !REQ_.tables[tkey].cached)) { if (REQ_ && REQ_.tables[tkey]) delete REQ_.tables[tkey]; append_(tkey, objs); return; }
@@ -775,6 +784,7 @@ function append_(tkey, objs) {
   touch_(tkey);
 }
 function update_(tkey, o) {
+  titlesDirty_(tkey);
   if (tkey === 'clips' && REQ_) REQ_.clipDirty = true;
   if (tkey === 'sessions') bumpSesGen_();
   if (tkey === 'people') bumpPeopleGen_();
@@ -791,6 +801,7 @@ function update_(tkey, o) {
   touch_(tkey);
 }
 function remove_(tkey, o) {
+  titlesDirty_(tkey);
   if (tkey === 'clips' && REQ_) REQ_.clipDirty = true;
   if (tkey === 'sessions') bumpSesGen_(); // 行が消えると、覚えておいたログイン（行の番号つき）を使わない
   if (tkey === 'people') bumpPeopleGen_();
@@ -1050,6 +1061,11 @@ function permOf_(m, s) { return memberPerm_({ role: m.clubRole, active: m.active
 function memberById_(id) {
   return members_().filter(function (m) { return m.id === String(id); })[0] || null;
 }
+/** 動画の特例（2.32.0）：選手でない人（マネージャーなど）でも、管理者が付けると動画を出せて「実施した」が数えられる。
+ *  回数・ランキング・称号には入るが、週の目標（マスト）・落ちてきている人・免除には入らない（logic.js の extra） */
+function extra_(m) { return !!(m && !m.player && m.active && !m.gone && m.set && m.set.clipOk === '1'); }
+/** 筋トレを数える人（選手か、動画の特例の人） */
+function counted_(m) { return !!(m && (m.player || extra_(m))); }
 /** 筋トレの設定の行。なければ作る（ロックの中で呼ぶ） */
 function peopleRow_(m) {
   if (m.set) return m.set;
@@ -1492,7 +1508,7 @@ function opViewLogin_(ctx) {
 // 部員の状態（在籍・その日の所属と取り組み方）
 // ---------------------------------------------------------------------------
 /** その日に在籍しているか。画面に送るときと同じく「名簿から消えた人（gone）は在籍していない」にそろえてから、画面と同じ判定（logic.js）に渡す */
-function inRoster_(m, date) { return KLogic.inRoster({ player: m.player, active: !!m.active && !m.gone, start: m.start, left: m.left }, date); }
+function inRoster_(m, date) { return KLogic.inRoster({ player: counted_(m), active: !!m.active && !m.gone, start: m.start, left: m.left }, date); }
 function historyIndex_() {
   const by = {};
   table_('history').rows.forEach(function (h) { (by[h.memberId] = by[h.memberId] || []).push(h); });
@@ -1563,9 +1579,10 @@ function refreshFutureTargets_() {
 function memberWire_(m, admin) {
   const o = {
     id: m.id, name: m.name, grade: m.grade, clubRole: m.clubRole, group: m.group, position: m.position, subs: m.subs,
-    player: m.player, active: m.active && !m.gone, start: m.start, left: m.left, sort: m.order,
+    player: counted_(m), active: m.active && !m.gone, start: m.start, left: m.left, sort: m.order,
     mode: m.mode, perm: m.perm, finance: m.finance
   };
+  if (extra_(m)) o.extra = 1; // 動画の特例（選手ではないが数える。週の目標はなし）
   const g = m.set || {};
   if (g.targetWeight) { o.goalW = Number(g.targetWeight); o.goalD = g.targetDate || ''; }
   if (g.icon && setlogOn_()) o.ic = g.icon; // アイコン：「e:色:絵文字」か「p:版」（写真は icons で取る）
@@ -1624,6 +1641,7 @@ function opState_(ctx) {
       if (Object.keys(own).length) r.maxes = r.maxes.map(function (x) { return own[x[0]] ? x.slice(0, 6).concat([own[x[0]], x[7]]) : x; });
     }
     if (setlogOn_()) { Object.assign(r, clipState_(ctx, today)); lap_('clip'); Object.assign(r, exReqState_(ctx, today)); lap_('exreq'); }
+    if (ctx.me.perm !== 'guest') { const ac = aiConf_(); if (ac.on && ac.keySet) r.ai = { on: true, lim: ac.perDay }; } // 2.32.0：AIに聞く（作り置きには入れない）
     return r;
   }
   if (!ctx.me && dflt) return pubState_(ctx, today);
@@ -1674,6 +1692,8 @@ function buildState_(ctx, today, pub) {
   base.exempts = exemptsWire_('0000-01-01', '9999-12-31', me); lap_('b.exempts');
   const lp = lifeAndPast_(from); lap_('b.life');
   base.life = lp.life;
+  if (setlogOn_()) { try { base.titles = titlesMap_(); } catch (x) { console.error(x); } lap_('b.titles'); }
+  if (me && me.perm !== 'guest') { const ac = aiConf_(); if (ac.on && ac.keySet) base.ai = { on: true, lim: STAFF[me.perm] ? ac.staffPerDay : ac.perDay }; } // 2.32.0：AIに聞く // 2.32.0：名前の横に出す、いちばん新しい称号
   if (lp.past) base.pastWeeks = lp.past;
   base.body = bodyWire_(me);
   base.maxes = maxWire_(me);
@@ -1971,7 +1991,7 @@ function activeAdmins_() {
 }
 function describe_(m) {
   const pos = m.position ? m.position + (m.subs.length ? '/' + m.subs.join('/') : '') : (m.group || '－');
-  return (m.player ? pos + '・' + ENC.mode[m.mode] : '選手以外') + '・' + ENC.perm[m.perm] + (m.clubRole && CAPTAIN_ROLES[m.clubRole] && m.clubRole !== ENC.perm[m.perm] ? '・' + m.clubRole : '');
+  return (m.player ? pos + '・' + ENC.mode[m.mode] : '選手以外' + (extra_(m) ? '・動画の特例' : '')) + '・' + ENC.perm[m.perm] + (m.clubRole && CAPTAIN_ROLES[m.clubRole] && m.clubRole !== ENC.perm[m.perm] ? '・' + m.clubRole : '');
 }
 
 /** 筋トレの項目（取り組み方・権限・開始日）を書き、必要なら履歴を足す */
@@ -1983,6 +2003,7 @@ function applyAppFields_(m, d, me, now) {
   if (d.perm !== undefined) s.perm = d.perm === 'admin' ? 'admin' : 'member'; // 部員設定に書くのは管理者かどうかだけ
   const after = permOf_(m, s), permChanged = after !== before;
   if (d.start !== undefined) s.start = d.start;
+  if (d.clipOk !== undefined) s.clipOk = d.clipOk && !m.player ? '1' : ''; // 動画の特例は選手でない人だけ
   s.nameMemo = m.name; s.updatedAt = now;
   // 全員ログインのときは、役職が変わっても自分で決めた暗証番号はそのまま（以前は一般部員に戻すと消していた）
   if (permChanged && !STAFF[after] && !setlogOn_()) { s.pinHash = ''; s.pinSalt = ''; s.mustChange = '0'; s.failCount = '0'; s.lockUntil = ''; }
@@ -2021,6 +2042,7 @@ function memberInput_(src, isNew) {
     d.perm = src.perm;
   }
   if (src.start !== undefined) d.start = src.start ? reqDate_(src.start, '開始日') : '';
+  if (src.clipOk !== undefined) d.clipOk = !!src.clipOk; // 動画の特例（2.32.0）
   return d;
 }
 
@@ -3093,7 +3115,78 @@ function opMemberHistory_(ctx) {
     if (r.memberId === m.id) recs.push([r.memberId, r.date, r.status === 'done' ? 1 : 0, r.target === '1' ? 1 : 0, r.updatedBy || r.createdBy, r.createdBy]);
   });
   const ex = exemptsWire_('0000-01-01', '9999-12-31', ctx.me).filter(function (e) { return e.memberId === m.id || e.memberId === 'ALL'; });
-  return { ok: true, memberId: m.id, records: recs, exempts: ex };
+  const only = {}; only[m.id] = 1;
+  return { ok: true, memberId: m.id, records: recs, exempts: ex, xb: badgeExtras_(only)[m.id] || null };
+}
+// ---------------------------------------------------------------------------
+// 称号（2.32.0）：記録以外から取れる称号の材料と、部員ごとの「いちばん新しい称号」
+// ---------------------------------------------------------------------------
+// 記録・動画・応援は書く回数が多いので捨てない（10分ごとに数え直す）。マックス・体重・やったメニューは入れた人がすぐ見たいので捨てる
+const TITLE_TABLES = { workouts: 1, maxes: 1, body: 1 };
+const TITLES_SEC = 600;
+const TITLES_KEY = 'k:titles';
+/** 称号にかかわる表を書いたら、覚えておいた「いちばん新しい称号」を捨てる（1回のリクエストで1回だけ） */
+function titlesDirty_(tkey) {
+  if (!TITLE_TABLES[tkey] || (REQ_ && REQ_.titlesDirty)) return;
+  if (REQ_) REQ_.titlesDirty = true;
+  try { CacheService.getScriptCache().remove(TITLES_KEY); } catch (x) { /* noop */ }
+}
+/**
+ * 称号の材料（logic.js の badgeExtra の xb）。only … { 部員ID: 1 }（なければ全員）
+ *  wk … やったメニューを残した日と、その日が10トン以上か（中身は本人と幹部にしか見せないので、重さそのものは返さない）
+ *  am・nt … 朝4〜9時・夜中0〜4時に撮った動画の日（認められた動画だけ）。sent・got … 応援を送った・もらった日
+ */
+function badgeExtras_(only) {
+  const out = {};
+  const want = function (id) { return !!id && (!only || !!only[id]); };
+  const get = function (id) { return out[id] || (out[id] = { wk: [], am: [], nt: [], sent: [], got: [] }); };
+  table_('workouts').rows.forEach(function (r) {
+    if (r.deletedAt || !want(r.memberId)) return;
+    let items = [];
+    try { items = JSON.parse(r.items || '[]'); } catch (x) { items = []; }
+    let ton = 0;
+    (Array.isArray(items) ? items : []).forEach(function (it) { if (it && it.w > 0 && it.r > 0) ton += it.w * it.r * (it.s > 0 ? it.s : 1); });
+    get(r.memberId).wk.push([r.date, ton >= KLogic.TON_MARK ? KLogic.TON_MARK : 0]);
+  });
+  ['clips', 'clipsOld'].forEach(function (k) {
+    table_(k).rows.forEach(function (c) {
+      if (c.deletedAt || c.status !== 'ok' || !want(c.memberId)) return;
+      const h = Number(String(c.recordedAt || '').slice(11, 13));
+      if (!/^\d{4}-\d{2}-\d{2} \d{2}/.test(String(c.recordedAt || ''))) return;
+      if (h >= 4 && h < 9) get(c.memberId).am.push(c.date);
+      else if (h < KLogic.DAY_START_H) get(c.memberId).nt.push(c.date);
+    });
+  });
+  table_('stamps').rows.forEach(function (st) {
+    const d = String(st.at || '').slice(0, 10);
+    if (!d) return;
+    if (want(st.fromId)) get(st.fromId).sent.push(d);
+    if (want(st.target)) get(st.target).got.push(d);
+  });
+  return out;
+}
+/** 部員ごとの、いちばん新しく取った称号 { 部員ID: 称号のキー }。10分（マックス・体重・やったメニューを書くまで）覚えておく */
+function titlesMap_() {
+  const c = CacheService.getScriptCache();
+  try { const hit = c.get(TITLES_KEY); if (hit) return JSON.parse(hit); } catch (x) { /* noop */ }
+  const today = today_(), goal = weekGoal_(), idx = logicIdx_(), xb = badgeExtras_(null);
+  const maxes = maxWire_(null), body = bodyWire_(null);
+  const order = {};
+  KLogic.badgeList(goal).forEach(function (b, i) { order[b.key] = i; });
+  const out = {};
+  members_().forEach(function (m) {
+    if (!m.active || m.gone || !counted_(m)) return;
+    const mw = memberWire_(m, false);
+    const p = KLogic.personal(idx, mw, today, goal, KLogic.badgeExtra(maxes, body, xb[m.id] || null, m.id));
+    let best = '', bd = '';
+    Object.keys(p.earned).forEach(function (k) {
+      const d = p.earned[k];
+      if (d > bd || (d === bd && (order[k] || 0) > (order[best] || 0))) { best = k; bd = d; }
+    });
+    if (best) out[m.id] = best;
+  });
+  try { c.put(TITLES_KEY, JSON.stringify(out), TITLES_SEC); } catch (x) { /* noop */ }
+  return out;
 }
 /** 部員ごとの通算の実施回数と最初の記録日 { id: [回数, 最初の日] } */
 /**
@@ -3417,7 +3510,7 @@ function exCanon_(map, n) { const k = KLogic.exFold(n); return map[k] || 'k:' + 
 function opSaveWorkout_(ctx) {
   const me = requireRole_(ctx, ['admin', 'manager', 'leader', 'member']);
   const m = memberById_(me.id);
-  if (!m || !m.player || m.gone) throw err_('not_player', 'やったメニューを残せるのは選手だけです。');
+  if (!m || !counted_(m) || m.gone) throw err_('not_player', 'やったメニューを残せるのは選手だけです。');
   const today = today_();
   const date = reqDate_(ctx.req.date, '日付');
   if (date > today) throw err_('future_date', '未来の日付には入れられません。');
@@ -3559,7 +3652,7 @@ function opStamp_(ctx) {
   if (!/^[a-z]:[0-9A-Za-z:\-]{1,40}$/.test(event)) throw err_('bad_stamp', '応援する内容が正しくありません。');
   if (!/^[0-9a-f]{16,40}$/.test(device)) throw err_('bad_stamp', 'この端末からは送れません。画面を開き直してください。');
   const m = memberOrThrow_(target);
-  if (!m.active || !m.player) throw err_('not_found', 'その部員には送れません。');
+  if (!m.active || !counted_(m)) throw err_('not_found', 'その部員には送れません。');
   if (fromId && !memberById_(fromId)) throw err_('not_found', '送る人が見つかりません。');
   const cache = CacheService.getScriptCache();
   const dk = dayKeys_('stamp', ctx, device), ck = dk.one;
@@ -4044,7 +4137,7 @@ function opPushMove_(ctx) {
 function pushSelfId_(me) {
   if (!me || me.perm === 'guest') return '';
   const m = memberById_(me.id);
-  return m && m.active && !m.gone && m.player ? m.id : '';
+  return m && m.active && !m.gone && counted_(m) ? m.id : '';
 }
 /** 本人あての通知（応援・今週あと○回・節目・メニュー）を、この宛先に送ってよいか。
  *  setlog では、登録したのが本人（staffId）のものだけ。前の版で他人の名前で登録された行には送らない（E-003） */
@@ -4208,12 +4301,13 @@ function milestoneNotes_(inserted) {
   let idx = null; // 画面と同じ数え方（logic.js）。1回だけ作る
   Object.keys(byMember).forEach(function (id) {
     const m = memberById_(id);
-    if (!m || !m.player || !m.active) return;
+    if (!m || !counted_(m) || !m.active) return;
     idx = idx || logicIdx_();
     const mine = KLogic.doneDates(idx, id); // 集計を始める前の記録は入らない
     // 通算：今回の記録で節目をまたいだか
     const total = mine.length, before = total - byMember[id].length;
     KLogic.TOTAL_MARKS.forEach(function (n) { if (before < n && total >= n) out.push({ id: id, kind: 'total', n: n }); });
+    if (extra_(m)) return; // 動画の特例の人は週の目標がない（2.32.0）
     // 週の目標：今回の記録で達成した週（今週・先週）
     const weeks = {};
     byMember[id].forEach(function (d) { const ws = weekStartOf_(d); if (ws >= lastWs) weeks[ws] = (weeks[ws] || 0) + 1; });
@@ -4264,6 +4358,240 @@ function notifyMenu_(w) {
 // ---------------------------------------------------------------------------
 // 画面のエラーを自動で記録する（v2.9。ログイン不要。1端末1日20件・全体で1日200件まで、同じ内容は1日1回）
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// AIに聞く（2.32.0）：Google の Gemini（無料枠）。キーはスクリプトのプロパティ AI_KEY（画面には返さない・操作履歴にも残さない）
+//   アプリが記録から数字を出し（その画面に合わせた分だけ）、AIはその数字だけで答える。部全体の質問では、名前を「部員A」などにかえて送る
+//   無料枠の上限はモデルごと・プロジェクトごと。上限（429）や混雑（503）のモデルはしばらく飛ばして、次のモデルを使う
+// ---------------------------------------------------------------------------
+const AI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-flash-latest', 'gemini-3.6-flash'];
+const AI_MODEL_NAMES = { 'gemini-3.5-flash-lite': 'Gemini 3.5 Flash-Lite', 'gemini-3.1-flash-lite': 'Gemini 3.1 Flash-Lite', 'gemini-flash-latest': 'Gemini Flash（最新）', 'gemini-3.6-flash': 'Gemini 3.6 Flash' };
+// 会計アプリで2026年9月に測った無料枠の目安（Google は数字を返さないので、目安として出すだけ）
+const AI_FREE_HINT = 'Flash-Lite は1日500回・Flash は1日20回ほど（2026年9月に会計アプリで測った目安。プロジェクトごと）';
+const AI_KINDS = { general: '筋トレ全般', ex: 'この種目', me: '自分の記録', menu: 'メニュー作り', team: '部全体' };
+const AI_Q_MAX = 500, AI_CTX_MAX = 3000, AI_BUDGET_MS = 25000, AI_HISTORY = 6;
+const AI_SYSTEM = [
+  'あなたは鹿児島大学ラグビー部（KURFC）の筋トレ管理アプリの中のアシスタントです。部員やマネージャー・主将からの質問に、日本語で、短く、わかりやすく答えます。',
+  '「アプリのデータ」に書かれた数字や記録だけを使って答えます。データにない数字・記録・名前を作ってはいけません。データにないことを聞かれたら「アプリのデータにはありません」と答えます。',
+  '人は「部員A」「部員B」などで書かれていることがあります。その書き方のまま答えてください（本当の名前を推測しない）。',
+  'けが・痛み・体調については、一般的な注意にとどめ、気になるときはトレーナーや病院に相談するよう必ず添えます。薬・サプリの量や、危ない減量などはすすめません。',
+  '答えは見出しや箇条書きを使ってよいですが、長くても400字くらいまでにします。'
+].join('\n');
+function aiConf_() {
+  return { on: setting_('aiOn') === '1', perDay: Number(setting_('aiPerDay')) || 0, staffPerDay: Number(setting_('aiStaffPerDay')) || 0, keySet: !!prop_('AI_KEY') };
+}
+function aiWire_(r) {
+  return { id: r.id, th: r.threadId, at: r.at, kind: r.kind, ref: r.ref || '', q: r.q, a: r.a, model: r.model, note: r.note || '' };
+}
+/** 今日（朝4時で切りかえ）その人が使った回数 */
+function aiUsedToday_(memberId) {
+  const d = today_();
+  return table_('aiChats').rows.filter(function (r) { return r.memberId === memberId && r.day === d; }).length;
+}
+/** 太平洋時間の0時（無料枠の1日の上限が戻る時刻）までの秒数。キャッシュは6時間までなので、それより長いときは6時間 */
+function aiSecToReset_() {
+  const t = Utilities.formatDate(new Date(), 'America/Los_Angeles', 'HH:mm:ss').split(':').map(Number);
+  return Math.max(60, Math.min(21600, 86400 - (t[0] * 3600 + t[1] * 60 + t[2])));
+}
+/** 名前を「部員A」などにかえる表（部全体の質問）。かえる前の文の中の名前（姓名・姓だけ・名だけ。ほかの人と重ならないもの）も、かえる */
+function aiMasker_(people) {
+  const label = function (i) { let s = ''; i++; while (i > 0) { const k = (i - 1) % 26; s = String.fromCharCode(65 + k) + s; i = Math.floor((i - 1) / 26); } return '部員' + s; };
+  const map = {}, back = {}, words = [];
+  people.forEach(function (m, i) { const l = label(i); map[m.id] = l; back[l] = m.name; words.push([m.name, l], [m.name.replace(/\s+/g, ''), l]); });
+  const part = {};
+  people.forEach(function (m) { m.name.split(/\s+/).filter(function (w) { return w.length >= 1; }).forEach(function (w) { (part[w] = part[w] || []).push(map[m.id]); }); });
+  Object.keys(part).forEach(function (w) { if (part[w].length === 1) words.push([w, part[w][0]]); });
+  words.sort(function (a, b) { return b[0].length - a[0].length; });
+  return {
+    of: function (id) { return map[id] || ''; },
+    mask: function (t) { let s = String(t || ''); words.forEach(function (w) { if (w[0]) s = s.split(w[0]).join(w[1]); }); return s; },
+    unmask: function (t) { return String(t || '').replace(/部員([A-Z]{1,2})(?![A-Za-z])/g, function (all, k) { return back['部員' + k] ? back['部員' + k] : all; }); }
+  };
+}
+/** 1人分の記録の数字（自分の記録・部全体の両方で使う） */
+function aiMemberLines_(m, idx, goal, today, xb, maxes, body) {
+  const mw = memberWire_(m, false), ds = KLogic.doneDates(idx, m.id), ws = weekStartOf_(today);
+  const weeks = [];
+  for (let i = 11; i >= 0; i--) { const w = addDays_(ws, -7 * i), nd = KLogic.weekNeed(idx, mw, w, goal); weeks.push(KLogic.weekCount(idx, mw, w) + (nd.need ? '/' + nd.need : '')); }
+  const month = ds.filter(function (d) { return d.slice(0, 7) === today.slice(0, 7); }).length;
+  const streak = mw.extra ? 0 : KLogic.streakWeeks(idx, mw, today, ds[0] || today, goal);
+  const mx = maxes.filter(function (x) { return x[1] === m.id; }).sort(function (a, b) { return a[2] < b[2] ? -1 : 1; });
+  const bw = body.filter(function (x) { return x[1] === m.id && x[3] !== null; }).sort(function (a, b) { return a[2] < b[2] ? -1 : 1; });
+  const p = KLogic.personal(idx, mw, today, goal, KLogic.badgeExtra(maxes, body, xb, m.id));
+  const names = {};
+  KLogic.badgeList(goal).forEach(function (b) { names[b.key] = b.name; });
+  return {
+    total: ds.length, month: month, streak: streak, last: ds[ds.length - 1] || '', weeks: weeks,
+    max: mx.length ? 'ベンチ' + (mx[mx.length - 1][3] || '－') + '・スクワット' + (mx[mx.length - 1][4] || '－') + '・デッド' + (mx[mx.length - 1][5] || '－') + 'kg（' + mx[mx.length - 1][2] + '）' : '',
+    maxHist: mx.slice(-6).map(function (x) { return x[2] + '：ベンチ' + (x[3] || '－') + '・スクワット' + (x[4] || '－') + '・デッド' + (x[5] || '－'); }),
+    bw: bw.length ? bw[bw.length - 1][3] + 'kg（' + bw[bw.length - 1][2] + '）' : '',
+    bwHist: bw.slice(-8).map(function (x) { return x[2] + '：' + x[3] + 'kg'; }),
+    titles: Object.keys(p.earned).sort(function (a, b) { return p.earned[a] < p.earned[b] ? 1 : -1; }).slice(0, 12).map(function (k) { return names[k] + '（' + p.earned[k] + '）'; })
+  };
+}
+function aiDataMe_(m, today) {
+  const goal = weekGoal_(), idx = logicIdx_(), only = {};
+  only[m.id] = 1;
+  const xb = badgeExtras_(only)[m.id] || null, maxes = maxWire_(null), body = bodyWire_(null);
+  const x = aiMemberLines_(m, idx, goal, today, xb, maxes, body);
+  const wk = table_('workouts').rows.filter(function (r) { return r.memberId === m.id && !r.deletedAt; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; }).slice(0, 8).map(function (r) {
+    const w = wkWire_(r);
+    return r.date + '：' + w.items.map(function (it) { return it.n + (it.w ? ' ' + it.w + 'kg' : '') + (it.r ? '×' + it.r + '回' : '') + (it.s ? '×' + it.s + 'セット' : ''); }).join('、');
+  });
+  return [
+    '今日：' + today + '（週の目標は週' + goal + '回以上' + (m.player ? '' : '。この人は動画の特例で、週の目標はありません') + '）',
+    'ポジション：' + (m.position || m.group || '未設定') + '・取り組み方：' + ENC.mode[m.mode],
+    '通算の実施：' + x.total + '回・今月：' + x.month + '回・週の目標の連続達成：' + x.streak + '週・最後に実施した日：' + (x.last || 'なし'),
+    '週ごとの実施（古い順・12週。「回数/目標」）：' + x.weeks.join('、'),
+    'マックス（新しい順ではなく古い順）：' + (x.maxHist.join('／') || 'なし'),
+    '体重：' + (x.bwHist.join('／') || 'なし'),
+    '取った称号（新しい順）：' + (x.titles.join('、') || 'なし'),
+    'やったメニュー（新しい順・8日分）：' + (wk.join('／') || 'なし')
+  ].join('\n');
+}
+function aiDataTeam_(today, masker, people) {
+  const goal = weekGoal_(), idx = logicIdx_(), xb = badgeExtras_(null), maxes = maxWire_(null), body = bodyWire_(null);
+  let weekSum = 0, hit = 0, need = 0;
+  const lines = people.map(function (m) {
+    const x = aiMemberLines_(m, idx, goal, today, xb[m.id] || null, maxes, body), mw = memberWire_(m, false);
+    const nd = KLogic.weekNeed(idx, mw, weekStartOf_(today), goal), c = KLogic.weekCount(idx, mw, weekStartOf_(today));
+    weekSum += c; if (nd.need) { need++; if (c >= nd.need) hit++; }
+    return masker.of(m.id) + '｜' + (m.player ? (m.group || '－') + '・' + (m.position || '－') + '・' + ENC.mode[m.mode] : 'マネージャー（動画の特例）') + '｜' + (m.grade || '') +
+      '｜今週' + c + (nd.need ? '/' + nd.need : '') + '回｜直近12週：' + x.weeks.join(',') + '｜連続' + x.streak + '週｜最後' + (x.last || 'なし') + '｜通算' + x.total + '回｜今月' + x.month + '回' +
+      (x.max ? '｜マックス：' + x.max : '') + (x.bw ? '｜体重' + x.bw : '');
+  });
+  return [
+    '今日：' + today + '（週の目標は週' + goal + '回以上。「回数/目標」で書く。目標がない週は回数だけ）',
+    '部全体：今週の実施' + weekSum + '回・週の目標を達成した人 ' + hit + '/' + need + '人',
+    '部員ごと（名前は「部員A」などにかえてあります）：',
+    lines.join('\n')
+  ].join('\n');
+}
+function aiDataMenu_(today) {
+  const from = addDays_(today, -21), to = addDays_(today, 14);
+  const rows = table_('menus').rows.filter(function (w) { return !w.deletedAt && w.date >= from && w.date <= to; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; }).slice(-30);
+  return [
+    '今日：' + today + '（週の目標は週' + weekGoal_() + '回以上）',
+    '最近と、これからのメニュー（日付｜対象｜メニュー名｜内容｜回数・セット）：',
+    rows.map(function (w) { return w.date + '｜' + (w.group || '全員') + (w.positions ? '（' + w.positions + '）' : '') + '｜' + w.title + '｜' + String(w.content || '').slice(0, 200).replace(/\n/g, ' ') + '｜' + String(w.detail || '').slice(0, 120).replace(/\n/g, ' '); }).join('\n') || 'なし'
+  ].join('\n');
+}
+/** Gemini に聞く。上限・混雑のモデルは飛ばして次へ。{ text, model（使ったモデルのID）, note（切りかえたときの説明）} */
+function aiCall_(key, contents) {
+  const c = CacheService.getScriptCache(), t0 = Date.now(), skipped = [];
+  let last = '';
+  for (let i = 0; i < AI_MODELS.length; i++) {
+    const model = AI_MODELS[i];
+    if (c.get('ai-busy:' + model)) { skipped.push(model); continue; }
+    if (Date.now() - t0 > AI_BUDGET_MS) break;
+    let res;
+    try {
+      res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
+        method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key }, muteHttpExceptions: true,
+        payload: JSON.stringify({ systemInstruction: { parts: [{ text: AI_SYSTEM }] }, contents: contents, generationConfig: { temperature: 0.4, maxOutputTokens: 2048 } })
+      });
+    } catch (x) { last = 'net'; skipped.push(model); continue; }
+    const code = res.getResponseCode();
+    let j = null;
+    try { j = JSON.parse(res.getContentText()); } catch (x) { j = null; }
+    if (code === 200 && j) {
+      const cand = (j.candidates || [])[0] || {};
+      const text = ((cand.content || {}).parts || []).map(function (p) { return p.text || ''; }).join('').trim();
+      if (!text) { last = 'empty'; skipped.push(model); continue; }
+      const used = String(j.modelVersion || model);
+      return { text: text, model: used, note: skipped.length ? skipped.map(function (k) { return AI_MODEL_NAMES[k] || k; }).join('・') + ' が混んでいた（上限）ので、' + (AI_MODEL_NAMES[model] || model) + ' で答えました' : '' };
+    }
+    const msg = j && j.error ? String(j.error.message || '') : '';
+    if (code === 400 && /API key/i.test(msg) || code === 401 || code === 403) throw err_('ai_key', 'AIのキーが正しくないか、使えなくなっています。管理者に伝えてください。');
+    if (code === 429) { try { c.put('ai-busy:' + model, '429', aiSecToReset_()); } catch (x) { /* noop */ } }
+    else if (code === 404) { try { c.put('ai-busy:' + model, '404', 21600); } catch (x) { /* noop */ } }
+    else { try { c.put('ai-busy:' + model, String(code), 60); } catch (x) { /* noop */ } }
+    last = String(code); skipped.push(model);
+  }
+  throw err_('ai_busy', last === '429' || skipped.length === AI_MODELS.length
+    ? 'AIの無料枠を今日は使い切ったか、混み合っています。夕方5時ごろ（太平洋時間の0時）に戻ります。少しあとでもう一度試してください。'
+    : 'AIから返事がありませんでした。少し待ってもう一度試してください。');
+}
+function opAiAsk_(ctx) {
+  const me = requireRole_(ctx, ['admin', 'manager', 'leader', 'member']);
+  const conf = aiConf_();
+  if (!conf.on || !conf.keySet) throw err_('ai_off', 'AIは今は使えません（管理者がオフにしています）。');
+  const kind = AI_KINDS[ctx.req.kind] ? String(ctx.req.kind) : 'general';
+  if ((kind === 'team' || kind === 'menu') && !STAFF[me.perm]) throw err_('forbidden', '部全体・メニュー作りの相談は幹部だけです。');
+  const q = text_(ctx.req.q, AI_Q_MAX, '質問', true);
+  const m = memberById_(me.id);
+  if (kind === 'me' && !(m && counted_(m))) throw err_('not_player', '自分の記録の相談は、選手（と動画の特例の人）だけです。');
+  const lim = STAFF[me.perm] ? conf.staffPerDay : conf.perDay, used = aiUsedToday_(me.id);
+  if (lim && used >= lim) throw err_('ai_limit', '今日の分（' + lim + '回）を使い切りました。明日（朝4時から）また使えます。');
+  // 続きの会話：同じ会話IDの、自分の前のやりとり
+  let th = String(ctx.req.thread || '');
+  const prev = /^t[0-9a-f]{10}$/.test(th) ? table_('aiChats').rows.filter(function (r) { return r.threadId === th && r.memberId === me.id; }).sort(function (a, b) { return a.at < b.at ? -1 : 1; }) : [];
+  if (!prev.length) th = newId_('t');
+  const today = today_();
+  const people = kind === 'team' ? sortedPeople_() : [];
+  const masker = aiMasker_(people);
+  let data = '', ref = '';
+  if (kind === 'me') data = aiDataMe_(m, today);
+  else if (kind === 'team') data = aiDataTeam_(today, masker, people);
+  else if (kind === 'menu') data = aiDataMenu_(today);
+  else if (kind === 'ex') { ref = text_(ctx.req.ref, 60, '種目名', false); data = '種目：' + ref + '\n' + String(ctx.req.ctx || '').slice(0, AI_CTX_MAX); }
+  else data = '今日：' + today + '（週の目標は週' + weekGoal_() + '回以上）';
+  const contents = [];
+  prev.slice(-AI_HISTORY).forEach(function (r) {
+    contents.push({ role: 'user', parts: [{ text: masker.mask(r.q) }] }, { role: 'model', parts: [{ text: masker.mask(r.a) }] });
+  });
+  contents.push({ role: 'user', parts: [{ text: '【アプリのデータ（' + AI_KINDS[kind] + '）】\n' + data + '\n\n【質問】\n' + masker.mask(q) }] });
+  const t0 = Date.now();
+  const out = aiCall_(prop_('AI_KEY'), contents);
+  const row = { id: newId_('a'), memberId: me.id, threadId: th, at: now_(), day: today, kind: kind, ref: ref, q: q, a: masker.unmask(out.text).slice(0, 8000), model: out.model, note: out.note, ms: String(Date.now() - t0) };
+  withLock_(function () { insert_('aiChats', [row]); });
+  return { ok: true, item: aiWire_(row), used: used + 1, lim: lim };
+}
+/** 部全体の質問で並べる人：数える人（選手・動画の特例）で、在籍している人。部員の一覧と同じ順 */
+function sortedPeople_() {
+  return members_().filter(function (m) { return m.active && !m.gone && counted_(m); }).sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
+}
+function opAiChats_(ctx) {
+  const me = requireRole_(ctx, ['admin', 'manager', 'leader', 'member']);
+  const rows = table_('aiChats').rows.filter(function (r) { return r.memberId === me.id; }).sort(function (a, b) { return a.at < b.at ? 1 : -1; }).slice(0, 300);
+  const conf = aiConf_();
+  return { ok: true, items: rows.map(aiWire_), used: aiUsedToday_(me.id), lim: STAFF[me.perm] ? conf.staffPerDay : conf.perDay };
+}
+function opAiSettings_(ctx) {
+  const me = requireRole_(ctx, ['admin']);
+  const r = ctx.req, keyIn = String(r.key || '').trim();
+  if (r.save) {
+    if (keyIn && !/^[A-Za-z0-9_.\-]{20,200}$/.test(keyIn)) throw err_('bad_key', 'キーの形が正しくありません。Google AI Studio で作ったキーをそのまま貼ってください。');
+    const lim = function (v, label) { if (v === '' || v === null || v === undefined) return ''; const n = Number(v); if (!(n >= 1 && n <= 1000 && Math.floor(n) === n)) throw err_('bad_number', label + 'は1〜1000回（空なら無制限）で入れてください。'); return String(n); };
+    const perDay = lim(r.perDay, '部員の1日の回数'), staffPerDay = lim(r.staffPerDay, '幹部の1日の回数');
+    withLock_(function () {
+      setSetting_('aiOn', r.on ? '1' : ''); setSetting_('aiPerDay', perDay); setSetting_('aiStaffPerDay', staffPerDay);
+      const p = PropertiesService.getScriptProperties();
+      if (keyIn) p.setProperty('AI_KEY', keyIn);
+      if (r.clearKey) p.deleteProperty('AI_KEY');
+      if (REQ_) REQ_.props = null;
+      log_(me, 'AIの設定', (r.on ? 'オン' : 'オフ') + '・1日の回数 部員' + (perDay || '無制限') + '・幹部' + (staffPerDay || '無制限') + (keyIn ? '・キーを登録（…' + keyIn.slice(-4) + '）' : '') + (r.clearKey ? '・キーを消した' : ''));
+    });
+  }
+  const conf = aiConf_(), k = prop_('AI_KEY') || '';
+  return { ok: true, ai: { on: conf.on, perDay: conf.perDay, staffPerDay: conf.staffPerDay, keySet: !!k, keyTail: k ? k.slice(-4) : '' } };
+}
+/** 使った回数（管理者）：今日と7日間。人ごと・モデルごと。中身（質問と答え）は返さない */
+function opAiUsage_(ctx) {
+  requireRole_(ctx, ['admin']);
+  const today = today_(), from = addDays_(today, -6), c = CacheService.getScriptCache();
+  const rows = table_('aiChats').rows.filter(function (r) { return r.day >= from; });
+  const byDay = {}, byMember = {}, byModel = {};
+  rows.forEach(function (r) {
+    byDay[r.day] = (byDay[r.day] || 0) + 1;
+    const x = byMember[r.memberId] || (byMember[r.memberId] = { today: 0, week: 0 });
+    x.week++; if (r.day === today) { x.today++; byModel[r.model] = (byModel[r.model] || 0) + 1; }
+  });
+  const members = Object.keys(byMember).map(function (id) { const m = memberById_(id); return { id: id, name: m ? m.name : id, today: byMember[id].today, week: byMember[id].week }; })
+    .sort(function (a, b) { return b.today - a.today || b.week - a.week; });
+  const busy = AI_MODELS.map(function (k) { return { model: k, name: AI_MODEL_NAMES[k], busy: c.get('ai-busy:' + k) || '' }; });
+  return { ok: true, today: today, byDay: byDay, members: members, byModel: byModel, models: busy, hint: AI_FREE_HINT };
+}
+
 function opClientError_(ctx) {
   const req = ctx.req;
   const msg = String(req.message || '').replace(/[\x00-\x1f]/g, ' ').trim().slice(0, 300);
@@ -4839,7 +5167,7 @@ function clipQueueOf_(me, today) {
 function clipCheck_(ctx, me) {
   if (!setlogOn_()) throw err_('forbidden', 'この操作はできません。');
   const m = memberById_(me.id);
-  if (!m || !m.player) throw err_('not_player', '動画を出せるのは選手だけです。');
+  if (!m || !counted_(m)) throw err_('not_player', '動画を出せるのは選手だけです。');
   const mime = String(ctx.req.mime || '').split(';')[0].trim();
   if (!has_(CLIP_MIMES, mime)) throw err_('bad_type', 'この形式の動画は送れません。アプリの「撮る」で撮り直してください。');
   const at = String(ctx.req.recordedAt || '');

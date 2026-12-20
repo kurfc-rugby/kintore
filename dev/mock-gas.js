@@ -146,6 +146,12 @@ function create(opts) {
   }
   const props = propStore(), cache = cacheStore();
   const push = { sent: [], triggers: [], respond: () => 201 };
+  // AI（Gemini）のまね（2.32.0）。respond(model, body) が { code, json } を返す。sent に送った中身を残す
+  const ai = { sent: [], respond: (model, body) => {
+    const last = body.contents[body.contents.length - 1].parts[0].text;
+    const who = (last.match(/部員[A-Z]+/) || [])[0];
+    return { code: 200, json: { modelVersion: model === 'gemini-flash-latest' ? 'gemini-3.8-flash' : model, candidates: [{ content: { parts: [{ text: 'テストのAIの答えです。' + (who ? who + 'は今週がんばっています。' : '') + '（' + model + '）' }] } }] } };
+  } };
   const libProps = propStore(), libCache = cacheStore();
   const uiLog = [];
   const Utilities = {
@@ -160,12 +166,14 @@ function create(opts) {
     base64Encode: (bytes) => Buffer.from(bytes.map((b) => b & 255)).toString('base64'),
     base64Decode: (str) => Array.from(Buffer.from(str, 'base64')).map((b) => (b > 127 ? b - 256 : b)),
     formatDate: (d, tz, f) => {
-      if (tz !== 'Asia/Tokyo') throw new Error('TZ');
-      const j = new RealDate(d.getTime() + 9 * 3600 * 1000);
+      // 太平洋時間は AI の無料枠が戻る時刻（2.32.0）に使うだけ。夏時間は考えずに -8 時間
+      if (tz !== 'Asia/Tokyo' && tz !== 'America/Los_Angeles') throw new Error('TZ');
+      const j = new RealDate(d.getTime() + (tz === 'Asia/Tokyo' ? 9 : -8) * 3600 * 1000);
       const p = (n) => (n < 10 ? '0' + n : '' + n);
       const day = j.getUTCFullYear() + '-' + p(j.getUTCMonth() + 1) + '-' + p(j.getUTCDate());
       if (f === 'yyyy-MM-dd') return day;
       if (f === 'yyyy-MM-dd HH:mm:ss') return day + ' ' + p(j.getUTCHours()) + ':' + p(j.getUTCMinutes()) + ':' + p(j.getUTCSeconds());
+      if (f === 'HH:mm:ss') return p(j.getUTCHours()) + ':' + p(j.getUTCMinutes()) + ':' + p(j.getUTCSeconds());
       throw new Error('format ' + f);
     }
   };
@@ -212,7 +220,10 @@ function create(opts) {
     // respond が 'throw' を返す宛先があると、まとめて送る fetchAll は全体が例外になる（本物と同じ。存在しないホストなど）
     UrlFetchApp: {
       fetchAll: (reqs) => { if (reqs.some((r) => push.respond(r) === 'throw')) throw new Error('DNS error: ' + reqs.find((r) => push.respond(r) === 'throw').url); return reqs.map((r) => { push.sent.push(r); const code = push.respond(r); return { getResponseCode: () => code }; }); },
-      fetch: (url, o) => { const r = Object.assign({ url: url }, o || {}); const code = push.respond(r); if (code === 'throw') throw new Error('DNS error: ' + url); push.sent.push(r); return { getResponseCode: () => code }; }
+      fetch: (url, o) => {
+        const gm = /generativelanguage\.googleapis\.com\/v1beta\/models\/([^:]+):generateContent/.exec(url);
+        if (gm) { const body = JSON.parse(o.payload); ai.sent.push({ model: gm[1], key: (o.headers || {})['x-goog-api-key'], body }); const res = ai.respond(gm[1], body) || { code: 500, json: {} }; if (res === 'throw') throw new Error('DNS error'); return { getResponseCode: () => res.code, getContentText: () => JSON.stringify(res.json) }; }
+        const r = Object.assign({ url: url }, o || {}); const code = push.respond(r); if (code === 'throw') throw new Error('DNS error: ' + url); push.sent.push(r); return { getResponseCode: () => code }; }
     },
     ScriptApp: { getProjectTriggers: () => push.triggers.slice(), deleteTrigger: (t) => { push.triggers = push.triggers.filter((x) => x !== t); },
       newTrigger: (fn) => { const b = { timeBased: () => b, everyHours: () => b, create: () => { const t = { getHandlerFunction: () => fn }; push.triggers.push(t); return t; } }; return b; } },
@@ -232,7 +243,7 @@ function create(opts) {
   vm.runInContext('RL.min = RL.six = RL.umin = RL.usix = 1e9;', sandbox); // 呼び出しの回数の制限（E-010）は、テストでは使うときだけ（setRateLimit）
 
   const api = {
-    ss, master, clock, uiLog, stats, KurfcRoster, libProps, libCache, props, push, cache,
+    ss, master, clock, uiLog, stats, KurfcRoster, libProps, libCache, props, push, cache, ai,
     run: (name, ...args) => fn[name](...args),
     setRateLimit: (o) => vm.runInContext('Object.assign(RL, ' + JSON.stringify(o) + ')', sandbox),
     setBackupMaxCells: (n) => vm.runInContext('BK.maxCells = ' + Number(n), sandbox),

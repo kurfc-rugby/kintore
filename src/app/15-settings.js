@@ -43,6 +43,7 @@
         backupItem() +
         '</ul><h3 class="sub3">部のルール</h3><ul class="links">' +
         '<li><button data-act="goal-open">週の目標回数（マスト）<small>いまは週' + goal() + '回以上' + goalPlans().map((x) => '・' + mdw(x.from) + 'の週から週' + x.goal + '回（予定）').join('') + '</small></button></li>' +
+        (can('admin') && loginAll() ? '<li><button data-act="ai-settings-open">AI（Gemini）<small>' + (S.data.ai ? 'オン：部員が「AIに聞く」を使えます' : 'オフ（キーの登録とオンにするのはここ）') + '</small></button></li>' : '') +
         (can('admin') ? '<li><button data-act="countfrom-open">集計を始める日<small>' + (S.data.countFrom ? mdw(S.data.countFrom) + 'から数えています' : 'はじめの記録から数えています') + '</small></button></li>' : '') +
         '<li><button data-act="offs-open">部全体のオフ期間<small>試験期間・合宿など、全員の目標をなしにする期間</small></button></li>' +
         '<li><button data-act="lifts-open">重さの目安<small>ベンチプレス・スクワット・デッドリフトは ExRx の基準。ほかの種目：' + esc(wkOwnLifts().map((x) => x.name + '×' + x.ratio).join('・') || 'なし') + '</small></button></li>' +

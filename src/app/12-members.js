@@ -9,8 +9,8 @@
     const row = (m) => {
       const r = cnt[m.id];
       return '<li><a href="#member/' + m.id + '">' +
-        '<span class="rec-pos g-' + (m.player ? (m.group || 'X') : 'X') + '">' + (m.player ? esc(m.position || m.group || '－') : 'MG') + '</span>' +
-        '<span class="mrow-n">' + (iconsOn() ? '<b class="has-av">' + avatar(m, 'av-xs') + esc(m.name) + '</b>' : '<b>' + esc(m.name) + '</b>') + '<small>' + (m.grade ? esc(m.grade) + '・' : '') + (m.player ? posText(m) + '・' + MODE[m.mode] : esc(m.clubRole)) +
+        '<span class="rec-pos g-' + (m.player && !m.extra ? (m.group || 'X') : 'X') + '">' + (m.player && !m.extra ? esc(m.position || m.group || '－') : 'MG') + '</span>' +
+        '<span class="mrow-n">' + (iconsOn() ? '<b class="has-av">' + avatar(m, 'av-xs') + esc(m.name) + '</b>' : '<b>' + esc(m.name) + '</b>') + '<small>' + (m.grade ? esc(m.grade) + '・' : '') + (m.player && !m.extra ? posText(m) + '・' + MODE[m.mode] : esc(m.clubRole) + (m.extra ? '・動画の特例' : '')) +
         (m.perm !== 'member' && (m.player || m.clubRole !== permLabel(m)) ? '<span class="chip role">' + permLabel(m) + '</span>' : '') + '</small></span>' +
         (m.player ? '<span class="mrow-c">今月<span class="num">' + (r ? r.done : 0) + '</span>回</span>' : '<span class="mrow-c"></span>') + '</a></li>';
     };
@@ -22,14 +22,17 @@
         '<button class="btn" data-act="promote-open">進級（学年を上げる）</button></div>' +
         '<p class="note is-top">名簿は会計アプリと共通です。学年・在籍・ポジションはどちらで変えても両方に反映されます。名前の変更と「財務」は会計アプリで行ってください。</p>';
     }
+    // 自分をいちばん上に（2.32.0）
+    const selfM = (() => { const id = loginAll() ? (me() && me().perm !== 'guest' ? me().id : '') : PREF.self; const x = id && memberById(id); return x && x.active ? x : null; })();
+    if (selfM) h += '<section class="block self-block"><div class="block-h"><h2>自分</h2></div><ul class="mlist">' + row(selfM) + '</ul></section>';
     const groups = [['FW', 'FW（フォワード）'], ['BK', 'BK（バックス）'], ['', 'ポジション未設定']];
     groups.forEach((g) => {
-      const list = sortMembers(act.filter((m) => m.player && (m.group || '') === g[0]));
+      const list = sortMembers(act.filter((m) => m.player && !m.extra && (m.group || '') === g[0]));
       if (!list.length && !g[0]) return;
       h += '<section class="block"><div class="block-h"><h2>' + g[1] + '</h2><span class="count">' + list.length + '人</span></div>' +
         (list.length ? '<ul class="mlist">' + list.map(row).join('') + '</ul>' : '<p class="empty">まだいません。</p>') + '</section>';
     });
-    const staff = act.filter((m) => !m.player).sort((a, b) => a.sort - b.sort);
+    const staff = act.filter((m) => !m.player || m.extra).sort((a, b) => a.sort - b.sort);
     if (staff.length) h += '<section class="block"><div class="block-h"><h2>マネージャーなど</h2><span class="count">' + staff.length + '人</span></div><ul class="mlist">' + staff.map(row).join('') + '</ul></section>';
     const gone = d.members.filter((m) => !m.active).sort((a, b) => a.sort - b.sort);
     if (can('admin') && gone.length) h += '<details class="block gone-box"><summary><h2>在籍していない部員</h2><span class="count">' + gone.length + '人</span></summary><ul class="mlist gone">' + gone.map(row).join('') + '</ul></details>';
@@ -52,8 +55,8 @@
     let h = '<div class="profile"><a class="ibtn back" href="#members" data-act="go-back" aria-label="戻る">' + icon('back') + '</a>' +
       '<div class="profile-j">' + jersey({ num: pos ? pos.numbers[0] : '', name: m.name.split(/\s+/)[0] }) + '</div>' +
       '<div class="profile-t"><h1>' + (iconsOn() ? avatar(m, 'av-md') : '') + esc(m.name) + '</h1>' +
-      '<p class="profile-pos">' + (m.player ? (pos ? '<b>' + esc(pos.code) + '</b>' + esc(pos.name) : '<b>' + esc(m.group || '－') + '</b>ポジション未設定') + (m.subs && m.subs.length ? '<span>サブ ' + m.subs.map(esc).join('・') + '</span>' : '') : '<b>' + esc(m.clubRole) + '</b>') + '</p>' +
-      '<div class="chips">' + (m.grade ? '<span class="chip">' + esc(m.grade) + '</span>' : '') + (m.player ? '<span class="chip mode-' + m.mode + '">' + MODE[m.mode] + '</span>' : '') +
+      '<p class="profile-pos">' + (m.player && !m.extra ? (pos ? '<b>' + esc(pos.code) + '</b>' + esc(pos.name) : '<b>' + esc(m.group || '－') + '</b>ポジション未設定') + (m.subs && m.subs.length ? '<span>サブ ' + m.subs.map(esc).join('・') + '</span>' : '') : '<b>' + esc(m.clubRole) + '</b>') + '</p>' +
+      '<div class="chips">' + (m.grade ? '<span class="chip">' + esc(m.grade) + '</span>' : '') + (m.player && !m.extra ? '<span class="chip mode-' + m.mode + '">' + MODE[m.mode] + '</span>' : '') + (m.extra ? '<span class="chip extra">動画の特例</span>' : '') + titleTag(m.id) +
       (m.perm !== 'member' && (m.player || m.clubRole !== permLabel(m)) ? '<span class="chip role">' + permLabel(m) + '</span>' : '') + ((m.clubRole === '主将' || m.clubRole === '副主将') && m.clubRole !== permLabel(m) ? '<span class="chip">' + esc(m.clubRole) + '</span>' : '') + (!m.active ? '<span class="chip">在籍なし</span>' : '') + '</div></div>' +
       (can('admin') ? '<button class="btn small" data-act="member-edit" data-id="' + m.id + '">編集</button>' : '') + '</div>';
     if (iconsOn() && me() && me().perm !== 'guest') {
@@ -66,14 +69,15 @@
       stampBar(m.id, ms.key, { small: true }) + '</div></section>';
     h += '<div class="tiles">' +
       (wn.need === 0
-        ? '<div class="tile"><div class="tile-k">今週</div><div class="tile-v"><span class="num">' + sw.done + '</span>回</div><div class="tile-s">' + (wn.pre ? '週の目標は' + mdw(S.idx.goalFrom) + 'の週から' : '今週は免除') + '</div></div>'
+        ? '<div class="tile"><div class="tile-k">今週</div><div class="tile-v"><span class="num">' + sw.done + '</span>回</div><div class="tile-s">' + (wn.extra ? '週の目標はありません（動画の特例）' : wn.pre ? '週の目標は' + mdw(S.idx.goalFrom) + 'の週から' : '今週は免除') + '</div></div>'
         : '<div class="tile' + (wc >= wn.need ? ' t-ok' : '') + '"><div class="tile-k">今週</div><div class="tile-v"><span class="num">' + sw.done + '</span>回<small>/' + wn.need + '</small></div>' +
           '<div class="tile-s">' + (wc >= wn.need ? '週' + wn.need + '回 達成' : 'あと' + (wn.need - wc) + '回') + (wn.ex ? '（免除' + wn.ex + '日）' : '') + '</div>' +
           '<div class="tile-s cmp">' + vsLastWeek(wc, lastWeekSoFar(m, today)) + '</div></div>') +
       '<div class="tile"><div class="tile-k">今月</div><div class="tile-v"><span class="num">' + sm.done + '</span>回</div></div>' +
       '<div class="tile"><div class="tile-k">今月の実施率</div><div class="tile-v">' + (sm.rate === null ? '<span class="dash">－</span>' : '<span class="num">' + Math.round(sm.rate * 100) + '</span>%') + '</div>' +
       '<div class="tile-s">' + (sm.rate === null ? (m.mode === 'self' ? '自主トレは回数で見ます' : 'まだ対象日がありません') : sm.doneT + '/' + sm.targetDays + '日') + '</div></div>' +
-      '<div class="tile"><div class="tile-k">週' + g + '回の連続達成</div><div class="tile-v"><span class="num">' + streak + '</span>週</div></div></div>';
+      (m.extra ? '<div class="tile"><div class="tile-k">通算</div><div class="tile-v"><span class="num">' + ((S.data.life && S.data.life[m.id] && S.data.life[m.id][0]) || 0) + '</span>回</div></div></div>'
+        : '<div class="tile"><div class="tile-k">週' + g + '回の連続達成</div><div class="tile-v"><span class="num">' + streak + '</span>週</div></div></div>');
     // 3つに分けて見せる：記録（カレンダー・履歴・免除）／実績（自己ベスト・称号・応援）／体（体重）
     // やった種目（任意のトレーニング内容）は、本人と幹部にだけタブを出す
     const tabs = [['rec', '記録']].concat(loginAll() && wkCanSee(m.id) ? [['wk', 'やった種目']] : [], [['best', '実績'], ['body', 'MAX・体重']]);
@@ -126,7 +130,7 @@
     S.hist[id] = Object.assign(S.hist[id] || {}, { loading: true });
     try {
       const r = await api('memberHistory', { memberId: id });
-      S.hist[id] = { at: Date.now(), records: r.records, exempts: r.exempts };
+      S.hist[id] = { at: Date.now(), records: r.records, exempts: r.exempts, xb: r.xb || null };
     } catch (e) { S.hist[id] = { at: Date.now(), err: e.message }; }
     if (S.route.name === 'member' && S.route.arg === id) render();
   }
@@ -134,7 +138,7 @@
     const h = S.hist[m.id];
     if (!h || !h.records) return null;
     const ix = L.buildIndex({ records: h.records, exempts: h.exempts, goalHist: S.data.goalHist });
-    return L.personal(ix, m, S.data.today, goal());
+    return L.personal(ix, m, S.data.today, goal(), L.badgeExtra(S.data.maxes, S.data.body, h.xb, m.id)); // 2.32.0：マックス・やったメニュー・応援などの称号も
   }
   function bestsBlock(m, p) {
     if (!p) return '<section class="block"><div class="block-h"><h2>自己ベスト</h2></div><p class="empty small">' + (S.hist[m.id] && S.hist[m.id].err ? esc(S.hist[m.id].err) : '読み込み中…') + '</p></section>';
@@ -153,33 +157,77 @@
     const g = p && p.earned[key] && p.earnedGoal && p.earnedGoal[key];
     return L.badgeList(g || goal()).find((x) => x.key === key);
   }
+  // 2.32.0：称号の種類（すべての称号を種類ごとに並べる）
+  const BADGE_CATS = [['count', '回数・連続'], ['time', '時間帯・曜日'], ['max', 'マックス'], ['wk', 'やったメニュー'], ['cheer', '応援'], ['hidden', '隠し称号']];
   function badgesBlock(m, p) {
     if (!p) return '';
-    const list = L.badgeList(goal()).map((b) => badgeOf(p, b.key));
+    const list = L.badgeList(goal()).map((b) => Object.assign({}, b, badgeOf(p, b.key), { cat: b.cat, hidden: b.hidden }));
     const got = list.filter((b) => p.earned[b.key]);
-    const next = list.filter((b) => !p.earned[b.key]);
+    // 次の称号：まだ取っていない（隠し称号は除く）うち、いちばん近いもの3つ。「あと何回」のバーつき
+    const next = list.filter((b) => !p.earned[b.key] && !b.hidden && p.prog && p.prog[b.key] && p.prog[b.key][1] > 0)
+      .map((b) => ({ b: b, r: Math.min(1, p.prog[b.key][0] / p.prog[b.key][1]) }))
+      .sort((a, b) => b.r - a.r || p.prog[a.b.key][1] - p.prog[b.b.key][1]).slice(0, 3);
     let h = '<section class="block"><div class="block-h"><h2>称号</h2><span class="count">' + got.length + '/' + list.length + '</span></div>';
-    const tile = (b, on) => '<li class="badge' + (on ? ' on' : '') + '"><button data-act="badge-open" data-id="' + m.id + '" data-k="' + b.key + '">' + medal(b.key, !on) + '<b>' + esc(b.name) + '</b>' +
+    const tile = (b, on) => '<li class="badge' + (on ? ' on' : '') + (b.hidden && !on ? ' secret' : '') + '"><button data-act="badge-open" data-id="' + m.id + '" data-k="' + b.key + '">' + medal(b.key, !on, b.hidden && !on) + '<b>' + (b.hidden && !on ? '？？？' : esc(b.name)) + '</b>' +
       '<small>' + (on ? p.earned[b.key].slice(0, 4) + '/' + md(p.earned[b.key]) : 'まだ') + '</small></button></li>';
-    h += '<ul class="badges">' + got.sort((a, b) => (p.earned[a.key] < p.earned[b.key] ? 1 : -1)).map((b) => tile(b, true)).join('') + next.slice(0, 3).map((b) => tile(b, false)).join('') + '</ul>';
+    if (got.length) h += '<ul class="badges">' + got.sort((a, b) => (p.earned[a.key] < p.earned[b.key] ? 1 : -1)).map((b) => tile(b, true)).join('') + '</ul>';
+    if (next.length) {
+      h += '<div class="badge-next"><h3>次の称号</h3><ul>' + next.map((x) => {
+        const pr = p.prog[x.b.key], left = Math.max(0, pr[1] - pr[0]);
+        return '<li><button data-act="badge-open" data-id="' + m.id + '" data-k="' + x.b.key + '">' + medal(x.b.key, true) + '<span class="bn-t"><b>' + esc(x.b.name) + '</b>' +
+          '<span class="bn-bar" role="progressbar" aria-valuemin="0" aria-valuemax="' + pr[1] + '" aria-valuenow="' + Math.min(pr[0], pr[1]) + '"><i style="width:' + Math.round(x.r * 100) + '%"></i></span>' +
+          '<small>' + progLabel(x.b.key, pr, left) + '</small></span></button></li>';
+      }).join('') + '</ul></div>';
+    }
+    h += '<details class="badge-all"><summary>すべての称号（' + list.length + '）</summary>' + BADGE_CATS.map((c) => {
+      const xs = list.filter((b) => b.cat === c[0]);
+      return xs.length ? '<h3>' + c[1] + '<span>' + xs.filter((b) => p.earned[b.key]).length + '/' + xs.length + '</span></h3><ul class="badges">' + xs.map((b) => tile(b, !!p.earned[b.key])).join('') + '</ul>' : '';
+    }).join('') + '</details>';
     h += '<p class="note">' + (got.length ? 'メダルを押すと、取った日と応援スタンプが見られます。' : '「実施した」がつくと、最初の称号がもらえます。') + '</p>';
     return h + '</section>';
+  }
+  /** 「あと何回」の書き方（種類ごとに単位を変える） */
+  function progLabel(key, pr, left) {
+    if (/^bp/.test(key)) return '今 体重の' + (pr[0] / 100).toFixed(2) + '倍・あと' + ((pr[1] - pr[0]) / 100).toFixed(2) + '倍';
+    if (/^b3/.test(key)) return '今 ' + pr[0] + 'kg・あと' + left + 'kg';
+    if (/^s\d/.test(key)) return '今 ' + pr[0] + '週連続・あと' + left + '週';
+    if (/^m\d/.test(key)) return '今月 ' + pr[0] + '回・あと' + left + '回';
+    if (key === 'w5') return '今週 ' + pr[0] + '回・あと' + left + '回';
+    if (/^wk/.test(key)) return pr[0] + '日分・あと' + left + '日';
+    if (key === 'am10') return pr[0] + '本・あと' + left + '本';
+    return pr[0] + '回・あと' + left + '回';
+  }
+  /** 名前の横に出す、いちばん新しい称号（2.32.0。サーバーが10分ごとに数え直す） */
+  function titleTag(id) {
+    const k = S.data && S.data.titles && S.data.titles[id];
+    const b = k && L.badgeList(goal()).find((x) => x.key === k);
+    return b ? '<span class="ttag" title="いちばん新しい称号">' + medal(k, false) + esc(b.name) + '</span>' : '';
   }
   function openBadge(memberId, key) {
     const m = memberById(memberId), p = m && personalOf(m);
     const b = badgeOf(p, key);
     if (!m || !b) return;
-    const on = !!(p && p.earned[key]);
-    openSheet('称号：' + b.name, '<div class="badge-detail">' + medal(key, !on) + '<p class="bd-d">' + esc(b.desc) + '</p>' +
+    const on = !!(p && p.earned[key]), sec = !on && L.badgeList(goal()).some((x) => x.key === key && x.hidden);
+    openSheet('称号：' + (sec ? '？？？' : b.name), '<div class="badge-detail">' + medal(key, !on, sec) + '<p class="bd-d">' + (sec ? '隠し称号です。取ると中身がわかります。' : esc(b.desc)) + '</p>' +
       (on ? '<p class="bd-w">' + esc(m.name) + ' さんが ' + p.earned[key].slice(0, 4) + '/' + mdw(p.earned[key]) + ' に取りました</p>' + stampBar(m.id, 'b:' + key) : '<p class="bd-w">まだ取っていません</p>') + '</div>');
   }
-  /** 称号のメダル。中の文字（数字か短いことば）と、むずかしさで色（銅・銀・金） */
-  function medal(key, locked) {
+  /** 称号のメダル。中の文字（数字か短いことば）と、むずかしさで色（銅・銀・金・プラチナ）。secret：隠し称号のまだの分（？） */
+  const MEDAL_FACE = { first: '1st', goal1: '✓', pm: '皆', back: '再', w5: '5', we10: '土日', am10: '朝', pr: 'PR', ton10: '10t', d7: '7日', night: '夜', ny: '元', xmas: '聖' };
+  const MEDAL_CAP = { s: '週連続', t: '通算', m: '月', bp: 'ベンチ', b: 'BIG3', wk: '記録', cs: '送った', cg: 'もらった' };
+  function medalTier(key) {
     const k = key.replace(/^([a-z]+)(\d*)$/, '$1'), n = +key.replace(/^\D+/, '') || 0;
-    const face = k === 'first' ? '1st' : k === 'goal1' ? '✓' : k === 'pm' ? '皆' : k === 'back' ? '再' : k === 'w5' ? '5' : String(n);
-    const tier = (k === 's' && n >= 12) || (k === 't' && n >= 200) || (k === 'm' && n >= 20) || k === 'pm' ? 'gold'
-      : (k === 's' && n >= 8) || (k === 't' && n >= 50) || (k === 'm' && n >= 15) || k === 'w5' || k === 'back' ? 'silver' : 'bronze';
-    const cap = k === 's' ? '週連続' : k === 't' ? '通算' : k === 'm' ? '月' : '';
+    if ((k === 's' && n >= 52) || (k === 't' && n >= 500) || key === 'bp150' || key === 'b3500') return 'plat';
+    if ((k === 's' && n >= 12) || (k === 't' && n >= 200) || (k === 'm' && n >= 20) || k === 'pm' || key === 'bp125' || key === 'b3400' || (k === 'wk' && n >= 50) || key === 'ton10' || ((k === 'cs' || k === 'cg') && n >= 100) || k === 'd7') return 'gold';
+    if ((k === 's' && n >= 8) || (k === 't' && n >= 50) || (k === 'm' && n >= 15) || k === 'w5' || k === 'back' || key === 'bp100' || key === 'b3300' || (k === 'wk' && n >= 10) || ((k === 'cs' || k === 'cg') && n >= 50) || k === 'am10' || k === 'we10' || k === 'night' || k === 'ny' || k === 'xmas') return 'silver';
+    return 'bronze';
+  }
+  function medal(key, locked, secret) {
+    const k = key.replace(/^([a-z]+)(\d*)$/, '$1'), n = +key.replace(/^\D+/, '') || 0;
+    let face = MEDAL_FACE[key] || String(n), cap = MEDAL_FACE[key] ? '' : (MEDAL_CAP[k] || '');
+    if (k === 'bp') { face = '×' + (n / 100); cap = 'ベンチ'; }
+    if (k === 'b') { face = String(n).slice(1); cap = 'BIG3'; } // b3300 → 300
+    if (secret) { face = '？'; cap = ''; }
+    const tier = secret ? 'bronze' : medalTier(key);
     return '<span class="medal m-' + tier + (locked ? ' locked' : '') + '" aria-hidden="true"><svg viewBox="0 0 40 40"><circle class="md-r" cx="20" cy="20" r="18"/><circle class="md-f" cx="20" cy="20" r="14"/>' +
       '<text class="md-t' + (face.length > 2 ? ' long' : '') + '" x="20" y="' + (cap ? 21 : 25) + '" text-anchor="middle">' + esc(face) + '</text>' + (cap ? '<text class="md-c" x="20" y="30" text-anchor="middle">' + cap + '</text>' : '') + '</svg></span>';
   }
@@ -330,6 +378,7 @@
   const EX_REASONS = ['けが', '病気・体調不良', '試験', '就活・実習', '家の用事', 'その他'];
   const OFF_REASONS = ['試験期間', '合宿・遠征', '年末年始', 'オフ', 'その他'];
   function exemptBlock(m) {
+    if (m.extra) return ''; // 動画の特例の人は週の目標がないので、免除もない（2.32.0）
     const d = S.data, today = d.today;
     const mine = (d.exempts || []).filter((e) => e.memberId === m.id).sort((a, b) => (a.from < b.from ? 1 : -1));
     const staff = can('record');

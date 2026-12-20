@@ -296,6 +296,7 @@
   }
   /** その週の免除の日数と、必要な回数（免除の日数に応じて減らす。7日とも免除なら0＝その週は対象外） */
   function weekNeed(idx, m, ws, goal) {
+    if (m && m.extra) return { ex: 0, need: 0, extra: true }; // 2.32.0：動画の特例の人（選手ではない）は週の目標がない
     if (idx.goalFrom && ws < idx.goalFrom) return { ex: 0, need: 0, pre: true }; // 集計を始める前の週は、週の目標に数えない
     if (m && m.start && m.start > ws) return { ex: 0, need: 0, pre: true, join: true }; // 2.31.1：週の途中で入部した週は数えない（退部した週と同じ。「今週あと○回」も送らない：A-005）
     goal = goalAt(idx.goals, ws, goal);
@@ -315,6 +316,7 @@
       if (ws < from) continue; // 月の初めの週は、月曜が前の月なら前の月に入れる
       var we = addDays(ws, 6);
       if (!inRosterRange(m, ws, we)) continue;
+      if (m.extra) continue; // 2.32.0：動画の特例の人は週の目標がない（達成率・まだの人に入れない）
       if (m.left && m.left <= we) continue; // 2.30.2：週の途中で退部した週は数えない（まだの人・達成率に入れない）
       if (m.start && m.start > ws) continue; // 2.31.1：週の途中で入部した週も数えない（A-005）
       if (idx.goalFrom && ws < idx.goalFrom) continue; // 集計を始める前の週は数えない
@@ -375,6 +377,29 @@
   var STREAK_MARKS = [4, 8, 12, 26, 52];
   var MONTH_MARKS = [10, 15, 20];
   var TOTAL_MARKS = [10, 30, 50, 100, 200, 300, 500];
+  // 2.32.0：称号を増やした（マックス・やったメニュー・時間帯・応援・隠し称号）
+  var BP_MARKS = [100, 125, 150];   // ベンチプレスが体重の何%か（100＝体重と同じ）
+  var BIG3_MARKS = [300, 400, 500]; // ベンチ・スクワット・デッドの自己ベストの合計（kg）
+  var WK_MARKS = [1, 10, 50];       // やったメニューを残した日数
+  var CHEER_MARKS = [10, 50, 100];  // 応援を送った・もらった数
+  var TON_MARK = 10000;             // 1日の総負荷量（重さ×回数×セット）10トン
+  /**
+   * 称号のための、記録以外のもの（2.32.0）。
+   *  maxes … state.maxes（[id, 部員ID, 日付, bp, sq, dl, …]）、body … state.body（[id, 部員ID, 日付, 体重, …]）
+   *  xb … サーバーが数えたその人の分 { wk: [[日付, 総負荷量kg]…], am: [朝4〜9時に撮った動画の日…], nt: [夜中0〜4時の動画の日…], sent: [応援を送った日…], got: [もらった日…] }
+   */
+  function badgeExtra(maxes, body, xb, id) {
+    var o = { mx: [], bw: [], wk: [], am: [], nt: [], sent: [], got: [] };
+    (maxes || []).forEach(function (r) { if (r[1] === id) o.mx.push([r[2], r[3], r[4], r[5]]); });
+    (body || []).forEach(function (r) { if (r[1] === id && r[3] !== null && r[3] > 0) o.bw.push([r[2], r[3]]); });
+    var by = function (a, b) { return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0; };
+    o.mx.sort(by); o.bw.sort(by);
+    if (xb) {
+      o.wk = (xb.wk || []).slice().sort(by);
+      ['am', 'nt', 'sent', 'got'].forEach(function (k) { o[k] = (xb[k] || []).slice().sort(); });
+    }
+    return o;
+  }
   /** その人が「実施した」日（古い順）。
    *  部員ごとの一覧は、はじめて呼ばれたときに記録を1回なめて作っておく（F-018：部員ごとに全部の記録をなめていて、
    *  150人・1年分でホームの描き直しに0.7秒かかっていた）。idx.rec は buildIndex のあと書きかえないので、作り直しは要らない */
@@ -398,14 +423,17 @@
    *  bestWeek {count, from}、bestMonth {count, month('YYYY-MM')}、perfectMonths … 週の目標を全部達成した月（終わった週が3つ以上）
    *  earned … { key: 取った日 }
    */
-  function personal(idx, m, today, goal) {
+  function personal(idx, m, today, goal, xtra) {
     goal = goalOf(goal);
     var ds = doneDates(idx, m.id);
     var o = { total: ds.length, first: ds[0] || '', last: ds[ds.length - 1] || '', streakMax: 0, streakNow: 0,
       bestWeek: { count: 0, from: '' }, bestMonth: { count: 0, month: '' }, goalHits: 0, perfectMonths: [], earned: {}, earnedGoal: {} };
-    if (!ds.length) return o;
     // earnedGoal … 週の目標にかかわる称号を取ったときの目標回数（称号の名前は、取った週の回数で出す：D-007）
     var earn = function (k, d, g) { if (!o.earned[k]) { o.earned[k] = d; if (g) o.earnedGoal[k] = g; } };
+    o.prog = {};
+    // 記録がなくても取れる称号（マックス・応援など。2.32.0）
+    if (xtra) personalExtra(o, ds, xtra, earn, today);
+    if (!ds.length) return o;
     earn('first', ds[0]);
     TOTAL_MARKS.forEach(function (n) { if (ds.length >= n) earn('t' + n, ds[n - 1]); });
     // 月
@@ -450,7 +478,59 @@
       // 月曜がその月にある週が全部終わり、3週以上あって全部達成
       if (!mw.open && mw.closed >= 3 && mw.hit === mw.closed) { o.perfectMonths.push(k); earn('pm', mw.end, mw.goal); }
     });
+    // 2.32.0：記録の日から分かる称号（土日・7日連続・元日・クリスマス）と、次の称号まで「あと何回」
+    var wkend = ds.filter(function (d) { var w = dow(d); return w === 0 || w === 6; });
+    if (wkend.length >= 10) earn('we10', wkend[9]);
+    var run = 1;
+    for (var j = 1; j < ds.length; j++) { run = addDays(ds[j - 1], 1) === ds[j] ? run + 1 : 1; if (run >= 7) { earn('d7', ds[j]); break; } }
+    ds.forEach(function (d) { if (d.slice(5) === '01-01') earn('ny', d); if (d.slice(5) === '12-25') earn('xmas', d); });
+    var thisMonth = ds.filter(function (d) { return d.slice(0, 7) === today.slice(0, 7); }).length;
+    var thisWeek = ds.filter(function (d) { return d >= weekStart(today); }).length;
+    TOTAL_MARKS.forEach(function (n) { o.prog['t' + n] = [ds.length, n]; });
+    MONTH_MARKS.forEach(function (n) { o.prog['m' + n] = [thisMonth, n]; });
+    STREAK_MARKS.forEach(function (n) { o.prog['s' + n] = [o.streakNow, n]; });
+    o.prog.w5 = [thisWeek, 5];
+    o.prog.we10 = [wkend.length, 10];
     return o;
+  }
+  /** 記録以外の称号（マックス・やったメニュー・時間帯・応援）。personal から呼ぶ */
+  function personalExtra(o, ds, x, earn, today) {
+    // マックス：測った日の体重（その日以前でいちばん近い日。なければいちばん古い体重）で割る
+    var best = { bp: 0, sq: 0, dl: 0 }, bpRate = 0;
+    var bwAt = function (d) { var w = 0; x.bw.forEach(function (b) { if (b[0] <= d) w = b[1]; }); return w || (x.bw[0] ? x.bw[0][1] : 0); };
+    x.mx.forEach(function (r) {
+      var d = r[0], pr = false;
+      [['bp', r[1]], ['sq', r[2]], ['dl', r[3]]].forEach(function (p) {
+        if (p[1] === null || p[1] === undefined || !(p[1] > 0)) return;
+        if (best[p[0]] && p[1] > best[p[0]]) pr = true;
+        if (p[1] > best[p[0]]) best[p[0]] = p[1];
+      });
+      if (pr) earn('pr', d);
+      var bw = bwAt(d);
+      if (r[1] > 0 && bw > 0) {
+        var rate = Math.floor(r[1] / bw * 100 + 1e-9);
+        if (rate > bpRate) bpRate = rate;
+        BP_MARKS.forEach(function (n) { if (rate >= n) earn('bp' + n, d); });
+      }
+      var tot = best.bp + best.sq + best.dl;
+      if (best.bp && best.sq && best.dl) BIG3_MARKS.forEach(function (n) { if (tot >= n) earn('b3' + n, d); });
+    });
+    var big3 = best.bp && best.sq && best.dl ? best.bp + best.sq + best.dl : 0;
+    BP_MARKS.forEach(function (n) { o.prog['bp' + n] = [bpRate, n]; });
+    BIG3_MARKS.forEach(function (n) { o.prog['b3' + n] = [big3, n]; });
+    // やったメニュー
+    WK_MARKS.forEach(function (n) { if (x.wk.length >= n) earn('wk' + n, x.wk[n - 1][0]); o.prog['wk' + n] = [x.wk.length, n]; });
+    for (var i = 0; i < x.wk.length; i++) if (x.wk[i][1] >= TON_MARK) { earn('ton10', x.wk[i][0]); break; }
+    // 時間帯
+    if (x.am.length >= 10) earn('am10', x.am[9]);
+    o.prog.am10 = [x.am.length, 10];
+    if (x.nt.length) earn('night', x.nt[0]);
+    // 応援
+    CHEER_MARKS.forEach(function (n) {
+      if (x.sent.length >= n) earn('cs' + n, x.sent[n - 1]);
+      if (x.got.length >= n) earn('cg' + n, x.got[n - 1]);
+      o.prog['cs' + n] = [x.sent.length, n]; o.prog['cg' + n] = [x.got.length, n];
+    });
   }
   /** 称号の一覧（取った順の判定は personal の earned を見る） */
   function badgeList(goal) {
@@ -465,6 +545,21 @@
     b.push({ key: 'w5', name: '週5回', desc: '1週間に5回実施' });
     b.push({ key: 'back', name: '復活', desc: '2週以上とぎれたあと、また週' + goal + '回を達成' });
     TOTAL_MARKS.forEach(function (n) { b.push({ key: 't' + n, name: '通算' + n + '回', desc: 'これまでに' + n + '回実施' }); });
+    b.forEach(function (x) { x.cat = 'count'; });
+    b.push({ key: 'we10', cat: 'time', name: '土日も筋トレ', desc: '土曜・日曜に合わせて10回実施' });
+    b.push({ key: 'am10', cat: 'time', name: '朝トレ', desc: '朝4時〜9時に撮った動画が10本' });
+    BP_MARKS.forEach(function (n) { b.push({ key: 'bp' + n, cat: 'max', name: 'ベンチ体重×' + (n / 100), desc: 'ベンチプレスのマックスが体重の' + (n / 100) + '倍以上（測った日の体重で）' }); });
+    BIG3_MARKS.forEach(function (n) { b.push({ key: 'b3' + n, cat: 'max', name: 'BIG3 ' + n + 'kg', desc: 'ベンチプレス・スクワット・デッドリフトの自己ベストの合計が' + n + 'kg以上' }); });
+    b.push({ key: 'pr', cat: 'max', name: '自己ベスト更新', desc: 'マックスの自己ベストを初めて更新した' });
+    WK_MARKS.forEach(function (n) { b.push({ key: 'wk' + n, cat: 'wk', name: n === 1 ? 'メニューを記録' : 'メニュー記録' + n + '日', desc: n === 1 ? '初めて「やったメニュー」を残した' : '「やったメニュー」を' + n + '日分残した' }); });
+    b.push({ key: 'ton10', cat: 'wk', name: '10トン', desc: '1日の総負荷量（重さ×回数×セット）が10トン以上' });
+    CHEER_MARKS.forEach(function (n) { b.push({ key: 'cs' + n, cat: 'cheer', name: '応援' + n + '回', desc: '応援スタンプを' + n + '回送った' }); });
+    CHEER_MARKS.forEach(function (n) { b.push({ key: 'cg' + n, cat: 'cheer', name: '応援され' + n + '回', desc: '応援スタンプを' + n + '回もらった' }); });
+    // 隠し称号：取るまで中身を見せない
+    b.push({ key: 'd7', cat: 'hidden', hidden: true, name: '7日連続', desc: '7日続けて毎日実施' });
+    b.push({ key: 'night', cat: 'hidden', hidden: true, name: '夜ふかしトレーニー', desc: '夜中0時〜4時に動画を出した' });
+    b.push({ key: 'ny', cat: 'hidden', hidden: true, name: '筋トレはじめ', desc: '1月1日に実施' });
+    b.push({ key: 'xmas', cat: 'hidden', hidden: true, name: '聖夜の筋トレ', desc: '12月25日に実施' });
     return b;
   }
 
@@ -657,7 +752,7 @@
     buildIndex: buildIndex, getRec: getRec, inRoster: inRoster, inRosterRange: inRosterRange, isTarget: isTarget, hasPosition: hasPosition,
     cellState: cellState, memberStats: memberStats, periodStats: periodStats, positionStats: positionStats, rank: rank, dayStatus: dayStatus,
     DEFAULT_GOAL: DEFAULT_GOAL, goalOf: goalOf, goalAt: goalAt, weekCount: weekCount, weekNeed: weekNeed, exemptOn: exemptOn, goalWeeks: goalWeeks, goalSummary: goalSummary, streakWeeks: streakWeeks, pct: pct,
-    personal: personal, streakAt: streakAt, firstMonday: firstMonday, badgeList: badgeList, pinchList: pinchList, slipList: slipList, TOTAL_MARKS: TOTAL_MARKS, feedEvents: feedEvents, doneDates: doneDates,
+    personal: personal, badgeExtra: badgeExtra, TON_MARK: TON_MARK, streakAt: streakAt, firstMonday: firstMonday, badgeList: badgeList, pinchList: pinchList, slipList: slipList, TOTAL_MARKS: TOTAL_MARKS, feedEvents: feedEvents, doneDates: doneDates,
     exKey: exKey, exLines: exLines, exMatch: exMatch, exInText: exInText,
     EXRX_LIFTS: EXRX_LIFTS, EXRX_LV: EXRX_LV, EXRX_ALIASES: EXRX_ALIASES, exrxLevels: exrxLevels, exFold: exFold
   };

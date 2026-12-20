@@ -54,6 +54,15 @@
   };
   const acts = {
     'sheet-close': () => { if (!sheetLocked) closeSheet(); },
+    // AIに聞く（2.32.0）
+    'ai-open': () => openAi(),
+    'ai-kind': (el) => { if (AI.items.length || AI.sending) return; AI.kind = el.dataset.v; aiRefresh(); },
+    'ai-eg': (el) => { const t = $('#sheet-root textarea[name="q"]'); if (t) { t.value = el.dataset.v; t.focus(); } },
+    'ai-new': () => { if (AI.sending) return; AI.th = ''; AI.items = []; aiRefresh(); },
+    'ai-hist': () => { if (!AI.sending) aiHistory(); },
+    'ai-thread': (el) => aiOpenThread(el.dataset.v),
+    'ai-ex': () => aiFromEx(),
+    'ai-settings-open': () => aiSettingsOpen(),
     'sheet-bg': () => { if (!sheetLocked) closeSheet(); },
     'go-back': (el, ev) => { if (history.length > 1 && prevHash) { ev.preventDefault(); history.back(); } },
     kind: (el) => { if (S.kind === el.dataset.v) return; S.kind = el.dataset.v; store.set('kind', S.kind); vt(render, 'swap'); },
@@ -606,6 +615,17 @@
   };
 
   const forms = {
+    ai: async (f) => aiSend(f),
+    aisettings: async (f, btn) => {
+      await busy(btn, async () => {
+        try {
+          const r = await api('aiSettings', { save: true, on: f.on.checked, key: f.key.value.trim(), clearKey: !!(f.clearKey && f.clearKey.checked), perDay: f.perDay.value.trim(), staffPerDay: f.staffPerDay.value.trim() });
+          f.key.value = '';
+          closeSheet(); toast(r.ai.on && r.ai.keySet ? 'AIの設定を保存しました（オン）' : 'AIの設定を保存しました（オフ）');
+          await loadState(); render();
+        } catch (e) { sheetError(e.message); }
+      });
+    },
     mlogin: async (f, btn) => {
       await busy(btn, async () => {
         try {
@@ -702,6 +722,7 @@
       const member = { id: f.id ? f.id.value : '', grade: f.grade.value, clubRole: f.clubRole.value, position: pos, subs: subs, mode: ($('input[name="mode"]:checked', f) || {}).value || 'self', start: f.start.value };
       if (f.admin && !f.admin.disabled) member.perm = f.admin.checked ? 'admin' : 'member';
       if (!member.id) member.name = f.name.value;
+      if (f.clipOk) member.clipOk = f.clipOk.checked; // 動画の特例（2.32.0）
       await busy(btn, async () => {
         try {
           const r = await api('saveMember', { member: member });
