@@ -1529,8 +1529,11 @@ section('AIに聞く（2.32.0）：Gemini の無料枠。キーは画面に返�
   const deny403 = { code: 403, json: { error: { code: 403, status: 'PERMISSION_DENIED', message: 'Free tier access to gemini-helium requires account verification.', details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'FREE_TIER_VERIFICATION_REQUIRED' }] } } };
   gas.ai.respond = (model, b) => (model === 'gemini-helium' ? deny403 : defaultAi(model, b));
   r = api({ op: 'aiAsk', token: ISHI, q: '確認がいる' });
-  ok(r.ok && r.item.model === 'gemini-4-hydrogen' && r.item.note === 'Gemini Helium が使えない状態だったので、Gemini 4 Hydrogen で答えました' && gas.cache.get('ai-busy:gemini-helium') === 'deny' && ttl['ai-busy:gemini-helium'] === 21600,
-    'モデルだけ断られた（403・無料枠の確認がいる）ときは、キーのまちがいにせず、6時間休ませて次のモデルで答える');
+  ok(r.ok && r.item.model === 'gemini-4-hydrogen' && r.item.note === 'Gemini Helium が使えない状態だったので、Gemini 4 Hydrogen で答えました' && !gas.cache.get('ai-busy:gemini-helium') && JSON.parse(gas.cache.get('ai-last:gemini-helium') || '{}').why === 'deny',
+    'モデルだけ断られた（403・無料枠の確認がいる）ときは、キーのまちがいにせず、休ませずに次のモデルで答える（前回の失敗には残す）');
+  const nD = gas.ai.sent.length;
+  r = api({ op: 'aiAsk', token: ISHI, q: '確認がいる2' });
+  ok(r.ok && gas.ai.sent.slice(nD).map((x) => x.model).join() === 'gemini-helium,gemini-4-hydrogen', '次の質問でも、また Helium から試す（使えるようになったらすぐもどる：2.32.0-t13）');
   clearBusy();
   gas.ai.respond = () => ({ code: 403, json: { error: { code: 403, message: 'Permission denied on resource model.', details: [{ reason: 'API_KEY_SERVICE_BLOCKED' }] } } });
   ok(api({ op: 'aiAsk', token: ISHI, q: 'キー2' }).error === 'ai_key', 'Google の理由がキー（API_KEY_〜）なら、言葉にモデルが出てもキーの問題として止める');
@@ -1539,7 +1542,7 @@ section('AIに聞く（2.32.0）：Gemini の無料枠。キーは画面に返�
   clearBusy();
   gas.ai.respond = () => deny403;
   r = api({ op: 'aiAsk', token: ISHI, q: '全部ことわり' });
-  ok(r.error === 'ai_key' && /どのモデルも使えない/.test(r.message) && ['gemini-helium', 'gemini-3.1-flash-lite'].every((k) => gas.cache.get('ai-busy:' + k) === 'deny'), 'どのモデルも断られたら、管理者に伝えるように返す');
+  ok(r.error === 'ai_key' && /どのモデルも使えない/.test(r.message) && ['gemini-helium', 'gemini-3.1-flash-lite'].every((k) => JSON.parse(gas.cache.get('ai-last:' + k) || '{}').why === 'deny'), 'どのモデルも断られたら、管理者に伝えるように返す');
   gas.cache.put = put0;
   gas.ai.respond = defaultAi; clearBusy();
   // 2.32.0-t8：題・続きの候補・作り直す・質問を直す・会話の題を変える・会話を消す（管理者で。回数の上限なし）
