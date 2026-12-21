@@ -112,5 +112,6 @@
     if (me() && me().mustChange && !$('#sheet-root form[data-form="pin"]')) openPinChange(true, pendingOldPin);
     const wrap = $('.matrix-wrap'), th = wrap && $('thead th.today', wrap);
     if (th) wrap.scrollLeft = Math.max(0, th.offsetLeft - wrap.clientWidth + th.offsetWidth + 48);
+    aiSpotKeep(); // AIの「画面の案内」で光らせている所（描き直しても光らせたまま：2.32.0-t11）
   }
 

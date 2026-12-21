@@ -1624,6 +1624,63 @@ section('AIに聞く（2.32.0）：Gemini の無料枠。キーは画面に返�
     ok(r.ok && JSON.stringify(r.item.act) === '{}' && gas.sheet('AIとの会話').data.find((x) => x.indexOf(r.item.id) >= 0).filter((v) => String(v).indexOf('{"') === 0).length === 0, '提案がないときは、列は空');
     ok(gas.run('aiParse_', '{"answer":"途中').act && JSON.stringify(gas.run('aiParse_', 'ふつう').act) === '{}', '切れた JSON・ふつうの文でも、提案は空で読める');
   }
+  // 2.32.0-t11：免除の申し込み・要望・不具合・体重をまとめて（幹部）・画面の案内。どれも下書き（本人が開いた画面で確かめて保存・送る）
+  {
+    clearBusy();
+    const sysT = () => lastSent().body.systemInstruction.parts[0].text, sch = () => lastSent().body.generationConfig.responseSchema;
+    const asJ = (o) => () => ({ code: 200, json: { modelVersion: 'gemini-3.8-flash', candidates: [{ content: { parts: [{ text: JSON.stringify(o) }] } }] } });
+    gas.ai.respond = asJ({ answer: 'いつからいつまでですか？', choices: ['今週', '来週'] });
+    r = api({ op: 'aiAsk', token: ISHI, q: '試験で休みたい' });
+    ok(r.ok && /・免除の申し込み：/.test(sysT()) && /「病気・体調不良」「試験」/.test(sysT()) && /・要望・不具合：/.test(sysT()) && /・体重をまとめて入れる：/.test(sysT()) && /【画面の案内】/.test(sysT()) &&
+      /exreqs：免除の申し込みを認める［主将・副主将・管理者］/.test(sysT()) && /14日より前の分/.test(sysT()) &&
+      sch().properties.rec.properties.type.enum.join() === 'workout,max,exempt,feedback,body' && sch().properties.go.properties.to.enum.length === 22 && sch().propertyOrdering.join() === 'answer,choices,rec,chart,go,next,title',
+      'AIへの指示と答えの形に、免除の申し込み（理由・14日前まで）・要望・不具合・体重をまとめて・画面の案内（開ける画面22）');
+    ok(/自分の免除（60日前から先の分）：/.test(lastText()) && /免除の申し込み中：/.test(lastText()), 'AIには、自分の免除と申し込み中のものも送る（重なっていたら伝える）');
+    // 免除の申し込み
+    gas.ai.respond = asJ({ answer: '下書きです', rec: { type: 'exempt', from: '2026-11-25', to: '2026-11-20', reason: '捻挫', note: '右足首の捻挫、全治2週間' + 'x'.repeat(200) } });
+    let rc = api({ op: 'aiAsk', token: ISHI, q: '捻挫で11/20から25まで休む' }).item.act.rec;
+    ok(rc && rc.type === 'exempt' && rc.from === '2026-11-20' && rc.to === '2026-11-25' && rc.reason === 'けが' && rc.note.length === 100 && /^右足首の捻挫/.test(rc.note),
+      '免除の下書き：逆の日付は入れかえ、理由は申し込みの理由にそろえる（捻挫 → けが）。メモは100字まで');
+    gas.ai.respond = asJ({ answer: 'x', rec: { type: 'exempt', to: '2026-11-21', reason: 'よくわからない' } });
+    rc = api({ op: 'aiAsk', token: ISHI, q: 'x' }).item.act.rec;
+    ok(rc && rc.from === '2026-11-21' && rc.to === '2026-11-21' && rc.reason === 'その他', '日付が1つならその日だけ。そろえられない理由は「その他」');
+    gas.ai.respond = asJ({ answer: 'x', rec: { type: 'exempt', from: 'らいしゅう', reason: '試験' } });
+    ok(!api({ op: 'aiAsk', token: ISHI, q: 'x' }).item.act.rec, '日付のない免除の下書きは捨てる（AIは聞き返す）');
+    ok(['けが', '定期テスト', 'インフルエンザ', '教育実習', '帰省', '病気・体調不良'].map((x) => gas.run('aiReason_', x)).join() === 'けが,試験,病気・体調不良,就活・実習,家の用事,病気・体調不良', '理由の言いかえをそろえる');
+    // 要望・不具合
+    gas.ai.respond = asJ({ answer: 'x', rec: { type: 'feedback', kind: 'bug', text: '部員Aのページで\r\n\n\n\n名前が2行になる\u0007' } });
+    rc = api({ op: 'aiAsk', token: A, q: 'ページで名前が2行になる' }).item.act.rec;
+    ok(rc && rc.type === 'feedback' && rc.kind === 'bug' && !/部員A/.test(rc.text) && /のページで\n\n名前が2行になる$/.test(rc.text) && names.some((n) => rc.text.indexOf(n) === 0),
+      '要望・不具合の下書き：種類と文（「部員A」は名前にもどす・空行や見えない文字は整える）');
+    gas.ai.respond = asJ({ answer: 'x', rec: { type: 'feedback', kind: 'wish', text: '週の回数をグラフで見たい' } });
+    rc = api({ op: 'aiAsk', token: ISHI, q: 'x' }).item.act.rec;
+    ok(rc && rc.kind === 'other' && rc.text === '週の回数をグラフで見たい', '知らない種類は「その他」');
+    gas.ai.respond = asJ({ answer: 'x', rec: { type: 'feedback', kind: 'idea', text: '  ' } });
+    ok(!api({ op: 'aiAsk', token: ISHI, q: 'x' }).item.act.rec, '文のない要望・不具合の下書きは捨てる');
+    // 体重をまとめて（幹部）：「部員A」はだれの欄かも付ける。写真などの名前は名簿とはっきり合うときだけ
+    const bodyRec = { type: 'body', date: '2026-11-18', people: [{ n: '部員A', w: 72.46 }, { n: '部員Bさん', w: 80 }, { n: '石川 大地', w: 70 }, { n: 'だれか', w: 60 }, { n: '森 健太', w: 300 }, { n: '', w: 70 }, { n: '石川', w: 19 }] };
+    gas.ai.respond = asJ({ answer: '5人分の体重の下書きです', rec: bodyRec });
+    r = api({ op: 'aiAsk', token: A, q: '今日の体重：…' });
+    const pp = r.item.act.rec && r.item.act.rec.people, mem = api({ op: 'state', token: A }).members, nm = (i) => (mem.find((m) => m.id === i) || {}).name;
+    ok(r.ok && pp && pp.length === 4 && pp[0].w === 72.5 && !!pp[0].id && pp[0].n === nm(pp[0].id) && !!pp[1].id && pp[1].n === nm(pp[1].id) && pp[1].id !== pp[0].id &&
+      pp[2].id === id['石川 大地'] && pp[3].id === '' && pp[3].n === 'だれか' && r.item.act.rec.date === '2026-11-18',
+      '体重の下書き：「部員A」「部員Bさん」は名簿の人（名前とだれの欄か）にもどす。名簿と同じ名前も決める。決められない名前は空。おかしい体重・名前のない行は捨てる');
+    gas.ai.respond = asJ({ answer: 'x', rec: bodyRec });
+    ok(!api({ op: 'aiAsk', token: ISHI, q: 'x' }).item.act.rec, '幹部でない人には、体重をまとめて入れる下書きは出さない');
+    const fm = (n) => gas.run('withReq', (f) => f.aiFindMember_(n));
+    ok(fm('石川 大地くん') === id['石川 大地'] && fm('石川大地') === id['石川 大地'] && fm('マネ 花子') === '' && fm('') === '',
+      '名前から選手を決める（くん・空白のちがいはそろえる。選手でない人・空は決めない）');
+    // 画面の案内
+    gas.ai.respond = asJ({ answer: '自分のページの「免除を申し込む」からです。', go: { to: 'exreq' } });
+    ok(api({ op: 'aiAsk', token: ISHI, q: '免除はどこから？' }).item.act.go.to === 'exreq', '画面の案内：開く画面の記号を返す');
+    gas.ai.respond = asJ({ answer: 'x', go: { to: 'nowhere' } });
+    ok(!('go' in api({ op: 'aiAsk', token: ISHI, q: 'x' }).item.act), '知らない画面は捨てる');
+    const fs = require('fs'), srv = fs.readFileSync(__dirname + '/../gas/Code.gs', 'utf8'), cli = fs.readFileSync(__dirname + '/../src/app/22-ai.js', 'utf8');
+    const sids = [...srv.slice(srv.indexOf('const AI_PLACES = ['), srv.indexOf('const AI_PLACE_IDS')).matchAll(/\['(\w+)', '/g)].map((m) => m[1]);
+    const cids = [...cli.slice(cli.indexOf('const AI_GO = {'), cli.indexOf('function aiGoHtml')).matchAll(/^ {4}(\w+): \{ t: '/gm)].map((m) => m[1]);
+    ok(sids.length === 22 && sids.join() === cids.join(), '開ける画面の記号は、サーバー（AI_PLACES）と画面（AI_GO）で同じ（' + sids.length + '・' + cids.length + '）');
+    gas.ai.respond = defaultAi;
+  }
   // 2.32.0-t9：添付（写真・動画・音声・PDF・テキスト。サーバーが Google の Files API に置く。48時間）
   {
     const b64 = (n, c) => Buffer.alloc(n, c || 7).toString('base64');

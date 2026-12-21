@@ -10,7 +10,7 @@
  * 最初にやること：スプレッドシートのメニュー「筋トレ管理」→「管理者を登録」
  * 詳しくは 04_ドキュメント/筋トレ管理アプリ_使い方と引き継ぎ.md
  */
-const APP_VERSION = '2.32.0-t10';
+const APP_VERSION = '2.32.0-t11';
 const SCHEMA_VERSION = '20'; // 13：トレーニング内容（やったメニュー）のシート。14：マックス測定のシート。15：動画の「審議の理由」の列（2.31.6）。16：部員設定の「動画の特例」の列（2.32.0）。17：AIとの会話のシート（2.32.0）。18：AIとの会話の「題」「続きの候補」「答え方」「消した日時」の列（2.32.0-t8）。19：AIとの会話の「考える深さ」「添付」の列（2.32.0-t9）。20：AIとの会話の「AIの提案」の列（2.32.0-t10）
 const TZ = 'Asia/Tokyo';
 const SESSION_DAYS = 90;
@@ -4410,7 +4410,26 @@ const AI_FILE_NAME = { image: '写真', video: '動画', audio: '音声', pdf: '
 const AI_FILE_MAX = 3, AI_FILE_CHUNK = 4 * 1048576, AI_FILE_LIVE_MS = 47 * 3600000, AI_FILE_WAIT_MS = 120000, AI_HIST_FILES = 6, AI_FILE_PER6H = 30;
 const AI_UP_URL = 'https://generativelanguage.googleapis.com/upload/v1beta/files';
 // 温度（temperature）は決めない（1.0 のまま）：Google は Gemini 3 では 1.0 のままを強くすすめている（下げると、同じことのくり返し・遅れ・答えの質が下がることがある）
-const AI_SYSTEM = [
+// 2.32.0-t11：AIが開ける画面（go.to）。記号・何の画面か・使える人（空はみんな）。画面の AI_GO（22-ai.js）と同じ記号（テストで確かめる）
+const AI_PLACES = [
+  ['self', '自分のページ（今週の回数・カレンダー・免除）', ''], ['wk', '自分のやった種目（やったメニューの一覧）', '選手'], ['best', '自分の自己ベスト・称号・届いた応援', ''],
+  ['maxbody', '自分のマックス・体重', ''], ['exreq', '免除を申し込む（幹部は免除を追加）', '選手'], ['shoot', '今日の1本（2秒の動画）を撮る', '選手'],
+  ['clips', 'みんなの動画・審議', ''], ['today', '今日のメニュー（ホーム）', ''], ['menus', 'メニューの一覧', ''], ['rank', 'ランキング・分析', ''],
+  ['cal', 'カレンダー', ''], ['exlist', '種目一覧（フォームの動画・やり方）', ''], ['members', '部員の一覧・体重（最新）', ''], ['push', '通知の設定', ''],
+  ['feedback', '要望・不具合を送る', ''], ['help', '使い方ガイド', ''], ['menunew', 'メニューを作る', '主将・副主将・管理者'],
+  ['exreqs', '免除の申し込みを認める', '主将・副主将・管理者'], ['bodybulk', '体重をまとめて入れる', '管理者・マネージャー・主将・副主将'],
+  ['queue', '動画の確認（確認待ち・審議）', '管理者・マネージャー・主将・副主将'], ['record', '記録をつける（手で「実施した」）', '管理者'], ['logs', '操作履歴', '管理者']
+];
+const AI_PLACE_IDS = {};
+AI_PLACES.forEach(function (x) { AI_PLACE_IDS[x[0]] = 1; });
+/** AIへの指示。免除の申し込みの決まり（EXREQ_〜：このファイルのあとのほうで決める）を使うので、読み込むときではなく、はじめて使うときに作る */
+let AI_SYSTEM_ = '';
+function aiSystem_() {
+  if (!AI_SYSTEM_) AI_SYSTEM_ = aiSystemLines_().join('\n');
+  return AI_SYSTEM_;
+}
+function aiSystemLines_() {
+  return [
   'あなたは鹿児島大学ラグビー部（KURFC）の筋トレ管理アプリの中のアシスタントです。部員・マネージャー・主将などからの質問に、日本語で、わかりやすく答えます。',
   '筋トレのやり方・メニュー作り・食事や睡眠や休み方・ラグビーのための体づくり・アプリの使い方など、何でも答えます。「アプリのデータ」に答えがないことは、ふつうの知識で答えます（「データにありません」だけで終わらせない）。',
   '「アプリのデータ」は、質問に関係するときに使います。記録の数字・日付・名前は、データにあるものだけを使い、作ってはいけません。データからわからないことを聞かれたら、そう伝えたうえで、わかる範囲で答えます。',
@@ -4426,32 +4445,49 @@ const AI_SYSTEM = [
   '【聞き返す】質問があいまいなとき、または答えるのに大事なことがわからないとき（例：メニューを作るのに、週の回数・部位・時間・器具がわからない。記録するのに、重さ・回数・日付・どの種目かがわからない）は、' +
     '答える前に短く聞き返します。そのとき answer は聞き返す文だけ（1〜2文）、choices に答えの候補を2〜5個（それぞれ15字以内）。わかることは聞き返さずに答えます（聞き返しすぎない）。',
   '【記録の下書き】やった種目・重さ・回数・セット（やったメニュー）や、ベンチプレス・スクワット・デッドリフトのマックスを、文・写真・音声で伝えられたら、rec に記録の下書きを入れます。' +
-    'あなたはアプリに保存できません。本人が「入れる」を押して、開いた画面で確かめて保存します（「保存しました」とは書かない）。下書きは聞いている本人の記録だけ（ほかの人の分は作らない）。answer は短く（中身の表は画面がカードで出すので、answer には書かない）。',
+    'あなたはアプリに保存できません。本人が「入れる」を押して、開いた画面で確かめて保存・送信します（「保存しました」「送りました」とは書かない）。下書きは聞いている本人の分だけ（ほかの人の分は作らない。幹部の「体重をまとめて入れる」だけは別）。answer は短く（中身の表は画面がカードで出すので、answer には書かない）。',
   '・やったメニュー：rec.type は workout。items は1セット1行（n＝種目名・w＝重さkg・r＝回数・s＝1）。「3セット」なら3行。自重は w を空に。種目名は「よく使う種目名」や部のメニューにある名前に合わせ、なければ言われたまま。' +
     'rec.date はやった日（今日・昨日・12/18 などを YYYY-MM-DD に。言われなければ今日）。未来の日・60日より前の日は入れられないので、そう伝えます。',
   '・その日にもう「やったメニュー」が入っているときは、足すか置きかえるかを言われていなければ rec を入れずに聞き返します（「この日はもう〇〇が入っています。足しますか？置きかえますか？」choices：足す・置きかえる・やめる）。' +
     '決まったら rec.mode を add（足す）か replace（置きかえる）に。その日にまだないときは rec.mode は空。',
   '・重さや回数がわからない・どの種目かわからない（例：「ベンチ」がベンチプレスかインクラインか）・写真の字が読めないときは、rec を入れずに聞き返します。選手でない人は、やったメニューを入れられません。',
   '・マックス：rec.type は max。bp（ベンチプレス）・sq（スクワット）・dl（デッドリフト）を kg で、言われた種目だけ。その日のマックスがもうあって数が違うときは、直してよいか聞き返します。3種目のほかはマックスに入れられません（やったメニューなら入れられる）。',
+  // 2.32.0-t11：免除の申し込み・要望・不具合・体重をまとめて（幹部）・画面の案内（ユーザーの決定 12/21）
+  '・免除の申し込み：けが・病気・試験などで筋トレできない期間を伝えられたら、rec.type は exempt。from・to（YYYY-MM-DD。1日だけなら同じ日）・reason（' + EXREQ_REASONS.map(function (x) { return '「' + x + '」'; }).join('') + 'のどれか）・' +
+    'note（短いメモ。100字まで。例：右足首の捻挫、全治2週間）。選手だけが申し込めます（主将・副主将か管理者が認めると免除になる）。立場が管理者・マネージャーの人は、申し込まずに自分の免除をそのまま登録する画面が開きます。' +
+    EXREQ_BACK_DAYS + '日より前の分・半年より先の分は申し込めません（' + EXREQ_BACK_DAYS + '日より前の分はマネージャーに伝える）。一度に' + EXREQ_MAX_DAYS + '日まで。いつからいつまでかわからないときは聞き返します。' +
+    '「自分の免除」「申し込み中」と重なる期間は、そう伝えます。けがのことは一般的な注意にとどめます。',
+  '・要望・不具合：アプリへの「こうしてほしい」や、おかしいところを管理者に伝えたいと言われたら（または、送るとよさそうなら、送るかを聞いてから）、rec.type は feedback。' +
+    'kind（idea＝要望・アイデア、bug＝不具合・おかしいところ、other＝その他）・text（管理者に送る文。1000字まで。本人の言葉をもとに、要望なら何をしたいか、不具合ならどの画面で・何をしたら・どうなったかがわかるように整える）。' +
+    '不具合で、どの画面か・何をしたらそうなったかがわからないときは聞き返します。',
+  '・体重をまとめて入れる：立場が管理者・マネージャー・主将・副主将の人が、何人かの体重を伝えたら（文・写真の表など）、rec.type は body。date（測った日。言われなければ今日。未来の日はだめ）・' +
+    'people（n＝名前。データの「部員A」などはそのまま、写真や文の名前は書かれたとおり。w＝体重kg。20〜250）。読めない数・名前は people に入れずに answer で伝えます。ほかの立場の人には作りません（体重は幹部が入れる）。',
+  '【画面の案内】アプリの機能や画面の場所を聞かれたら（または、その画面を開くと早いときは）、go.to に下の「開ける画面」の記号を1つ入れます（押すとその画面が開いて、その場所が光る）。answer には、そこで何をするかを短く書きます。' +
+    '使える人が決まっている画面は、その立場の人にだけ。開ける画面（記号：何の画面か［使える人］）：' + AI_PLACES.map(function (x) { return x[0] + '：' + x[1] + (x[2] ? '［' + x[2] + '］' : ''); }).join('／'),
   '【グラフ】推移を見たいと言われたら（または、見せるとわかりやすいときは）、chart にグラフの種類だけを入れます（数は入れない。アプリが本人の記録から描く）。kind：max（マックスの推移。ex に bench・squat・dead のどれか、空なら3種目）・' +
     'count（週ごとの実施回数）・body（体重）・lift（やったメニューの種目の重さの推移。ex に種目名）・volume（やったメニューの総負荷量）。グラフは聞いた本人の記録だけです。answer には、データからわかることを短く書きます（数はデータにあるものだけ）。',
-  '返す形：answer に答え（Markdown）。choices は聞き返したときだけ（それ以外は空）。rec・chart は上のときだけ。next に、このあと質問した人が聞きたくなりそうな短い質問を2〜3個（質問した人の言葉で・20字以内・この会話とデータに合うもの。聞き返したときは空）。' +
+  '返す形：answer に答え（Markdown）。choices は聞き返したときだけ（それ以外は空）。rec・chart・go は上のときだけ。next に、このあと質問した人が聞きたくなりそうな短い質問を2〜3個（質問した人の言葉で・20字以内・この会話とデータに合うもの。聞き返したときは空）。' +
     'title に、この会話の短い題（15字以内。【会話の題がいる】と書かれたときだけ。それ以外は空）。'
-].join('\n');
+  ];
+}
 // 答えの形（Gemini の structured output）。answer を先に書かせる（長さの上限で切れても答えは残る）
 // 2.32.0-t10：choices（聞き返したときの答えの候補）・rec（記録の下書き）・chart（グラフの種類）。数は null にできる（自重の種目など）
 const AI_NUM = { type: 'NUMBER', nullable: true };
 const AI_SCHEMA = { type: 'OBJECT', properties: {
   answer: { type: 'STRING' },
   choices: { type: 'ARRAY', items: { type: 'STRING' }, description: '聞き返したときの答えの候補（2〜5個）。聞き返さないときは空' },
-  rec: { type: 'OBJECT', description: '記録の下書き（やったメニュー・マックスを伝えられたときだけ）', properties: {
-    type: { type: 'STRING', enum: ['workout', 'max'] }, date: { type: 'STRING', description: 'YYYY-MM-DD' }, mode: { type: 'STRING', description: 'add・replace・空' },
+  rec: { type: 'OBJECT', description: '下書き（やったメニュー・マックス・免除の申し込み・要望や不具合・体重をまとめて：そのときだけ）', properties: {
+    type: { type: 'STRING', enum: ['workout', 'max', 'exempt', 'feedback', 'body'] }, date: { type: 'STRING', description: 'YYYY-MM-DD' }, mode: { type: 'STRING', description: 'add・replace・空' },
     items: { type: 'ARRAY', items: { type: 'OBJECT', properties: { n: { type: 'STRING' }, w: AI_NUM, r: AI_NUM, s: AI_NUM }, required: ['n'] } },
-    bp: AI_NUM, sq: AI_NUM, dl: AI_NUM, note: { type: 'STRING' } }, required: ['type'] },
+    bp: AI_NUM, sq: AI_NUM, dl: AI_NUM, note: { type: 'STRING' },
+    from: { type: 'STRING', description: '免除の開始日 YYYY-MM-DD' }, to: { type: 'STRING', description: '免除の終了日 YYYY-MM-DD' }, reason: { type: 'STRING', description: '免除の理由' },
+    kind: { type: 'STRING', description: '要望・不具合の種類：idea・bug・other' }, text: { type: 'STRING', description: '要望・不具合の内容' },
+    people: { type: 'ARRAY', description: '体重をまとめて入れる人', items: { type: 'OBJECT', properties: { n: { type: 'STRING' }, w: AI_NUM }, required: ['n'] } } }, required: ['type'] },
   chart: { type: 'OBJECT', description: 'グラフの種類（推移を見せるときだけ）', properties: {
     kind: { type: 'STRING', enum: ['max', 'count', 'body', 'lift', 'volume'] }, ex: { type: 'STRING' }, title: { type: 'STRING' } }, required: ['kind'] },
+  go: { type: 'OBJECT', description: '開く画面（画面の場所を案内するときだけ）', properties: { to: { type: 'STRING', enum: AI_PLACES.map(function (x) { return x[0]; }) } }, required: ['to'] },
   next: { type: 'ARRAY', items: { type: 'STRING' } }, title: { type: 'STRING' } },
-  required: ['answer'], propertyOrdering: ['answer', 'choices', 'rec', 'chart', 'next', 'title'] };
+  required: ['answer'], propertyOrdering: ['answer', 'choices', 'rec', 'chart', 'go', 'next', 'title'] };
 // 作り直すときの答え方（2.32.0-t8）
 const AI_STYLE = { short: '短く。要点だけ、200字くらいで', long: 'くわしく。理由・具体例・注意点まで', easy: 'やさしく。はじめての人にもわかる言葉で（むずかしい言葉は言いかえる）' };
 /**
@@ -4493,10 +4529,36 @@ function aiAct_(o) {
   } else if (r && r.type === 'max') {
     const m = { type: 'max', date: date, bp: num(r.bp, 1000, true), sq: num(r.sq, 1000, true), dl: num(r.dl, 1000, true), note: line(r.note, 100) };
     if (m.bp !== null || m.sq !== null || m.dl !== null) out.rec = m;
+  } else if (r && r.type === 'exempt') {
+    // 2.32.0-t11：免除の申し込み。日付が1つなら、その日だけ。逆なら入れかえる。理由は申し込みの理由のどれか（言いかえはそろえる・わからなければ「その他」）
+    let f = /^\d{4}-\d\d-\d\d$/.test(String(r.from || '')) ? String(r.from) : '', t = /^\d{4}-\d\d-\d\d$/.test(String(r.to || '')) ? String(r.to) : '';
+    if (!f) f = t; if (!t) t = f;
+    if (f && t < f) { const x = f; f = t; t = x; }
+    if (f) out.rec = { type: 'exempt', from: f, to: t, reason: aiReason_(r.reason), note: line(r.note, 100) };
+  } else if (r && r.type === 'feedback') {
+    const text = String(r.text == null ? '' : r.text).replace(/\r/g, '').replace(/[\x00-\x09\x0b-\x1f]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, 1000);
+    if (text) out.rec = { type: 'feedback', kind: ['idea', 'bug', 'other'].indexOf(r.kind) >= 0 ? String(r.kind) : 'other', text: text };
+  } else if (r && r.type === 'body') {
+    const people = (Array.isArray(r.people) ? r.people : []).slice(0, 200).map(function (x) {
+      x = x || {};
+      const w = num(x.w, 250, true);
+      return { n: line(x.n, 40), w: w !== null && w >= 20 ? Math.round(w * 10) / 10 : null };
+    }).filter(function (x) { return x.n && x.w !== null; });
+    if (people.length) out.rec = { type: 'body', date: date, people: people };
   }
   const c = o.chart && typeof o.chart === 'object' ? o.chart : null;
   if (c && AI_CHART_KINDS[c.kind]) out.chart = { kind: String(c.kind), ex: line(c.ex, 40), title: line(c.title, 40) };
+  const g = o.go && typeof o.go === 'object' ? o.go : null;
+  if (g && AI_PLACE_IDS[g.to]) out.go = { to: String(g.to) };
   return out;
+}
+/** 免除の理由を、申し込みの理由（EXREQ_REASONS）のどれかにそろえる */
+const AI_REASON_ALIAS = [[/怪我|ケガ|捻挫|骨折|故障|けが/, 'けが'], [/病|体調|風邪|かぜ|熱|インフル|コロナ/, '病気・体調不良'], [/試験|テスト|定期/, '試験'], [/就活|就職|実習|インターン|教育実習/, '就活・実習'], [/家|帰省|冠婚葬祭|法事/, '家の用事']];
+function aiReason_(v) {
+  const t = String(v || '').trim();
+  if (EXREQ_REASONS.indexOf(t) >= 0) return t;
+  for (let i = 0; i < AI_REASON_ALIAS.length; i++) if (AI_REASON_ALIAS[i][0].test(t)) return AI_REASON_ALIAS[i][1];
+  return 'その他';
 }
 // files：ファイルを付けられるか（2.32.0-t9。はじめはオン。管理者がオフにできる）
 function aiConf_() {
@@ -4538,10 +4600,10 @@ const AI_HONOR = /^(さん|くん|君|ちゃん|先輩|せんぱい|選手|様|�
 function aiWordCh_(c) { return !!c && /[\u3400-\u9FFF\uF900-\uFAFF々〆ヵヶ\u30A0-\u30FF\u31F0-\u31FF\uFF66-\uFF9FA-Za-z0-9]/.test(c); }
 function aiMasker_(people) {
   const label = function (i) { let s = ''; i++; while (i > 0) { const k = (i - 1) % 26; s = String.fromCharCode(65 + k) + s; i = Math.floor((i - 1) / 26); } return '部員' + s; };
-  const map = {}, back = {}, full = [], part = {};
+  const map = {}, back = {}, ids = {}, full = [], part = {};
   people.forEach(function (m, i) {
     const l = label(i), nm = String(m.name || '').trim();
-    map[m.id] = l; back[l] = nm;
+    map[m.id] = l; back[l] = nm; ids[l] = m.id;
     if (!nm) return;
     full.push([nm, l]);
     const tight = nm.replace(/\s+/g, '');
@@ -4567,6 +4629,7 @@ function aiMasker_(people) {
   };
   return {
     of: function (id) { return map[id] || ''; },
+    idOf: function (l) { return ids[l] || ''; },
     mask: function (t) { let s = String(t || ''); full.forEach(function (w) { s = s.split(w[0]).join(w[1]); }); return maskParts(s); },
     unmask: function (t) { return String(t || '').replace(/部員([A-Z]{1,2})(?![A-Za-z])/g, function (all, k) { return back['部員' + k] ? back['部員' + k] : all; }); }
   };
@@ -4623,6 +4686,11 @@ function aiDataMe_(m, today, info) {
   const used = {};
   wkRows.forEach(function (r) { wkWire_(r).items.forEach(function (it) { if (it.n) used[it.n] = (used[it.n] || 0) + 1; }); });
   const usedNames = Object.keys(used).sort(function (a, b) { return used[b] - used[a]; }).slice(0, 40);
+  // 2.32.0-t11：免除（自分の分と部全体のオフ）と、申し込み中のもの（免除の申し込みの下書きで、重なりを伝えるため）
+  const since = addDays_(today, -60);
+  const exs = table_('exempts').rows.filter(function (e) { return !e.deletedAt && (e.memberId === m.id || e.memberId === 'ALL') && e.to >= since; })
+    .sort(function (a, b) { return a.from < b.from ? -1 : 1; }).slice(-12).map(function (e) { return e.from + '〜' + e.to + '（' + (e.memberId === 'ALL' ? '部全体のオフ・' : '') + (e.reason || '免除') + '）'; });
+  const reqs = setlogOn_() ? table_('exemptReqs').rows.filter(function (r) { return r.memberId === m.id && r.status === 'pending'; }).map(function (r) { return r.from + '〜' + r.to + '（' + r.reason + '）'; }) : [];
   if (info) { info.total = x.total; info.weeks = x.weeks.length; info.max = x.maxHist.length; info.bw = x.bwHist.length; info.titles = x.titles.length; info.wk = wk.length; }
   return [
     '今日：' + today + '（週の目標は週' + goal + '回以上' + (m.player ? '' : '。この人は動画の特例で、週の目標はありません') + '）',
@@ -4633,7 +4701,9 @@ function aiDataMe_(m, today, info) {
     '体重：' + (x.bwHist.join('／') || 'なし'),
     '取った称号（新しい順）：' + (x.titles.join('、') || 'なし'),
     'やったメニュー（新しい順・20日分）：' + (wk.join('／') || 'なし'),
-    'よく使う種目名：' + (usedNames.join('、') || 'なし')
+    'よく使う種目名：' + (usedNames.join('、') || 'なし'),
+    '自分の免除（60日前から先の分）：' + (exs.join('／') || 'なし'),
+    '免除の申し込み中：' + (reqs.join('／') || 'なし')
   ].join('\n');
 }
 function aiDataTeam_(today, masker, people) {
@@ -4736,7 +4806,7 @@ function aiCall_(key, contents, prog, opt) {
     try {
       res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
         method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key }, muteHttpExceptions: true,
-        payload: JSON.stringify({ systemInstruction: { parts: [{ text: AI_SYSTEM }] }, contents: contents,
+        payload: JSON.stringify({ systemInstruction: { parts: [{ text: aiSystem_() }] }, contents: contents,
           // 考える分も上限に入る（Google の説明）。答え・続きの候補・題を1回で（2.32.0-t8）。考える深さはふだん中・熟考は高（2.32.0-t9）
           generationConfig: { maxOutputTokens: AI_THINK[level], responseMimeType: 'application/json', responseSchema: AI_SCHEMA, thinkingConfig: { thinkingLevel: level } } })
       });
@@ -5000,8 +5070,23 @@ function aiActOut_(act, masker) {
   const o = JSON.parse(JSON.stringify(act));
   if (o.choices) o.choices = o.choices.map(function (x) { return masker.unmask(x); });
   if (o.chart) o.chart.title = masker.unmask(o.chart.title);
-  if (o.rec) o.rec.note = masker.unmask(o.rec.note || '');
+  if (o.rec && o.rec.note != null) o.rec.note = masker.unmask(o.rec.note);
+  if (o.rec && o.rec.type === 'feedback') o.rec.text = masker.unmask(o.rec.text);
+  // 体重をまとめて（2.32.0-t11）：「部員A」は名簿の人にもどし、だれの欄かも付ける。写真などの名前は、名簿の名前とはっきり合うときだけ付ける（決められなければ画面で「見つからない」）
+  if (o.rec && o.rec.type === 'body') o.rec.people = o.rec.people.map(function (x) {
+    const lb = /^(部員[A-Z]{1,2})(さん|くん|君)?$/.exec(x.n), id = lb ? masker.idOf(lb[1]) : aiFindMember_(x.n);
+    return { n: lb && id ? masker.unmask(lb[1]) : masker.unmask(x.n), w: x.w, id: id || '' };
+  });
   return JSON.stringify(o).slice(0, 20000);
+}
+/** 名前（写真や文に書かれたもの）から、在籍の選手を1人に決める：同じ名前 → 空白を除いて同じ → 名字か名前だけで1人。決められなければ空 */
+function aiFindMember_(name) {
+  const t = String(name || '').replace(/(さん|くん|君)$/, '').trim(), tight = t.replace(/\s+/g, '');
+  if (!tight) return '';
+  const list = members_().filter(function (m) { return m.active && !m.gone && m.player; });
+  const one = function (f) { const hit = list.filter(f); return hit.length === 1 ? hit[0].id : ''; };
+  return one(function (m) { return String(m.name || '').trim() === t; }) || one(function (m) { return String(m.name || '').replace(/\s+/g, '') === tight; }) ||
+    one(function (m) { return String(m.name || '').trim().split(/\s+/).indexOf(tight) >= 0; });
 }
 /** opAiAsk_ の本体（送るものを作る → Gemini に聞く → 残す）。段階を prog に書く */
 function aiAskRun_(ctx, me, m, staff, q, th, prev, today, lim, used, prog, redo) {
@@ -5044,11 +5129,12 @@ function aiAskRun_(ctx, me, m, staff, q, th, prev, today, lim, used, prog, redo)
   contents.push({ role: 'user', parts: cur });
   prog.step({ k: 'mask', n: maskPeople.length });
   aiFilesReady_(key, files, prog); // 動画などは Google が読めるようになるまで待つ
-  const chars = AI_SYSTEM.length + contents.reduce(function (n, x) { return n + x.parts.reduce(function (k, p) { return k + (p.text ? p.text.length : 0); }, 0); }, 0);
+  const chars = aiSystem_().length + contents.reduce(function (n, x) { return n + x.parts.reduce(function (k, p) { return k + (p.text ? p.text.length : 0); }, 0); }, 0);
   prog.step({ k: 'send', n: chars, keys: keys, deep: redo.deep ? 1 : 0, files: files.length + (AI_HIST_FILES - room) });
   const t0 = Date.now();
   const out = aiCall_(key, contents, prog, { deep: !!redo.deep, t0: tAsk });
   const pa = aiParse_(out.text);
+  if (pa.act.rec && pa.act.rec.type === 'body' && !staff) delete pa.act.rec; // 体重をまとめて入れるのは幹部だけ（2.32.0-t11）
   prog.step({ k: 'answer', n: pa.answer.length, m: out.model });
   const keepTitle = needTitle && redo.drop.length ? redo.drop[0].title || '' : ''; // 最初の質問を直したとき：AIが題を付けなければ前の題のまま
   const row = { id: newId_('a'), memberId: me.id, threadId: th, at: now_(), day: today, kind: keys.join('+'), ref: names.join('・').slice(0, 200), q: q,

@@ -2318,6 +2318,104 @@ async function guideOverflow(pg) {
       ok(await x.locator('.ai-rec').count() === 2 && await x.locator('.ai-chart').count() === 2, '履歴から開いても、下書きとグラフが出る（グラフはいまの記録で描く）');
       await c.close();
     }
+    // 2.32.0-t11：免除の申し込み・要望・不具合・画面の案内（選手）。管理者は免除をそのまま登録・体重をまとめて入れる
+    {
+      const reply = (o) => fetch(BASE + '__ai-reply', { method: 'POST', body: JSON.stringify(o) });
+      const today = (await ex({ op: 'state', token: mori })).today, moriId = idOf('森 健太'), admId = idOf('管理 太郎'), ishiId = idOf('石川 大地');
+      const dA = (n) => { const t = new Date(today + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+      const openChat = async () => {
+        await x.goto(BASE + '#home'); await x.waitForSelector('.top-ai', { timeout: 10000 });
+        await x.click('.top-ai'); await x.waitForSelector('form[data-form="ai"]');
+        if (await x.locator('[data-act="ai-new"]').count()) await x.click('[data-act="ai-new"]');
+      };
+      const askR = async (q, o) => {
+        await reply(o);
+        const n = await x.locator('.ai-msg.ai .ai-model').count();
+        await x.fill('form[data-form="ai"] textarea', q); await x.click('.ai-send');
+        await x.waitForFunction((k) => document.querySelectorAll('.ai-msg.ai .ai-model').length > k && !document.querySelector('.ai-msg.wait'), n, { timeout: 15000 }).catch(() => {});
+      };
+      const back = async () => { await x.click('.top-ai'); await x.waitForSelector('.ai-log', { timeout: 8000 }).catch(() => {}); };
+      ({ c, x } = await ctx(mori));
+      await openChat();
+      // 免除の申し込み → いつもの「免除を申し込む」が中身入りで開く → 申し込む
+      await askR('来月の試験で3日休む', { answer: '免除の申し込みの下書きです。', rec: { type: 'exempt', from: dA(40), to: dA(42), reason: '試験', note: '後期の定期試験' } });
+      let rc = x.locator('.ai-rec').last(), rct = (await rc.innerText().catch(() => '')).replace(/\s+/g, ' ');
+      ok(/免除の申し込みの下書き/.test(rct) && /（3日）/.test(rct) && /理由 試験/.test(rct) && /後期の定期試験/.test(rct) && /まだ申し込んでいません/.test(rct) && /免除の申し込みに入れる/.test(rct),
+        '免除の申し込みの下書き：期間（日数）・理由・メモと「免除の申し込みに入れる」（まだ申し込んでいない）');
+      await rc.locator('.ai-rec-go').click();
+      await x.waitForSelector('form[data-form="exreq"]', { timeout: 8000 }).catch(() => {});
+      const fv = (n) => x.inputValue('form[data-form="exreq"] [name="' + n + '"]').catch(() => '');
+      ok(await fv('from') === dA(40) && await fv('to') === dA(42) && await fv('reason') === '試験' && await fv('note') === '後期の定期試験' &&
+        /まだ申し込んでいません/.test(await x.locator('.ai-draft').innerText().catch(() => '')) && await x.locator('.sheet-b > .ai-backto').count() === 1,
+        '「免除の申し込みに入れる」：いつもの「免除を申し込む」が中身入りで開く（AIの下書きと出る・AIの会話にもどれる）');
+      await shot(x, '71-ai-exreq');
+      await x.click('form[data-form="exreq"] button[type="submit"]');
+      await x.waitForFunction(() => !document.querySelector('form[data-form="exreq"]'), null, { timeout: 10000 }).catch(() => {});
+      const rq = ((await ex({ op: 'state', token: mori })).exReqs || []).find((q) => q.m === moriId && q.from === dA(40));
+      ok(!!rq && rq.to === dA(42) && rq.reason === '試験' && rq.note === '後期の定期試験' && rq.st === 'pending', '「申し込む」を押すと申し込まれる（申し込むのは本人が押したときだけ）');
+      // 要望・不具合 → いつもの「要望・不具合を送る」 → 送る
+      await back();
+      await askR('部員のページで名前が2行になる', { answer: '下書きを作りました。', rec: { type: 'feedback', kind: 'bug', text: '部員のページで\n名前が2行になる（iPhone）' } });
+      rc = x.locator('.ai-rec').last(); rct = await rc.innerText().catch(() => '');
+      ok(/要望・不具合の下書き/.test(rct) && /不具合・おかしいところ/.test(rct) && /名前が2行になる（iPhone）/.test(rct) && await rc.locator('.ai-rec-text br').count() === 1 && /まだ送っていません/.test(rct),
+        '要望・不具合の下書き：種類と文（改行も）。まだ送っていない');
+      await rc.locator('.ai-rec-go').click();
+      await x.waitForSelector('form[data-form="feedback"]', { timeout: 8000 }).catch(() => {});
+      ok(await x.locator('form[data-form="feedback"] input[name="kind"][value="bug"]').isChecked().catch(() => false) &&
+        await x.inputValue('form[data-form="feedback"] textarea[name="text"]').catch(() => '') === '部員のページで\n名前が2行になる（iPhone）' && /まだ送っていません/.test(await x.locator('.ai-draft').innerText().catch(() => '')),
+        '「送る画面に入れる」：いつもの「要望・不具合を送る」が中身入りで開く');
+      await x.click('form[data-form="feedback"] button[type="submit"]');
+      await x.waitForFunction(() => !document.querySelector('form[data-form="feedback"]'), null, { timeout: 10000 }).catch(() => {});
+      const fb = ((await ex({ op: 'feedbackList', token: adm })).feedback || []).find((f) => /名前が2行になる（iPhone）/.test(f.text));
+      ok(!!fb && fb.kind === 'bug' && fb.from === '森 健太', '「送る」を押すと管理者に届く（本人の名前で）');
+      // 画面の案内：開いて場所を光らせる。会話は上の「AI」でもどれる。使えない画面のボタンは出さない
+      await back();
+      await askR('免除はどこから申し込むの？', { answer: '自分のページの「免除」からです。', go: { to: 'exreq' } });
+      ok(/免除を開く/.test(await x.locator('.ai-go-b').last().innerText().catch(() => '')), '画面の案内：答えの下に「免除を開く」');
+      await x.locator('.ai-go-b').last().click();
+      await x.waitForFunction(() => location.hash.indexOf('#member/') === 0 && !!document.querySelector('.ai-spot'), null, { timeout: 8000 }).catch(() => {});
+      ok(await x.evaluate((id) => location.hash === '#member/' + id, moriId) && await x.locator('.ai-spot [data-act="exreq-new"]').count() === 1 && await x.locator('#sheet-root .ai-wrap').count() === 0,
+        '押すと、その画面（自分のページ）が開いて、場所（免除を申し込む）が光る。会話は閉じる');
+      await shot(x, '72-ai-go');
+      await back();
+      ok(await x.locator('.ai-msg.me').count() === 3, '上の「AI」で、さっきの会話にもどれる');
+      await askR('どこから通知を受け取れる？', { answer: '設定の「通知」です。', go: { to: 'push' } });
+      await x.locator('.ai-go-b').last().click();
+      await x.waitForFunction(() => location.hash === '#settings' && !!document.querySelector('#push.ai-spot'), null, { timeout: 8000 }).catch(() => {});
+      ok(await x.locator('#push.ai-spot').count() === 1, '設定の中の場所（通知）も光らせる');
+      await back();
+      await askR('体重をまとめて入れたい', { answer: 'こちらです。', go: { to: 'bodybulk' } });
+      ok(await x.locator('.ai-msg.ai').last().locator('.ai-go').count() === 0, '幹部だけの画面のボタンは、幹部でない人には出さない');
+      await c.close();
+      // 管理者（選手でもある）：免除はそのまま登録する画面・体重をまとめて入れる
+      ({ c, x } = await ctx(adm));
+      await openChat();
+      await askR('来月の水曜は実習で休む', { answer: '免除の下書きです。', rec: { type: 'exempt', from: dA(50), to: dA(50), reason: '就活・実習', note: '' } });
+      rc = x.locator('.ai-rec').last();
+      ok(/免除の下書き/.test(await rc.innerText().catch(() => '')) && /免除に入れる/.test(await rc.locator('.ai-rec-go').innerText().catch(() => '')), '管理者・マネージャーの免除の下書きは「免除に入れる」（申し込まずに登録）');
+      await rc.locator('.ai-rec-go').click();
+      await x.waitForSelector('form[data-form="exempt"]', { timeout: 8000 }).catch(() => {});
+      ok(await x.inputValue('form[data-form="exempt"] [name="memberId"]').catch(() => '') === admId && await x.inputValue('form[data-form="exempt"] [name="from"]').catch(() => '') === dA(50) &&
+        await x.inputValue('form[data-form="exempt"] [name="reason"]').catch(() => '') === '就活・実習' && /まだ登録していません/.test(await x.locator('.ai-draft').innerText().catch(() => '')), '自分の「免除を追加」が中身入りで開く');
+      await x.click('form[data-form="exempt"] button[type="submit"]');
+      await x.waitForFunction(() => !document.querySelector('form[data-form="exempt"]'), null, { timeout: 10000 }).catch(() => {});
+      ok(((await ex({ op: 'state', token: adm })).exempts || []).some((e) => e.memberId === admId && e.from === dA(50) && e.reason === '就活・実習'), '「登録する」で免除になる');
+      await back();
+      await askR('今日の体重：森 72.5、石川大地 80.2、だれか 60', { answer: '体重の下書きです。', rec: { type: 'body', date: today, people: [{ n: '森 健太', w: 72.5 }, { n: '石川大地', w: 80.2 }, { n: 'だれか', w: 60 }] } });
+      rc = x.locator('.ai-rec').last(); rct = (await rc.innerText().catch(() => '')).replace(/\s+/g, ' ');
+      ok(/体重の下書き/.test(rct) && /2人/.test(rct) && /森 健太 72\.5kg/.test(rct) && /石川 大地 80\.2kg/.test(rct) && /だれか 名簿に見つかりません 60kg/.test(rct),
+        '体重の下書き：名前を名簿の選手に合わせる（空白のちがいもそろえる。合わない名前は「名簿に見つかりません」）');
+      await rc.locator('.ai-rec-go').click();
+      await x.waitForSelector('form[data-form="bodybulk"]', { timeout: 8000 }).catch(() => {});
+      ok(await x.inputValue('form[data-form="bodybulk"] input[name="weight_' + moriId + '"]').catch(() => '') === '72.5' && await x.inputValue('form[data-form="bodybulk"] input[name="weight_' + ishiId + '"]').catch(() => '') === '80.2' &&
+        /だれか 60kg/.test(await x.locator('.ai-draft').innerText().catch(() => '')), '「体重をまとめて入れる」：いつもの画面が体重入りで開く（入らなかった名前も出る）');
+      await shot(x, '73-ai-body');
+      await x.click('form[data-form="bodybulk"] button[type="submit"]');
+      await x.waitForFunction(() => !document.querySelector('form[data-form="bodybulk"]'), null, { timeout: 10000 }).catch(() => {});
+      const bd = (await ex({ op: 'state', token: adm })).body || [];
+      ok(bd.some((b) => b[1] === moriId && b[2] === today && b[3] === 72.5) && bd.some((b) => b[1] === ishiId && b[2] === today && b[3] === 80.2), '「保存」で2人分が入る（保存は押したときだけ）');
+      await c.close();
+    }
     // 動画の特例（管理者が部員の編集で付ける）
     ({ c, x } = await ctx(adm));
     await x.goto(BASE + '#member/' + idOf('マネ 花子')); await x.waitForSelector('[data-act="member-edit"]', { timeout: 10000 });

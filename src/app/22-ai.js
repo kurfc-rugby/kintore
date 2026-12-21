@@ -159,7 +159,7 @@
         AI_REDO.map((r) => '<button type="button" class="ai-pill" data-act="ai-redo" data-v="' + r[0] + '">' + r[1] + '</button>').join('') + '<span class="ai-redo-n">1回と数えます</span></div>' : '';
       // 2.32.0-t10：AIの提案（聞き返したときの答えの候補・記録の下書き・グラフ）。答えの候補を出すときは「次に聞くなら」は出さない
       const act = x.act || {}, choices = last && idle && act.choices && act.choices.length ? aiChoicesHtml(act.choices) : '';
-      const extra = (act.rec ? aiRecHtml(act.rec, i) : '') + (act.chart ? aiChartHtml(act.chart, i) : '');
+      const extra = (act.rec ? aiRecHtml(act.rec, i) : '') + (act.chart ? aiChartHtml(act.chart, i) : '') + (act.go ? aiGoHtml(act.go) : ''); // go：画面の案内（2.32.0-t11）
       const next = !choices && last && idle && x.next && x.next.length ? '<div class="ai-next"><p class="ai-label">次に聞くなら</p><ul>' +
         x.next.map((t) => '<li><button type="button" data-act="ai-eg" data-v="' + esc(t) + '">' + esc(t) + '</button></li>').join('') + '</ul></div>' : '';
       return q + '<li class="ai-msg ai" data-i="' + i + '">' + av + '<div class="ai-body">' + flow + '<div class="ai-ans">' + aiText(x.a) + '</div>' +
@@ -437,6 +437,9 @@
   }
   /** 記録の下書きのカード：中身と「入れる」（押すと、いつもの画面が中身入りで開く。保存は本人が押す） */
   function aiRecHtml(r, i) {
+    if (r.type === 'exempt') return aiExRecHtml(r, i);
+    if (r.type === 'feedback') return aiFbRecHtml(r, i);
+    if (r.type === 'body') return aiBodyRecHtml(r, i);
     const max = r.type === 'max', dd = aiRecDate(r), can = max ? !!me() && me().perm !== 'guest' : mePlayer();
     const body = max ? '<ul class="ai-rec-l">' + MAX_K.map((k) => '<li><span>' + k[1] + '</span><b>' + (r[k[0]] != null ? '<span class="num">' + maxKg(r[k[0]]) + '</span>kg' : '<span class="dash">－</span>') + '</b></li>').join('') + '</ul>'
       : '<ul class="ai-rec-l">' + wkGroups(r.items).map((g) => '<li><span>' + esc(g.n) + '</span><b>' + esc(aiSetsText(g.its) || '種目だけ') + '</b></li>').join('') + '</ul>';
@@ -461,9 +464,18 @@
   async function aiRecOpen(i, mode) {
     const x = AI.items[i], r = x && x.act && x.act.rec, m = me();
     if (!r || !m) return;
+    const sc = $('#sheet-root .ai-scroll');
+    // 2.32.0-t11：免除の申し込み・要望・不具合・体重をまとめて
+    const other = { exempt: [aiExCheck, aiExDraft], feedback: [() => '', aiFbDraft], body: [aiBodyCheck, aiBodyDraft] }[r.type];
+    if (other) {
+      const bad = other[0](r);
+      if (bad) { toast(bad); return; }
+      AI.keepTop = sc ? sc.scrollTop : null;
+      other[1](r);
+      return;
+    }
     const dd = aiRecDate(r);
     if (dd.bad) { toast(dd.bad); return; }
-    const sc = $('#sheet-root .ai-scroll');
     AI.keepTop = sc ? sc.scrollTop : null;
     if (r.type === 'max') { aiMaxDraft(r, dd.d); return; }
     if (!mePlayer()) { toast('やったメニューを入れられるのは選手だけです'); return; }
@@ -483,12 +495,186 @@
     f.date.value = d; maxFill(f, m.id, d);
     MAX_K.forEach((k) => { if (r[k[0]] != null) f[k[0]].value = r[k[0]]; });
     if (r.note && !f.note.value) f.note.value = r.note;
-    f.insertAdjacentHTML('afterbegin', aiDraftNote());
+    aiDraftMark(f);
+  }
+  /** 下書きを入れた画面の上に：「AIの下書きを入れました」と「AIの会話にもどる」。btn：押すボタンの名前（保存・申し込む・送る・登録する）。extra：ほかに伝えること */
+  function aiDraftMark(f, btn, extra) {
+    f.insertAdjacentHTML('afterbegin', aiDraftNote(btn, extra));
     const b = $('#sheet-root .sheet-b');
     if (b) b.insertAdjacentHTML('afterbegin', aiBackHtml());
   }
-  const aiDraftNote = () => '<p class="ai-draft" role="status">' + icon('spark') + '<span>AIの下書きを入れました（まだ保存していません）。確かめてから「保存」を押してください。</span></p>';
+  const aiDraftNote = (btn, extra) => '<p class="ai-draft" role="status">' + icon('spark') + '<span>AIの下書きを入れました（まだ' + (btn === '送る' ? '送って' : btn === '申し込む' ? '申し込んで' : btn === '登録する' ? '登録して' : '保存して') + 'いません）。' +
+    '確かめてから「' + esc(btn || '保存') + '」を押してください。' + (extra ? '<br>' + extra : '') + '</span></p>';
   const aiBackHtml = () => '<button type="button" class="btn small ai-backto" data-act="ai-open">' + icon('back') + 'AIの会話にもどる</button>';
+  /** 下書きのカードの形（見出し・中身・下の操作） */
+  const aiCard = (label, sub, body, foot) => '<div class="ai-rec" role="group" aria-label="' + esc(label) + '"><p class="ai-rec-h">' + icon('edit') + '<b>' + esc(label) + '</b>' + (sub ? '<span>' + sub + '</span>' : '') + '</p>' + body + foot + '</div>';
+  const aiGoBtn = (i, label, hint) => '<button type="button" class="btn small primary ai-rec-go" data-act="ai-rec-open" data-i="' + i + '">' + icon('plus') + esc(label) + '</button><p class="ai-rec-hint">' + hint + '</p>';
+  // ---------- 免除の申し込み（2.32.0-t11）：選手は「免除を申し込む」、管理者・マネージャーは自分のページと同じく「免除を追加」（そのまま登録）の画面を開く ----------
+  const AI_EX_BACK = 14, AI_EX_AHEAD = 180, AI_EX_DAYS = 120; // サーバーの EXREQ_BACK_DAYS・EXREQ_AHEAD_DAYS・EXREQ_MAX_DAYS と同じ
+  const aiExDirect = () => can('record');
+  /** 入れられないわけ（なければ空） */
+  function aiExCheck(r) {
+    const t = S.data.today, direct = aiExDirect();
+    if (!mePlayer()) return '免除は選手だけです（週の目標がある人）';
+    if (!direct && r.from < L.addDays(t, -AI_EX_BACK)) return AI_EX_BACK + '日より前の分は申し込めません。マネージャーに伝えてください';
+    if (!direct && r.to > L.addDays(t, AI_EX_AHEAD)) return '半年より先の分は申し込めません';
+    if (!direct && L.dateList(r.from, r.to).length > AI_EX_DAYS) return '一度に申し込めるのは' + AI_EX_DAYS + '日までです';
+    if (direct && L.dateList(r.from, r.to).length > 366) return '一度に登録できるのは1年までです';
+    return '';
+  }
+  function aiExRecHtml(r, i) {
+    const direct = aiExDirect(), days = L.dateList(r.from, r.to).length, bad = aiExCheck(r);
+    const body = '<ul class="ai-rec-l"><li><span>期間</span><b><span class="nw">' + mdw(r.from) + (r.to !== r.from ? '〜</span><span class="nw">' + mdw(r.to) : '') + '</span><span class="nw">（' + days + '日）</span></b></li>' +
+      '<li><span>理由</span><b>' + esc(r.reason || 'その他') + '</b></li>' + (r.note ? '<li><span>メモ</span><b>' + esc(r.note) + '</b></li>' : '') + '</ul>';
+    const foot = bad ? '<p class="ai-rec-hint err">' + esc(bad) + '。</p>'
+      : aiGoBtn(i, direct ? '免除に入れる' : '免除の申し込みに入れる', '押すと、いつもの画面がこの中身で開きます。確かめてから「' + (direct ? '登録する' : '申し込む') + '」を押してください（まだ' + (direct ? '登録して' : '申し込んで') + 'いません）。' +
+        (direct ? '' : '主将・副主将（または管理者）が認めると免除になります。'));
+    return aiCard(direct ? '免除の下書き' : '免除の申し込みの下書き', '', body, foot);
+  }
+  function aiExDraft(r) {
+    const m = me(), direct = aiExDirect();
+    if (direct) openExempt(m.id); else openExReqForm();
+    const f = $('#sheet-root form[data-form="' + (direct ? 'exempt' : 'exreq') + '"]');
+    if (!f) return;
+    f.from.value = r.from; f.to.value = r.to;
+    const why = Array.from(f.reason.options).find((o) => o.value === r.reason) || Array.from(f.reason.options).find((o) => o.value === 'その他');
+    if (why) f.reason.value = why.value;
+    f.note.value = r.note || '';
+    aiDraftMark(f, direct ? '登録する' : '申し込む');
+  }
+  // ---------- 要望・不具合（2.32.0-t11）：いつもの「要望・不具合を送る」を中身入りで開く ----------
+  function aiFbRecHtml(r, i) {
+    const k = (FB_KINDS.find((x) => x[0] === r.kind) || FB_KINDS[2])[1];
+    return aiCard('要望・不具合の下書き', esc(k), '<p class="ai-rec-text">' + nl2br(r.text) + '</p>',
+      aiGoBtn(i, '送る画面に入れる', '押すと、いつもの画面がこの中身で開きます。確かめてから「送る」を押してください（まだ送っていません）。管理者に届きます。'));
+  }
+  function aiFbDraft(r) {
+    openFeedback();
+    const f = $('#sheet-root form[data-form="feedback"]');
+    if (!f) return;
+    const k = $('input[name="kind"][value="' + (FB_KINDS.some((x) => x[0] === r.kind) ? r.kind : 'other') + '"]', f);
+    if (k) k.checked = true;
+    f.text.value = r.text;
+    aiDraftMark(f, '送る');
+  }
+  // ---------- 体重をまとめて入れる（2.32.0-t11。幹部）：名前を名簿の選手に合わせて、いつもの「体重をまとめて入れる」を中身入りで開く ----------
+  /** 名前を在籍の選手に合わせる：サーバーが決めた部員ID → 同じ名前 → 空白を除いて同じ → 名字か名前だけで1人。合わなければ miss */
+  function aiBodyMatch(r) {
+    const list = S.data.members.filter((m) => m.active && m.player), hit = [], miss = [], seen = {};
+    const one = (f) => { const h = list.filter(f); return h.length === 1 ? h[0] : null; };
+    r.people.forEach((x) => {
+      const t = String(x.n || '').replace(/(さん|くん|君)$/, '').trim(), tight = t.replace(/\s+/g, '');
+      const m = (x.id && list.find((y) => y.id === x.id)) || one((y) => y.name.trim() === t) || one((y) => y.name.replace(/\s+/g, '') === tight) || (tight ? one((y) => y.name.trim().split(/\s+/).indexOf(tight) >= 0) : null);
+      if (m && !seen[m.id]) { seen[m.id] = 1; hit.push({ id: m.id, name: m.name, w: x.w }); } else miss.push(x);
+    });
+    return { hit: hit, miss: miss };
+  }
+  const aiBodyDate = (r) => (/^\d{4}-\d\d-\d\d$/.test(r.date || '') ? r.date : S.data.today);
+  function aiBodyCheck(r) {
+    if (!can('body')) return '体重をまとめて入れられるのは、管理者・マネージャー・主将・副主将です';
+    if (aiBodyDate(r) > S.data.today) return '未来の日には入れられません';
+    if (!aiBodyMatch(r).hit.length) return '名簿の選手と合う名前がありません。名前を確かめてください';
+    return '';
+  }
+  function aiBodyRecHtml(r, i) {
+    const mt = aiBodyMatch(r), bad = aiBodyCheck(r), kg = (w) => '<span class="num">' + w + '</span>kg';
+    const body = '<ul class="ai-rec-l">' + mt.hit.map((x) => '<li><span>' + esc(x.name) + '</span><b>' + kg(x.w) + '</b></li>').join('') +
+      mt.miss.map((x) => '<li class="miss"><span>' + esc(x.n) + '<small>名簿に見つかりません</small></span><b>' + kg(x.w) + '</b></li>').join('') + '</ul>';
+    const foot = bad ? '<p class="ai-rec-hint err">' + esc(bad) + '。</p>'
+      : aiGoBtn(i, '体重をまとめて入れる', '押すと、いつもの画面が' + mt.hit.length + '人分の体重入りで開きます。確かめてから「保存」を押してください（まだ保存していません）。' +
+        (mt.miss.length ? '名簿に見つからない名前は入りません（画面で入れてください）。' : ''));
+    return aiCard('体重の下書き', mdw(aiBodyDate(r)) + '・' + mt.hit.length + '人', body, foot);
+  }
+  function aiBodyDraft(r) {
+    openBodyBulk();
+    const f = $('#sheet-root form[data-form="bodybulk"]');
+    if (!f) return;
+    const mt = aiBodyMatch(r);
+    f.date.value = aiBodyDate(r);
+    mt.hit.forEach((x) => { const inp = f['weight_' + x.id]; if (inp) inp.value = x.w; });
+    aiDraftMark(f, '保存', mt.miss.length ? '名簿に見つからず入れていない名前：' + mt.miss.map((x) => esc(x.n) + ' ' + x.w + 'kg').join('、') : '');
+  }
+  // ---------- 画面の案内（2.32.0-t11）：AIが選んだ画面を開いて、その場所を光らせる。記号はサーバーの AI_PLACES と同じ ----------
+  const aiSelf = () => (me() ? me().id : '');
+  const aiIn = (q, up) => () => { const b = $('#app ' + q); return b ? (up && b.closest(up)) || b : null; };
+  const AI_GO = {
+    self: { t: '自分のページ', r: 'member', arg: aiSelf, tab: 'rec' },
+    wk: { t: 'やった種目', r: 'member', arg: aiSelf, tab: 'wk', ok: () => mePlayer() },
+    best: { t: '自己ベスト・称号', r: 'member', arg: aiSelf, tab: 'best' },
+    maxbody: { t: 'マックス・体重', r: 'member', arg: aiSelf, tab: 'body' },
+    exreq: { t: '免除', r: 'member', arg: aiSelf, tab: 'rec', ok: () => mePlayer(), sel: () => { const b = $('#app [data-act="exreq-new"]') || $('#app [data-act="exempt-new"]'); return b ? b.closest('.block') || b : null; } },
+    shoot: { t: '今日の動画', r: 'home', sel: aiIn('.home-clips'), ok: () => mePlayer() },
+    clips: { t: 'みんなの動画', r: 'clips' },
+    today: { t: '今日のメニュー', r: 'home', sel: aiIn('.todaycard') },
+    menus: { t: 'メニュー', r: 'menus', prep: () => { S.menuTab = 'upcoming'; } },
+    rank: { t: 'ランキング', r: 'rank' },
+    cal: { t: 'カレンダー', r: 'cal' },
+    exlist: { t: '種目一覧', r: 'exlist' },
+    members: { t: '部員', r: 'members' },
+    push: { t: '通知の設定', r: 'settings', sel: aiIn('#push') },
+    feedback: { t: '要望・不具合を送る', r: 'settings', sel: aiIn('[data-act="fb-open"]', 'li') },
+    help: { t: '使い方ガイド', r: 'help' },
+    menunew: { t: 'メニューを作る', r: 'menus', prep: () => { S.menuTab = 'upcoming'; }, sel: aiIn('[data-act="menu-new"]'), ok: () => can('menu') },
+    exreqs: { t: '免除の申し込み', r: 'home', sel: aiIn('[data-act="exreqs-open"]'), ok: () => !!S.data.exJudge, miss: 'いま認める申し込みはありません' },
+    bodybulk: { t: '体重をまとめて入れる', r: 'members', sel: aiIn('[data-act="body-bulk"]'), ok: () => can('body') },
+    queue: { t: '動画の確認', r: 'clips', arg: () => 'queue', ok: () => can('anyStaff') },
+    record: { t: '記録をつける', r: 'record', ok: () => can('mark') },
+    logs: { t: '操作履歴', r: 'logs', ok: () => can('admin') }
+  };
+  /** 答えの下の「○○を開く」（その人が使えない画面なら出さない） */
+  function aiGoHtml(g) {
+    const p = AI_GO[g.to];
+    if (!p || (p.ok && !p.ok())) return '';
+    return '<div class="ai-go"><button type="button" class="btn small ai-go-b" data-act="ai-go" data-v="' + esc(g.to) + '">' + esc(p.t) + 'を開く' + icon('next') + '</button></div>';
+  }
+  /** 開いて、その場所を光らせる（3秒ほど）。会話は残る（上の「AI」でもどれる） */
+  async function aiGo(to) {
+    const p = AI_GO[to];
+    if (!p || !me() || (p.ok && !p.ok())) return;
+    const sc = $('#sheet-root .ai-scroll');
+    AI.keepTop = sc ? sc.scrollTop : null;
+    aiStreamAll(); closeSheet();
+    if (p.prep) p.prep();
+    if (p.tab) S.memberTab = p.tab;
+    const hash = '#' + p.r + (p.arg ? '/' + p.arg() : '');
+    if (location.hash !== hash && !(hash === '#home' && (location.hash === '' || location.hash === '#'))) location.hash = hash; else render();
+    toast('上の「AI」で、さっきの会話にもどれます');
+    if (!p.sel) return;
+    const wait = () => new Promise((ok) => setTimeout(ok, 100));
+    for (let k = 0; k < 30; k++) {
+      await wait();
+      if (S.route.name !== p.r) return; // ほかの画面へ移った
+      let el = p.sel();
+      if (!el || !el.getClientRects().length) continue;
+      // あとから読み込まれる中身（カレンダー・動画の一覧など）がそろって、場所が動かなくなるまで待つ（長くても2秒。使い方の案内と同じ）
+      let last = null, still = 0;
+      for (const t0 = Date.now(); Date.now() - t0 < 2000;) {
+        await wait();
+        if (S.route.name !== p.r) return;
+        if (!el.isConnected) el = p.sel();
+        if (!el) break;
+        const y = el.getBoundingClientRect().top + window.scrollY;
+        still = !$('#app .loading') && last !== null && Math.abs(y - last) < 1 ? still + 1 : 0; last = y;
+        if (still >= 2) break;
+      }
+      if (el && el.isConnected) aiSpotOn(p, el);
+      return;
+    }
+    if (p.miss) toast(p.miss);
+  }
+  // 光らせている所（3秒）。そのあいだに画面が描き直されても（読み込みが終わったときなど）、描き直したあとでまた光らせる（render の最後の aiSpotKeep）
+  let AI_SPOT = null;
+  function aiSpotOn(p, el) {
+    AI_SPOT = { r: p.r, sel: p.sel, until: Date.now() + 3000 };
+    el.scrollIntoView({ block: 'center', behavior: reduceMotion() ? 'auto' : 'smooth' });
+    el.classList.add('ai-spot');
+    setTimeout(() => { AI_SPOT = null; $$('#app .ai-spot').forEach((x) => x.classList.remove('ai-spot')); }, 3000);
+  }
+  function aiSpotKeep() {
+    if (!AI_SPOT || Date.now() > AI_SPOT.until || S.route.name !== AI_SPOT.r) return;
+    const el = AI_SPOT.sel();
+    if (el) el.classList.add('ai-spot');
+  }
   // ---------- グラフ（2.32.0-t10）：AIはグラフの種類だけを返し、数はアプリの記録（本人の分）から描く ----------
   const AI_CHART_TITLE = { max: 'マックスの推移', count: '週ごとの実施回数', body: '体重の推移', lift: '重さの推移', volume: '総負荷量（週ごと）' };
   const AI_LIFT = { bench: 'bp', squat: 'sq', dead: 'dl' };

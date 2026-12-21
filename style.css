@@ -2177,6 +2177,16 @@ div.clip-flag-by > p { margin: 0 0 4px; text-align: center; }
 .ai-rec-ask { padding: 10px 12px; border-radius: 10px; background: var(--not-tint); }
 .ai-rec-ask p { margin: 0 0 8px; font-size: 13px; line-height: 1.6; color: var(--text); }
 .ai-rec-b { display: flex; flex-wrap: wrap; gap: 6px; }
+/* 2.32.0-t11：要望・不具合の文・名簿に見つからない名前・画面の案内 */
+.ai-rec-text { margin: 0 0 10px; padding: 9px 11px; border-radius: 10px; background: var(--soft); font-size: 13.5px; line-height: 1.7; color: var(--text); overflow-wrap: anywhere; }
+.ai-rec-l .nw { white-space: nowrap; font-weight: inherit; }
+.ai-rec-l li.miss span { color: var(--sub); }
+.ai-rec-l li.miss small { display: block; font-size: 11px; font-weight: 700; color: var(--err-fg); }
+.ai-go { margin: 8px 0 2px; }
+.ai-go-b .ic { width: 15px; height: 15px; margin-left: 3px; }
+/* 開いた画面で、案内した場所を光らせる（3秒） */
+.ai-spot { position: relative; z-index: 1; border-radius: 12px; animation: ai-spot 1s ease-in-out 3; box-shadow: 0 0 0 3px var(--enji); }
+@keyframes ai-spot { 0%, 100% { box-shadow: 0 0 0 3px var(--enji); } 50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--enji) 35%, transparent); } }
 /* 開いた画面の上の「AIの下書きを入れました」 */
 .ai-draft { display: flex; align-items: flex-start; gap: 7px; margin: 0 0 12px; padding: 9px 12px; border-radius: 10px; background: var(--enji-tint); font-size: 13px; line-height: 1.6; color: var(--text); }
 .ai-draft .ic { flex: none; width: 16px; height: 16px; margin-top: 3px; color: var(--enji); }
