@@ -150,7 +150,14 @@ function create(opts) {
   const ai = { sent: [], respond: (model, body) => {
     const last = body.contents[body.contents.length - 1].parts[0].text;
     const who = (last.match(/部員[A-Z]+/) || [])[0];
-    return { code: 200, json: { modelVersion: model, candidates: [{ content: { parts: [{ text: 'テストのAIの答えです。' + (who ? who + 'は今週がんばっています。' : '') + '\n\n## ポイント\n- **フォーム**を先に固める\n- 重さは少しずつ上げる\n\n気になるときはトレーナーに相談してください。（' + model + '）' }] } }] } };
+    let text = 'テストのAIの答えです。' + (who ? who + 'は今週がんばっています。' : '') + '\n\n## ポイント\n- **フォーム**を先に固める\n- 重さは少しずつ上げる\n\n気になるときはトレーナーに相談してください。（' + model + '）';
+    // 2.32.0-t8：答えの形（JSON：answer・next・title）を頼まれたら、その形で返す。題は【会話の題がいる】のときだけ。答え方（【答え方】）は答えの頭に出す
+    if (body.generationConfig && body.generationConfig.responseMimeType === 'application/json') {
+      const st = (last.match(/【答え方】([^。\n]+)/) || [])[1];
+      if (st) text = '（' + st + '）' + text;
+      text = JSON.stringify({ answer: text, next: ['もっとくわしく', '初心者向けにして'], title: /【会話の題がいる】/.test(last) ? (who ? who + 'のこと' : 'テストの会話') : '' });
+    }
+    return { code: 200, json: { modelVersion: model, candidates: [{ content: { parts: [{ text: text }] } }] } };
   } };
   const libProps = propStore(), libCache = cacheStore();
   const uiLog = [];
@@ -238,7 +245,7 @@ function create(opts) {
   // Apps Script と同じく、logic.js（プロジェクトの「logic.gs」）を先に読み込む。Code.gs は KLogic を使う（F-012）
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'logic.js'), 'utf8'), sandbox, { filename: 'logic.gs' });
   const code = fs.readFileSync(path.join(__dirname, '..', 'gas', 'Code.gs'), 'utf8');
-  vm.runInContext(code + '\n;this.__fn = {handle_, setup, registerAdmin_, aiMasker_, aiHistory_, onEdit, doPost, doGet, onOpen, menuRegisterAdmin, pinHash_, today_, pushHourly, warmTables_, renameClipFolder_, setupPush, ecSign_, utf8_, pruneStamps_: function (d) { REQ_ = { tables: {}, ss: null, roster: null }; try { pruneStamps_(d); } finally { REQ_ = null; } }, menuBackupNow, menuRestoreBackup, withReq: function (f) { REQ_ = { tables: {}, ss: null, roster: null }; try { return f({ setupTestEnv, purgeClips_, archiveClips_, dailyMaint_, expireClips_, attachPendingMaybe_, clipCode_, backupNow_, restoreBackup_, archiveLogs_, weeklyBackup_, backupBook_, readBackupTab_, goalHist_, weekGoalAt_, pushEmoji_, withEmoji_, insert_, pushTargets_, pushSelfOk_, pushRowsOf_, dayNeedsRecord_, healRecentRecords_, ensureHourly_, weekStatus_, sendPush_, clipThumbsSheet_, milestoneNotes_, milestonesFresh_, logicIdx_, inRoster_, members_, weekGoalAt_, md_, cheerFrom_ }); } finally { REQ_ = null; } }};', sandbox, { filename: 'Code.gs' });
+  vm.runInContext(code + '\n;this.__fn = {handle_, setup, registerAdmin_, aiMasker_, aiHistory_, aiParse_, onEdit, doPost, doGet, onOpen, menuRegisterAdmin, pinHash_, today_, pushHourly, warmTables_, renameClipFolder_, setupPush, ecSign_, utf8_, pruneStamps_: function (d) { REQ_ = { tables: {}, ss: null, roster: null }; try { pruneStamps_(d); } finally { REQ_ = null; } }, menuBackupNow, menuRestoreBackup, withReq: function (f) { REQ_ = { tables: {}, ss: null, roster: null }; try { return f({ setupTestEnv, purgeClips_, archiveClips_, dailyMaint_, expireClips_, attachPendingMaybe_, clipCode_, backupNow_, restoreBackup_, archiveLogs_, weeklyBackup_, backupBook_, readBackupTab_, goalHist_, weekGoalAt_, pushEmoji_, withEmoji_, insert_, pushTargets_, pushSelfOk_, pushRowsOf_, dayNeedsRecord_, healRecentRecords_, ensureHourly_, weekStatus_, sendPush_, clipThumbsSheet_, milestoneNotes_, milestonesFresh_, logicIdx_, inRoster_, members_, weekGoalAt_, md_, cheerFrom_ }); } finally { REQ_ = null; } }};', sandbox, { filename: 'Code.gs' });
   const fn = sandbox.__fn;
   vm.runInContext('RL.min = RL.six = RL.umin = RL.usix = 1e9;', sandbox); // 呼び出しの回数の制限（E-010）は、テストでは使うときだけ（setRateLimit）
 

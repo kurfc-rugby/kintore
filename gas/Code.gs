@@ -10,8 +10,8 @@
  * 最初にやること：スプレッドシートのメニュー「筋トレ管理」→「管理者を登録」
  * 詳しくは 04_ドキュメント/筋トレ管理アプリ_使い方と引き継ぎ.md
  */
-const APP_VERSION = '2.32.0-t7';
-const SCHEMA_VERSION = '17'; // 13：トレーニング内容（やったメニュー）のシート。14：マックス測定のシート。15：動画の「審議の理由」の列（2.31.6）。16：部員設定の「動画の特例」の列（2.32.0）。17：AIとの会話のシート（2.32.0）
+const APP_VERSION = '2.32.0-t8';
+const SCHEMA_VERSION = '18'; // 13：トレーニング内容（やったメニュー）のシート。14：マックス測定のシート。15：動画の「審議の理由」の列（2.31.6）。16：部員設定の「動画の特例」の列（2.32.0）。17：AIとの会話のシート（2.32.0）。18：AIとの会話の「題」「続きの候補」「答え方」「消した日時」の列（2.32.0-t8）
 const TZ = 'Asia/Tokyo';
 const SESSION_DAYS = 90;
 const VIEW_SESSION_DAYS = 180;
@@ -135,7 +135,10 @@ const DEF = {
   // AIとの会話（2.32.0）：1行＝1回の質問と答え。見られるのは本人だけ（管理者は回数だけ見る）。部全体の質問でも、Google には名前を送らない
   aiChats: { name: 'AIとの会話', cols: [
     ['id', 'ID'], ['memberId', '部員ID'], ['threadId', '会話ID'], ['at', '日時'], ['day', '日付'], ['kind', '種類'], ['ref', '対象'],
-    ['q', '質問'], ['a', '答え'], ['model', 'モデル'], ['note', 'メモ'], ['ms', 'かかった時間(ms)']] }
+    ['q', '質問'], ['a', '答え'], ['model', 'モデル'], ['note', 'メモ'], ['ms', 'かかった時間(ms)'],
+    // 2.32.0-t8：題（会話の最初の行だけ。AIが付ける・本人が変えられる）・続きの候補（改行区切り）・答え方（作り直しの short／long／easy）・
+    // 消した日時（本人が会話を消した／質問を直したり作り直したりして置きかわった。本人の画面と、AIに送る前のやりとりから外す。回数には入れたまま）
+    ['title', '題'], ['next', '続きの候補'], ['style', '答え方'], ['deletedAt', '消した日時']] }
 };
 /** 種目の部位（筋トレ辞典の部位別にならう。ラグビー部なので「首」も） */
 const EX_PARTS = ['胸', '肩', '背中', '腕', '腹', '脚', '尻', '首', '全身'];
@@ -257,7 +260,7 @@ const ONCE_OPS = { saveMenu: 1, copyMenu: 1, saveTemplate: 1, saveExempt: 1, sav
   register: 1, login: 1, changePin: 1, unregister: 1, regsAck: 1, clipFlag: 1, clipCancel: 1, clipApprove: 1, setIcon: 1, resetIcon: 1,
   exemptDecide: 1, exemptCancel: 1, guestDelete: 1, deleteRecord: 1, restoreRecord: 1, deleteMenu: 1, deleteTemplate: 1, saveMember: 1, bulkMembers: 1,
   importMembers: 1, setMemberActive: 1, promote: 1, deleteExempt: 1, resetPin: 1, saveSettings: 1, deleteBody: 1, saveBodyGoal: 1, deleteExercise: 1,
-  stamp: 1, pinRequest: 1, dismissPinRequest: 1, logoutSession: 1, bulkPerms: 1, feedbackDone: 1, aiSettings: 1 };
+  stamp: 1, pinRequest: 1, dismissPinRequest: 1, logoutSession: 1, bulkPerms: 1, feedbackDone: 1, aiSettings: 1, aiThread: 1 };
 /** 「送る」のメモをシートに書かずに済ませる操作（速さが大事なもの）。ほかの操作は、読む前に必ず書く */
 const NO_FLUSH = { clipStart: 1, clipDraft: 1, clipDraftDrop: 1, ping: 1, aiProgress: 1 }; // aiProgress：AIを待っている間に2〜4秒ごとに来る（軽く・速く）
 function handle_(req) {
@@ -405,6 +408,7 @@ function dispatch_(op, ctx) {
     case 'aiAsk': return opAiAsk_(ctx);
     case 'aiProgress': return opAiProgress_(ctx);
     case 'aiChats': return opAiChats_(ctx);
+    case 'aiThread': return opAiThread_(ctx);
     case 'aiSettings': return opAiSettings_(ctx);
     case 'aiUsage': return opAiUsage_(ctx);
     case 'saveExercise': return opSaveExercise_(ctx);
@@ -4398,13 +4402,39 @@ const AI_SYSTEM = [
   '人は「部員A」「部員B」などで書かれています。その書き方のまま答えてください（本当の名前を推測しない）。「（名前）」は伏せた名前です。',
   'アプリの使い方は「アプリの使い方」に書かれたことだけで答えます（書かれていない機能やボタンを作らない）。',
   'けが・痛み・体調については一般的な注意にとどめ、気になるときはトレーナーや病院に相談するよう必ず添えます。薬・サプリの量や、危ない減量・増量はすすめません。',
-  '答えは見出しや箇条書きで読みやすくします。ふつうは400字くらいまで、メニューを作るときは800字くらいまでにします。'
+  '答えは見出しや箇条書きで読みやすくします。ふつうは400字くらいまで、メニューを作るときは800字くらいまでにします。',
+  'メニューや、いくつかのものを比べるときは Markdown の表で書きます（例：| 種目 | 重さの目安 | 回数×セット | 休み |）。表は5列くらいまでにします。',
+  '返す形：answer に答え（Markdown）。next に、このあと質問した人が聞きたくなりそうな短い質問を2〜3個（質問した人の言葉で・20字以内・この会話とデータに合うもの）。' +
+    'title に、この会話の短い題（15字以内。【会話の題がいる】と書かれたときだけ。それ以外は空）。'
 ].join('\n');
+// 答えの形（Gemini の structured output）。answer を先に書かせる（長さの上限で切れても答えは残る）
+const AI_SCHEMA = { type: 'OBJECT', properties: { answer: { type: 'STRING' }, next: { type: 'ARRAY', items: { type: 'STRING' } }, title: { type: 'STRING' } },
+  required: ['answer'], propertyOrdering: ['answer', 'next', 'title'] };
+// 作り直すときの答え方（2.32.0-t8）
+const AI_STYLE = { short: '短く。要点だけ、200字くらいで', long: 'くわしく。理由・具体例・注意点まで', easy: 'やさしく。はじめての人にもわかる言葉で（むずかしい言葉は言いかえる）' };
+/**
+ * Gemini の答え（JSON：answer・next・title）を読む。JSON でなければ文をそのまま答えにする（古い形・まねのとき）。
+ * 長さの上限で切れて JSON がこわれていても、answer のところだけは取り出す
+ */
+function aiParse_(text) {
+  const t = String(text || '').trim();
+  let o = null;
+  if (/^\{/.test(t)) {
+    try { o = JSON.parse(t); } catch (e) {
+      const m = /"answer"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(t);
+      if (m) { try { o = { answer: JSON.parse('"' + m[1].replace(/\\$/, '') + '"') + '\n\n（答えが長すぎて、ここで切れました）' }; } catch (e2) { o = null; } }
+    }
+  }
+  if (!o || typeof o.answer !== 'string') return { answer: t, next: [], title: '' };
+  const next = (Array.isArray(o.next) ? o.next : []).map(function (x) { return String(x || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 40); }).filter(Boolean).slice(0, 3);
+  return { answer: o.answer.trim(), next: next, title: String(o.title || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 30) };
+}
 function aiConf_() {
   return { on: setting_('aiOn') === '1', perDay: Number(setting_('aiPerDay')) || 0, staffPerDay: Number(setting_('aiStaffPerDay')) || 0, keySet: !!prop_('AI_KEY') };
 }
 function aiWire_(r) {
-  return { id: r.id, th: r.threadId, at: r.at, kind: r.kind, ref: r.ref || '', q: r.q, a: r.a, model: r.model, note: r.note || '' };
+  return { id: r.id, th: r.threadId, at: r.at, kind: r.kind, ref: r.ref || '', q: r.q, a: r.a, model: r.model, note: r.note || '',
+    title: r.title || '', next: r.next ? String(r.next).split('\n').filter(Boolean) : [], style: r.style || '' };
 }
 /** 今日（朝4時で切りかえ）その人が使った回数 */
 function aiUsedToday_(memberId) {
@@ -4610,7 +4640,8 @@ function aiCall_(key, contents, prog) {
     try {
       res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
         method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key }, muteHttpExceptions: true,
-        payload: JSON.stringify({ systemInstruction: { parts: [{ text: AI_SYSTEM }] }, contents: contents, generationConfig: { maxOutputTokens: 8192 } }) // 考える分も入る（Google の説明）
+        payload: JSON.stringify({ systemInstruction: { parts: [{ text: AI_SYSTEM }] }, contents: contents,
+          generationConfig: { maxOutputTokens: 8192, responseMimeType: 'application/json', responseSchema: AI_SCHEMA } }) // 考える分も入る（Google の説明）。答え・続きの候補・題を1回で
       });
     } catch (x) { park(model, 'net', 60, String(x && x.message || x)); st.why = 'net'; prog.end(st); skipped.push({ model: model, why: 'net' }); continue; }
     const code = res.getResponseCode();
@@ -4657,22 +4688,32 @@ function opAiAsk_(ctx) {
   const m = memberById_(me.id), staff = !!STAFF[me.perm];
   const lim = staff ? conf.staffPerDay : conf.perDay, used = aiUsedToday_(me.id);
   if (lim && used >= lim) throw err_('ai_limit', '今日の分（' + lim + '回）を使い切りました。明日（朝4時から）また使えます。');
-  // 続きの会話：同じ会話IDの、自分の前のやりとり
+  // 続きの会話：同じ会話IDの、自分の前のやりとり（消したもの・置きかわったものは入れない）
   let th = String(ctx.req.thread || '');
-  const prev = /^t[0-9a-f]{10}$/.test(th) ? table_('aiChats').rows.filter(function (r) { return r.threadId === th && r.memberId === me.id; }).sort(function (a, b) { return a.at < b.at ? -1 : 1; }) : [];
-  if (!prev.length) th = newId_('t');
+  let prev = /^t[0-9a-f]{10}$/.test(th) ? table_('aiChats').rows.filter(function (r) { return r.threadId === th && r.memberId === me.id && !r.deletedAt; }).sort(function (a, b) { return a.at < b.at ? -1 : 1; }) : [];
+  // 2.32.0-t8：質問を直す・作り直す（from＝その行から先を、新しい答えで置きかえる）。置きかえる行は、答えができてから「消した日時」を入れる（失敗したら前のまま）
+  const from = String(ctx.req.from || ''), style = Object.prototype.hasOwnProperty.call(AI_STYLE, ctx.req.style) ? String(ctx.req.style) : '';
+  let drop = [];
+  if (from) {
+    const at = prev.map(function (r) { return r.id; }).indexOf(from);
+    if (at < 0) throw err_('not_found', 'その質問は見つかりませんでした（ほかの画面で消したかもしれません）。会話を開き直してください。');
+    drop = prev.slice(at); prev = prev.slice(0, at);
+  }
+  if (!prev.length && !drop.length) th = newId_('t');
   const today = today_();
   const rid = /^[A-Za-z0-9_-]{8,40}$/.test(String(ctx.req.rid || '')) ? String(ctx.req.rid) : '';
   const prog = aiProg_(rid, me.id);
   try {
-    return aiAskRun_(ctx, me, m, staff, q, th, prev, today, lim, used, prog);
+    return aiAskRun_(ctx, me, m, staff, q, th, prev, today, lim, used, prog, { drop: drop, style: style });
   } catch (e) {
     prog.fail((e && e.code) || 'error', (e && e.message) || String(e));
     throw e;
   }
 }
 /** opAiAsk_ の本体（送るものを作る → Gemini に聞く → 残す）。段階を prog に書く */
-function aiAskRun_(ctx, me, m, staff, q, th, prev, today, lim, used, prog) {
+function aiAskRun_(ctx, me, m, staff, q, th, prev, today, lim, used, prog, redo) {
+  redo = redo || { drop: [], style: '' };
+  const needTitle = !prev.length; // 会話の最初の質問：AIに題も付けてもらう（同じ1回の中で。回数は増えない）
   const hist = aiHistory_(prev);
   prog.step({ k: 'recv', prev: hist.length, all: prev.length }); // all：この会話の前のやりとりの数（prev より多ければ、古い分は送っていない）
   // 送るもの（えらばない・毎回ぜんぶ：ユーザーの決定 12/21）。種類は「見たもの」として残す（me・menu・team・ex・guide）
@@ -4693,16 +4734,28 @@ function aiAskRun_(ctx, me, m, staff, q, th, prev, today, lim, used, prog) {
   hist.forEach(function (r) {
     contents.push({ role: 'user', parts: [{ text: masker.mask(r.q) }] }, { role: 'model', parts: [{ text: masker.mask(r.a) }] });
   });
-  contents.push({ role: 'user', parts: [{ text: '【アプリのデータ】\n' + blocks.join('\n\n') + '\n\n【質問】\n' + masker.mask(q) }] });
+  contents.push({ role: 'user', parts: [{ text: '【アプリのデータ】\n' + blocks.join('\n\n') + '\n\n【質問】\n' + masker.mask(q) +
+    (redo.style ? '\n\n【答え方】' + AI_STYLE[redo.style] : '') + (needTitle ? '\n\n【会話の題がいる】' : '') }] });
   prog.step({ k: 'mask', n: maskPeople.length });
   prog.step({ k: 'send', n: AI_SYSTEM.length + contents.reduce(function (n, x) { return n + x.parts[0].text.length; }, 0), keys: keys });
   const t0 = Date.now();
   const out = aiCall_(prop_('AI_KEY'), contents, prog);
-  prog.step({ k: 'answer', n: out.text.length, m: out.model });
-  const row = { id: newId_('a'), memberId: me.id, threadId: th, at: now_(), day: today, kind: keys.join('+'), ref: names.join('・').slice(0, 200), q: q, a: masker.unmask(out.text).slice(0, 8000), model: out.model, note: out.note, ms: String(Date.now() - t0) };
-  withLock_(function () { insert_('aiChats', [row]); });
+  const pa = aiParse_(out.text);
+  prog.step({ k: 'answer', n: pa.answer.length, m: out.model });
+  const keepTitle = needTitle && redo.drop.length ? redo.drop[0].title || '' : ''; // 最初の質問を直したとき：AIが題を付けなければ前の題のまま
+  const row = { id: newId_('a'), memberId: me.id, threadId: th, at: now_(), day: today, kind: keys.join('+'), ref: names.join('・').slice(0, 200), q: q,
+    a: masker.unmask(pa.answer).slice(0, 8000), model: out.model, note: out.note, ms: String(Date.now() - t0),
+    title: needTitle ? (masker.unmask(pa.title) || keepTitle).slice(0, 30) : '', next: pa.next.map(function (x) { return masker.unmask(x); }).join('\n'), style: redo.style, deletedAt: '' };
+  withLock_(function () {
+    insert_('aiChats', [row]);
+    if (redo.drop.length) { // 置きかえた行：読み直してから（そのあいだに題を変えたなどを消さない）「消した日時」を入れる
+      if (REQ_) delete REQ_.tables.aiChats;
+      const ids = redo.drop.map(function (r) { return r.id; }), t = now_();
+      table_('aiChats').rows.filter(function (r) { return ids.indexOf(r.id) >= 0 && r.memberId === me.id && !r.deletedAt; }).forEach(function (r) { r.deletedAt = t; update_('aiChats', r); });
+    }
+  });
   prog.step({ k: 'save' });
-  const out2 = { ok: true, item: aiWire_(row), used: used + 1, lim: lim };
+  const out2 = { ok: true, item: aiWire_(row), used: used + 1, lim: lim, replaced: redo.drop.map(function (r) { return r.id; }) };
   prog.done({ item: out2.item, used: out2.used, lim: out2.lim });
   out2.prog = prog.view();
   return out2;
@@ -4724,9 +4777,24 @@ function sortedPeople_() {
 }
 function opAiChats_(ctx) {
   const me = requireRole_(ctx, ['admin', 'manager', 'leader', 'member']);
-  const rows = table_('aiChats').rows.filter(function (r) { return r.memberId === me.id; }).sort(function (a, b) { return a.at < b.at ? 1 : -1; }).slice(0, 300);
+  const rows = table_('aiChats').rows.filter(function (r) { return r.memberId === me.id && !r.deletedAt; }).sort(function (a, b) { return a.at < b.at ? 1 : -1; }).slice(0, 300);
   const conf = aiConf_();
   return { ok: true, items: rows.map(aiWire_), used: aiUsedToday_(me.id), lim: STAFF[me.perm] ? conf.staffPerDay : conf.perDay };
+}
+/** 2.32.0-t8：会話の題を変える（act rename）・会話を消す（act delete）。本人の会話だけ。消しても行は残し「消した日時」を入れる（今日の回数はそのまま） */
+function opAiThread_(ctx) {
+  const me = requireRole_(ctx, ['admin', 'manager', 'leader', 'member']);
+  const th = String(ctx.req.thread || ''), act = String(ctx.req.act || '');
+  if (!/^t[0-9a-f]{10}$/.test(th) || (act !== 'rename' && act !== 'delete')) throw err_('not_found', 'その会話は見つかりませんでした。');
+  const title = act === 'rename' ? text_(ctx.req.title, 30, '題', true).replace(/\n+/g, ' ') : '';
+  return withLock_(function () {
+    const rows = table_('aiChats').rows.filter(function (r) { return r.threadId === th && r.memberId === me.id && !r.deletedAt; }).sort(function (a, b) { return a.at < b.at ? -1 : 1; });
+    if (!rows.length) throw err_('not_found', 'その会話は見つかりませんでした（もう消したかもしれません）。');
+    if (act === 'rename') { rows[0].title = title; update_('aiChats', rows[0]); return { ok: true, title: title }; }
+    const t = now_();
+    rows.forEach(function (r) { r.deletedAt = t; update_('aiChats', r); });
+    return { ok: true, n: rows.length };
+  });
 }
 function opAiSettings_(ctx) {
   const me = requireRole_(ctx, ['admin']);

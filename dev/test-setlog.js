@@ -1410,7 +1410,9 @@ section('AIに聞く（2.32.0）：Gemini の無料枠。キーは画面に返�
   ok(/■ 聞いている人：立場：一般部員・選手/.test(lastText()) && /■ 自分の記録/.test(lastText()) && /通算の実施/.test(lastText()) && /■ 部のメニュー/.test(lastText()) && !/■ 部全体の記録/.test(lastText()) && r.item.kind === 'me+menu',
     '部員：自分の記録と部のメニューを毎回送る（部全体の記録は送らない）。見たものを残す');
   ok(names.every((n) => JSON.stringify(lastSent().body).indexOf(n) < 0), 'だれの名前も送らない');
-  ok(JSON.stringify(lastSent().body.generationConfig) === JSON.stringify({ maxOutputTokens: 8192 }), '温度・考える深さは決めない（Gemini 3 のすすめどおり。ユーザーの決定 12/21）。答えの長さの上限は考える分も入れて8192');
+  const gc = lastSent().body.generationConfig;
+  ok(gc.maxOutputTokens === 8192 && gc.responseMimeType === 'application/json' && gc.responseSchema.required.join() === 'answer' && !('temperature' in gc) && !('thinkingConfig' in gc),
+    '温度・考える深さは決めない（Gemini 3 のすすめどおり。ユーザーの決定 12/21）。答えの長さの上限は考える分も入れて8192。答え・続きの候補・題を JSON で1回で（2.32.0-t8）');
   const th1 = r.item.th;
   // 待っている間の段階（2.32.0-t5）：rid ごとにサーバーが書き、聞いた本人だけ読める。答えができたら done に答えも入る
   r = api({ op: 'aiAsk', token: ISHI, q: 'もう少しくわしく', thread: th1, rid: 'rid-test-0001' });
@@ -1523,6 +1525,39 @@ section('AIに聞く（2.32.0）：Gemini の無料枠。キーは画面に返�
   ok(api({ op: 'aiAsk', token: ISHI, q: 'キー' }).error === 'ai_key', 'キーがおかしいときは管理者に伝えるように返す');
   gas.cache.put = put0;
   gas.ai.respond = defaultAi; clearBusy();
+  // 2.32.0-t8：題・続きの候補・作り直す・質問を直す・会話の題を変える・会話を消す（管理者で。回数の上限なし）
+  {
+    const a1 = api({ op: 'aiAsk', token: A, q: '題のテスト' });
+    ok(a1.ok && a1.item.title && !/部員[A-Z]/.test(a1.item.title) && a1.item.next.join('|') === 'もっとくわしく|初心者向けにして' && /【会話の題がいる】/.test(lastText()) && !/^\{/.test(a1.item.a) && /テストのAIの答え/.test(a1.item.a),
+      '最初の答えで、AIが会話の題（名前はもどす）と続きの候補も返す（答えは JSON のままにしない）');
+    const a2 = api({ op: 'aiAsk', token: A, q: '続きの質問', thread: a1.item.th });
+    ok(a2.ok && a2.item.th === a1.item.th && a2.item.title === '' && !/【会話の題がいる】/.test(lastText()), '続きの質問では題を頼まない（題は会話の最初の行だけ）');
+    const a3 = api({ op: 'aiAsk', token: A, q: '続きの質問', thread: a1.item.th, from: a2.item.id, style: 'short' });
+    ok(a3.ok && a3.replaced.join() === a2.item.id && a3.item.style === 'short' && /【答え方】短く/.test(lastText()) && /^（短く/.test(a3.item.a) && lastSent().body.contents.length === 3,
+      '作り直す（短く）：前の答えを置きかえる。答え方を伝え、置きかえる分は前のやりとりに入れない');
+    let hs = api({ op: 'aiChats', token: A }).items.filter((x) => x.th === a1.item.th);
+    ok(hs.length === 2 && hs.some((x) => x.id === a3.item.id) && !hs.some((x) => x.id === a2.item.id), '置きかわった答えは履歴に出ない');
+    const a4 = api({ op: 'aiAsk', token: A, q: '直した最初の質問', thread: a1.item.th, from: a1.item.id });
+    ok(a4.ok && a4.item.th === a1.item.th && a4.replaced.slice().sort().join() === [a1.item.id, a3.item.id].sort().join() && a4.item.title && lastSent().body.contents.length === 1,
+      '最初の質問を直すと、その会話の全部が新しい答えに置きかわる（同じ会話のまま・題もつけ直す）');
+    hs = api({ op: 'aiChats', token: A }).items.filter((x) => x.th === a1.item.th);
+    ok(hs.length === 1 && hs[0].id === a4.item.id && hs[0].q === '直した最初の質問', '履歴には直したあとの1つだけ');
+    ok(api({ op: 'aiAsk', token: A, q: 'x', thread: a1.item.th, from: a2.item.id }).error === 'not_found', 'もう置きかわった質問からは作り直せない');
+    ok(api({ op: 'aiAsk', token: MG, q: 'x', thread: a1.item.th, from: a4.item.id }).error === 'not_found', 'ほかの人の会話の質問からは作り直せない');
+    ok(api({ op: 'aiThread', token: A, thread: a1.item.th, act: 'rename', title: ' ' }).error === 'required' &&
+      api({ op: 'aiThread', token: A, thread: a1.item.th, act: 'rename', title: 'あ'.repeat(31) }).error === 'too_long', '題は空にできない・30字まで');
+    r = api({ op: 'aiThread', token: A, thread: a1.item.th, act: 'rename', title: '新しい題' });
+    ok(r.ok && api({ op: 'aiChats', token: A }).items.find((x) => x.th === a1.item.th).title === '新しい題', '会話の題を変えられる');
+    ok(api({ op: 'aiThread', token: MG, thread: a1.item.th, act: 'delete' }).error === 'not_found', 'ほかの人の会話は消せない');
+    const before = api({ op: 'aiChats', token: A }).used;
+    r = api({ op: 'aiThread', token: A, thread: a1.item.th, act: 'delete' });
+    const after = api({ op: 'aiChats', token: A });
+    ok(r.ok && r.n === 1 && !after.items.some((x) => x.th === a1.item.th) && after.used === before, '会話を消すと履歴から消える（今日の回数はそのまま）');
+    ok(gas.sheet('AIとの会話').data.filter((row) => row.indexOf(a1.item.th) >= 0).length === 4, 'シートには「消した日時」つきで残る（行は消さない）');
+    const pz = (t) => gas.run('aiParse_', t);
+    ok(pz('ふつうの文').answer === 'ふつうの文' && pz('{"answer":"あ","next":["1","2","3","4"],"title":"題"}').next.length === 3 && pz('{"answer":"あ","next":[],"title":"題"}').title === '題' &&
+      /^途中まで\n\n（答えが長すぎて/.test(pz('{"answer":"途中まで').answer), '答えの読み取り：JSON でなければそのまま・候補は3つまで・切れた JSON でも答えは出す');
+  }
   // 履歴・使った回数
   r = api({ op: 'aiChats', token: MG });
   ok(r.ok && r.items.length === 1 && r.items[0].kind === 'menu+team', '履歴は自分の分だけ');

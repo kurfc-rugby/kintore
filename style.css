@@ -2113,7 +2113,17 @@ div.clip-flag-by > p { margin: 0 0 4px; text-align: center; }
 .ai-fine { margin: 2px 0 0; font-size: 11.5px; line-height: 1.6; color: var(--sub); }
 /* 会話 */
 .ai-log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
-.ai-msg.me { align-self: flex-end; max-width: 84%; }
+.ai-msg.me { align-self: flex-end; max-width: 88%; display: flex; align-items: flex-end; gap: 2px; }
+/* 2.32.0-t8：質問の左の ✎（押すとその場で直せる。送ると、そこから先が新しい答えに置きかわる） */
+.ai-qedit { flex: none; width: 32px; height: 32px; border: 0; border-radius: 50%; background: none; color: var(--sub); display: grid; place-items: center; }
+.ai-qedit .ic { width: 15px; height: 15px; }
+.ai-msg.me.editing { align-self: stretch; max-width: none; }
+.ai-edit { flex: 1 1 auto; display: grid; gap: 8px; padding: 10px; border-radius: 16px; background: var(--enji-tint); }
+.ai-edit textarea { width: 100%; min-height: 84px; max-height: 220px; resize: vertical; padding: 10px 12px; border: 1.5px solid var(--field); border-radius: 12px; background: var(--paper); color: var(--text); font: inherit; font-size: 16px; line-height: 1.5; }
+.ai-edit textarea:focus { outline: none; border-color: var(--ink); }
+.ai-edit-note { margin: 0; font-size: 11.5px; line-height: 1.55; color: var(--sub); }
+.ai-edit-b { display: flex; justify-content: flex-end; gap: 8px; }
+.ai-edit-b .ic { width: 15px; height: 15px; margin-right: 4px; }
 .ai-bub { padding: 10px 14px; border-radius: 18px 18px 4px 18px; background: var(--enji-bg); color: #fff; font-size: 15px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ai-msg.ai { display: flex; align-items: flex-start; gap: 8px; }
 .ai-av { flex: none; width: 28px; height: 28px; margin-top: 2px; border-radius: 50%; background: var(--enji-bg); color: #fff; display: grid; place-items: center; }
@@ -2132,8 +2142,50 @@ div.clip-flag-by > p { margin: 0 0 4px; text-align: center; }
 .ai-ans b { font-weight: 800; }
 .ai-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin: 4px 2px 0; font-size: 11.5px; color: var(--sub); }
 .ai-model { padding: 6px 0; }
-.ai-copy { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--sub); font-size: 12px; font-weight: 700; }
-.ai-copy .ic { width: 14px; height: 14px; }
+/* 答えの下の操作（コピー・作り直す）。押しやすい高さ（32px） */
+.ai-acts { margin-left: -9px; display: inline-flex; flex-wrap: wrap; gap: 2px; }
+.ai-act { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 9px; border: 0; border-radius: 8px; background: none; color: var(--sub); font-size: 12px; font-weight: 700; }
+.ai-act .ic { width: 14px; height: 14px; }
+.ai-act[aria-expanded="true"] { background: var(--soft); color: var(--text); }
+.ai-act.danger { color: var(--err-fg); }
+/* 作り直す：もう一度／短く／くわしく／やさしく */
+.ai-redo { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 2px; }
+.ai-pill { min-height: 36px; padding: 0 14px; border: 1.5px solid var(--pchip-line); border-radius: 999px; background: var(--paper); color: var(--text); font-size: 13px; font-weight: 700; }
+.ai-redo-n { font-size: 11px; color: var(--sub); }
+/* 続きの候補（AIが答えと同じ1回で出す。押すとそのまま聞く） */
+.ai-next { margin-top: 12px; }
+.ai-next ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.ai-next button { max-width: 100%; min-height: 40px; padding: 8px 14px; border: 1.5px solid var(--pchip-line); border-radius: 18px 18px 18px 6px; background: var(--paper); color: var(--text); font-size: 14px; font-weight: 600; line-height: 1.45; text-align: left; }
+/* 表（メニューなど）：横に長いときは表だけ横に動く */
+.ai-tbl { margin: .2em 0 .8em; overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); }
+.ai-tbl:last-child { margin-bottom: 0; }
+.ai-tbl:focus-visible { outline: 2px solid var(--enji); outline-offset: 2px; }
+.ai-tbl table { width: 100%; border-collapse: collapse; font-size: 13.5px; line-height: 1.5; }
+.ai-tbl th, .ai-tbl td { padding: 7px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); word-break: auto-phrase; }
+.ai-tbl th { font-weight: 800; color: var(--ink); background: var(--soft); white-space: nowrap; }
+.ai-tbl tbody tr:last-child td { border-bottom: 0; }
+.ai-tbl td:first-child { font-weight: 700; }
+/* 答えの幅がせまい（スマホ）ときは、表を1行ずつのカードに：1列目を見出しにして、ほかの列は「見出し　中身」で縦にならべる（横に動かさなくても読める） */
+.ai-ans { container-type: inline-size; }
+@container (max-width: 459px) {
+  .ai-tbl table, .ai-tbl tbody, .ai-tbl tr, .ai-tbl td { display: block; width: auto; }
+  .ai-tbl thead { display: none; }
+  .ai-tbl tr { padding: 9px 12px; border-bottom: 1px solid var(--line); }
+  .ai-tbl tbody tr:last-child { border-bottom: 0; }
+  .ai-tbl td { display: grid; grid-template-columns: minmax(5.5em, 38%) 1fr; gap: 10px; padding: 2px 0; border: 0; }
+  .ai-tbl td::before { content: attr(data-label); color: var(--sub); font-size: 12px; font-weight: 700; line-height: 1.75; }
+  .ai-tbl td:first-child { display: block; padding: 0 0 4px; font-size: 14.5px; font-weight: 800; }
+  .ai-tbl td:first-child::before { content: none; }
+}
+.ai-ans a { color: var(--enji); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+/* 答えの中の種目名：押すと種目の画面 */
+.ai-exl { display: inline; padding: 0; border: 0; background: none; font: inherit; color: var(--enji); text-decoration: underline dotted 1.5px; text-underline-offset: 4px; cursor: pointer; }
+.sheet-b > .ai-backto { margin: 0 0 12px; }
+.ai-backto .ic { width: 16px; height: 16px; margin-right: 4px; }
+/* 少しずつ表示：届いた答えを、かたまりごとに上から順に（--d がそのかたまりの出る時刻。動きを減らす設定では出さない） */
+.ai-reveal [style*="--d"] { animation: ai-in .34s cubic-bezier(.2, .7, .3, 1) both; animation-delay: var(--d); }
+@keyframes ai-in { from { opacity: 0; transform: translateY(5px); } }
+@media (prefers-reduced-motion: reduce) { .ai-reveal [style*="--d"] { animation: none; } }
 .ai-switch { flex-basis: 100%; line-height: 1.5; }
 .ai-saw { flex-basis: 100%; line-height: 1.5; }
 .ai-saw + .ai-switch { margin-top: 2px; }
@@ -2177,7 +2229,6 @@ div.clip-flag-by > p { margin: 0 0 4px; text-align: center; }
 .ai-steps .ai-tx { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; word-break: auto-phrase; }
 .ai-slow { margin: 0; padding: 0 14px 12px; font-size: 12px; line-height: 1.6; color: var(--sub); }
 .ai-slow[hidden] { display: none; }
-.ai-link { margin-left: 4px; padding: 6px 2px; border: 0; background: none; color: var(--enji); font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
 .ai-msg.parked .ai-ans { color: var(--sub); font-size: 14px; }
 .ai-msg.parked .ai-ans .btn { margin-top: 8px; }
 .ai-dots { display: inline-flex; gap: 4px; }
@@ -2188,7 +2239,11 @@ div.clip-flag-by > p { margin: 0 0 4px; text-align: center; }
 .ai-msg.err .ai-ans { background: var(--not-tint); color: var(--err-fg); }
 .ai-msg.err .ai-ans .btn { margin-top: 10px; }
 /* 入力欄（下に固定） */
-.ai-compose { flex: none; padding: 10px 12px calc(6px + var(--safe-b)); border-top: 1px solid var(--line); background: var(--paper); }
+.ai-compose { position: relative; flex: none; padding: 10px 12px calc(6px + var(--safe-b)); border-top: 1px solid var(--line); background: var(--paper); }
+/* いちばん下へ（会話の上のほうを見ているときだけ） */
+.ai-down { position: absolute; left: 50%; bottom: calc(100% + 12px); transform: translateX(-50%); width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 50%; background: var(--paper); color: var(--text); display: grid; place-items: center; box-shadow: 0 4px 14px rgba(0, 0, 0, .14); z-index: 2; }
+.ai-down[hidden] { display: none; }
+.ai-down .ic { width: 20px; height: 20px; }
 .ai-compose[hidden] { display: none; }
 .ai-field { display: flex; align-items: flex-end; gap: 8px; }
 .ai-field textarea { flex: 1 1 auto; min-width: 0; height: 46px; min-height: 46px; max-height: 140px; resize: none; padding: 11px 16px; border: 1.5px solid var(--field); border-radius: 23px; background: var(--paper); color: var(--text); font: inherit; font-size: 16px; line-height: 1.45; overflow-y: auto; }
@@ -2196,15 +2251,37 @@ div.clip-flag-by > p { margin: 0 0 4px; text-align: center; }
 .ai-send { flex: none; width: 46px; height: 46px; border: 0; border-radius: 50%; background: var(--enji-bg); color: #fff; display: grid; place-items: center; transition: opacity .15s, transform .15s; }
 .ai-send .ic { width: 21px; height: 21px; margin-left: -2px; }
 .ai-send:disabled { opacity: .35; }
-.ai-send.busy:disabled { opacity: 1; }
+.ai-send.stop { background: var(--ink); } /* 待っている間は「■ 止める」 */
+.ai-send.stop .ic { width: 18px; height: 18px; margin: 0; }
 .ai-send:active:not(:disabled) { transform: scale(.92); }
 .ai-send .spin { width: 18px; height: 18px; }
 .ai-foot { display: flex; justify-content: space-between; gap: 8px; min-height: 16px; margin: 5px 6px 0; font-size: 11.5px; color: var(--sub); }
 /* 履歴 */
 .ai-hist h3 { margin: 18px 2px 8px; font-size: 12px; font-weight: 800; color: var(--sub); }
 .ai-hist h3:first-child { margin-top: 0; }
+/* 履歴をさがす（題・質問・答え） */
+.ai-hs { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; padding: 0 14px; min-height: 44px; border: 1.5px solid var(--field); border-radius: 22px; background: var(--paper); }
+.ai-hs:focus-within { border-color: var(--ink); box-shadow: 0 0 0 3px var(--enji-tint); }
+.ai-hs .ic { flex: none; width: 17px; height: 17px; color: var(--sub); }
+.ai-hs input::-webkit-search-cancel-button { filter: grayscale(1); opacity: .7; }
+.ai-hs input { flex: 1 1 auto; min-width: 0; height: 40px; border: 0; background: none; color: var(--text); font: inherit; font-size: 16px; outline: none; }
+.ai-hcount { margin: 0 2px 6px; font-size: 12px; color: var(--sub); }
 .ai-threads { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.ai-threads button { width: 100%; display: grid; gap: 5px; padding: 12px 14px; text-align: left; border: 1.5px solid var(--line); border-radius: 12px; background: var(--paper); color: var(--text); }
+.ai-th { border: 1.5px solid var(--line); border-radius: 12px; background: var(--paper); overflow: hidden; }
+.ai-th.on { border-color: var(--pchip-line); }
+.ai-th-row { display: flex; align-items: stretch; }
+.ai-th-open { flex: 1 1 auto; min-width: 0; display: grid; gap: 5px; padding: 12px 4px 12px 14px; text-align: left; border: 0; background: none; color: var(--text); }
+.ai-th-more { flex: none; width: 46px; border: 0; background: none; color: var(--sub); display: grid; place-items: center; }
+.ai-th-more .ic { width: 18px; height: 18px; }
+.ai-th-more[aria-expanded="true"] { color: var(--text); background: var(--soft); }
+.ai-th-acts { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 8px 8px; }
+.ai-th-del { padding: 10px 14px 12px; border-top: 1px solid var(--line); background: var(--not-tint); }
+.ai-th-del p { margin: 0 0 8px; font-size: 13px; line-height: 1.6; color: var(--text); }
+.ai-th-b { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.ai-th-b .ic { width: 15px; height: 15px; margin-right: 4px; }
+.ai-th-ren { display: grid; gap: 8px; padding: 10px 12px; }
+.ai-th-ren input { min-height: 44px; padding: 0 12px; border: 1.5px solid var(--field); border-radius: 10px; background: var(--paper); color: var(--text); font: inherit; font-size: 16px; }
+.ai-th-ren input:focus { outline: none; border-color: var(--ink); }
 .ai-th-q { font-size: 14px; font-weight: 700; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .ai-th-m { display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--sub); }
 .ai-th-m .ic { width: 14px; height: 14px; color: var(--enji); }

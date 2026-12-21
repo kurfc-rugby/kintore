@@ -1,5 +1,5 @@
 {
- "version": "17",
- "cols": "133c4d58d96ac69a",
+ "version": "18",
+ "cols": "7d8ba42e2bc2428c",
  "note": "シートの列（Code.gs の DEF）を変えたら SCHEMA_VERSION を上げる。上げたら node dev/test.js が教える値でここを書きかえる"
 }

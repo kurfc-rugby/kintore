@@ -1891,7 +1891,7 @@ async function guideOverflow(pg) {
     ok(await x.locator('.ai-msg.me').count() === 1 && /テストのAIの答え/.test(aa) && /Gemini 3\.8 Flash で回答/.test(aa) && /今日 1\/5回/.test(await x.locator('.ai-used').innerText()), '「たとえば」を押すとそのまま聞けて、答えと使ったモデル（Gemini 3.8 Flash）・今日の回数が出る');
     ok(/見たもの：自分の記録・部のメニュー/.test(await x.locator('.ai-saw').first().innerText().catch(() => '')), '答えの下に「見たもの：自分の記録・部のメニュー」');
     ok(await x.locator('.ai-ans ul li').count() >= 1 && await x.locator('.ai-ans ul').evaluate((u) => getComputedStyle(u).listStyleType) === 'disc', 'AI の答えの「・」の並びが、点つきで出る');
-    ok(/胸のメニューを作って/.test(await x.locator('.ai-ctx').innerText()), '会話の途中は、上の帯に会話の題（最初の質問）');
+    ok(/テストの会話|のこと/.test(await x.locator('.ai-ctx').innerText()), '会話の途中は、上の帯に会話の題（2.32.0-t8：AIが最初の答えといっしょに付けた題）');
     const sentAi = await x.evaluate(() => fetch('/__ai-last').then((r) => r.json()).catch(() => null));
     ok(!!sentAi && /■ アプリの使い方（使い方ガイドの要点）/.test(sentAi.text) && /【このアプリでできること】/.test(sentAi.text) && /■ 自分の記録/.test(sentAi.text) && sentAi.text.indexOf('森 健太') < 0, '使い方ガイドの要点も一緒に送る（名前は送らない）');
     await shot(x, '63-ai');
@@ -2014,6 +2014,104 @@ async function guideOverflow(pg) {
     await x.click('.ai-sugg [data-act="ai-eg"]');
     await x.waitForSelector('.ai-msg.ai .ai-model', { timeout: 15000 }).catch(() => {});
     ok(/部全体の記録（名前なし）/.test(await x.locator('.ai-saw').first().innerText().catch(() => '')), '答えの下に「部全体の記録（名前なし）」');
+    // 2.32.0-t8：題・次に聞くなら・作り直す・質問を直す・止める・表・種目の画面へ・いちばん下へ・少しずつ表示・履歴（さがす・題を変える・消す）
+    const egQ = (await x.locator('.ai-msg.me .ai-bub').first().innerText()).trim();
+    const topT = (await x.locator('.ai-top .ai-ctx b').innerText().catch(() => '')).trim();
+    ok(topT && topT !== egQ && await x.locator('.ai-next button').count() === 2 && /もっとくわしく/.test(await x.locator('.ai-next').innerText()) &&
+      await x.locator('.ai-qedit').count() === 1 && await x.locator('[data-act="ai-redo-open"]').count() === 1 && await x.locator('.ai-reveal').count() === 0,
+      '最初の答えで、上の帯は AI が付けた会話の題。答えの下に「次に聞くなら」（2つ）・「作り直す」、質問の左に ✎（動きを減らす設定では少しずつ表示しない）');
+    await x.click('.ai-next button >> nth=0');
+    await x.waitForFunction(() => document.querySelectorAll('.ai-msg.ai .ai-model').length === 2 && !document.querySelector('.ai-msg.wait'), null, { timeout: 15000 }).catch(() => {});
+    ok(await x.locator('.ai-msg.me').count() === 2 && /もっとくわしく/.test(await x.locator('.ai-msg.me').nth(1).innerText()) && await x.locator('.ai-next').count() === 1 &&
+      await x.locator('[data-act="ai-redo-open"]').count() === 1, '「次に聞くなら」を押すとそのまま聞く。候補と「作り直す」は、いちばん下の答えにだけ');
+    await x.click('[data-act="ai-redo-open"]');
+    ok(await x.locator('.ai-redo .ai-pill').count() === 4 && (await x.getAttribute('[data-act="ai-redo-open"]', 'aria-expanded')) === 'true', '「作り直す」を押すと、もう一度・短く・くわしく・やさしく');
+    await x.click('.ai-redo [data-v="short"]');
+    await x.waitForFunction(() => !document.querySelector('.ai-msg.wait') && /（短く/.test((document.querySelectorAll('.ai-msg.ai .ai-ans')[1] || {}).innerText || ''), null, { timeout: 15000 }).catch(() => {});
+    ok(await x.locator('.ai-msg.ai .ai-model').count() === 2 && /（短く）/.test(await x.locator('.ai-msg.ai .ai-model').nth(1).innerText()) && await x.locator('.ai-redo').count() === 0,
+      '短く作り直すと、前の答えが置きかわる（答えの数は同じ・「（短く）」と出る）');
+    let hs = (await ex({ op: 'aiChats', token: adm })).items;
+    ok(hs.filter((y) => /もっとくわしく/.test(y.q)).length === 1 && /^（短く/.test(hs.find((y) => /もっとくわしく/.test(y.q)).a), 'サーバーでも置きかわっている（前の答えは履歴に出ない）');
+    await x.click('.ai-qedit >> nth=0');
+    ok(await x.locator('.ai-edit textarea').isVisible() && (await x.inputValue('.ai-edit textarea')) === egQ && await x.locator('.ai-down').isHidden(), '✎で、その場で質問を直せる（いちばん下へのボタンは隠す）');
+    await x.fill('.ai-edit textarea', 'テスト直した質問');
+    await x.click('.ai-edit button[type="submit"]');
+    await x.waitForFunction(() => !document.querySelector('.ai-msg.wait') && document.querySelectorAll('.ai-msg.me').length === 1 && document.querySelector('.ai-msg.ai .ai-model'), null, { timeout: 15000 }).catch(() => {});
+    ok(await x.locator('.ai-msg.me').count() === 1 && /テスト直した質問/.test(await x.locator('.ai-msg.me').innerText()) && await x.locator('.ai-msg.ai .ai-model').count() === 1,
+      '最初の質問を直すと、そこから先が新しい答えに置きかわる');
+    // 止める（■）：待っている間は送るボタンが止めるボタン。止めてもすぐ次を聞ける
+    await x.route(BASE + 'exec', async (route) => {
+      let op = '';
+      try { op = JSON.parse(route.request().postData() || '{}').op; } catch (e) { /* noop */ }
+      if (op === 'aiAsk') { await new Promise((ok) => setTimeout(ok, 3000)); return route.abort(); }
+      if (op === 'aiProgress') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, now: Date.now(), p: null }) });
+      return route.continue();
+    });
+    await x.fill('form[data-form="ai"] textarea', 'テスト止める'); await x.click('.ai-send');
+    await x.waitForTimeout(600);
+    ok(await x.locator('.ai-send.stop').isVisible() && (await x.getAttribute('.ai-send', 'aria-label')) === '止める' && !(await x.locator('.ai-send').isDisabled()), '待っている間、送るボタンは「止める」（■）');
+    await x.click('.ai-send.stop'); await x.waitForTimeout(300);
+    ok(/止めました/.test(await x.locator('.ai-msg.parked').innerText().catch(() => '')) && (await x.getAttribute('.ai-send', 'aria-label')) === '送る' && await x.locator('.ai-msg.wait').count() === 0,
+      '止めると「止めました（できたら履歴に）」。すぐに次を聞ける');
+    await x.waitForTimeout(3200); await x.unroute(BASE + 'exec');
+    // 表・種目名（押すと種目の画面。「AIの会話にもどる」で同じ会話へ）
+    await x.route(BASE + 'exec', async (route) => {
+      let op = '';
+      try { op = JSON.parse(route.request().postData() || '{}').op; } catch (e) { /* noop */ }
+      if (op !== 'aiAsk') return route.continue();
+      const res = await route.fetch(), j = await res.json();
+      if (j.ok) j.item.a = '## 胸の日\n\nベンチプレスを軸に。\n\n| 種目 | 重さの目安 | 回数×セット |\n|---|---|---|\n| ベンチプレス | マックスの75% | 8回×4 |\n| ダンベルフライ | 左右10kg | 12回×3 |\n\nくわしくは https://example.com/x も。';
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(j) });
+    });
+    await x.fill('form[data-form="ai"] textarea', 'テスト表'); await x.click('.ai-send');
+    await x.waitForFunction(() => !document.querySelector('.ai-msg.wait') && document.querySelector('.ai-tbl'), null, { timeout: 15000 }).catch(() => {});
+    await x.unroute(BASE + 'exec');
+    const tb = x.locator('.ai-tbl').last();
+    ok(await tb.locator('tbody tr').count() === 2 && (await tb.locator('td').nth(1).getAttribute('data-label')) === '重さの目安' &&
+      await tb.locator('thead').evaluate((el) => getComputedStyle(el).display) === 'none' && await x.locator('.ai-ans a[href="https://example.com/x"]').count() === 1,
+      '表：スマホでは1行ずつのカード（見出しは各行に）。URL はリンク');
+    const exl = x.locator('.ai-msg.ai').last().locator('.ai-exl');
+    ok(await exl.count() === 2 && (await exl.first().innerText()) === 'ベンチプレス', '答えの中の種目名は押せる（同じ種目は1回だけ）');
+    await shot(x, '67-ai-table');
+    const n0 = await x.locator('.ai-msg').count();
+    await exl.first().click(); await x.waitForSelector('.ai-backto', { timeout: 8000 }).catch(() => {});
+    ok(/ベンチプレス/.test(await x.locator('.sheet-h h2').innerText().catch(() => '')) && await x.locator('.ai-backto').count() === 1, '種目名を押すと種目の画面。上に「AIの会話にもどる」');
+    await x.click('.ai-backto'); await x.waitForSelector('.ai-log', { timeout: 8000 }).catch(() => {});
+    ok(await x.locator('.ai-msg').count() === n0, '「AIの会話にもどる」で、同じ会話にもどる');
+    // いちばん下へ
+    await x.setViewportSize({ width: 390, height: 560 }); await x.waitForTimeout(300);
+    await x.evaluate(() => { const s = document.querySelector('.ai-scroll'); s.scrollTop = 0; s.dispatchEvent(new Event('scroll')); });
+    await x.waitForTimeout(200);
+    ok(await x.locator('.ai-down').isVisible(), '上のほうを見ているときは「いちばん下へ」');
+    await x.click('.ai-down'); await x.waitForTimeout(600);
+    ok(await x.locator('.ai-down').isHidden() && await x.evaluate(() => { const s = document.querySelector('.ai-scroll'); return s.scrollHeight - s.scrollTop - s.clientHeight < 40; }), '押すといちばん下へ（ボタンは消える）');
+    await x.setViewportSize({ width: 390, height: 844 });
+    // 少しずつ表示（動きを減らす設定でないとき）・別の会話
+    await x.emulateMedia({ reducedMotion: 'no-preference' });
+    await x.click('[data-act="ai-new"]');
+    await x.fill('form[data-form="ai"] textarea', 'テスト別の会話'); await x.click('.ai-send');
+    await x.waitForFunction(() => !document.querySelector('.ai-msg.wait') && document.querySelector('.ai-msg.ai .ai-model'), null, { timeout: 15000 }).catch(() => {});
+    ok(await x.locator('.ai-ans.ai-reveal').count() === 1 && await x.locator('.ai-ans.ai-reveal [style*="--d"]').count() >= 3, '届いた答えは、かたまりごとに上から少しずつ出す');
+    await x.emulateMedia({ reducedMotion: 'reduce' });
+    // 履歴：さがす・題を変える・消す
+    await x.click('[data-act="ai-hist"]'); await x.waitForSelector('.ai-hs', { timeout: 10000 }).catch(() => {});
+    const nTh = await x.locator('.ai-th').count();
+    await x.fill('input[name="aihq"]', 'ありえない言葉ＸＹＺ'); await x.waitForTimeout(200);
+    ok(nTh >= 2 && await x.locator('.ai-th').count() === 0 && /入った会話はありません/.test(await x.locator('.ai-hlist').innerText()), '履歴をさがす：ないときは「…が入った会話はありません」');
+    await x.fill('input[name="aihq"]', 'テスト直した質問'); await x.waitForTimeout(200);
+    ok(await x.locator('.ai-th').count() === 1 && /1件/.test(await x.locator('.ai-hcount').innerText()), '質問・答え・題でさがせる');
+    await x.click('.ai-th-more'); await x.click('[data-act="ai-th-ren"]');
+    await x.fill('.ai-th-ren input', 'テストの題'); await x.click('.ai-th-ren button[type="submit"]');
+    await x.waitForFunction(() => /テストの題/.test((document.querySelector('.ai-th-q') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
+    hs = (await ex({ op: 'aiChats', token: adm })).items;
+    ok(/テストの題/.test(await x.locator('.ai-th-q').innerText()) && hs.some((y) => y.title === 'テストの題'), '「…」→「題を変える」で、会話の題を変えられる');
+    await shot(x, '68-ai-hist');
+    await x.click('.ai-th-more'); await x.click('[data-act="ai-th-del"]');
+    ok(/消しますか/.test(await x.locator('.ai-th-del').innerText()), '「消す」は、もう一度確かめる');
+    await x.click('[data-act="ai-th-delok"]');
+    await x.waitForFunction(() => document.querySelectorAll('.ai-th').length === 0, null, { timeout: 8000 }).catch(() => {});
+    await x.fill('input[name="aihq"]', ''); await x.waitForTimeout(200);
+    ok(await x.locator('.ai-th').count() === nTh - 1 && !(await ex({ op: 'aiChats', token: adm })).items.some((y) => y.title === 'テストの題'), '消すと履歴から消える（サーバーでも）');
     await x.click('.sheet [data-act="sheet-close"]'); await x.waitForTimeout(300);
     await x.goto(BASE + '#settings'); await x.waitForSelector('[data-act="ai-settings-open"]', { timeout: 10000 });
     await x.click('[data-act="ai-settings-open"]'); await x.waitForSelector('.ai-u-list', { timeout: 8000 }).catch(() => {});

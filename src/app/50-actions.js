@@ -57,7 +57,7 @@
     // AIに聞く（2.32.0）
     'ai-open': () => openAi(),
     'ai-eg': (el) => aiSend(null, el.dataset.v), // 「たとえば」を押すと、そのまま送る
-    'ai-new': () => { if (AI.sending) return; AI.th = ''; AI.items = []; AI.ref = ''; AI.ctx = ''; AI.view = 'chat'; aiRefresh(); },
+    'ai-new': () => { if (AI.sending) return; AI.th = ''; AI.items = []; AI.ref = ''; AI.ctx = ''; AI.view = 'chat'; AI.edit = -1; AI.redoOpen = false; aiRefresh(); },
     'ai-unref': () => { if (AI.sending) return; AI.ref = ''; AI.ctx = ''; if (!AI.items.length) aiRefresh(); else aiCompSync(); },
     'ai-hist': () => { if (!AI.sending) aiHistory(); },
     'ai-back': () => { AI.view = 'chat'; aiRefresh(); aiScroll('end'); },
@@ -65,6 +65,28 @@
     'ai-retry': (el) => aiRetry(+el.dataset.i),
     'ai-stopwait': () => { const it = AI.items.find((x) => x.wait); if (it && it.stop) it.stop(); },
     'ai-flow': (el) => aiFlowToggle(el), // 「いま何をしているか」の1行：押すと時刻つきの流れが開く・閉じる
+    // 2.32.0-t8：質問を直す（その場で書きかえる）・作り直す（もう一度／短く／くわしく／やさしく）・いちばん下へ・答えの中の種目名
+    'ai-edit': (el) => {
+      if (AI.sending) return;
+      AI.edit = +el.dataset.i; AI.redoOpen = false; aiRefresh();
+      const ta = $('#sheet-root .ai-edit textarea');
+      if (ta) { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); ta.closest('.ai-msg').scrollIntoView({ block: 'nearest' }); }
+    },
+    'ai-edit-x': () => { AI.edit = -1; aiRefresh(); },
+    'ai-redo-open': () => {
+      AI.redoOpen = !AI.redoOpen; aiRefresh();
+      const r = $('#sheet-root .ai-redo');
+      if (r) r.scrollIntoView({ block: 'nearest', behavior: reduceMotion() ? 'auto' : 'smooth' });
+    },
+    'ai-redo': (el) => { const i = AI.items.length - 1, it = AI.items[i]; if (it) aiRedo(i, it.q, el.dataset.v, !el.dataset.v); },
+    'ai-down': () => aiScroll('down'),
+    'ai-exopen': (el) => aiExOpen(el.dataset.k),
+    // 履歴：「…」で「題を変える」「消す」（消すときは確かめる）
+    'ai-th-menu': (el) => { const th = el.dataset.v, on = AI.thMenu === th || AI.thDel === th; AI.thMenu = on ? '' : th; AI.thDel = ''; AI.thRen = ''; aiHistRepaint(); },
+    'ai-th-x': () => { AI.thMenu = ''; AI.thRen = ''; AI.thDel = ''; aiHistRepaint(); },
+    'ai-th-ren': (el) => { AI.thRen = el.dataset.v; AI.thMenu = ''; AI.thDel = ''; aiHistRepaint(); },
+    'ai-th-del': (el) => { AI.thDel = el.dataset.v; AI.thMenu = ''; AI.thRen = ''; aiHistRepaint(); },
+    'ai-th-delok': (el) => aiThDelete(el.dataset.v, el),
     'ai-copy': (el) => aiCopy(+el.dataset.i),
     'ai-ex': (el) => aiFromEx(el.dataset.k),
     'ai-settings-open': () => aiSettingsOpen(),
@@ -621,6 +643,8 @@
 
   const forms = {
     ai: async (f) => aiSend(f),
+    'ai-editq': async (f) => { const i = +f.dataset.i, it = AI.items[i], q = f.q.value.trim(); if (it && q) aiRedo(i, q, '', q === it.q); },
+    'ai-rename': async (f, btn) => aiThRename(f.dataset.v, f.elements.t.value, btn),
     aisettings: async (f, btn) => {
       await busy(btn, async () => {
         try {
