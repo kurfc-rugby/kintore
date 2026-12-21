@@ -147,11 +147,15 @@ function create(opts) {
   const props = propStore(), cache = cacheStore();
   const push = { sent: [], triggers: [], respond: () => 201 };
   // AI（Gemini）のまね（2.32.0）。respond(model, body) が { code, json } を返す。sent に送った中身を残す
-  const ai = { sent: [], respond: (model, body) => {
-    const last = body.contents[body.contents.length - 1].parts[0].text;
+  // 2.32.0-t9：添付（Files API のまね）。start → upload（分けて）→ finalize でファイルができる。動画は2回見に来るまで PROCESSING。
+  // files：置いたファイル（name → { mime, size, state, gets }）・ups：途中のアップロード・upFail：次の n 回のアップロードを code で断る
+  const ai = { sent: [], files: {}, ups: {}, upN: 0, upFail: null, fileGets: 0, gran: 262144, respond: (model, body) => {
+    const lp = body.contents[body.contents.length - 1].parts, last = (lp.filter((p) => typeof p.text === 'string').pop() || { text: '' }).text;
     const who = (last.match(/部員[A-Z]+/) || [])[0];
     let text = 'テストのAIの答えです。' + (who ? who + 'は今週がんばっています。' : '') + '\n\n## ポイント\n- **フォーム**を先に固める\n- 重さは少しずつ上げる\n\n気になるときはトレーナーに相談してください。（' + model + '）';
     // 2.32.0-t8：答えの形（JSON：answer・next・title）を頼まれたら、その形で返す。題は【会話の題がいる】のときだけ。答え方（【答え方】）は答えの頭に出す
+    const fds = lp.filter((p) => p.fileData);
+    if (fds.length) text = 'テストのAIの答えです。添付を見ました（' + fds.map((p) => p.fileData.mimeType).join('・') + '）。\n\n- **フォーム**はよいです';
     if (body.generationConfig && body.generationConfig.responseMimeType === 'application/json') {
       const st = (last.match(/【答え方】([^。\n]+)/) || [])[1];
       if (st) text = '（' + st + '）' + text;
@@ -228,6 +232,38 @@ function create(opts) {
     UrlFetchApp: {
       fetchAll: (reqs) => { if (reqs.some((r) => push.respond(r) === 'throw')) throw new Error('DNS error: ' + reqs.find((r) => push.respond(r) === 'throw').url); return reqs.map((r) => { push.sent.push(r); const code = push.respond(r); return { getResponseCode: () => code }; }); },
       fetch: (url, o) => {
+        o = o || {};
+        const H = {};
+        Object.keys(o.headers || {}).forEach((k) => { H[k.toLowerCase()] = String(o.headers[k]); });
+        const res = (code, json, hdr) => ({ getResponseCode: () => code, getContentText: () => (json == null ? '' : JSON.stringify(json)), getAllHeaders: () => hdr || {}, getHeaders: () => hdr || {} });
+        // Files API のまね（2.32.0-t9）
+        if (/^https:\/\/generativelanguage\.googleapis\.com\/upload\/v1beta\/files$/.test(url) && H['x-goog-upload-command'] === 'start') {
+          if (ai.upFail && ai.upFail.n > 0) { ai.upFail.n--; return res(ai.upFail.code, { error: { message: 'mock upload error' } }); }
+          const id = 'MOCKUP' + (++ai.upN);
+          ai.ups[id] = { size: +H['x-goog-upload-header-content-length'], mime: H['x-goog-upload-header-content-type'], key: H['x-goog-api-key'], off: 0, puts: 0, name: (JSON.parse(o.payload).file || {}).display_name };
+          return res(200, null, { 'X-Goog-Upload-URL': 'https://generativelanguage.googleapis.com/upload/v1beta/files?upload_id=' + id + '&upload_protocol=resumable', 'X-Goog-Upload-Status': 'active', 'X-Goog-Upload-Chunk-Granularity': String(ai.gran) });
+        }
+        const um = /^https:\/\/generativelanguage\.googleapis\.com\/upload\/v1beta\/files\?upload_id=([A-Z0-9]+)&/.exec(url);
+        if (um) {
+          const u = ai.ups[um[1]], n = (o.payload || []).length, cmd = H['x-goog-upload-command'] || '';
+          if (!u || +H['x-goog-upload-offset'] !== u.off) return res(400, { error: { message: 'bad offset' } });
+          if (!/finalize/.test(cmd) && n % ai.gran) return res(400, { error: { message: 'chunk is not a multiple of granularity' } });
+          u.off += n; u.puts++;
+          if (!/finalize/.test(cmd)) return res(200, null, { 'X-Goog-Upload-Status': 'active' });
+          if (u.off !== u.size) return res(400, { error: { message: 'size mismatch' } });
+          const fid = 'mock-' + Object.keys(ai.files).length + '-' + um[1].toLowerCase();
+          ai.files[fid] = { mime: u.mime, size: u.size, state: /^video\//.test(u.mime) ? 'PROCESSING' : 'ACTIVE', gets: 0, display: u.name };
+          return res(200, { file: { name: 'files/' + fid, uri: 'https://generativelanguage.googleapis.com/v1beta/files/' + fid, mimeType: u.mime, sizeBytes: String(u.size), state: ai.files[fid].state } });
+        }
+        const fm = /^https:\/\/generativelanguage\.googleapis\.com\/v1beta\/files\/([a-z0-9-]+)$/.exec(url);
+        if (fm) {
+          ai.fileGets++;
+          const f = ai.files[fm[1]];
+          if (!f) return res(403, { error: { message: 'You do not have permission to access the File ' + fm[1] + ' or it may not exist.' } });
+          f.gets++;
+          if (f.state === 'PROCESSING' && f.gets >= 2) f.state = 'ACTIVE';
+          return res(200, { name: 'files/' + fm[1], mimeType: f.mime, state: f.state });
+        }
         const gm = /generativelanguage\.googleapis\.com\/v1beta\/models\/([^:]+):generateContent/.exec(url);
         if (gm) { const body = JSON.parse(o.payload); ai.sent.push({ model: gm[1], key: (o.headers || {})['x-goog-api-key'], body }); const res = ai.respond(gm[1], body) || { code: 500, json: {} }; if (res === 'throw') throw new Error('DNS error'); return { getResponseCode: () => res.code, getContentText: () => JSON.stringify(res.json) }; }
         const r = Object.assign({ url: url }, o || {}); const code = push.respond(r); if (code === 'throw') throw new Error('DNS error: ' + url); push.sent.push(r); return { getResponseCode: () => code }; }

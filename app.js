@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.32.0-t8';
+  const VERSION = '2.32.0-t9';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -328,6 +328,13 @@
     stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2.5"/>',
     edit: '<path d="M4 20h4L19.5 8.5l-4-4L4 16zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>',
     down: '<path d="M12 5v14M6 13l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    // 2.32.0-t9：AIの入力欄（熟考・話して入力・付けたファイル：動画・音声・PDF やテキスト・外す）
+    bulb: '<path d="M9.2 17.5h5.6M10 21h4M12 3a6 6 0 0 0-3.7 10.7c.6.5 1 1.2 1 2v.8h5.4v-.8c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>',
+    mic: '<rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    film: '<rect x="3" y="5" width="18" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 9.3v5.4l4.6-2.7z"/>',
+    wave: '<path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    doc: '<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>',
+    x: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
     copy: '<path d="M9 9h10v12H9zM5 3h10v3H8v11H5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
     share: '<path d="M12 3v12M8 7l4-4 4 4M6 11H5v10h14V11h-1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
     dots: '<circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/>',
@@ -511,7 +518,7 @@
   // 裏に回ったら打ち切り、表示に戻ったら送り直す（読むもの・印のある書く操作・上書きの保存は、送り直しても二重にならない）。
   // 動画を送る流れ（下書き・①・動画）は今までどおり（送り終わるまで画面を開いておく前提・自分でやり直す仕組みがある）
   const INFLIGHT = new Set();
-  const KEEP_IN_BG = { clipStart: 1, clipDraft: 1, clipDraftDrop: 1, clipUpload: 1, clientError: 1, pushInbox: 1 };
+  const KEEP_IN_BG = { clipStart: 1, clipDraft: 1, clipDraftDrop: 1, clipUpload: 1, clientError: 1, pushInbox: 1, aiFileStart: 1, aiFileChunk: 1 }; // aiFile〜：AIに付けるファイル（2.32.0-t9。送り直しは 22-ai.js）
   function abortInflight() { INFLIGHT.forEach((f) => { f.hidden = true; try { f.ctl.abort(); } catch (e) { /* noop */ } }); }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') abortInflight(); });
   window.addEventListener('pagehide', abortInflight);
@@ -586,7 +593,7 @@
     S.after = null;
     if (AFTER_OPS[op] && S.data && S.data.range && S.data.today === todaySrv()) body.after = { from: S.data.range.from, to: S.data.range.to };
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
-    const timer = ctl ? setTimeout(() => ctl.abort(), waitMs || (op === 'aiAsk' ? 390000 : op === 'clipUpload' || op === 'clipVideo' ? 60000 : op === 'clipDraft' ? 20000 : READ_OPS[op] || op === 'ping' ? 15000 : 30000)) : 0;
+    const timer = ctl ? setTimeout(() => ctl.abort(), waitMs || (op === 'aiAsk' ? 390000 : op === 'aiFileStart' || op === 'aiFileChunk' ? 180000 : op === 'clipUpload' || op === 'clipVideo' ? 60000 : op === 'clipDraft' ? 20000 : READ_OPS[op] || op === 'ping' ? 15000 : 30000)) : 0;
     const fl = ctl && !KEEP_IN_BG[op] ? { ctl: ctl, hidden: false } : null;
     if (fl) INFLIGHT.add(fl);
     let res, j;
@@ -4982,7 +4989,7 @@
   const NEWS_REV = 7;
   const NEWS = [
     { rev: 7, ver: '2.32.0', date: '2026-12', title: 'AIに聞く・称号が43種類に・自分のページへの入口', items: [
-      { who: 'all', i: 'spark', on: 'ai', t: 'AIに聞く', p: '上のバーの<b>「AI」</b>で、筋トレのやり方・メニュー作り・食事や休み方・アプリの使い方など、<b>何でも</b>聞けます（Google の Gemini）。<b>自分の記録</b>と部のメニューも一緒に送って答えます。名前は送りません。待っている間は<b>いま何をしているか</b>と時間が出ます（押すと、くわしい流れ。■で止める）。答えの下の「作り直す」（短く・くわしく・やさしく）、質問の左の ✎ で直す、「次に聞くなら」のボタンも使えます。やりとりは「履歴」から見返せます（見られるのは自分だけ）。' },
+      { who: 'all', i: 'spark', on: 'ai', t: 'AIに聞く', p: '上のバーの<b>「AI」</b>で、筋トレのやり方・メニュー作り・食事や休み方・アプリの使い方など、<b>何でも</b>聞けます（Google の Gemini）。<b>自分の記録</b>と部のメニューも一緒に送って答えます。名前は送りません。待っている間は<b>いま何をしているか</b>と時間が出ます（押すと、くわしい流れ。■で止める）。答えの下の「作り直す」（短く・くわしく・やさしく）、質問の左の ✎ で直す、「次に聞くなら」のボタンも使えます。入力欄の<b>＋</b>で写真・動画・音声・PDF を付けて聞けます（フォームの動画を見てもらう など）。<b>熟考</b>を押すと、時間をかけて深く考えて答えます。マイクのボタンで、話して入力もできます。やりとりは「履歴」から見返せます（見られるのは自分だけ）。' },
       { who: 'staff', i: 'users', on: 'ai', t: 'AIに部全体の相談', p: '幹部が聞くと、<b>部全体の記録</b>も一緒に送って答えます（「今週、声をかけたほうがいい人は？」など）。Google には名前を送らず「部員A」などにかえて送ります。' },
       { who: 'all', i: 'users', t: '自分のページは上のアイコンから', p: '上のバーの<b>自分のアイコン</b>を押すと、どの画面からでも自分のページが開きます。「部員」の一覧でも、いちばん上に自分が出ます。' },
       { who: 'all', i: 'crown', t: '称号が43種類になりました', p: '<b>マックス・やったメニュー・朝トレ・応援</b>の称号と、取るまで中身がわからない<b>隠し称号</b>が増えました。自分のページの「実績」で<b>次の称号まであと何回</b>かが見られます。ランキングの名前の横には、いちばん新しい称号が出ます。' },
@@ -5394,6 +5401,9 @@
   // 止める（待っている間は送るボタンが■）・作り直す（もう一度／短く／くわしく／やさしく）・質問を直す（その質問から先を置きかえる）・表・
   // 続きの候補（AIが答えと同じ1回で出す）・いちばん下へ・少しずつ表示（届いた答えを上から順に見せる演出）・履歴の検索・会話の題（AIが付ける／変えられる）・
   // 会話を消す（行は残して「消した日時」。回数はそのまま）・答えの中の種目名から種目の画面へ（「AIの会話にもどる」で戻れる）
+  // 2.32.0-t9（ユーザーの希望 12/21「少しずつ表示ができてないので直して」「文字・画像・動画・音声・PDFすべてに対応したい」「普段は考える深さ中・熟考ボタンで高」）：
+  // 少しずつ表示を、文字が流れて出る形に（届いた答えを先頭から1秒に60字ずつ。■で最後まですぐ出す）・熟考ボタン（押している間は考える深さを高に。3.8 Flash・3.6 Flash だけ）・
+  // ＋でファイルを付ける（写真・動画・音声・PDF・テキスト。1回3つまで。サーバーが Google の Files API に置く：48時間で消える）・話して入力（ブラウザの音声入力）
   // 「たとえば」：立場で変える（選手・幹部・種目の画面から）。押すとそのまま聞く
   const AI_EG = {
     player: ['胸のメニューを作って', '最近の調子はどう？', 'ベンチプレスを伸ばすコツは？', '通知を受け取るには？'],
@@ -5414,8 +5424,18 @@
   // view：chat（会話）・hist（履歴）。threads：履歴の会話（null は読み込み中）。ref・ctx：種目の画面から開いたときの種目名と説明。guide：使い方ガイドの要点（開くたびに作る）
   // edit：直している質問の番号（-1 はなし）・redoOpen：「作り直す」の選び方を出しているか・hq：履歴をさがす言葉・thMenu／thRen／thDel：履歴で操作を出している会話・
   // keepTop：種目の画面へ行く前の会話の位置（もどったら同じところを見せる）
+  // deep：熟考（押している間）・att：入力欄に付けたファイル（送ると質問に移る）
   const AI = { th: '', items: [], ref: '', ctx: '', used: null, lim: null, sending: false, view: 'chat', threads: null, histErr: '', guide: null,
-    edit: -1, redoOpen: false, hq: '', thMenu: '', thRen: '', thDel: '', keepTop: null };
+    edit: -1, redoOpen: false, hq: '', thMenu: '', thRen: '', thDel: '', keepTop: null, deep: false, att: [] };
+  // 付けられるファイル（2.32.0-t9）。大きさの上限（MB）・長さの上限（秒）はサーバー（AI_FILE_KINDS）と同じ
+  const AI_KIND = { image: '写真', video: '動画', audio: '音声', pdf: 'PDF', text: 'テキスト' };
+  const AI_KIND_ICON = { image: 'image', video: 'film', audio: 'wave', pdf: 'doc', text: 'doc' };
+  const AI_KIND_MB = { image: 20, video: 50, audio: 30, pdf: 30, text: 2 };
+  const AI_ATT_MAX = 3, AI_VIDEO_SEC = 180, AI_AUDIO_SEC = 600, AI_IMG_PX = 1600, AI_ONE_SHOT = 4 * 1048576;
+  const AI_ACCEPT = 'image/*,video/*,audio/*,application/pdf,text/plain,text/csv,text/markdown,.txt,.md,.csv,.json,.heic,.heif,.mov,.m4a';
+  const aiFilesOk = () => !!(S.data && S.data.ai && S.data.ai.files);
+  // 話して入力（ブラウザの音声入力。使えない端末ではボタンを出さない）
+  const AI_SR = window.SpeechRecognition || window.webkitSpeechRecognition || null;
   // 作り直すときの答え方（サーバーの AI_STYLE と同じ）
   const AI_REDO = [['', 'もう一度'], ['short', '短く'], ['long', 'くわしく'], ['easy', 'やさしく']];
   const AI_STYLE_LABEL = { short: '短く', long: 'くわしく', easy: 'やさしく' };
@@ -5462,7 +5482,8 @@
   function aiMain() {
     if (AI.view === 'hist') return aiHistHtml();
     if (!AI.items.length) return aiWelcome();
-    return '<ol class="ai-log" role="log" aria-live="polite" aria-label="AIとの会話">' + AI.items.map(aiItemHtml).join('') + '</ol>';
+    // 文字が流れて出ている間は、読み上げを待ってもらう（出し終わってからまとめて）
+    return '<ol class="ai-log" role="log" aria-live="polite" aria-label="AIとの会話"' + (AI.items.some((x) => x.shown != null) ? ' aria-busy="true"' : '') + '>' + AI.items.map(aiItemHtml).join('') + '</ol>';
   }
   /** 会話の前：何でも聞ける・何を一緒に送るか・「たとえば」 */
   function aiWelcome() {
@@ -5473,7 +5494,8 @@
       '<p class="ai-desc ai-sends">' + icon('lock') + '<span>' + aiSends().join('・') + 'も一緒に送って答えます。名前は送らず「部員A」などにかえます。</span></p>' +
       '<div class="ai-eg"><p class="ai-label">たとえば</p><ul class="ai-sugg">' + eg.map((t) =>
         '<li><button type="button" data-act="ai-eg" data-v="' + esc(t) + '"><span>' + esc(t) + '</span>' + icon('send') + '</button></li>').join('') + '</ul></div>' +
-      '<p class="ai-fine">' + AI_FINE + 'やりとりは「履歴」から見返せます（見られるのは自分だけ）。</p></div>';
+      '<p class="ai-fine">' + AI_FINE + (aiFilesOk() ? '付けたファイル（写真・動画など）は Google に48時間置かれます。写真・動画・音声の顔や声・名前は「部員A」にかえられません。' : '') +
+      'やりとりは「履歴」から見返せます（見られるのは自分だけ）。</p></div>';
   }
   /** 答えの下の「見たもの」：自分の記録・部のメニュー・部全体の記録（名前なし）・○○の説明 */
   function aiSaw(x) {
@@ -5486,55 +5508,73 @@
   function aiThTitle(list) { const x = list.find((y) => y.title); return x ? x.title : (list[0] && list[0].q) || ''; }
   /** 自分の質問。保存された質問は、左の ✎ で直せる（その質問から先を新しい答えに置きかえる）。直している間は、その場で書きかえる */
   function aiQHtml(x, i) {
+    const fs = x.files || [];
     if (AI.edit === i) {
-      return '<li class="ai-msg me editing"><form data-form="ai-editq" data-i="' + i + '" class="ai-edit">' +
+      return '<li class="ai-msg me editing"><form data-form="ai-editq" data-i="' + i + '" class="ai-edit">' + (fs.length ? aiQFiles(fs) : '') +
         '<textarea name="q" rows="3" maxlength="500" aria-label="質問を直す">' + esc(x.q) + '</textarea>' +
-        '<p class="ai-edit-note">送ると、この質問から先の答えは新しいものに置きかわります（1回と数えます）。</p>' +
+        '<p class="ai-edit-note">送ると、この質問から先の答えは新しいものに置きかわります（1回と数えます）。' + (fs.length ? '付けたファイルは、そのまま一緒に送ります。' : '') + '</p>' +
         '<div class="ai-edit-b"><button type="button" class="btn small" data-act="ai-edit-x">やめる</button>' +
         '<button type="submit" class="btn small primary">' + icon('send') + '送る</button></div></form></li>';
     }
-    const can = !!x.id && !AI.sending && !x.wait;
+    const can = !!x.id && !AI.sending && !x.wait && x.shown == null;
     return '<li class="ai-msg me">' + (can ? '<button type="button" class="ai-qedit" data-act="ai-edit" data-i="' + i + '" aria-label="この質問を直す">' + icon('edit') + '</button>' : '') +
-      '<div class="ai-bub">' + esc(x.q) + '</div></li>';
+      '<div class="ai-qcol">' + (fs.length ? aiQFiles(fs) : '') + (x.q ? '<div class="ai-bub">' + esc(x.q) + '</div>' : '') + '</div></li>';
   }
+  /** 質問に付けたファイル（2.32.0-t9）：写真はその場の絵（この画面で付けたものだけ）、ほかは種類の絵と名前・長さか大きさ */
+  function aiQFiles(fs) {
+    return '<ul class="ai-qfiles" aria-label="付けたファイル">' + fs.map((f) => {
+      const pic = f.url && f.k === 'image' ? f.url : f.thumb || '';
+      return '<li class="ai-qf' + (pic ? ' pic' : '') + '">' + (pic ? '<img src="' + esc(pic) + '" alt="' + esc(AI_KIND[f.k] || '') + '：' + esc(f.n || '') + '">' + (f.k === 'video' ? '<span class="ai-play" aria-hidden="true">' + icon('play') + '</span>' : '')
+        : '<span class="ai-qf-ic" aria-hidden="true">' + icon(AI_KIND_ICON[f.k] || 'doc') + '</span><span class="ai-qf-t"><b>' + esc(f.n || AI_KIND[f.k] || 'ファイル') + '</b><small>' +
+          esc((AI_KIND[f.k] || 'ファイル') + (f.dur ? '・' + aiClock(f.dur * 1000) : f.s ? '・' + aiSize(f.s) : '')) + '</small></span>') + '</li>';
+    }).join('') + '</ul>';
+  }
+  /** 1.2MB・340KB */
+  const aiSize = (b) => (b >= 1048576 ? (Math.round(b / 104857.6) / 10) + 'MB' : Math.max(1, Math.round(b / 1024)) + 'KB');
   function aiItemHtml(x, i) {
     const q = aiQHtml(x, i), last = i === AI.items.length - 1, idle = !AI.sending;
     const av = '<span class="ai-av" aria-hidden="true">' + icon('spark') + '</span>';
     // この画面で聞いたものだけ、かかった時間と流れを出す（履歴から開いた会話にはない）。すぐ断られたエラー（段階がない）には出さない
     const flow = x.wid && x.took != null && (x.a || (x.steps && x.steps.length)) ? aiFlowHtml(x) : '';
+    if (x.a && x.shown != null) { // 少しずつ表示の途中（2.32.0-t9）：文字が流れて出る。操作・モデル・次に聞くならは、出し終わってから
+      return q + '<li class="ai-msg ai" data-i="' + i + '">' + av + '<div class="ai-body">' + flow + '<div class="ai-ans streaming" data-s="' + esc(x.wid || '') + '">' + aiStreamHtml(x) + '</div></div></li>';
+    }
     if (x.a) {
-      const saw = aiSaw(x), fresh = !!x.fresh;
-      x.fresh = false; // 少しずつ表示は、届いたときの1回だけ
+      const saw = aiSaw(x);
       const redoOk = last && idle && !!x.id;
+      const tags = [x.think === 'high' ? '熟考' : '', AI_STYLE_LABEL[x.style] || ''].filter(Boolean); // 熟考（2.32.0-t9）・作り直した答え方
       // 答えのすぐ下に操作（コピー・作り直す）、そのあとに使ったモデル（せまいときは次の行）
       const meta = '<div class="ai-meta"><span class="ai-acts"><button type="button" class="ai-act" data-act="ai-copy" data-i="' + i + '">' + icon('copy') + 'コピー</button>' +
         (redoOk ? '<button type="button" class="ai-act" data-act="ai-redo-open" aria-expanded="' + AI.redoOpen + '">' + icon('reload') + '作り直す</button>' : '') + '</span>' +
-        '<span class="ai-model">' + esc(aiModelName(x.model)) + ' で回答' + (AI_STYLE_LABEL[x.style] ? '（' + AI_STYLE_LABEL[x.style] + '）' : '') + '</span>' +
+        '<span class="ai-model">' + esc(aiModelName(x.model)) + ' で回答' + (tags.length ? '（' + tags.join('・') + '）' : '') + '</span>' +
         (saw ? '<span class="ai-saw">' + esc(saw) + '</span>' : '') +
         (x.note ? '<span class="ai-switch">' + esc(x.note) + '</span>' : '') + '</div>';
       const redo = redoOk && AI.redoOpen ? '<div class="ai-redo" role="group" aria-label="作り直す">' +
         AI_REDO.map((r) => '<button type="button" class="ai-pill" data-act="ai-redo" data-v="' + r[0] + '">' + r[1] + '</button>').join('') + '<span class="ai-redo-n">1回と数えます</span></div>' : '';
       const next = last && idle && x.next && x.next.length ? '<div class="ai-next"><p class="ai-label">次に聞くなら</p><ul>' +
         x.next.map((t) => '<li><button type="button" data-act="ai-eg" data-v="' + esc(t) + '">' + esc(t) + '</button></li>').join('') + '</ul></div>' : '';
-      return q + '<li class="ai-msg ai">' + av + '<div class="ai-body">' + flow + '<div class="ai-ans' + (fresh && !reduceMotion() ? ' ai-reveal' : '') + '">' + aiText(x.a, fresh) + '</div>' +
+      return q + '<li class="ai-msg ai" data-i="' + i + '">' + av + '<div class="ai-body">' + flow + '<div class="ai-ans">' + aiText(x.a) + '</div>' +
         meta + redo + next + '</div></li>';
     }
     if (x.err) {
-      return q + '<li class="ai-msg ai err">' + av + '<div class="ai-body">' + flow + '<div class="ai-ans" role="alert"><p>' + esc(x.err) + '</p>' +
-        (x.retry ? '<button type="button" class="btn small" data-act="ai-retry" data-i="' + i + '">' + icon('reload') + 'もう一度送る</button>' : '') + '</div></div></li>';
+      // 熟考のモデルが使えなかった（2.32.0-t9）：熟考をオフにして送り直せる
+      const light = x.code === 'ai_deep' && last && idle ? '<button type="button" class="btn small" data-act="ai-retry-light" data-i="' + i + '">' + icon('send') + '熟考をオフにして送る</button>' : '';
+      return q + '<li class="ai-msg ai err" data-i="' + i + '">' + av + '<div class="ai-body">' + flow + '<div class="ai-ans" role="alert"><p>' + esc(x.err) + '</p>' +
+        (light || x.retry ? '<div class="ai-err-b">' + light + (x.retry ? '<button type="button" class="btn small" data-act="ai-retry" data-i="' + i + '">' + icon('reload') + 'もう一度送る</button>' : '') + '</div>' : '') + '</div></div></li>';
     }
     if (x.parked) { // 止めた：サーバーは続けているので、できた答えは「履歴」に入る
-      return q + '<li class="ai-msg ai parked">' + av + '<div class="ai-body"><div class="ai-ans"><p>止めました。答えができたら「履歴」に入ります（この会話の続きにも入ります。今日の回数には入ります）。</p>' +
+      return q + '<li class="ai-msg ai parked" data-i="' + i + '">' + av + '<div class="ai-body"><div class="ai-ans"><p>止めました。答えができたら「履歴」に入ります（この会話の続きにも入ります。今日の回数には入ります）。</p>' +
         '<button type="button" class="btn small" data-act="ai-hist">' + icon('clock') + '履歴を見る</button></div></div></li>';
     }
-    return q + '<li class="ai-msg ai wait" data-w="' + esc(x.wid || '') + '">' + av + '<div class="ai-body">' + aiFlowHtml(x) + '</div></li>';
+    return q + '<li class="ai-msg ai wait" data-i="' + i + '" data-w="' + esc(x.wid || '') + '">' + av + '<div class="ai-body">' + aiFlowHtml(x) + '</div></li>';
   }
   // ---------- どう進んでいるか（2.32.0-t6：ユーザーの希望 12/21「何をやっているかを詳しく・折りたたむ・時間はカウント式」） ----------
   // ふだんは1行（いま何をしているか・送ってからの時間 0:12 が数えて進む・›）。押すと時刻つきの流れが開き、もう一度押すと閉じる。
   // 答えが出たあとも「✓ 0:34 で答えました ›」として答えの上に残る（この画面で聞いたものだけ）。
   // 流れの中身は、サーバーが書く段階（aiProgress を2〜4秒ごとに見る）と、画面で起きたこと（送った・通信が切れた・送り直した・届いた）。
   // 時間では打ち切らない（12/21「制限時間を無制限に」）。裏に回っても、戻ったら続きを見て受け取る
-  const AI_WHY_TEXT = { day: '今日の上限', min: '1分あたりの上限', zero: 'このキーでは無料枠なし', lim: '上限', '404': '使えないモデル', busy: '混雑', net: 'つながらない', empty: '答えが空' };
+  const AI_WHY_TEXT = { day: '今日の上限', min: '1分あたりの上限', zero: 'このキーでは無料枠なし', lim: '上限', '404': '使えないモデル', busy: '混雑', net: 'つながらない', empty: '答えが空',
+    conf: '設定が合わない', bad: '受け付けない頼み方' }; // conf・bad：2.32.0-t9（考える深さがそのモデルに合わない・添付の形式など）
   const aiClock = (ms) => { const sec = Math.max(0, Math.floor((ms || 0) / 1000)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); };
   const aiNum = (n) => Number(n || 0).toLocaleString('ja-JP');
   const aiMD = (d) => { const m = /^\d{4}-(\d\d)-(\d\d)$/.exec(d || ''); return m ? Number(m[1]) + '/' + Number(m[2]) : ''; };
@@ -5557,9 +5597,13 @@
       else if (y.k === 'ex') add('ok', '種目の説明を入れた（' + (y.names || []).join('・') + '）');
       else if (y.k === 'guide') add('ok', '使い方ガイドを入れた（約\u2060' + aiNum(y.n) + '字）'); // \u2060：「約」と数のあいだでは折らない
       else if (y.k === 'mask') add('ok', '名前を「部員A」などにかえた（部員' + y.n + '人分）');
+      else if (y.k === 'file' && y.d != null) { // 2.32.0-t9：付けたファイルを Google が読めるようになるまで
+        const kinds = (y.kinds || []).map((k) => AI_KIND[k] || 'ファイル').filter((k, j, a) => a.indexOf(k) === j).join('・') || 'ファイル';
+        add(y.why ? 'ng' : 'ok', y.why ? '付けた' + kinds + 'を Google が' + (y.why === 'slow' ? '読み込み終わらなかった' : '読めなかった') : '付けた' + kinds + '（' + y.n + 'つ）を Google が読み込んだ', t + (y.d || 0));
+      }
       else if (y.k === 'ask' && y.skip) add('ng', nm + '：' + (AI_WHY_TEXT[y.why] || '使えない') + 'で休ませ中 → とばした');
       else if (y.k === 'ask') {
-        add('ok', nm + ' に送った' + (y === asks[0] && send ? '（約\u2060' + aiNum(send.n) + '字）' : ''));
+        add('ok', nm + ' に送った' + (y === asks[0] && send ? '（約\u2060' + aiNum(send.n) + '字' + (send.files ? '・ファイル' + send.files + 'つ' : '') + (send.deep ? '・熟考' : '') + '）' : ''));
         if (y.why) {
           const nx = asks[asks.indexOf(y) + 1];
           add('ng', nm + '：' + (AI_WHY_TEXT[y.why] || '使えなかった') + (y.code ? '（Googleの返事 ' + y.code + '）' : '') + (nx ? ' → ' + aiModelName(nx.m) + ' へ' : ''), t + (y.d || 0));
@@ -5578,6 +5622,8 @@
     const a = st.filter((y) => y.k === 'ask' && !y.skip).pop();
     if (a && !a.ok && !a.why) return aiModelName(a.m) + ' が答えを書いています';
     if (a) return '次のモデルに切りかえています';
+    const f = st.find((y) => y.k === 'file');
+    if (f && f.d == null) return '付けたファイルを Google が読み込んでいます';
     return has('send') ? 'Gemini に送っています' : '記録とメニューをまとめています';
   }
   function aiRowsHtml(x) {
@@ -5596,7 +5642,8 @@
       '<button type="button" class="ai-fh" data-act="ai-flow" data-w="' + esc(x.wid || '') + '" aria-expanded="' + open + '" aria-controls="' + id + '">' + head +
       '<span class="ai-chev" aria-hidden="true">' + icon('next') + '</span></button>' +
       '<ol class="ai-steps" id="' + id + '"' + (open ? '' : ' hidden') + '>' + (open ? aiRowsHtml(x) : '') + '</ol>' +
-      (wait ? '<p class="ai-slow"' + (Date.now() - x.t0 < 30000 ? ' hidden' : '') + '>くわしい答えは、2〜3分かかることがあります。閉じても止めても、できた答えは「履歴」に入ります。</p>' : '') + '</div>';
+      (wait ? '<p class="ai-slow"' + (Date.now() - x.t0 < 30000 ? ' hidden' : '') + '>' + (x.deep ? '熟考は、3〜5分かかることがあります。' : 'くわしい答えは、2〜3分かかることがあります。') +
+        '閉じても止めても、できた答えは「履歴」に入ります。</p>' : '') + '</div>';
   }
   /** 開く・閉じる（その吹き出しだけ。ボタンは作り直さない） */
   function aiFlowToggle(el) {
@@ -5646,12 +5693,11 @@
   /**
    * AIの答え（かんたんな Markdown）を画面の形に：見出し・箇条書き・番号つき・太字・表（2.32.0-t8）・リンク・種目名（押すと種目の画面）。
    * 中身は必ず esc してから。番号つき（1. 2. …）は番号のまま出す。項目のあいだの空行では並びを切らない。区切り線（---）・*強調*・`コード` の記号は出さない。
-   * reveal：届いたばかり（上から順に少しずつ出す。--d がそのかたまりの出る時刻）
    */
-  function aiText(t, reveal) {
+  const AI_ROW = /^\s*\|.*\|\s*$/, AI_SEP = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+  function aiText(t) {
     const out = [], seen = new Set(), ix = aiExIndex();
-    let list = null, k = 0;
-    const d = () => (reveal ? ' style="--d:' + Math.min(k++ * 55, 1600) + 'ms"' : '');
+    let list = null;
     const linkEx = (raw) => {
       if (!ix) return esc(raw);
       let h = '', at = 0, m;
@@ -5667,7 +5713,7 @@
     const inl = (s) => linkEx(s).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*\s][^*]*?)\*(?!\*)/g, '$1$2').replace(/`([^`]+)`/g, '$1')
       .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)"<]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
       .replace(/(^|[\s\u3000（(])(https?:\/\/[^\s<"）)\u3000]+)/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>');
-    const row = /^\s*\|.*\|\s*$/, sep = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+    const row = AI_ROW, sep = AI_SEP;
     const cells = (l) => l.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
     const lines = String(t || '').split('\n');
     for (let n = 0; n < lines.length; n++) {
@@ -5677,7 +5723,7 @@
         const head = cells(line), body = [];
         for (n += 2; n < lines.length && row.test(lines[n]); n++) body.push(cells(lines[n]));
         n--; list = null;
-        out.push('<div class="ai-tbl" role="region" aria-label="表" tabindex="0"' + d() + '><table><thead><tr>' + head.map((c) => '<th>' + inl(c) + '</th>').join('') + '</tr></thead><tbody>' +
+        out.push('<div class="ai-tbl" role="region" aria-label="表" tabindex="0"><table><thead><tr>' + head.map((c) => '<th>' + inl(c) + '</th>').join('') + '</tr></thead><tbody>' +
           body.map((r) => '<tr>' + head.map((c, j) => '<td data-label="' + esc(c.replace(/\*\*|`/g, '')) + '">' + inl(r[j] || '') + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>');
         continue;
       }
@@ -5686,22 +5732,95 @@
       if (m) {
         const tag = m[1] ? 'ol' : 'ul';
         if (!list || list.tag !== tag) { list = { tag: tag, start: m[1] ? Number(m[1]) : 1, li: [] }; out.push(list); }
-        list.li.push('<li' + d() + '>' + inl(m[2]) + '</li>');
+        list.li.push('<li>' + inl(m[2]) + '</li>');
         continue;
       }
       list = null;
       const h = /^\s*#{1,6}\s*(.*)$/.exec(line);
-      out.push(h ? '<h4' + d() + '>' + inl(h[1]) + '</h4>' : '<p' + d() + '>' + inl(line) + '</p>');
+      out.push(h ? '<h4>' + inl(h[1]) + '</h4>' : '<p>' + inl(line) + '</p>');
     }
     return out.map((x) => (typeof x === 'string' ? x : '<' + x.tag + (x.tag === 'ol' && x.start > 1 ? ' start="' + x.start + '"' : '') + '>' + x.li.join('') + '</' + x.tag + '>')).join('');
   }
-  /** 下の入力欄（会話を書きかえても、これは作り直さない：入れかけの文とキーボードを残すため） */
+  // ---------- 少しずつ表示（2.32.0-t9：ユーザーの希望 12/21「少しずつ表示ができてないので直して」「ChatGPTのように書かれている様子が見たい」「1秒で何文字出すとかにして」） ----------
+  // 前（t8）は、かたまりごとに0.6秒ほどで出し終わり、同時に画面も動くので、一度に出たように見えていた。
+  // いまは ChatGPT のように、届いた答えを先頭から1秒に AI_CPS 字ずつ、文字が流れて出す（長い答えでも速めない。40ミリ秒ごとに書きかえる）。答えはもう全部届いているので、見せ方だけ。
+  // 画面は、書いているところについていく（いちばん下を見せる）。自分で上へ動かしたら、ついていくのをやめる（いちばん下にもどせば、またついていく）。
+  // ■（送るボタン）・次の質問を送る・会話を閉じると、すぐ最後まで出す。動きを減らす設定では、はじめから全部出す
+  const AI_CPS = 60;
+  /** 先頭から n 字（表は1行ずつ・太字の途中は閉じる・記号だけの行や途中のリンクは、まだ出さない） */
+  function aiCut(t, n) {
+    t = String(t || '');
+    if (n >= t.length) return t;
+    if (n > 0 && /[\ud800-\udbff]/.test(t.charAt(n - 1))) n++; // 絵文字などの途中で切らない
+    const ls = t.lastIndexOf('\n', n - 1) + 1;
+    let le = t.indexOf('\n', ls);
+    if (le < 0) le = t.length;
+    if (/^\s*\|/.test(t.slice(ls, le))) { // 表の行は1行ずつ（途中で切ると表にならない）。見出しの行なら、次の |---| の行まで
+      const ne = le < t.length ? t.indexOf('\n', le + 1) : -1, next = le < t.length ? t.slice(le + 1, ne < 0 ? t.length : ne) : '';
+      return t.slice(0, AI_SEP.test(next) ? (ne < 0 ? t.length : ne) : le);
+    }
+    let s = t.slice(0, n);
+    const tail = s.slice(ls);
+    if (/^\s*([-*_#>]+|\d+[.)．]?)\s*$/.test(tail)) return s.slice(0, ls); // 「-」「##」「1.」だけは、次の字が来るまで出さない
+    const lk = tail.lastIndexOf('[');
+    if (lk >= 0 && !/\]\([^)]*\)/.test(tail.slice(lk))) s = s.slice(0, ls + lk); // [リンク](… の途中
+    s = s.replace(/(^|[^*])\*$/, '$1');
+    if (((s.slice(ls).match(/\*\*/g) || []).length) % 2) s = /\*\*$/.test(s) ? s.slice(0, -2) : s + '**'; // 太字の途中：閉じておく（「**」だけなら、まだ出さない）
+    return s;
+  }
+  const AI_CARET = '<span class="ai-caret" aria-hidden="true"></span>';
+  /** 流れている答え：いまの分と、その終わりに丸い印 */
+  function aiStreamHtml(x) {
+    const h = aiText(aiCut(x.a, x.shown || 0)), m = /<\/(p|h4|li)>(<\/[ou]l>)?$/.exec(h);
+    return m ? h.slice(0, m.index) + AI_CARET + h.slice(m.index) : h + '<p class="ai-cb">' + AI_CARET + '</p>';
+  }
+  function aiStream(x) {
+    if (x.shown == null) return;
+    const len = x.a.length, t0 = performance.now(), sc = $('#sheet-root .ai-scroll');
+    let follow = true, touched = 0;
+    const off = () => { follow = false; touched = performance.now(); };
+    const evs = ['wheel', 'touchmove', 'keydown', 'mousedown'];
+    if (sc) evs.forEach((e) => sc.addEventListener(e, off, { passive: true }));
+    x.unfollow = () => { if (sc) evs.forEach((e) => sc.removeEventListener(e, off)); };
+    const step = () => {
+      if (x.shown == null) return;
+      const el = $('#sheet-root .ai-ans[data-s="' + x.wid + '"]'), n = Math.min(len, Math.floor((performance.now() - t0) / 1000 * AI_CPS));
+      if (!el || n >= len) { aiStreamEnd(x, follow); return; }
+      if (!follow && sc && performance.now() - touched > 800 && sc.scrollHeight - sc.scrollTop - sc.clientHeight < 40) follow = true; // 自分でいちばん下にもどした
+      if (n > x.shown) { x.shown = n; el.innerHTML = aiStreamHtml(x); if (follow && sc) sc.scrollTop = sc.scrollHeight; }
+      x.timer = setTimeout(step, 40);
+    };
+    x.timer = setTimeout(step, 40);
+  }
+  /** 最後まで出す（操作・モデル・次に聞くならも出す）。follow：ついていっていたら、出し終わった分（次に聞くなら など）も見せる */
+  function aiStreamEnd(x, follow) {
+    if (!x || x.shown == null) return;
+    clearTimeout(x.timer); x.shown = null;
+    if (x.unfollow) { x.unfollow(); x.unfollow = null; }
+    const sc = $('#sheet-root .ai-scroll'), top = sc ? sc.scrollTop : 0;
+    if (AI.view !== 'chat' || !sc) return;
+    aiRefresh();
+    sc.scrollTop = follow ? sc.scrollHeight : top;
+  }
+  /** 流れている答えを、すぐ最後まで出す（■・次を送る・新しい会話・履歴） */
+  function aiStreamAll() { AI.items.filter((x) => x.shown != null).forEach((x) => aiStreamEnd(x, false)); }
+  /**
+   * 下の入力欄（会話を書きかえても、これは作り直さない：入れかけの文・付けたファイル・キーボードを残すため）。
+   * 2.32.0-t9：1つの枠の中に、付けたファイル・文・道具の行（＋ファイル・熟考・話して入力・送る）
+   */
   function aiCompose() {
     return '<form data-form="ai" class="ai-compose" novalidate>' +
       '<button type="button" class="ai-down" data-act="ai-down" aria-label="いちばん下へ" hidden>' + icon('down') + '</button>' +
       '<p class="ai-chip" hidden><span>' + icon('book') + '<b></b>の説明つき</span><button type="button" data-act="ai-unref" aria-label="種目の説明を外す">×</button></p>' +
-      '<div class="ai-field"><textarea name="q" rows="1" maxlength="500" placeholder="' + esc(aiPlaceholder()) + '" aria-label="AIへの質問"></textarea>' +
-      '<button class="ai-send" type="submit" aria-label="送る" disabled>' + icon('send') + '</button></div>' +
+      '<div class="ai-box"><ul class="ai-atts" aria-label="付けたファイル" hidden></ul><p class="ai-att-note" hidden></p>' +
+      '<textarea name="q" rows="1" maxlength="500" placeholder="' + esc(aiPlaceholder()) + '" aria-label="AIへの質問"></textarea>' +
+      '<div class="ai-tools">' +
+      '<button type="button" class="ai-tb ai-add" data-act="ai-add" aria-label="ファイルを付ける（写真・動画・音声・PDF・テキスト）" hidden>' + icon('plus') + '</button>' +
+      '<input type="file" class="ai-file" multiple accept="' + AI_ACCEPT + '" tabindex="-1" aria-hidden="true" hidden>' +
+      '<button type="button" class="ai-think" data-act="ai-think" aria-pressed="false" title="深く考えて答えます（時間がかかります）">' + icon('bulb') + '<span>熟考</span></button>' +
+      '<span class="ai-sp"></span>' +
+      (AI_SR ? '<button type="button" class="ai-tb ai-mic" data-act="ai-mic" aria-label="話して入力" aria-pressed="false">' + icon('mic') + '</button>' : '') +
+      '<button class="ai-send" type="submit" aria-label="送る" disabled>' + icon('send') + '</button></div></div>' +
       '<p class="ai-foot"><span class="ai-used"></span><span class="ai-cnt"></span></p></form>';
   }
   // 入力欄の案内は短く（せまい画面で文字を大きくしても1行に入るように）
@@ -5719,14 +5838,19 @@
     f.hidden = AI.view !== 'chat';
     const ta = f.q, b = $('.ai-send', f), n = ta.value.length;
     ta.placeholder = aiPlaceholder();
-    // 待っている間は「■ 止める」（2.32.0-t8。サーバーは止まらないので、できた答えは「履歴」に入る）
-    const stop = AI.sending && AI.items.some((x) => x.wait);
+    // 待っている間は「■ 止める」（2.32.0-t8。サーバーは止まらないので、できた答えは「履歴」に入る）。文字が流れている間は「■ 最後まで出す」（2.32.0-t9）
+    const wait = AI.sending && AI.items.some((x) => x.wait), flowing = !wait && AI.items.some((x) => x.shown != null), stop = wait || flowing;
+    const busy = AI.att.some((a) => a.st !== 'ok'), has = !!ta.value.trim() || AI.att.some((a) => a.st === 'ok'); // 付けたファイルを送り終わるまでは送れない
     b.type = stop ? 'button' : 'submit';
     if (stop) b.dataset.act = 'ai-stopwait'; else delete b.dataset.act;
-    b.disabled = stop ? false : AI.sending || !ta.value.trim();
+    b.disabled = stop ? false : AI.sending || busy || !has;
     b.classList.toggle('stop', stop);
     b.innerHTML = icon(stop ? 'stop' : 'send');
-    b.setAttribute('aria-label', stop ? '止める' : '送る');
+    b.setAttribute('aria-label', wait ? '止める' : flowing ? '最後まですぐ出す' : '送る');
+    const th = $('.ai-think', f), add = $('.ai-add', f);
+    th.setAttribute('aria-pressed', String(AI.deep)); th.classList.toggle('on', AI.deep);
+    add.hidden = !aiFilesOk(); add.disabled = AI.att.length >= AI_ATT_MAX;
+    aiMicSync();
     $('.ai-used', f).textContent = aiUsedText();
     const chip = $('.ai-chip', f);
     chip.hidden = !AI.ref;
@@ -5766,27 +5890,36 @@
     }
     sc.scrollTo({ top: sc.scrollHeight, behavior });
   }
-  /** redo：{ from（この行から先を置きかえる）, style（答え方）, undo（はずしたやりとり。うまくいかなければもどす） }（質問を直す・作り直す：2.32.0-t8） */
-  async function aiSend(f, text, redo) {
+  /**
+   * redo：{ from（この行から先を置きかえる）, style（答え方）, undo（はずしたやりとり。うまくいかなければもどす） }（質問を直す・作り直す：2.32.0-t8）
+   * opt：{ fx（付けたファイルの印。送り直し）, show（質問に出すファイル） }（2.32.0-t9）。入力欄から送るときは、入力欄に付けたファイルも一緒に
+   */
+  async function aiSend(f, text, redo, opt) {
     if (AI.sending || AI.view !== 'chat') return;
-    const ta = $('#sheet-root .ai-compose textarea');
-    const q = String(text != null ? text : ta ? ta.value : '').trim();
-    if (!q) { if (ta) ta.focus(); return; }
+    aiStreamAll(); // 流れている答えは、先に最後まで出す
+    if (aiRec) { try { aiRec.abort(); } catch (e) { /* noop */ } }
+    const ta = $('#sheet-root .ai-compose textarea'), fromBox = text == null && !opt;
+    if (fromBox && AI.att.some((a) => a.st !== 'ok')) { toast(AI.att.some((a) => a.st === 'err') ? '送れなかったファイルを外すか、もう一度送ってください' : 'ファイルを送り終わるまで、少し待ってください'); return; }
+    const q = String(text != null ? text : ta ? ta.value : '').trim(), att = fromBox ? AI.att.slice() : [];
+    opt = opt || {};
+    const fx = opt.fx || att.map((a) => a.meta), show = opt.show || att.map((a) => ({ k: a.kind, n: a.name, s: a.size, url: a.url, thumb: a.thumb, dur: a.dur }));
+    if (!q && !fx.length && !(redo && show.length)) { if (ta) ta.focus(); return; }
     redo = redo || null;
     const item = { q: q, a: '', err: '', wait: true, wid: newRid(), rid: newRid(), steps: [], t0: Date.now(), ev: [{ t: 0, s: 'ok', text: redo ? (redo.style || redo.same ? '作り直しを頼んだ' : '直した質問を送った') : '質問を送った' }],
-      undo: redo ? redo.undo : null };
+      undo: redo ? redo.undo : null, files: show, fx: fx, deep: AI.deep };
     AI.items.push(item); AI.sending = true; AI.edit = -1; AI.redoOpen = false;
+    if (fromBox) { AI.att = []; aiAttPaint(); } // 付けたファイルは質問に移る（絵は質問の吹き出しで使うので、まだ捨てない）
     if (text == null && ta) { ta.value = ''; aiGrow(ta); }
     aiRefresh(); aiScroll('end');
-    aiWaitFor(item, Object.assign({ q: q, thread: AI.th, ref: AI.ref, ctx: AI.ref ? AI.ctx : '', exs: aiExMentioned(q), guide: aiGuideText() },
-      redo ? { from: redo.from, style: redo.style || '' } : {}));
+    aiWaitFor(item, Object.assign({ q: q, thread: AI.th, ref: AI.ref, ctx: AI.ref ? AI.ctx : '', exs: aiExMentioned(q), guide: aiGuideText(), deep: AI.deep ? 1 : 0 },
+      fx.length && !redo ? { files: fx } : {}, redo ? { from: redo.from, style: redo.style || '' } : {}));
   }
-  /** i 番目のやりとりから先を置きかえて聞き直す（質問を直す・作り直す）。サーバーは答えができてから前の分を消す */
+  /** i 番目のやりとりから先を置きかえて聞き直す（質問を直す・作り直す）。サーバーは答えができてから前の分を消す（付けたファイルはサーバーがそのまま使う） */
   function aiRedo(i, q, style, same) {
     const old = AI.items[i];
     if (!old || !old.id || AI.sending) return;
     const kept = AI.items.splice(i);
-    aiSend(null, q, { from: old.id, style: style, undo: kept, same: same });
+    aiSend(null, q, { from: old.id, style: style, undo: kept, same: same }, { fx: [], show: old.files || [] });
   }
   /**
    * 答えを待つ（2.32.0-t5）。aiAsk の返事か、aiProgress の「できた」の早いほうで受け取る。
@@ -5821,15 +5954,22 @@
       }
       item.undo = null;
       aiRefresh(); aiScroll(item.a ? 'answer' : back ? 'none' : 'end');
+      if (item.shown === 0) { if (AI.items.indexOf(item) >= 0 && AI.view === 'chat') aiStream(item); else item.shown = null; }
     };
     const ok = (r) => end(() => {
-      if (AI.items.indexOf(item) >= 0) { Object.assign(item, r.item); if (r.item.th) AI.th = r.item.th; } // 待っている間に「新しい会話」にしたときは、前の会話に入れない
+      if (AI.items.indexOf(item) >= 0) { // 待っている間に「新しい会話」にしたときは、前の会話に入れない
+        const keep = item.files; // 付けたファイルは、この画面の絵があるほうを出す
+        Object.assign(item, r.item);
+        if (keep && keep.length) item.files = keep;
+        if (r.item.th) AI.th = r.item.th;
+      }
       AI.used = r.used; AI.lim = r.lim;
       item.ev.push({ t: item.took, s: 'ok', text: '答えが届いた' });
       item.open = false; // 答えが出たら流れはたたむ（答えを読めるように。押せばまた開く）
-      item.fresh = true; // 少しずつ表示（届いたときの1回だけ）
+      item.shown = reduceMotion() || !item.a ? null : 0; // 少しずつ表示（2.32.0-t9：文字が流れて出る。届いたときの1回だけ）
     });
     const bad = (e) => end(() => {
+      item.code = (e && e.code) || '';
       item.err = (e && e.message) || 'うまくいきませんでした。少し待ってもう一度試してください。';
       item.retry = !(e && /^(ai_limit|ai_off|ai_key|forbidden|not_player)$/.test(e.code || ''));
       if (e && e.code === 'ai_limit' && aiLim()) AI.used = aiLim(); // 下の回数も「今日 5/5回」に
@@ -5876,11 +6016,13 @@
     send();
     setTimeout(poll, 1500);
   }
-  function aiRetry(i) {
+  /** 送り直す（付けたファイルも一緒に）。light：熟考をオフにして（2.32.0-t9：熟考のモデルが使えなかったとき） */
+  function aiRetry(i, light) {
     const it = AI.items[i];
     if (!it || AI.sending) return;
+    if (light) AI.deep = false;
     AI.items.splice(i, 1);
-    aiSend(null, it.q);
+    aiSend(null, it.q, null, { fx: it.fx || [], show: it.files || [] });
   }
   function aiCopy(i) {
     const it = AI.items[i];
@@ -5895,6 +6037,239 @@
     document.body.appendChild(x); x.select();
     try { if (document.execCommand('copy')) done(); } catch (e) { /* noop */ }
     x.remove();
+  }
+  // ---------- ファイルを付ける（2.32.0-t9：ユーザーの希望 12/21「文字・画像・動画・音声・PDFすべてに対応したい」） ----------
+  // ＋で選ぶ（スマホではカメラ・写真・ファイルから）。選んだらすぐ、1つずつサーバーへ送る（サーバーが Google の Files API に置く）。
+  // 写真は長い辺1600pxの JPEG にしてから送る。4MBより大きいもの（動画など）は4MBくらいずつ分けて送る（途中で切れたら、その分から送り直す）。
+  // 送り終わるまでは「送る」を押せない。送った印（署名つき）は質問と一緒に送り、サーバーが確かめる
+  /** ファイルの種類（形式か拡張子で決める。付けられないものは ''） */
+  function aiKindOf(f) {
+    const t = String(f.type || '').toLowerCase(), ext = ((/\.([a-z0-9]{1,5})$/i.exec(f.name || '') || [])[1] || '').toLowerCase();
+    if (/^image\//.test(t) || /^(jpe?g|png|webp|heic|heif|gif|bmp)$/.test(ext)) return 'image';
+    if (/^video\//.test(t) || /^(mp4|m4v|mov|webm|3gp|mpe?g|avi|wmv)$/.test(ext)) return 'video';
+    if (/^audio\//.test(t) || /^(wav|mp3|aiff?|aac|ogg|oga|opus|flac|m4a|weba)$/.test(ext)) return 'audio';
+    if (t === 'application/pdf' || ext === 'pdf') return 'pdf';
+    if (/^text\//.test(t) || t === 'application/json' || /^(txt|md|csv|tsv|json)$/.test(ext)) return 'text';
+    return '';
+  }
+  async function aiAddFiles(list) {
+    for (const f of Array.from(list || [])) {
+      if (AI.att.length >= AI_ATT_MAX) { toast('ファイルは1回に' + AI_ATT_MAX + 'つまでです'); break; }
+      const kind = aiKindOf(f);
+      if (!kind) { toast('「' + (f.name || 'ファイル') + '」は付けられません（写真・動画・音声・PDF・テキストだけ）'); continue; }
+      const a = { lid: newRid(), kind: kind, name: String(f.name || AI_KIND[kind]).slice(0, 80), size: f.size, mime: f.type || '', src: f, st: 'prep', pct: 0 };
+      if (kind === 'image') { try { a.url = URL.createObjectURL(f); } catch (e) { /* 絵なしで出す */ } }
+      AI.att.push(a); aiAttPaint();
+      try { await aiPrep(a); a.st = 'wait'; } catch (e) { a.st = 'err'; a.fatal = true; a.err = (e && e.message) || '読み込めませんでした'; }
+      if (a.gone) continue;
+      aiAttPaint(); aiUpNext();
+    }
+  }
+  /** 送る前の準備：写真は小さく・動画と音声は長さ（と動画の最初の絵）を見る・大きさの上限 */
+  async function aiPrep(a) {
+    const f = a.src, mb = AI_KIND_MB[a.kind];
+    a.blob = (a.kind === 'image' && await aiShrink(f).catch(() => null)) || f;
+    if (a.kind === 'video' || a.kind === 'audio') {
+      const md = await aiMediaInfo(f, a.kind === 'video');
+      if (md.dur) a.dur = md.dur;
+      if (md.thumb) a.thumb = md.thumb;
+      const lim = a.kind === 'video' ? AI_VIDEO_SEC : AI_AUDIO_SEC;
+      if (a.dur > lim + 1) throw { message: AI_KIND[a.kind] + 'は' + lim / 60 + '分までです（これは' + aiClock(a.dur * 1000) + '）。短く切ってから付けてください' };
+    }
+    a.size = a.blob.size;
+    if (!a.size) throw { message: '空のファイルです' };
+    if (a.size > mb * 1048576) throw { message: AI_KIND[a.kind] + 'は' + mb + 'MBまでです（これは' + aiSize(a.size) + '）' + (a.kind === 'video' ? '。短く切るか、画質を下げて撮ってください' : '') };
+    a.mime = a.blob.type || a.mime;
+  }
+  /** 写真を長い辺1600pxの JPEG に（小さい JPEG・PNG・WebP はそのまま。読めない形式は null：そのまま送る） */
+  async function aiShrink(f) {
+    if (typeof createImageBitmap !== 'function') return null;
+    let bmp = null;
+    try { bmp = await createImageBitmap(f, { imageOrientation: 'from-image' }); } catch (e) { try { bmp = await createImageBitmap(f); } catch (e2) { return null; } }
+    const w = bmp.width, h = bmp.height, k = Math.min(1, AI_IMG_PX / Math.max(w, h, 1));
+    if (k === 1 && f.size <= 1.5 * 1048576 && /^image\/(jpeg|png|webp)$/.test(f.type)) { if (bmp.close) bmp.close(); return null; }
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
+    if (bmp.close) bmp.close();
+    return new Promise((ok) => c.toBlob((b) => ok(b && b.size ? b : null), 'image/jpeg', 0.86));
+  }
+  /** 動画・音声の長さ（秒）と、動画の最初のほうの絵（小さい JPEG。真っ黒なら使わない）。読めなければ {} */
+  function aiMediaInfo(f, video) {
+    return new Promise((ok) => {
+      let url = '', done = false;
+      try { url = URL.createObjectURL(f); } catch (e) { ok({}); return; }
+      const el = document.createElement(video ? 'video' : 'audio');
+      const fin = (o) => {
+        if (done) return;
+        done = true; clearTimeout(tm);
+        try { el.removeAttribute('src'); el.load(); } catch (e) { /* noop */ }
+        URL.revokeObjectURL(url); ok(o || {});
+      };
+      const dur = () => (isFinite(el.duration) && el.duration > 0 ? el.duration : 0);
+      const tm = setTimeout(() => fin({ dur: dur() }), 6000);
+      el.preload = 'metadata'; el.muted = true; el.playsInline = true;
+      el.onerror = () => fin({});
+      el.onloadedmetadata = () => {
+        if (!video || !el.videoWidth) { fin({ dur: dur() }); return; }
+        el.onseeked = () => {
+          let thumb = '';
+          try {
+            const k = Math.min(1, 240 / Math.max(el.videoWidth, el.videoHeight)), c = document.createElement('canvas');
+            c.width = Math.max(1, Math.round(el.videoWidth * k)); c.height = Math.max(1, Math.round(el.videoHeight * k));
+            const g = c.getContext('2d');
+            g.drawImage(el, 0, 0, c.width, c.height);
+            const px = g.getImageData(0, 0, c.width, c.height).data;
+            let sum = 0;
+            for (let j = 0; j < px.length; j += 4 * 97) sum += px[j] + px[j + 1] + px[j + 2];
+            if (sum > 0) thumb = c.toDataURL('image/jpeg', 0.7);
+          } catch (e) { thumb = ''; }
+          fin({ dur: dur(), thumb: thumb });
+        };
+        try { el.currentTime = Math.min(0.5, dur() / 2); } catch (e) { fin({ dur: dur() }); }
+      };
+      el.src = url;
+    });
+  }
+  /** Blob → base64（「data:…;base64,」のあと） */
+  function aiB64(blob) {
+    return new Promise((ok, ng) => {
+      const r = new FileReader();
+      r.onload = () => { const t = String(r.result || ''); ok(t.slice(t.indexOf(',') + 1)); };
+      r.onerror = () => ng({ message: 'ファイルを読めませんでした' });
+      r.readAsDataURL(blob);
+    });
+  }
+  /** 待っているファイルを1つずつ送る */
+  async function aiUpNext() {
+    if (AI.att.some((a) => a.st === 'up')) return;
+    const a = AI.att.find((x) => x.st === 'wait');
+    if (!a) { aiCompSync(); return; }
+    a.st = 'up'; a.pct = 0; aiAttPaint();
+    try {
+      a.meta = await aiUpload(a);
+      a.st = 'ok'; a.pct = 100; a.src = null; a.blob = null;
+    } catch (e) {
+      if (a.gone) return;
+      a.st = 'err'; a.err = (e && e.message) || '送れませんでした';
+      a.fatal = !!(e && /^(ai_file|ai_file_big|ai_file_many|ai_files_off|ai_off|ai_key)$/.test(e.code || '')); // 送り直してもだめなもの
+    }
+    if (!a.gone) aiAttPaint();
+    aiUpNext();
+  }
+  async function aiUpload(a) {
+    const blob = a.blob, size = blob.size, base = { kind: a.kind, mime: a.mime, name: a.name, size: size };
+    if (size <= AI_ONE_SHOT) { // 小さいものは1回で
+      const data = await aiB64(blob);
+      if (a.gone) throw { gone: 1 };
+      return (await aiFileApi('aiFileStart', Object.assign({ data: data }, base))).file;
+    }
+    const s = await aiFileApi('aiFileStart', base);
+    let off = 0;
+    for (;;) {
+      if (a.gone) throw { gone: 1 };
+      const data = await aiB64(blob.slice(off, Math.min(size, off + s.chunk)));
+      const r = await aiFileApi('aiFileChunk', { up: s.up, off: off, data: data });
+      if (r.file) return r.file;
+      off = r.off; a.pct = Math.min(99, Math.round(off / size * 100)); aiAttPaint();
+    }
+  }
+  /** 送る（つながらない・時間切れ・混雑は、少し待って2回まで送り直す。同じ分を送り直しても、サーバーが二重にしない） */
+  async function aiFileApi(op, payload) {
+    for (let k = 0; ; k++) {
+      try { return await api(op, payload); } catch (e) {
+        if (!(e && (e.busy || /^(network|timeout|busy|ai_file_busy)$/.test(e.code || ''))) || k >= 2) throw e;
+        await new Promise((ok) => setTimeout(ok, k ? 5000 : 1500));
+      }
+    }
+  }
+  /** 入力欄の上の、付けたファイル（絵か種類・名前・大きさか送っている様子・×） */
+  function aiAttHtml(a) {
+    const run = a.st === 'up' || a.st === 'wait' || a.st === 'prep';
+    const ic = a.kind === 'image' && a.url ? '<img src="' + esc(a.url) + '" alt="">' : a.thumb ? '<img src="' + esc(a.thumb) + '" alt=""><span class="ai-play">' + icon('play') + '</span>' : icon(AI_KIND_ICON[a.kind]);
+    const sub = a.st === 'err' ? a.err : a.st === 'prep' ? '準備しています…' : a.st === 'wait' ? '待っています…' : a.st === 'up' ? '送っています…' + (a.pct ? a.pct + '%' : '')
+      : AI_KIND[a.kind] + (a.dur ? '・' + aiClock(a.dur * 1000) : '') + '・' + aiSize(a.size);
+    return '<li class="ai-att" data-st="' + a.st + '"><span class="ai-att-ic" aria-hidden="true">' + ic + (run ? '<span class="spin"></span>' : '') + '</span>' +
+      '<span class="ai-att-t"><b>' + esc(a.name) + '</b><small' + (a.st === 'err' ? ' role="alert"' : '') + '>' + esc(sub) + '</small></span>' +
+      (a.st === 'err' && !a.fatal ? '<button type="button" class="ai-att-re" data-act="ai-att-re" data-v="' + a.lid + '">もう一度</button>' : '') +
+      '<button type="button" class="ai-att-x" data-act="ai-att-x" data-v="' + a.lid + '" aria-label="' + esc(a.name) + 'を外す">' + icon('x') + '</button>' +
+      (a.st === 'up' ? '<i class="ai-att-bar" style="--p:' + (a.pct || 0) + '%"></i>' : '') + '</li>';
+  }
+  function aiAttPaint() {
+    const f = $('#sheet-root .ai-compose');
+    if (!f) return;
+    const ul = $('.ai-atts', f), note = $('.ai-att-note', f), media = AI.att.some((a) => a.kind === 'image' || a.kind === 'video' || a.kind === 'audio');
+    ul.hidden = !AI.att.length;
+    ul.innerHTML = AI.att.map(aiAttHtml).join('');
+    note.hidden = !media;
+    note.textContent = media ? '写真・動画・音声の顔・声・名前は「部員A」にかえられません。入っていないか確かめてから送ってください。' : '';
+    aiCompSync();
+  }
+  function aiAttRemove(lid) {
+    const i = AI.att.findIndex((a) => a.lid === lid);
+    if (i < 0) return;
+    const a = AI.att.splice(i, 1)[0];
+    a.gone = true;
+    if (a.url) { try { URL.revokeObjectURL(a.url); } catch (e) { /* noop */ } }
+    aiAttPaint(); aiUpNext();
+    const b = $('#sheet-root .ai-add');
+    if (b && !b.hidden) b.focus();
+  }
+  function aiAttRetry(lid) {
+    const a = AI.att.find((x) => x.lid === lid);
+    if (!a || a.st !== 'err' || a.fatal) return;
+    a.st = 'wait'; a.err = '';
+    aiAttPaint(); aiUpNext();
+  }
+  document.addEventListener('change', (ev) => {
+    const t = ev.target;
+    if (!t || !t.matches || !t.matches('#sheet-root .ai-file')) return;
+    const fl = Array.from(t.files || []);
+    t.value = ''; // 同じファイルをもう一度選べるように
+    if (fl.length) aiAddFiles(fl);
+  });
+  // パソコン：写真などを入力欄に貼り付けても付けられる
+  document.addEventListener('paste', (ev) => {
+    const t = ev.target;
+    if (!t || !t.matches || !t.matches('#sheet-root .ai-compose textarea') || !aiFilesOk() || !ev.clipboardData) return;
+    const fl = Array.from(ev.clipboardData.files || []);
+    if (!fl.length) return;
+    ev.preventDefault();
+    aiAddFiles(fl);
+  });
+  // ---------- 熟考・話して入力（2.32.0-t9） ----------
+  function aiThink() {
+    AI.deep = !AI.deep;
+    aiCompSync();
+    toast(AI.deep ? '熟考：深く考えて答えます（時間がかかります。Gemini 3.8 Flash・3.6 Flash で答えます）' : '熟考をオフにしました');
+  }
+  let aiRec = null;
+  const AI_MIC_ERR = { 'not-allowed': 'マイクが使えません。ブラウザの設定でマイクを許可してください', 'service-not-allowed': 'この端末では話して入力が使えません',
+    'no-speech': '声が聞こえませんでした。もう一度押して話してください', network: '話して入力には通信が必要です', 'audio-capture': 'マイクが見つかりません' };
+  function aiMicSync() {
+    const b = $('#sheet-root .ai-mic');
+    if (!b) return;
+    b.setAttribute('aria-pressed', String(!!aiRec)); b.classList.toggle('on', !!aiRec);
+    b.setAttribute('aria-label', aiRec ? '話して入力を止める' : '話して入力');
+  }
+  /** 押すと聞き始め、もう一度押すか、話し終わると止まる。聞いた言葉は入力欄の後ろに足す（送る前に直せる） */
+  function aiMic() {
+    if (aiRec) { try { aiRec.stop(); } catch (e) { /* noop */ } return; }
+    const ta = $('#sheet-root .ai-compose textarea');
+    if (!AI_SR || !ta) return;
+    const base = ta.value, rec = new AI_SR();
+    rec.lang = 'ja-JP'; rec.interimResults = true; rec.continuous = false;
+    let fin = '';
+    rec.onresult = (ev) => {
+      let mid = '';
+      for (let i = ev.resultIndex; i < ev.results.length; i++) { const r = ev.results[i]; if (r.isFinal) fin += r[0].transcript; else mid += r[0].transcript; }
+      ta.value = (base + fin + mid).slice(0, 500); aiGrow(ta); aiCompSync();
+    };
+    rec.onerror = (ev) => { const m = AI_MIC_ERR[ev && ev.error]; if (m) toast(m); };
+    rec.onend = () => { if (aiRec === rec) aiRec = null; aiMicSync(); };
+    try { rec.start(); aiRec = rec; } catch (e) { aiRec = null; toast('話して入力を始められませんでした'); }
+    aiMicSync();
   }
   /** 履歴：同じシートの中で、会話ごと（新しい順・日ごとにまとめる）。2.32.0-t8：さがす・題を変える・消す */
   async function aiHistory() {
@@ -6106,7 +6481,8 @@
 
   // ---------- 管理者：AIの設定と、使った回数 ----------
   // 管理者の「いまのモデルの状態」（サーバーの aiWhy_ の理由）。last：前回の失敗（いつ・理由・Google の言葉。6時間残す：2.32.0-t5）
-  const AI_BUSY_LABEL = { day: '今日の上限（夕方5時ごろ戻る）', min: '1分あたりの上限（すぐ戻る）', zero: 'このキーでは無料枠がない（6時間後にまた試す）', lim: '上限（5分後にまた試す）', '404': '使えない（6時間後にまた試す）', busy: '混雑中（1分ほど）', net: 'つながらない（1分ほど）', empty: '答えが空だった（1分ほど）' };
+  const AI_BUSY_LABEL = { day: '今日の上限（夕方5時ごろ戻る）', min: '1分あたりの上限（すぐ戻る）', zero: 'このキーでは無料枠がない（6時間後にまた試す）', lim: '上限（5分後にまた試す）', '404': '使えない（6時間後にまた試す）', busy: '混雑中（1分ほど）', net: 'つながらない（1分ほど）', empty: '答えが空だった（1分ほど）',
+    conf: '設定が合わない（6時間後にまた試す）' };
   async function aiSettingsOpen() {
     openSheet('AI（Gemini）', '<p class="empty small"><span class="spin"></span>読み込み中…</p>');
     let r;
@@ -6122,6 +6498,8 @@
       '<input type="password" name="key" autocomplete="off" spellcheck="false" placeholder="' + (a.keySet ? '変えないときは空のまま' : 'Google AI Studio で作ったキーを貼る') + '"></label>' +
       '<p class="hint">部のアカウントで Google AI Studio を開き、<b>筋トレアプリ用の新しいプロジェクト</b>でキーを作ってください（会計アプリ・練習休みアプリと分けると、無料枠の上限も分かれます）。キーは画面にも操作履歴にも出しません。</p>' +
       (a.keySet ? '<label class="check"><input type="checkbox" name="clearKey"><span>登録したキーを消す</span></label>' : '') +
+      '<label class="check"><input type="checkbox" name="files"' + (a.files !== false ? ' checked' : '') + '><span>ファイル（写真・動画・音声・PDF・テキスト）を付けられるようにする</span></label>' +
+      '<p class="hint">付けたファイルは Google に48時間置かれ、AI がそれを見て答えます。写真・動画・音声の顔や声・名前は「部員A」にかえられません（付けるときに注意を出します）。1回3つまで・動画は3分（50MB）まで。</p>' +
       '<div class="two"><label>部員の1日の回数<span class="opt">空なら無制限</span><input type="number" name="perDay" min="1" max="1000" inputmode="numeric" value="' + (a.perDay || '') + '"></label>' +
       '<label>幹部の1日の回数<span class="opt">空なら無制限</span><input type="number" name="staffPerDay" min="1" max="1000" inputmode="numeric" value="' + (a.staffPerDay || '') + '"></label></div>' +
       '<p class="hint">無料枠の上限は部全体で分け合います。1人が使いすぎてほかの人が使えなくなるときは、回数を決めてください。</p>' +
@@ -7653,13 +8031,24 @@
     // AIに聞く（2.32.0）
     'ai-open': () => openAi(),
     'ai-eg': (el) => aiSend(null, el.dataset.v), // 「たとえば」を押すと、そのまま送る
-    'ai-new': () => { if (AI.sending) return; AI.th = ''; AI.items = []; AI.ref = ''; AI.ctx = ''; AI.view = 'chat'; AI.edit = -1; AI.redoOpen = false; aiRefresh(); },
+    'ai-new': () => {
+      if (AI.sending) return;
+      aiStreamAll();
+      AI.items.forEach((x) => (x.files || []).forEach((f) => { if (f.url) { try { URL.revokeObjectURL(f.url); } catch (e) { /* noop */ } } })); // 前の会話の写真の絵
+      AI.th = ''; AI.items = []; AI.ref = ''; AI.ctx = ''; AI.view = 'chat'; AI.edit = -1; AI.redoOpen = false; aiRefresh();
+    },
     'ai-unref': () => { if (AI.sending) return; AI.ref = ''; AI.ctx = ''; if (!AI.items.length) aiRefresh(); else aiCompSync(); },
     'ai-hist': () => { if (!AI.sending) aiHistory(); },
     'ai-back': () => { AI.view = 'chat'; aiRefresh(); aiScroll('end'); },
     'ai-thread': (el) => aiOpenThread(el.dataset.v),
     'ai-retry': (el) => aiRetry(+el.dataset.i),
-    'ai-stopwait': () => { const it = AI.items.find((x) => x.wait); if (it && it.stop) it.stop(); },
+    'ai-stopwait': () => { const it = AI.items.find((x) => x.wait); if (it && it.stop) it.stop(); else aiStreamAll(); }, // 文字が流れている間（2.32.0-t9）は、最後まですぐ出す
+    'ai-retry-light': (el) => aiRetry(+el.dataset.i, true), // 熟考をオフにして送り直す（2.32.0-t9）
+    'ai-think': () => aiThink(),
+    'ai-add': () => { const inp = $('#sheet-root .ai-file'); if (inp && AI.att.length < AI_ATT_MAX) inp.click(); },
+    'ai-att-x': (el) => aiAttRemove(el.dataset.v),
+    'ai-att-re': (el) => aiAttRetry(el.dataset.v),
+    'ai-mic': () => aiMic(),
     'ai-flow': (el) => aiFlowToggle(el), // 「いま何をしているか」の1行：押すと時刻つきの流れが開く・閉じる
     // 2.32.0-t8：質問を直す（その場で書きかえる）・作り直す（もう一度／短く／くわしく／やさしく）・いちばん下へ・答えの中の種目名
     'ai-edit': (el) => {
@@ -8244,7 +8633,8 @@
     aisettings: async (f, btn) => {
       await busy(btn, async () => {
         try {
-          const r = await api('aiSettings', { save: true, on: f.on.checked, key: f.key.value.trim(), clearKey: !!(f.clearKey && f.clearKey.checked), perDay: f.perDay.value.trim(), staffPerDay: f.staffPerDay.value.trim() });
+          const r = await api('aiSettings', { save: true, on: f.on.checked, key: f.key.value.trim(), clearKey: !!(f.clearKey && f.clearKey.checked), perDay: f.perDay.value.trim(), staffPerDay: f.staffPerDay.value.trim(),
+            files: f.files.checked });
           f.key.value = '';
           closeSheet(); toast(r.ai.on && r.ai.keySet ? 'AIの設定を保存しました（オン）' : 'AIの設定を保存しました（オフ）');
           await loadState(); render();

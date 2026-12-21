@@ -2086,12 +2086,51 @@ async function guideOverflow(pg) {
     await x.click('.ai-down'); await x.waitForTimeout(600);
     ok(await x.locator('.ai-down').isHidden() && await x.evaluate(() => { const s = document.querySelector('.ai-scroll'); return s.scrollHeight - s.scrollTop - s.clientHeight < 40; }), '押すといちばん下へ（ボタンは消える）');
     await x.setViewportSize({ width: 390, height: 844 });
-    // 少しずつ表示（動きを減らす設定でないとき）・別の会話
+    // 少しずつ表示（2.32.0-t9：文字が流れて出る。動きを減らす設定でないとき）・別の会話
     await x.emulateMedia({ reducedMotion: 'no-preference' });
     await x.click('[data-act="ai-new"]');
+    const LONGA = '## 長い答え\n\n' + 'ベンチプレスは肩甲骨を寄せて、足で床を押します。'.repeat(14) + '\n\n| 種目 | 回数 |\n|---|---|\n| ベンチプレス | 8回×4 |\n| ダンベルフライ | 12回×3 |\n\n- **フォーム**を先に\n- 少しずつ重く';
+    await x.route(BASE + 'exec', async (route) => {
+      let op = '';
+      try { op = JSON.parse(route.request().postData() || '{}').op; } catch (e) { /* noop */ }
+      if (op !== 'aiAsk') return route.continue();
+      const res = await route.fetch(), j = await res.json();
+      if (j.ok) j.item.a = LONGA;
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(j) });
+    });
     await x.fill('form[data-form="ai"] textarea', 'テスト別の会話'); await x.click('.ai-send');
-    await x.waitForFunction(() => !document.querySelector('.ai-msg.wait') && document.querySelector('.ai-msg.ai .ai-model'), null, { timeout: 15000 }).catch(() => {});
-    ok(await x.locator('.ai-ans.ai-reveal').count() === 1 && await x.locator('.ai-ans.ai-reveal [style*="--d"]').count() >= 3, '届いた答えは、かたまりごとに上から少しずつ出す');
+    await x.waitForSelector('.ai-ans.streaming', { timeout: 15000 }).catch(() => {});
+    await x.waitForTimeout(500);
+    const part = await x.locator('.ai-ans.streaming').innerText().catch(() => '');
+    ok(part.length > 5 && part.length < LONGA.length - 100 && await x.locator('.ai-ans.streaming .ai-caret').count() === 1 && await x.locator('.ai-msg.ai .ai-model').count() === 0 &&
+      (await x.getAttribute('.ai-send', 'aria-label')) === '最後まですぐ出す' && await x.locator('.ai-log[aria-busy="true"]').count() === 1,
+      '届いた答えは、先頭から文字が流れて出る（終わりに丸い印。操作とモデルは出し終わってから。送るボタンは■「最後まですぐ出す」）');
+    await x.waitForTimeout(600);
+    const part2 = await x.locator('.ai-ans.streaming').innerText().catch(() => '');
+    ok(part2.length > part.length, '時間とともに増えていく（' + part.length + '字 → ' + part2.length + '字）');
+    await x.click('.ai-send.stop'); await x.waitForTimeout(200);
+    ok(await x.locator('.ai-ans.streaming').count() === 0 && /少しずつ重く/.test(await x.locator('.ai-msg.ai .ai-ans').last().innerText()) && await x.locator('.ai-msg.ai .ai-model').count() === 1 &&
+      await x.locator('.ai-tbl tbody tr').count() === 2 && await x.locator('.ai-log[aria-busy]').count() === 0 && (await x.getAttribute('.ai-send', 'aria-label')) === '送る',
+      '■で、すぐ最後まで出る（表・操作・モデルも）');
+    // 1秒に60字ずつ（ユーザーの決定 12/21「4秒で出し切らなくていい」「1秒で何文字出すとかにして」）。書いているところに画面がついていく
+    await x.setViewportSize({ width: 390, height: 600 }); await x.waitForTimeout(200);
+    await x.fill('form[data-form="ai"] textarea', 'テスト待つ'); await x.click('.ai-send');
+    await x.waitForSelector('.ai-ans.streaming', { timeout: 15000 }).catch(() => {});
+    await x.waitForTimeout(1000);
+    const n1 = (await x.locator('.ai-ans.streaming').innerText().catch(() => '')).length;
+    await x.waitForTimeout(2000);
+    const n2 = (await x.locator('.ai-ans.streaming').innerText().catch(() => '')).length;
+    const atBottom = await x.evaluate(() => { const sc = document.querySelector('.ai-scroll'); return sc.scrollHeight - sc.scrollTop - sc.clientHeight < 40; });
+    ok(n2 - n1 >= 70 && n2 - n1 <= 140 && await x.locator('.ai-ans.streaming').count() === 1, '1秒に60字くらいの速さで出る（2秒で ' + (n2 - n1) + '字。長い答えでも速めない）');
+    ok(atBottom, '書いているところに、画面がついていく（いちばん下を見せる）');
+    await x.locator('.ai-scroll').dispatchEvent('wheel'); await x.evaluate(() => { document.querySelector('.ai-scroll').scrollTop = 0; });
+    await x.waitForTimeout(500);
+    ok(await x.evaluate(() => document.querySelector('.ai-scroll').scrollTop) === 0, '自分で上へ動かしたら、ついていかない');
+    await x.waitForFunction(() => !document.querySelector('.ai-ans.streaming'), null, { timeout: 12000 }).catch(() => {});
+    ok(await x.locator('.ai-ans.streaming').count() === 0 && await x.locator('.ai-msg.ai .ai-model').count() === 2 && await x.evaluate(() => document.querySelector('.ai-scroll').scrollTop) === 0,
+      '待っていれば最後まで出る（上を読んでいたら、そのまま）');
+    await x.setViewportSize({ width: 390, height: 844 });
+    await x.unroute(BASE + 'exec');
     await x.emulateMedia({ reducedMotion: 'reduce' });
     // 履歴：さがす・題を変える・消す
     await x.click('[data-act="ai-hist"]'); await x.waitForSelector('.ai-hs', { timeout: 10000 }).catch(() => {});
@@ -2116,6 +2155,97 @@ async function guideOverflow(pg) {
     await x.goto(BASE + '#settings'); await x.waitForSelector('[data-act="ai-settings-open"]', { timeout: 10000 });
     await x.click('[data-act="ai-settings-open"]'); await x.waitForSelector('.ai-u-list', { timeout: 8000 }).catch(() => {});
     ok(/使える/.test(await x.locator('.ai-usage').innerText().catch(() => '')), '設定の「いまのモデルの状態」');
+    await c.close();
+    // 2.32.0-t9：熟考・ファイルを付ける（写真・動画・PDF）・話して入力（ブラウザの音声入力のまね）。森は今日の5回を使ったので、回数は無制限にしておく
+    await ex({ op: 'aiSettings', token: adm, save: true, on: true, perDay: '', staffPerDay: '', files: true });
+    ({ c, x } = await ctx(mori));
+    await c.addInitScript(() => {
+      window.webkitSpeechRecognition = function () {};
+      window.webkitSpeechRecognition.prototype.start = function () {
+        const me = this;
+        setTimeout(() => { me.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: 'ベンチの' }], { isFinal: false })] }); }, 80);
+        setTimeout(() => { me.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: 'ベンチのコツ' }], { isFinal: true })] }); me.onend(); }, 300);
+      };
+      window.webkitSpeechRecognition.prototype.stop = function () { this.onend(); };
+      window.webkitSpeechRecognition.prototype.abort = function () {};
+      window.SpeechRecognition = window.webkitSpeechRecognition; // 新しい Chrome は接頭語なしもある（そちらを先に使う）
+    });
+    await x.goto(BASE + '#home'); await x.waitForSelector('.top-ai', { timeout: 10000 });
+    await x.click('.top-ai'); await x.waitForSelector('form[data-form="ai"]');
+    ok(await x.locator('.ai-add').isVisible() && await x.locator('.ai-think').isVisible() && (await x.getAttribute('.ai-think', 'aria-pressed')) === 'false' && await x.locator('.ai-mic').isVisible(),
+      '入力欄に「＋（ファイル）」「熟考」「話して入力」');
+    await x.click('.ai-mic'); await x.waitForTimeout(150);
+    ok((await x.getAttribute('.ai-mic', 'aria-pressed')) === 'true' && (await x.inputValue('form[data-form="ai"] textarea')) === 'ベンチの', '話して入力：聞いている間はボタンに印。途中の言葉も出る');
+    await x.waitForTimeout(350);
+    ok((await x.getAttribute('.ai-mic', 'aria-pressed')) === 'false' && (await x.inputValue('form[data-form="ai"] textarea')) === 'ベンチのコツ' && !(await x.locator('.ai-send').isDisabled()), '話し終わると、聞いた言葉が入力欄に入る（送る前に直せる）');
+    // 熟考
+    await x.click('.ai-think');
+    ok((await x.getAttribute('.ai-think', 'aria-pressed')) === 'true', '熟考を押すと、押したまま（考える深さ「高」）');
+    await x.click('.ai-send');
+    await x.waitForFunction(() => !document.querySelector('.ai-msg.wait') && document.querySelector('.ai-msg.ai .ai-model'), null, { timeout: 15000 }).catch(() => {});
+    let la = await x.evaluate(() => fetch('/__ai-last').then((r) => r.json()).catch(() => null));
+    ok(!!la && la.gen.thinkingConfig.thinkingLevel === 'high' && la.gen.maxOutputTokens === 32768 && /（熟考）/.test(await x.locator('.ai-model').last().innerText()), '熟考で聞くと、考える深さ「高」で聞き、答えの下に「（熟考）」');
+    await x.click('.ai-think');
+    await x.fill('form[data-form="ai"] textarea', 'テストふつう'); await x.click('.ai-send');
+    await x.waitForFunction(() => !document.querySelector('.ai-msg.wait') && document.querySelectorAll('.ai-msg.ai .ai-model').length === 2, null, { timeout: 15000 }).catch(() => {});
+    la = await x.evaluate(() => fetch('/__ai-last').then((r) => r.json()).catch(() => null));
+    ok(!!la && la.gen.thinkingConfig.thinkingLevel === 'medium' && !/熟考/.test(await x.locator('.ai-model').last().innerText()), 'もう一度押すとオフ（ふだんは考える深さ「中」）');
+    // 熟考のモデルが使えないとき：「熟考をオフにして送る」
+    await x.route(BASE + 'exec', async (route) => {
+      let op = '';
+      try { op = JSON.parse(route.request().postData() || '{}').op; } catch (e) { /* noop */ }
+      if (op === 'aiAsk' && JSON.parse(route.request().postData()).deep) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'ai_deep', message: '熟考に使う Gemini 3.8 Flash・3.6 Flash が、いま使えません（今日の上限）。熟考をオフにすると、Flash-Lite で答えます。' }) });
+      if (op === 'aiProgress') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, now: Date.now(), p: null }) });
+      return route.continue();
+    });
+    await x.click('.ai-think');
+    await x.fill('form[data-form="ai"] textarea', 'テスト熟考だめ'); await x.click('.ai-send');
+    await x.waitForSelector('[data-act="ai-retry-light"]', { timeout: 10000 }).catch(() => {});
+    ok(/熟考をオフにすると/.test(await x.locator('.ai-msg.err').innerText().catch(() => '')) && await x.locator('[data-act="ai-retry-light"]').count() === 1, '熟考のモデルが使えないときは「熟考をオフにして送る」');
+    await x.click('[data-act="ai-retry-light"]');
+    await x.waitForFunction(() => !document.querySelector('.ai-msg.wait') && !document.querySelector('.ai-msg.err') && document.querySelectorAll('.ai-msg.ai .ai-model').length === 3, null, { timeout: 15000 }).catch(() => {});
+    ok(await x.locator('.ai-msg.err').count() === 0 && (await x.getAttribute('.ai-think', 'aria-pressed')) === 'false' && /テスト熟考だめ/.test(await x.locator('.ai-msg.me').last().innerText()), '押すと、熟考をオフにして同じ質問を送り直す');
+    await x.unroute(BASE + 'exec');
+    // ファイルを付ける（写真・動画・PDF）。送り終わるまで「送る」は押せない
+    const fsm = require('fs'), osm = require('os'), pm = require('path'), dirm = fsm.mkdtempSync(pm.join(osm.tmpdir(), 'aiatt-'));
+    const jpg = pm.join(__dirname, 'fixtures-face.jpg'), pdf = pm.join(dirm, 'plan.pdf'), big = pm.join(dirm, 'IMG_0042.MOV'), txt = pm.join(dirm, 'memo.txt');
+    fsm.writeFileSync(pdf, '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n');
+    fsm.writeFileSync(txt, 'スクワット 100kg 5回×3\n');
+    fsm.writeFileSync(big, Buffer.alloc(51 * 1048576, 1));
+    await fetch(BASE + '__delay?aiFileStart=1500');
+    await x.setInputFiles('.ai-file', [jpg, pdf]);
+    await x.waitForTimeout(500);
+    ok(await x.locator('.ai-att').count() === 2 && await x.locator('.ai-att[data-st="up"], .ai-att[data-st="wait"], .ai-att[data-st="prep"]').count() >= 1 && await x.locator('.ai-send').isDisabled() &&
+      await x.locator('.ai-att-note').isVisible() && /部員A/.test(await x.locator('.ai-att-note').innerText()), '＋で選ぶと入力欄の上に並び、すぐ送り始める（送り終わるまで「送る」は押せない。写真には顔・名前の注意）');
+    await x.waitForFunction(() => document.querySelectorAll('.ai-att[data-st="ok"]').length === 2, null, { timeout: 20000 }).catch(() => {});
+    await fetch(BASE + '__delay');
+    ok(await x.locator('.ai-att[data-st="ok"]').count() === 2 && /写真・\d+KB/.test(await x.locator('.ai-att').first().innerText()) && !(await x.locator('.ai-send').isDisabled()), '送り終わると、種類と大きさが出て、文がなくても送れる');
+    await x.setInputFiles('.ai-file', [big]);
+    await x.waitForSelector('.ai-att[data-st="err"]', { timeout: 15000 }).catch(() => {});
+    ok(/動画は50MBまでです（これは51MB）/.test(await x.locator('.ai-att[data-st="err"]').innerText().catch(() => '')) && await x.locator('.ai-send').isDisabled() && await x.locator('.ai-add').isDisabled(),
+      '大きすぎる動画は、その場で断る（外すまで送れない。3つ付けたら＋は押せない）');
+    await x.click('.ai-att[data-st="err"] .ai-att-x');
+    ok(await x.locator('.ai-att').count() === 2 && !(await x.locator('.ai-send').isDisabled()) && !(await x.locator('.ai-add').isDisabled()), '×で外せる');
+    await x.click('.ai-send');
+    await x.waitForFunction(() => !document.querySelector('.ai-msg.wait') && document.querySelectorAll('.ai-msg.ai .ai-model').length === 4, null, { timeout: 20000 }).catch(() => {});
+    la = await x.evaluate(() => fetch('/__ai-last').then((r) => r.json()).catch(() => null));
+    const lastMe = x.locator('.ai-msg.me').last();
+    ok(!!la && la.files.join() === 'image/jpeg,application/pdf' && /付けたファイルを見て/.test(la.text) && await lastMe.locator('.ai-qf').count() === 2 && await lastMe.locator('.ai-qf.pic img').count() === 1 &&
+      await lastMe.locator('.ai-bub').count() === 0 && /添付を見ました/.test(await x.locator('.ai-msg.ai .ai-ans').last().innerText()) && await x.locator('.ai-att').count() === 0,
+      '付けたファイルだけでも聞ける（写真は絵、PDF は名前で質問に出る。入力欄からは消える）');
+    await x.setInputFiles('.ai-file', [txt]);
+    await x.waitForFunction(() => document.querySelectorAll('.ai-att[data-st="ok"]').length === 1, null, { timeout: 15000 }).catch(() => {});
+    ok(await x.locator('.ai-att-note').isHidden(), 'テキストだけのときは、顔・名前の注意は出さない');
+    await x.fill('form[data-form="ai"] textarea', 'この記録を見て');
+    await x.click('.ai-send');
+    await x.waitForFunction(() => !document.querySelector('.ai-msg.wait') && document.querySelectorAll('.ai-msg.ai .ai-model').length === 5, null, { timeout: 20000 }).catch(() => {});
+    la = await x.evaluate(() => fetch('/__ai-last').then((r) => r.json()).catch(() => null));
+    ok(!!la && la.files.join() === 'text/plain' && la.histFiles === 2 && /この記録を見て/.test(la.text), '続けて聞くと、前に付けたファイルも一緒に見せる（テキストは text/plain で）');
+    await shot(x, '69-ai-files');
+    await x.click('[data-act="ai-hist"]'); await x.waitForSelector('.ai-threads li', { timeout: 10000 }).catch(() => {});
+    await x.click('.ai-threads [data-act="ai-thread"] >> nth=0'); await x.waitForSelector('.ai-msg.me');
+    ok(await x.locator('.ai-qf').count() === 3 && /plan\.pdf/.test(await x.locator('.ai-log').innerText()), '履歴から開いても、付けたファイル（種類と名前）が出る');
+    fsm.rmSync(dirm, { recursive: true, force: true });
     await c.close();
     // 動画の特例（管理者が部員の編集で付ける）
     ({ c, x } = await ctx(adm));

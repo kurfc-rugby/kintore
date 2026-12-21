@@ -57,13 +57,24 @@
     // AIに聞く（2.32.0）
     'ai-open': () => openAi(),
     'ai-eg': (el) => aiSend(null, el.dataset.v), // 「たとえば」を押すと、そのまま送る
-    'ai-new': () => { if (AI.sending) return; AI.th = ''; AI.items = []; AI.ref = ''; AI.ctx = ''; AI.view = 'chat'; AI.edit = -1; AI.redoOpen = false; aiRefresh(); },
+    'ai-new': () => {
+      if (AI.sending) return;
+      aiStreamAll();
+      AI.items.forEach((x) => (x.files || []).forEach((f) => { if (f.url) { try { URL.revokeObjectURL(f.url); } catch (e) { /* noop */ } } })); // 前の会話の写真の絵
+      AI.th = ''; AI.items = []; AI.ref = ''; AI.ctx = ''; AI.view = 'chat'; AI.edit = -1; AI.redoOpen = false; aiRefresh();
+    },
     'ai-unref': () => { if (AI.sending) return; AI.ref = ''; AI.ctx = ''; if (!AI.items.length) aiRefresh(); else aiCompSync(); },
     'ai-hist': () => { if (!AI.sending) aiHistory(); },
     'ai-back': () => { AI.view = 'chat'; aiRefresh(); aiScroll('end'); },
     'ai-thread': (el) => aiOpenThread(el.dataset.v),
     'ai-retry': (el) => aiRetry(+el.dataset.i),
-    'ai-stopwait': () => { const it = AI.items.find((x) => x.wait); if (it && it.stop) it.stop(); },
+    'ai-stopwait': () => { const it = AI.items.find((x) => x.wait); if (it && it.stop) it.stop(); else aiStreamAll(); }, // 文字が流れている間（2.32.0-t9）は、最後まですぐ出す
+    'ai-retry-light': (el) => aiRetry(+el.dataset.i, true), // 熟考をオフにして送り直す（2.32.0-t9）
+    'ai-think': () => aiThink(),
+    'ai-add': () => { const inp = $('#sheet-root .ai-file'); if (inp && AI.att.length < AI_ATT_MAX) inp.click(); },
+    'ai-att-x': (el) => aiAttRemove(el.dataset.v),
+    'ai-att-re': (el) => aiAttRetry(el.dataset.v),
+    'ai-mic': () => aiMic(),
     'ai-flow': (el) => aiFlowToggle(el), // 「いま何をしているか」の1行：押すと時刻つきの流れが開く・閉じる
     // 2.32.0-t8：質問を直す（その場で書きかえる）・作り直す（もう一度／短く／くわしく／やさしく）・いちばん下へ・答えの中の種目名
     'ai-edit': (el) => {
@@ -648,7 +659,8 @@
     aisettings: async (f, btn) => {
       await busy(btn, async () => {
         try {
-          const r = await api('aiSettings', { save: true, on: f.on.checked, key: f.key.value.trim(), clearKey: !!(f.clearKey && f.clearKey.checked), perDay: f.perDay.value.trim(), staffPerDay: f.staffPerDay.value.trim() });
+          const r = await api('aiSettings', { save: true, on: f.on.checked, key: f.key.value.trim(), clearKey: !!(f.clearKey && f.clearKey.checked), perDay: f.perDay.value.trim(), staffPerDay: f.staffPerDay.value.trim(),
+            files: f.files.checked });
           f.key.value = '';
           closeSheet(); toast(r.ai.on && r.ai.keySet ? 'AIの設定を保存しました（オン）' : 'AIの設定を保存しました（オフ）');
           await loadState(); render();

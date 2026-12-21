@@ -1247,7 +1247,7 @@ section('書く操作の印（rid）：時間切れで送り直しても二重�
   const kc = onceKeys(fsx.readFileSync(pathx.join(__dirname, '../src/app/00-core.js'), 'utf8')), ks = onceKeys(fsx.readFileSync(pathx.join(__dirname, '../gas/Code.gs'), 'utf8'));
   ok(kc && kc === ks && kc.split(',').length >= 40, '印を付ける操作の一覧が、画面とサーバーで同じ（' + kc.split(',').length + '個）');
   const allOps = fsx.readFileSync(pathx.join(__dirname, '../gas/Code.gs'), 'utf8').match(/case '([A-Za-z]+)': return op/g).map((x) => x.slice(6, x.indexOf("'", 6)));
-  const READS = 'ping,state,viewLogin,logout,clips,clipThumbs,clipVideo,icons,logs,memberHistory,menuArchive,trash,sessions,feedbackList,workouts,wkPRs,wkNames,pushInbox,pushMove,pushRegister,pushUnregister,pushTest,clientError,clipStart,clipDraft,clipDraftDrop,clipUpload,saveRecords,saveRecordsWeek,saveWorkout,aiChats,aiUsage,aiAsk,aiProgress'.split(','); // aiAsk は自動で送り直さない（AIの回数を二重に使わない）
+  const READS = 'ping,state,viewLogin,logout,clips,clipThumbs,clipVideo,icons,logs,memberHistory,menuArchive,trash,sessions,feedbackList,workouts,wkPRs,wkNames,pushInbox,pushMove,pushRegister,pushUnregister,pushTest,clientError,clipStart,clipDraft,clipDraftDrop,clipUpload,saveRecords,saveRecordsWeek,saveWorkout,aiChats,aiUsage,aiAsk,aiProgress,aiFileStart,aiFileChunk'.split(','); /* aiFile〜（2.32.0-t9）：送る位置（off）で二重を防ぐ。画面が自分で送り直す */ // aiAsk は自動で送り直さない（AIの回数を二重に使わない）
   const miss = allOps.filter((o) => kc.split(',').indexOf(o) < 0 && READS.indexOf(o) < 0);
   ok(!miss.length, '書く操作で印のないものがない（読むだけ・別の仕組みで二重を防ぐもの以外）' + (miss.length ? '：' + miss.join('、') : ''));
 }
@@ -1411,8 +1411,8 @@ section('AIに聞く（2.32.0）：Gemini の無料枠。キーは画面に返�
     '部員：自分の記録と部のメニューを毎回送る（部全体の記録は送らない）。見たものを残す');
   ok(names.every((n) => JSON.stringify(lastSent().body).indexOf(n) < 0), 'だれの名前も送らない');
   const gc = lastSent().body.generationConfig;
-  ok(gc.maxOutputTokens === 8192 && gc.responseMimeType === 'application/json' && gc.responseSchema.required.join() === 'answer' && !('temperature' in gc) && !('thinkingConfig' in gc),
-    '温度・考える深さは決めない（Gemini 3 のすすめどおり。ユーザーの決定 12/21）。答えの長さの上限は考える分も入れて8192。答え・続きの候補・題を JSON で1回で（2.32.0-t8）');
+  ok(gc.maxOutputTokens === 16384 && gc.responseMimeType === 'application/json' && gc.responseSchema.required.join() === 'answer' && !('temperature' in gc) && gc.thinkingConfig.thinkingLevel === 'medium',
+    '温度は決めない（Gemini 3 のすすめどおり）。考える深さは「中」（2.32.0-t9：ユーザーの決定 12/21）。答えの長さの上限は考える分も入れて16384。答え・続きの候補・題を JSON で1回で（2.32.0-t8）');
   const th1 = r.item.th;
   // 待っている間の段階（2.32.0-t5）：rid ごとにサーバーが書き、聞いた本人だけ読める。答えができたら done に答えも入る
   r = api({ op: 'aiAsk', token: ISHI, q: 'もう少しくわしく', thread: th1, rid: 'rid-test-0001' });
@@ -1558,11 +1558,129 @@ section('AIに聞く（2.32.0）：Gemini の無料枠。キーは画面に返�
     ok(pz('ふつうの文').answer === 'ふつうの文' && pz('{"answer":"あ","next":["1","2","3","4"],"title":"題"}').next.length === 3 && pz('{"answer":"あ","next":[],"title":"題"}').title === '題' &&
       /^途中まで\n\n（答えが長すぎて/.test(pz('{"answer":"途中まで').answer), '答えの読み取り：JSON でなければそのまま・候補は3つまで・切れた JSON でも答えは出す');
   }
+  // 2.32.0-t9：考える深さ（ふだん中・熟考は高。熟考は 3.8 Flash → 3.6 Flash だけ）
+  {
+    clearBusy();
+    r = api({ op: 'aiAsk', token: ISHI, q: '深さのテスト' });
+    let g = lastSent().body.generationConfig;
+    ok(r.ok && g.thinkingConfig.thinkingLevel === 'medium' && g.maxOutputTokens === 16384 && r.item.think === 'medium', 'ふだんは考える深さ「中」');
+    r = api({ op: 'aiAsk', token: ISHI, q: '熟考のテスト', deep: 1, rid: 'rid-test-deep01' });
+    g = lastSent().body.generationConfig;
+    const pd = api({ op: 'aiProgress', token: ISHI, rid: 'rid-test-deep01' }).p;
+    ok(r.ok && g.thinkingConfig.thinkingLevel === 'high' && g.maxOutputTokens === 32768 && r.item.think === 'high' && lastSent().model === 'gemini-3.8-flash' && pd.steps.find((x) => x.k === 'send').deep === 1,
+      '熟考は考える深さ「高」（答えの長さの上限も32768に）。3.8 Flash から。段階にも熟考と残す');
+    gas.ai.respond = (model, b) => (model === 'gemini-3.8-flash' ? q429('GenerateRequestsPerDayPerProjectPerModel-FreeTier') : defaultAi(model, b));
+    r = api({ op: 'aiAsk', token: ISHI, q: '熟考2', deep: 1 });
+    ok(r.ok && r.item.model === 'gemini-3.6-flash' && r.item.note === 'Gemini 3.8 Flash が今日の上限だったので、Gemini 3.6 Flash で答えました', '熟考で 3.8 Flash が上限なら 3.6 Flash（Flash-Lite には落とさない）');
+    clearBusy();
+    gas.ai.respond = (model, b) => (/^gemini-3\.[86]-flash$/.test(model) ? q429('GenerateRequestsPerDayPerProjectPerModel-FreeTier') : defaultAi(model, b));
+    let nS = gas.ai.sent.length;
+    r = api({ op: 'aiAsk', token: ISHI, q: '熟考3', deep: 1 });
+    ok(r.error === 'ai_deep' && /熟考をオフにすると、Flash-Lite で答えます/.test(r.message) && /今日の上限/.test(r.message) && gas.ai.sent.slice(nS).every((x) => !/lite/.test(x.model)),
+      '熟考の2つとも使えなければ「熟考をオフにすると Flash-Lite で答えます」（Flash-Lite は試さない）');
+    r = api({ op: 'aiAsk', token: ISHI, q: '熟考オフ' });
+    ok(r.ok && /lite/.test(r.item.model) && r.item.think === 'medium', '熟考をオフにすれば Flash-Lite で答える');
+    // 400：考える深さがモデルに合わないときは、そのモデルを6時間休ませて次へ。ほかの400（添付の形式など）は休ませずに次へ（全部なら「受け付けない」）
+    clearBusy();
+    gas.ai.respond = (model, b) => (model === 'gemini-3.8-flash' ? { code: 400, json: { error: { message: 'Thinking level medium is not supported for this model.' } } } : defaultAi(model, b));
+    r = api({ op: 'aiAsk', token: ISHI, q: '設定' });
+    ok(r.ok && /lite/.test(r.item.model) && gas.cache.get('ai-busy:gemini-3.8-flash') === 'conf' && /設定が合わない/.test(r.item.note), '考える深さがそのモデルに合わない（400）ときは、そのモデルを休ませて次へ');
+    clearBusy();
+    gas.ai.respond = () => ({ code: 400, json: { error: { message: 'Unsupported MIME type: video/x-matroska' } } });
+    nS = gas.ai.sent.length;
+    r = api({ op: 'aiAsk', token: ISHI, q: '受け付けない' });
+    ok(r.error === 'ai_bad' && /添付を外すか/.test(r.message) && gas.ai.sent.length - nS === 4 && ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.6-flash'].every((k) => !gas.cache.get('ai-busy:' + k)),
+      'どのモデルも受け付けない頼み方（400）なら、休ませずに「受け付けない」と返す');
+    gas.ai.respond = defaultAi; clearBusy();
+  }
+  // 2.32.0-t9：添付（写真・動画・音声・PDF・テキスト。サーバーが Google の Files API に置く。48時間）
+  {
+    const b64 = (n, c) => Buffer.alloc(n, c || 7).toString('base64');
+    const f1 = api({ op: 'aiFileStart', token: ISHI, kind: 'image', mime: 'image/jpeg', name: '石川のフォーム.jpg', size: 1000, data: b64(1000) });
+    const up1 = Object.values(gas.ai.ups).pop();
+    ok(f1.ok && f1.file && /^files\/mock-/.test(f1.file.id) && f1.file.m === 'image/jpeg' && f1.file.k === 'image' && f1.file.s === 1000 && /^[0-9a-f]{32}$/.test(f1.file.sig) && up1.key === KEY && up1.name === 'kintore-image' && up1.size === 1000 && up1.puts === 1,
+      '小さいファイルは1回で Google に置ける（キーはサーバーから。Google に渡す名前にはファイル名を使わない）。署名つきの印を返す');
+    ok(api({ op: 'aiFileStart', token: ISHI, kind: 'image', mime: 'image/gif', name: 'a.gif', size: 10, data: b64(10) }).error === 'ai_file' && api({ op: 'aiFileStart', token: ISHI, kind: 'exe', mime: 'application/x', size: 10 }).error === 'ai_file', '読めない形式・種類は断る');
+    ok(api({ op: 'aiFileStart', token: ISHI, kind: 'video', mime: 'video/mp4', name: 'a.mp4', size: 51 * 1048576 }).error === 'ai_file_big' && api({ op: 'aiFileStart', token: ISHI, kind: 'text', mime: 'text/plain', name: 'a.txt', size: 3 * 1048576 }).error === 'ai_file_big', '大きさの上限（動画50MB・テキスト2MB）');
+    ok(api({ op: 'aiFileStart', token: ISHI, kind: 'image', mime: 'image/jpeg', name: 'a.jpg', size: 100, data: b64(99) }).error === 'bad_request', '途中で切れたデータは断る');
+    ok(api({ op: 'aiFileStart', token: G, kind: 'image', mime: 'image/jpeg', size: 10, data: b64(10) }).error === 'forbidden', '見るだけの人は付けられない');
+    const fm = (k, m, n) => { const x = api({ op: 'aiFileStart', token: ISHI, kind: k, mime: m, name: n, size: 10, data: b64(10) }); return x.file ? x.file.m : x.error; };
+    ok(fm('audio', 'audio/x-m4a', 'memo.m4a') === 'audio/mp4' && fm('audio', '', 'a.mp3') === 'audio/mp3' && fm('text', 'text/csv', 'a.csv') === 'text/plain' && fm('pdf', 'application/pdf', 'a.pdf') === 'application/pdf' && fm('image', '', 'IMG.HEIC') === 'image/heic',
+      'Google が読める形式にそろえる（m4a・mp3・CSV・HEIC など。形式がわからないときは拡張子で）');
+    gas.ai.upFail = { n: 1, code: 503 };
+    ok(api({ op: 'aiFileStart', token: ISHI, kind: 'image', mime: 'image/png', size: 10, data: b64(10) }).error === 'ai_file_busy', 'Google が混んでいて置けないときは「少し待って付け直して」');
+    // 分けて送る（Google の単位 256KB の倍数で、4MBずつ）
+    const SZ = 9 * 1048576 + 123;
+    const s1 = api({ op: 'aiFileStart', token: ISHI, kind: 'video', mime: 'video/quicktime', name: 'squat.mov', size: SZ });
+    ok(s1.ok && /^u[0-9a-f]{10}$/.test(s1.up) && s1.chunk === 4 * 1048576 && !s1.file, '大きいファイルは分けて送る（1回4MB：Google の単位の倍数）');
+    let c1 = api({ op: 'aiFileChunk', token: ISHI, up: s1.up, off: 0, data: b64(s1.chunk, 1) });
+    ok(c1.ok && c1.off === s1.chunk, '1つ目が届く（次に送る位置が返る）');
+    const again = api({ op: 'aiFileChunk', token: ISHI, up: s1.up, off: 0, data: b64(s1.chunk, 1) });
+    ok(again.ok && again.off === s1.chunk && Object.values(gas.ai.ups).pop().puts === 1, '同じ分を送り直しても、Google に二重には置かない（返事が届かなかったとき）');
+    ok(api({ op: 'aiFileChunk', token: MG, up: s1.up, off: s1.chunk, data: b64(10) }).error === 'ai_file_gone', 'ほかの人の続きは送れない');
+    ok(api({ op: 'aiFileChunk', token: ISHI, up: s1.up, off: s1.chunk + 5, data: b64(10) }).error === 'ai_file_gone', '順番がずれたら断る');
+    c1 = api({ op: 'aiFileChunk', token: ISHI, up: s1.up, off: s1.chunk, data: b64(s1.chunk, 2) });
+    const c2 = api({ op: 'aiFileChunk', token: ISHI, up: s1.up, off: 2 * s1.chunk, data: b64(SZ - 2 * s1.chunk, 3) });
+    ok(c1.off === 2 * s1.chunk && c2.ok && c2.file && c2.file.m === 'video/mov' && c2.file.s === SZ && c2.file.n === 'squat.mov', '最後の分で終わり、印が返る（iPhone の動画 quicktime は Google の video/mov）');
+    ok(api({ op: 'aiFileChunk', token: ISHI, up: s1.up, off: 2 * s1.chunk, data: b64(SZ - 2 * s1.chunk, 3) }).file.id === c2.file.id, '終わったあとに送り直しても、同じ印が返る');
+    // 聞く（添付つき。文はなくてもよい）
+    const nG = gas.ai.fileGets;
+    r = api({ op: 'aiAsk', token: ISHI, q: '', files: [f1.file, c2.file], rid: 'rid-test-file01' });
+    const lp = lastSent().body.contents.slice(-1)[0].parts;
+    ok(r.ok && lp.length === 3 && lp[0].fileData.fileUri === f1.file.uri && lp[1].fileData.mimeType === 'video/mov' && /【添付】写真1つ・動画1つ/.test(lp[2].text) && /付けたファイルを見て/.test(lp[2].text) &&
+      r.item.files.length === 2 && r.item.files[1].k === 'video' && r.item.files[1].n === 'squat.mov' && !('uri' in r.item.files[0]) && r.item.q === '',
+      '添付つきで聞ける（ファイルは文の前・文がなくてもよい）。画面に返すのは種類・名前・大きさだけ');
+    ok(gas.ai.fileGets - nG >= 3 && gas.ai.files[c2.file.id.slice(6)].state === 'ACTIVE' && /添付を見ました/.test(r.item.a), '動画は Google が読めるようになるまで待ってから聞く');
+    const pf = api({ op: 'aiProgress', token: ISHI, rid: 'rid-test-file01' }).p.steps;
+    ok(pf.map((x) => x.k).join(',').indexOf('mask,file,send') >= 0 && pf.find((x) => x.k === 'file').n === 2 && typeof pf.find((x) => x.k === 'file').d === 'number' && pf.find((x) => x.k === 'send').files === 2,
+      '段階に「付けたファイルを Google が読み込んだ」（かかった時間つき）');
+    const row = gas.sheet('AIとの会話').data.find((x) => x.indexOf(r.item.id) >= 0);
+    ok(row && row.join('|').indexOf(c2.file.uri) >= 0 && row.join('|').indexOf('石川のフォーム.jpg') >= 0 && row.indexOf('medium') >= 0, 'シートの「添付」に Google の印と名前（続きの質問で使う）・考える深さ');
+    ok(names.every((n) => JSON.stringify(lastSent().body).indexOf(n) < 0), '添付があっても、名前は Google に送らない（ファイル名も）');
+    // 続きの質問：前に付けたファイルも一緒に見せる・作り直しでも同じファイル
+    const th9 = r.item.th, first = r.item.id;
+    r = api({ op: 'aiAsk', token: ISHI, q: 'さっきの動画のひざは？', thread: th9 });
+    let cs = lastSent().body.contents;
+    ok(r.ok && cs.length === 3 && cs[0].parts.filter((p) => p.fileData).length === 2 && /（添付だけ）/.test(cs[0].parts.slice(-1)[0].text) && cs[2].parts.length === 1, '続きの質問では、前に付けたファイルも一緒に見せる');
+    r = api({ op: 'aiAsk', token: ISHI, q: '', thread: th9, from: first, style: 'short' });
+    cs = lastSent().body.contents;
+    ok(r.ok && cs.length === 1 && cs[0].parts.filter((p) => p.fileData).length === 2 && r.item.files.length === 2 && /【答え方】短く/.test(cs[0].parts[2].text), '作り直す：その質問に付けたファイルで作り直す');
+    // 印がちがう・ほかの人のファイル
+    ok(api({ op: 'aiAsk', token: ISHI, q: 'x', files: [Object.assign({}, f1.file, { uri: f1.file.uri + 'x' })] }).error === 'ai_file', '印を書きかえたファイルは使えない');
+    ok(api({ op: 'aiAsk', token: MG, q: 'x', files: [f1.file] }).error === 'ai_file', 'ほかの人が付けたファイルは使えない');
+    ok(api({ op: 'aiAsk', token: ISHI, q: 'x', files: [f1.file, f1.file, f1.file, f1.file] }).error === 'ai_file', '1回に3つまで');
+    // Google が読めない・見つからない
+    const fx = api({ op: 'aiFileStart', token: ISHI, kind: 'audio', mime: 'audio/wav', name: 'a.wav', size: 10, data: b64(10) }).file;
+    gas.ai.files[fx.id.slice(6)].state = 'FAILED';
+    ok(api({ op: 'aiAsk', token: ISHI, q: 'x', files: [fx] }).error === 'ai_file', 'Google が読めなかったファイルは「別の形式で」と返す');
+    delete gas.ai.files[fx.id.slice(6)];
+    ok(api({ op: 'aiAsk', token: ISHI, q: 'x', files: [fx] }).error === 'ai_file_old', 'Google に見つからないファイルは「もう一度付けて」と返す');
+    // 48時間たつと Google から消える：その質問では使えない・続きでは見せない・作り直せない
+    gas.clock.offset += 48 * 3600000;
+    ok(api({ op: 'aiAsk', token: ISHI, q: 'x', files: [f1.file] }).error === 'ai_file_old', '48時間たったファイルでは聞けない');
+    r = api({ op: 'aiAsk', token: ISHI, q: '2日後の続き', thread: th9 });
+    cs = lastSent().body.contents;
+    ok(r.ok && cs.every((t) => !t.parts.some((p) => p.fileData)) && /【添付：写真1つ・動画1つ（もう見られません）】/.test(cs[0].parts[0].text), '48時間たった前のファイルは送らず「もう見られません」と書く');
+    ok(api({ op: 'aiAsk', token: ISHI, q: '', thread: th9, from: api({ op: 'aiChats', token: ISHI }).items.find((x) => x.th === th9 && x.files.length).id }).error === 'ai_file_old', '48時間たったファイルの質問は作り直せない');
+    gas.clock.offset -= 48 * 3600000;
+    // 6時間に30個まで・管理者がオフにできる
+    gas.cache.put('ai-fq:' + id['石川 大地'], '30', 600);
+    ok(api({ op: 'aiFileStart', token: ISHI, kind: 'image', mime: 'image/png', size: 10, data: b64(10) }).error === 'ai_file_many', '1人6時間に30個まで');
+    gas.cache.remove('ai-fq:' + id['石川 大地']);
+    ok(api({ op: 'state', token: ISHI }).ai.files === 1 && api({ op: 'aiSettings', token: A }).ai.files === true, 'はじめは付けられる（state に files）');
+    r = api({ op: 'aiSettings', token: A, save: true, on: true, perDay: '', staffPerDay: '', files: false });
+    ok(r.ok && r.ai.files === false && api({ op: 'state', token: ISHI }).ai.files === 0 && api({ op: 'aiFileStart', token: ISHI, kind: 'image', mime: 'image/png', size: 10, data: b64(10) }).error === 'ai_files_off',
+      '管理者がオフにすると付けられない');
+    ok(api({ op: 'aiAsk', token: ISHI, q: 'x', files: [c2.file] }).error === 'ai_files_off' && gas.sheet('操作履歴').data.slice(-1)[0].join('|').indexOf('ファイル不可') >= 0, 'オフのときは添付つきで聞けない（操作履歴に「ファイル不可」）');
+    api({ op: 'aiSettings', token: A, save: true, on: true, perDay: '', staffPerDay: '' });
+    ok(api({ op: 'aiSettings', token: A }).ai.files === false, '前の画面（files を送らない）で保存しても、変えない');
+    api({ op: 'aiSettings', token: A, save: true, on: true, perDay: '', staffPerDay: '', files: true });
+  }
   // 履歴・使った回数
   r = api({ op: 'aiChats', token: MG });
   ok(r.ok && r.items.length === 1 && r.items[0].kind === 'menu+team', '履歴は自分の分だけ');
   r = api({ op: 'aiChats', token: ISHI });
-  ok(r.ok && r.items.length >= 6 && r.items.every((x) => x.q && x.a && x.model), '自分の履歴（質問・答え・モデル）');
+  ok(r.ok && r.items.length >= 6 && r.items.every((x) => (x.q || x.files.length) && x.a && x.model), '自分の履歴（質問か添付・答え・モデル）');
   ok(api({ op: 'aiUsage', token: MG }).error === 'forbidden', '使った回数を見られるのは管理者だけ');
   r = api({ op: 'aiUsage', token: A });
   ok(r.ok && r.members.some((x) => x.name === '石川 大地' && x.today >= 6) && r.byModel['gemini-3.8-flash'] >= 1 && r.models.length === 4 && /Flash-Lite/.test(r.hint) && JSON.stringify(r).indexOf('ベンチを伸ばすには') < 0, '管理者は人ごと・モデルごとの回数を見られる（中身は見えない）');
