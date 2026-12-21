@@ -10,7 +10,7 @@
  * 最初にやること：スプレッドシートのメニュー「筋トレ管理」→「管理者を登録」
  * 詳しくは 04_ドキュメント/筋トレ管理アプリ_使い方と引き継ぎ.md
  */
-const APP_VERSION = '2.32.0-t13';
+const APP_VERSION = '2.32.0-t14';
 const SCHEMA_VERSION = '20'; // 13：トレーニング内容（やったメニュー）のシート。14：マックス測定のシート。15：動画の「審議の理由」の列（2.31.6）。16：部員設定の「動画の特例」の列（2.32.0）。17：AIとの会話のシート（2.32.0）。18：AIとの会話の「題」「続きの候補」「答え方」「消した日時」の列（2.32.0-t8）。19：AIとの会話の「考える深さ」「添付」の列（2.32.0-t9）。20：AIとの会話の「AIの提案」の列（2.32.0-t10）
 const TZ = 'Asia/Tokyo';
 const SESSION_DAYS = 90;
@@ -4792,18 +4792,16 @@ function aiCall_(key, contents, prog, opt) {
   const c = CacheService.getScriptCache(), t0 = opt.t0 || Date.now(), skipped = [];
   const models = opt.deep ? AI_DEEP_MODELS : AI_MODELS, level = opt.deep ? 'high' : 'medium';
   prog = prog || { step: function (x) { return x; }, end: function () {}, upd: function () {} };
-  // 休ませる印（短い）と、前回の失敗（いつ・理由・Google の言葉。管理者の「いまのモデルの状態」に6時間出す）
-  // sec が0のときは休ませない（前回の失敗だけ残す）
+  // 前回の失敗（いつ・理由・Google の言葉。管理者の「いまのモデルの状態」に6時間出す）
+  // 2.32.0-t14：モデルを休ませるのはやめた（ユーザーの決定 12/21「確認に1秒もかからないんやけん、休ませること自体をやめよう」）。毎回、上から順に試す。sec は使わない
   const park = function (model, why, sec, msg) {
     try {
-      if (sec) c.put('ai-busy:' + model, why, sec);
       const t = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm:ss'); // 例 2026-12-21 01:47:34 → 12/21 01:47
       c.put('ai-last:' + model, JSON.stringify({ at: Number(t.slice(5, 7)) + '/' + Number(t.slice(8, 10)) + ' ' + t.slice(11, 16), why: why, msg: String(msg || '').replace(/[\x00-\x1f]/g, ' ').slice(0, 200) }), 21600);
     } catch (x) { /* noop */ }
   };
   for (let i = 0; i < models.length; i++) {
-    const model = models[i], busy = c.get('ai-busy:' + model);
-    if (busy) { skipped.push({ model: model, why: aiWhyOf_(busy) }); prog.step({ k: 'ask', m: model, why: aiWhyOf_(busy), skip: 1 }); continue; }
+    const model = models[i];
     if (Date.now() - t0 > AI_BUDGET_MS) break;
     const st = prog.step({ k: 'ask', m: model });
     let res;

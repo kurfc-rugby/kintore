@@ -1479,31 +1479,31 @@ section('AIに聞く（2.32.0）：Gemini の無料枠。キーは画面に返�
   clearBusy();
   gas.ai.respond = (model, b) => (model === 'gemini-helium' ? q429('GenerateRequestsPerDayPerProjectPerModel-FreeTier') : defaultAi(model, b));
   r = api({ op: 'aiAsk', token: ISHI, q: '混んでる？' });
-  ok(r.ok && r.item.model === 'gemini-4-hydrogen' && r.item.note === 'Gemini Helium が今日の上限だったので、Gemini 4 Hydrogen で答えました' && gas.cache.get('ai-busy:gemini-helium') === 'day' && ttl['ai-busy:gemini-helium'] >= 60,
-    '1日の上限のときは、太平洋時間の0時まで休ませ、切りかえた理由を書く');
+  ok(r.ok && r.item.model === 'gemini-4-hydrogen' && r.item.note === 'Gemini Helium が今日の上限だったので、Gemini 4 Hydrogen で答えました' && !gas.cache.get('ai-busy:gemini-helium') && JSON.parse(gas.cache.get('ai-last:gemini-helium') || '{}').why === 'day',
+    '1日の上限のときは、切りかえた理由を書く（休ませない：2.32.0-t14。前回の失敗には残す）');
   const n0 = gas.ai.sent.length;
   r = api({ op: 'aiAsk', token: ISHI, q: 'もう一度' });
-  ok(r.ok && gas.ai.sent.length === n0 + 1 && lastSent().model === 'gemini-4-hydrogen' && /今日の上限/.test(r.item.note), '休ませているモデルは試さない（すぐ次のモデル）');
+  ok(r.ok && gas.ai.sent.slice(n0).map((x) => x.model).join() === 'gemini-helium,gemini-4-hydrogen' && /今日の上限/.test(r.item.note), '次の質問でも、また上から試す（休ませない：2.32.0-t14）');
   clearBusy();
   gas.ai.respond = (model, b) => (model === 'gemini-helium' ? q429('GenerateRequestsPerMinutePerProjectPerModel-FreeTier', [{ '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '7s' }]) : defaultAi(model, b));
   r = api({ op: 'aiAsk', token: ISHI, q: '1分' });
-  ok(r.ok && /1分あたりの上限だったので/.test(r.item.note) && gas.cache.get('ai-busy:gemini-helium') === 'min' && ttl['ai-busy:gemini-helium'] === 10, '1分あたりの上限は少しだけ休ませる（「何秒待つ」が短ければ10秒）');
+  ok(r.ok && /1分あたりの上限だったので/.test(r.item.note) && !gas.cache.get('ai-busy:gemini-helium') && JSON.parse(gas.cache.get('ai-last:gemini-helium') || '{}').why === 'min', '1分あたりの上限も、休ませずに次のモデルへ');
   clearBusy();
   gas.ai.respond = (model, b) => (model === 'gemini-helium' ? { code: 429, json: { error: { message: 'Quota exceeded for metric: x, limit: 0, model: gemini-helium' } } } : defaultAi(model, b));
   r = api({ op: 'aiAsk', token: ISHI, q: '無料枠なし' });
   const last0 = JSON.parse(gas.cache.get('ai-last:gemini-helium') || 'null');
-  ok(r.ok && /無料枠なし/.test(r.item.note) && gas.cache.get('ai-busy:gemini-helium') === 'zero' && ttl['ai-busy:gemini-helium'] === 21600 && last0 && last0.why === 'zero' && /limit: 0/.test(last0.msg) && /^\d+\/\d+ \d\d:\d\d$/.test(last0.at) && ttl['ai-last:gemini-helium'] === 21600,
-    '無料枠がない（limit: 0）ときは6時間休ませ、前回の失敗（いつ・理由・Google の言葉）を6時間残す');
+  ok(r.ok && /無料枠なし/.test(r.item.note) && !gas.cache.get('ai-busy:gemini-helium') && last0 && last0.why === 'zero' && /limit: 0/.test(last0.msg) && /^\d+\/\d+ \d\d:\d\d$/.test(last0.at) && ttl['ai-last:gemini-helium'] === 21600,
+    '無料枠がない（limit: 0）ときも休ませない。前回の失敗（いつ・理由・Google の言葉）を6時間残す');
   clearBusy();
   gas.ai.respond = (model, b) => (model === 'gemini-helium' ? { code: 429, json: {} } : model === 'gemini-4-hydrogen' ? { code: 404, json: { error: { message: 'models/x is not found' } } } : defaultAi(model, b));
   r = api({ op: 'aiAsk', token: ISHI, q: 'わからない上限' });
   ok(r.ok && r.item.model === 'gemini-3.8-flash' && r.item.note === 'Gemini Helium（上限）・Gemini 4 Hydrogen（使えないモデル） が使えなかったので、Gemini 3.8 Flash で答えました' &&
-    gas.cache.get('ai-busy:gemini-helium') === 'lim' && ttl['ai-busy:gemini-helium'] === 300 && gas.cache.get('ai-busy:gemini-4-hydrogen') === '404', '種類のわからない上限は5分、ないモデルは6時間休ませる');
+    JSON.parse(gas.cache.get('ai-last:gemini-helium') || '{}').why === 'lim' && JSON.parse(gas.cache.get('ai-last:gemini-4-hydrogen') || '{}').why === '404' && !gas.cache.get('ai-busy:gemini-4-hydrogen'), '種類のわからない上限・ないモデルも、休ませずに次へ（理由は残す）');
   clearBusy();
-  gas.cache.put('ai-busy:gemini-helium', '429', 600);
+  gas.cache.put('ai-busy:gemini-helium', 'day', 600);
   gas.ai.respond = defaultAi;
   r = api({ op: 'aiAsk', token: ISHI, q: '前の版の印' });
-  ok(r.ok && /Gemini Helium が今日の上限だったので/.test(r.item.note), '前の版（2.32.0-t3）が残した「429」は1日の上限として読む');
+  ok(r.ok && r.item.model === 'gemini-helium' && !r.item.note, '前の版が残した「休ませる印」は見ない（Helium で答える：2.32.0-t14）');
   clearBusy();
   gas.ai.respond = (model) => (model === 'gemini-3.1-flash-lite' ? { code: 200, json: { modelVersion: 'gemini-3.1-flash-lite-002', candidates: [{ content: { parts: [{ text: 'ok' }] } }] } } : { code: 503, json: {} });
   r = api({ op: 'aiAsk', token: ISHI, q: '最新は？' });
@@ -1514,9 +1514,10 @@ section('AIに聞く（2.32.0）：Gemini の無料枠。キーは画面に返�
   ok(/使い切りました/.test(api({ op: 'aiAsk', token: ISHI, q: '全部だめ', rid: 'rid-test-0003' }).message || '') , 'どのモデルも1日の上限なら「今日は使い切った」と返す');
   pg = api({ op: 'aiProgress', token: ISHI, rid: 'rid-test-0003' });
   ok(pg.p && pg.p.err && pg.p.err.code === 'ai_busy' && /使い切りました/.test(pg.p.err.message) && pg.p.steps.filter((x) => x.k === 'ask' && x.why === 'day').length === 6 && !pg.p.done, '使えなかったときは、段階に理由とエラーが残る（画面に返事が届かなくても伝わる）');
+  const nA = gas.ai.sent.length;
   r = api({ op: 'aiAsk', token: ISHI, q: '休ませ中', rid: 'rid-test-0004' });
   pg = api({ op: 'aiProgress', token: ISHI, rid: 'rid-test-0004' });
-  ok(pg.p && pg.p.steps.filter((x) => x.k === 'ask' && x.skip === 1 && x.why === 'day').length === 6, '休ませているモデルは、試さずに「休ませ中」として段階に出る');
+  ok(gas.ai.sent.length - nA === 6 && pg.p && !pg.p.steps.some((x) => x.skip) && pg.p.steps.filter((x) => x.k === 'ask' && x.why === 'day').length === 6, '続けて聞いても、6つとも試す（「休ませ中 → とばした」はない：2.32.0-t14）');
   clearBusy();
   gas.ai.respond = () => q429('GenerateRequestsPerMinutePerProjectPerModel-FreeTier');
   r = api({ op: 'aiAsk', token: ISHI, q: '全部1分' });
@@ -1604,7 +1605,7 @@ section('AIに聞く（2.32.0）：Gemini の無料枠。キーは画面に返�
     clearBusy();
     gas.ai.respond = (model, b) => (model === 'gemini-helium' ? { code: 400, json: { error: { message: 'Thinking level medium is not supported for this model.' } } } : defaultAi(model, b));
     r = api({ op: 'aiAsk', token: ISHI, q: '設定' });
-    ok(r.ok && r.item.model === 'gemini-4-hydrogen' && gas.cache.get('ai-busy:gemini-helium') === 'conf' && /設定が合わない/.test(r.item.note), '考える深さがそのモデルに合わない（400）ときは、そのモデルを休ませて次へ');
+    ok(r.ok && r.item.model === 'gemini-4-hydrogen' && JSON.parse(gas.cache.get('ai-last:gemini-helium') || '{}').why === 'conf' && /設定が合わない/.test(r.item.note), '考える深さがそのモデルに合わない（400）ときは、次のモデルへ');
     clearBusy();
     gas.ai.respond = () => ({ code: 400, json: { error: { message: 'Unsupported MIME type: video/x-matroska' } } });
     nS = gas.ai.sent.length;
@@ -1794,7 +1795,7 @@ section('AIに聞く（2.32.0）：Gemini の無料枠。キーは画面に返�
   ok(r.ok && r.members.some((x) => x.name === '石川 大地' && x.today >= 6) && r.byModel['gemini-helium'] >= 1 && r.models.length === 6 && /Helium/.test(r.hint) && /Flash-Lite/.test(r.hint) && JSON.stringify(r).indexOf('ベンチを伸ばすには') < 0, '管理者は人ごと・モデルごとの回数を見られる（中身は見えない）');
   gas.cache.put('ai-busy:gemini-helium', 'zero', 600); gas.cache.put('ai-last:gemini-helium', JSON.stringify({ at: '12/21 01:47', why: 'busy', msg: '503 The model is overloaded.' }), 600); gas.cache.remove('ai-last:gemini-4-hydrogen');
   r = api({ op: 'aiUsage', token: A });
-  ok(r.models[0].busy === 'zero' && r.models[0].last.at === '12/21 01:47' && /overloaded/.test(r.models[0].last.msg) && r.models[1].busy === '' && r.models[1].last === null, 'いまのモデルの状態に、休ませている理由と、前回の失敗（いつ・Google の言葉）が出る');
+  ok(r.models[0].busy === 'zero' /* 前の版の印が残っていれば出す */ && r.models[0].last.at === '12/21 01:47' && /overloaded/.test(r.models[0].last.msg) && r.models[1].busy === '' && r.models[1].last === null, 'いまのモデルの状態に、休ませている理由と、前回の失敗（いつ・Google の言葉）が出る');
   clearBusy();
   ok(api({ op: 'aiUsage', token: A }).models[0].last.why === 'busy', '休ませる時間が過ぎても、前回の失敗は残る（6時間）');
   r = api({ op: 'aiSettings', token: A, save: true, on: false, clearKey: true });
