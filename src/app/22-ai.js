@@ -102,6 +102,7 @@
     return '<div class="ai-hello">' +
       '<div class="ai-hello-h"><span class="ai-mark" aria-hidden="true">' + icon('spark') + '</span><h3>' + (AI.ref ? esc(AI.ref) + 'について聞く' : '何でも聞いてください') + '</h3></div>' +
       '<p class="ai-desc">' + (AI.ref ? 'この種目のやり方・ポイントも一緒に送って答えます。ほかのことも聞けます。' : '筋トレのやり方・メニュー作り・食事や休み方・アプリの使い方など、何でも聞けます。') + '</p>' +
+      (AI.ref ? '' : aiVidBtn()) +
       '<p class="ai-desc ai-sends">' + icon('lock') + '<span>' + aiSends().join('・') + 'も一緒に送って答えます。名前は送らず「部員A」などにかえます。</span></p>' +
       '<div class="ai-eg"><p class="ai-label">たとえば</p><ul class="ai-sugg">' + eg.map((t) =>
         '<li><button type="button" data-act="ai-eg" data-v="' + esc(t) + '"><span>' + esc(t) + '</span>' + icon('send') + '</button></li>').join('') + '</ul></div>' +

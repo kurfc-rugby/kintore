@@ -250,6 +250,7 @@
       // 使い方動画：全員ログイン版は1分（ログイン・撮る・見る・自分のページ。howto-login）、前の版は40秒
       '<button class="howvid" data-act="video-open" aria-label="' + howtoLen() + 'でわかる使い方の動画を全画面で再生"><span class="hv-thumb"><img src="' + howtoSrc('jpg') + '" alt="" width="132" height="235"><span class="hv-play" aria-hidden="true">' + icon('play') + '</span></span>' +
       '<span class="howvid-t"><b>' + howtoLen() + 'でわかる使い方</b><small>' + (loginAll() ? 'ログイン・今日の1本を撮る・みんなの動画とランキング・自分のページ' : 'ホーム・ランキング・自分の名前・応援・フォーム動画・要望の送り方') + '（音はありません）</small><span class="hv-go">' + icon('play') + '全画面で見る</span></span></button>' +
+      (aiOn() ? aiVidBtn(true) : '') +
       (role === 'all' ? '<p class="note is-top">知りたいところを押すと開きます。マネージャー・主将・副主将・管理者の使い方は、上で切り替えてください。</p>' : '<p class="note is-top">ログインしてできることです。みんな向けの使い方は「みんな」にあります。</p>') +
       tourCard(role) +
       '<div class="help">';
@@ -266,11 +267,21 @@
   /** 使い方の動画を全画面で再生する（黒い画面いっぱい。×・画面の外・戻るボタン・Esc で閉じる） */
   const howtoSrc = (ext) => (loginAll() ? 'media/howto-login.' + ext + '?v=4' : 'media/howto.' + ext + '?v=3');
   function howtoLen() { return loginAll() ? '1分' : '40秒'; }
-  function openVideo() {
+  // 2.32.0-t16：AIでできること（2分14秒・字幕＋BGM。dev/ai-howto-*.js/py で作る）。こちらは音あり（開くと音が出る。消すのは動画の消音ボタン）
+  const AI_VID = { src: (ext) => 'media/ai-howto.' + ext + '?v=1', len: '2分', t: 'AIでできること' };
+  /** AIの動画を開くボタン（使い方ガイド・AIの画面）。wide：使い方ガイドの大きいカード */
+  function aiVidBtn(wide) {
+    if (!wide) return '<button type="button" class="ai-vid" data-act="video-open" data-v="ai">' + icon('play') + '<span>' + AI_VID.len + 'の動画で、できることを見る</span></button>';
+    return '<button class="howvid" data-act="video-open" data-v="ai" aria-label="' + AI_VID.len + 'でわかる、' + AI_VID.t + 'の動画を全画面で再生"><span class="hv-thumb"><img src="' + AI_VID.src('jpg') + '" alt="" width="132" height="235" loading="lazy"><span class="hv-play" aria-hidden="true">' + icon('play') + '</span></span>' +
+      '<span class="howvid-t"><b>' + AI_VID.len + 'でわかる、' + AI_VID.t + '</b><small>聞き方・熟考・ファイルを付ける・記録や免除の下書き・グラフ・画面の案内（音楽が流れます）</small><span class="hv-go">' + icon('play') + '全画面で見る</span></span></button>';
+  }
+  function openVideo(kind) {
     closeVideo();
+    const ai = kind === 'ai';
+    const src = ai ? AI_VID.src : howtoSrc, label = ai ? AI_VID.len + 'でわかる、' + AI_VID.t : howtoLen() + 'でわかる使い方';
     const el = document.createElement('div');
-    el.className = 'vplayer'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', howtoLen() + 'でわかる使い方');
-    el.innerHTML = '<video src="' + howtoSrc('mp4') + '" poster="' + howtoSrc('jpg') + '" controls autoplay playsinline muted></video>' +
+    el.className = 'vplayer'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', label);
+    el.innerHTML = '<video src="' + src('mp4') + '" poster="' + src('jpg') + '" controls autoplay playsinline' + (ai ? '' : ' muted') + '></video>' +
       '<button class="vp-x" data-act="video-close" aria-label="閉じる">×</button>';
     el.addEventListener('click', (ev) => { if (ev.target === el) closeVideo(); });
     document.body.appendChild(el);
@@ -278,7 +289,7 @@
     const v = el.querySelector('video');
     v.addEventListener('ended', () => { setTimeout(closeVideo, 600); });
     try { history.pushState({ video: 1 }, ''); } catch (e) { /* なし */ }
-    const p = v.play(); if (p && p.catch) p.catch(() => {});
+    const p = v.play(); if (p && p.catch) p.catch(() => { if (ai && !v.muted) { v.muted = true; const q = v.play(); if (q && q.catch) q.catch(() => {}); } }); // 音つきで始められないときは、音なしで始める（消音ボタンで音を出せる）
   }
   function closeVideo(fromPop) {
     const el = $('.vplayer');
@@ -741,7 +752,7 @@
   const NEWS_REV = 7;
   const NEWS = [
     { rev: 7, ver: '2.32.0', date: '2026-12', title: 'AIに聞く・称号が43種類に・自分のページへの入口', items: [
-      { who: 'all', i: 'spark', on: 'ai', t: 'AIに聞く', p: '上のバーの<b>「AI」</b>で、筋トレのやり方・メニュー作り・食事や休み方・アプリの使い方など、<b>何でも</b>聞けます（Google の Gemini）。<b>自分の記録</b>と部のメニューも一緒に送って答えます。名前は送りません。待っている間は<b>いま何をしているか</b>と時間が出ます（押すと、くわしい流れ。■で止める）。答えの下の「作り直す」（短く・くわしく・やさしく）、質問の左の ✎ で直す、「次に聞くなら」のボタンも使えます。入力欄の<b>＋</b>で写真・動画・音声・PDF を付けて聞けます（フォームの動画を見てもらう など）。<b>熟考</b>を押すと、時間をかけて深く考えて答えます。マイクのボタンで、話して入力もできます。「今日ベンチ80kgを5回3セット」のように話したり、記録の写真を付けたりすると、<b>やったメニュー・マックスの下書き</b>を作ります（開いた画面で確かめて保存）。「マックスの伸びを見せて」で<b>グラフ</b>も出ます（数はアプリの記録から）。「来週の月〜水は試験で休む」で<b>免除の申し込み</b>、「ここがおかしい」で<b>要望・不具合</b>の下書きも作ります（開いた画面で確かめて申し込む・送る）。「○○はどこ？」と聞くと、その<b>画面を開いて場所を光らせ</b>ます。わからないところは AI が聞き返します。やりとりは「履歴」から見返せます（見られるのは自分だけ）。' },
+      { who: 'all', i: 'spark', on: 'ai', t: 'AIに聞く', p: '上のバーの<b>「AI」</b>で、筋トレのやり方・メニュー作り・食事や休み方・アプリの使い方など、<b>何でも</b>聞けます（Google の Gemini）。<b>自分の記録</b>と部のメニューも一緒に送って答えます。名前は送りません。待っている間は<b>いま何をしているか</b>と時間が出ます（押すと、くわしい流れ。■で止める）。答えの下の「作り直す」（短く・くわしく・やさしく）、質問の左の ✎ で直す、「次に聞くなら」のボタンも使えます。入力欄の<b>＋</b>で写真・動画・音声・PDF を付けて聞けます（フォームの動画を見てもらう など）。<b>熟考</b>を押すと、時間をかけて深く考えて答えます。マイクのボタンで、話して入力もできます。「今日ベンチ80kgを5回3セット」のように話したり、記録の写真を付けたりすると、<b>やったメニュー・マックスの下書き</b>を作ります（開いた画面で確かめて保存）。「マックスの伸びを見せて」で<b>グラフ</b>も出ます（数はアプリの記録から）。「来週の月〜水は試験で休む」で<b>免除の申し込み</b>、「ここがおかしい」で<b>要望・不具合</b>の下書きも作ります（開いた画面で確かめて申し込む・送る）。「○○はどこ？」と聞くと、その<b>画面を開いて場所を光らせ</b>ます。わからないところは AI が聞き返します。やりとりは「履歴」から見返せます（見られるのは自分だけ）。<button type="button" class="linkbtn inline news-vid" data-act="video-open" data-v="ai">▶ 2分の動画で見る</button>' },
       { who: 'staff', i: 'users', on: 'ai', t: 'AIに部全体の相談', p: '幹部が聞くと、<b>部全体の記録</b>も一緒に送って答えます（「今週、声をかけたほうがいい人は？」など）。Google には名前を送らず「部員A」などにかえて送ります。測った体重を「○○ 72.5、△△ 80」のように書くか、表の写真を付けると、<b>体重をまとめて入れる</b>画面に入れて開きます（管理者・マネージャー・主将・副主将。確かめて保存）。' },
       { who: 'all', i: 'users', t: '自分のページは上のアイコンから', p: '上のバーの<b>自分のアイコン</b>を押すと、どの画面からでも自分のページが開きます。「部員」の一覧でも、いちばん上に自分が出ます。' },
       { who: 'all', i: 'crown', t: '称号が43種類になりました', p: '<b>マックス・やったメニュー・朝トレ・応援</b>の称号と、取るまで中身がわからない<b>隠し称号</b>が増えました。自分のページの「実績」で<b>次の称号まであと何回</b>かが見られます。ランキングの名前の横には、いちばん新しい称号が出ます。' },

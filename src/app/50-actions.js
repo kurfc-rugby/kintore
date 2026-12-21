@@ -373,7 +373,7 @@
       });
     },
     'fb-open': () => openFeedback(),
-    'video-open': () => openVideo(),
+    'video-open': (el) => openVideo(el && el.dataset ? el.dataset.v : ''),
     'video-close': () => closeVideo(),
     'fb-done': async (el) => {
       try {
