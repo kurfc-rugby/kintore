@@ -1879,7 +1879,7 @@ async function guideOverflow(pg) {
     const hello = await x.locator('.ai-hello').innerText();
     ok(await x.locator('.ai-kinds, [data-act="ai-kind"]').count() === 0 && /何でも聞いてください/.test(hello) && /自分の記録（回数・マックス・体重など）・部のメニューも一緒に送って答えます/.test(hello) && !/部全体の記録/.test(hello),
       '何について聞くかは選ばない（何でも聞ける）。部員には「自分の記録・部のメニューも一緒に送る」と出る');
-    ok(/名前やけがなど、個人のことは書かないでください/.test(hello) && /人が読むこともあります/.test(hello), '注意書き：送った内容は Google の改善に使われ、人が読むこともある・個人のことは書かない');
+    ok(/病名・くわしい症状など人に知られたくないことは書かないでください/.test(hello) && /けがで休むときは「けが」と書けば十分/.test(hello) && !/名前やけがなど/.test(hello) && /人が読むこともあります/.test(hello), '注意書き：送った内容は Google の改善に使われ、人が読むこともある・病名やくわしい症状は書かない（けがで休むときは「けが」で十分：2.32.0-t15）');
     ok(await x.locator('.ai-sugg li').count() === 4 && /胸のメニューを作って/.test(await x.locator('.ai-sugg').innerText()), '「たとえば」は話題を混ぜて4つ（メニュー作り・調子・コツ・アプリ）');
     ok(await x.evaluate(() => { const s = document.querySelector('.ai-scroll'); return !!s && s.scrollTop === 0; }) && await x.locator('.ai-hello').isVisible(), '開いたときは、上から見せる');
     const box = await x.locator('.sheet.chat').boundingBox(), cb = await x.locator('.ai-compose').boundingBox();

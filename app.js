@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.32.0-t14';
+  const VERSION = '2.32.0-t15';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -5418,7 +5418,8 @@
     other: ['胸のメニューを作って', 'ベンチプレスを伸ばすコツは？', '筋肉痛のときは休むべき？', '通知を受け取るには？'],
     ex: ['よくあるまちがいは？', '代わりになる種目は？', '何回・何セットがいい？']
   };
-  const AI_FINE = 'Google の Gemini（無料枠）が答えます。答えはまちがうことがあります。送った内容は Google のサービスの改善に使われ、人が読むこともあります。名前やけがなど、個人のことは書かないでください。けがや痛みは、トレーナーや病院に相談してください。';
+  // 2.32.0-t15：けがで休む申し込みも AI でできるので、「けがは書かない」をやめて「病名・くわしい症状は書かない」に（ユーザー 12/21）
+  const AI_FINE = 'Google の Gemini（無料枠）が答えます。答えはまちがうことがあります。送った内容は Google のサービスの改善に使われ、人が読むこともあります。名前や、病名・くわしい症状など人に知られたくないことは書かないでください（けがで休むときは「けが」と書けば十分です）。けがや痛みの手当ては、トレーナーや病院に相談してください。';
   // 見たもの（サーバーが「me+menu+team+ex+guide」の形で残す。guide はいつも送るので出さない）。2.32.0-t3 までの会話は general・me・ex・menu・team のどれか
   const AI_SAW = { me: '自分の記録', menu: '部のメニュー', team: '部全体の記録（名前なし）' };
   const AI_MODEL_LABEL = { 'gemini-helium': 'Gemini Helium', 'gemini-4-hydrogen': 'Gemini 4 Hydrogen', // 2.32.0-t12：まず Helium
