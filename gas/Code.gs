@@ -10,8 +10,8 @@
  * 最初にやること：スプレッドシートのメニュー「筋トレ管理」→「管理者を登録」
  * 詳しくは 04_ドキュメント/筋トレ管理アプリ_使い方と引き継ぎ.md
  */
-const APP_VERSION = '2.32.0-t9';
-const SCHEMA_VERSION = '19'; // 13：トレーニング内容（やったメニュー）のシート。14：マックス測定のシート。15：動画の「審議の理由」の列（2.31.6）。16：部員設定の「動画の特例」の列（2.32.0）。17：AIとの会話のシート（2.32.0）。18：AIとの会話の「題」「続きの候補」「答え方」「消した日時」の列（2.32.0-t8）。19：AIとの会話の「考える深さ」「添付」の列（2.32.0-t9）
+const APP_VERSION = '2.32.0-t10';
+const SCHEMA_VERSION = '20'; // 13：トレーニング内容（やったメニュー）のシート。14：マックス測定のシート。15：動画の「審議の理由」の列（2.31.6）。16：部員設定の「動画の特例」の列（2.32.0）。17：AIとの会話のシート（2.32.0）。18：AIとの会話の「題」「続きの候補」「答え方」「消した日時」の列（2.32.0-t8）。19：AIとの会話の「考える深さ」「添付」の列（2.32.0-t9）。20：AIとの会話の「AIの提案」の列（2.32.0-t10）
 const TZ = 'Asia/Tokyo';
 const SESSION_DAYS = 90;
 const VIEW_SESSION_DAYS = 180;
@@ -140,7 +140,9 @@ const DEF = {
     // 消した日時（本人が会話を消した／質問を直したり作り直したりして置きかわった。本人の画面と、AIに送る前のやりとりから外す。回数には入れたまま）
     ['title', '題'], ['next', '続きの候補'], ['style', '答え方'], ['deletedAt', '消した日時'],
     // 2.32.0-t9：考える深さ（medium／熟考の high）・添付（JSON：Google に置いたファイルの id・uri・種類・大きさ・名前・置いた時刻。48時間で Google から消える）
-    ['think', '考える深さ'], ['files', '添付']] }
+    ['think', '考える深さ'], ['files', '添付'],
+    // 2.32.0-t10：AIの提案（JSON：聞き返したときの答えの候補 choices・記録の下書き rec（やったメニュー／マックス）・グラフの種類 chart）
+    ['act', 'AIの提案']] }
 };
 /** 種目の部位（筋トレ辞典の部位別にならう。ラグビー部なので「首」も） */
 const EX_PARTS = ['胸', '肩', '背中', '腕', '腹', '脚', '尻', '首', '全身'];
@@ -4420,12 +4422,36 @@ const AI_SYSTEM = [
   'メニューや、いくつかのものを比べるときは Markdown の表で書きます（例：| 種目 | 重さの目安 | 回数×セット | 休み |）。表は5列くらいまでにします。',
   '添付（写真・動画・音声・PDF・テキスト）があるときは、その中身をよく見て答えます。動画のフォームは、良いところと直すところを、何秒あたりかも添えて具体的に書きます。' +
     '写っている人・声の人がだれかは推測しません。添付が見られない・はっきりしないときは、そう伝えます。',
-  '返す形：answer に答え（Markdown）。next に、このあと質問した人が聞きたくなりそうな短い質問を2〜3個（質問した人の言葉で・20字以内・この会話とデータに合うもの）。' +
+  // 2.32.0-t10：聞き返す（どの質問でも、必要なときだけ）・記録の下書き・グラフ（ユーザーの決定 12/21）
+  '【聞き返す】質問があいまいなとき、または答えるのに大事なことがわからないとき（例：メニューを作るのに、週の回数・部位・時間・器具がわからない。記録するのに、重さ・回数・日付・どの種目かがわからない）は、' +
+    '答える前に短く聞き返します。そのとき answer は聞き返す文だけ（1〜2文）、choices に答えの候補を2〜5個（それぞれ15字以内）。わかることは聞き返さずに答えます（聞き返しすぎない）。',
+  '【記録の下書き】やった種目・重さ・回数・セット（やったメニュー）や、ベンチプレス・スクワット・デッドリフトのマックスを、文・写真・音声で伝えられたら、rec に記録の下書きを入れます。' +
+    'あなたはアプリに保存できません。本人が「入れる」を押して、開いた画面で確かめて保存します（「保存しました」とは書かない）。下書きは聞いている本人の記録だけ（ほかの人の分は作らない）。answer は短く（中身の表は画面がカードで出すので、answer には書かない）。',
+  '・やったメニュー：rec.type は workout。items は1セット1行（n＝種目名・w＝重さkg・r＝回数・s＝1）。「3セット」なら3行。自重は w を空に。種目名は「よく使う種目名」や部のメニューにある名前に合わせ、なければ言われたまま。' +
+    'rec.date はやった日（今日・昨日・12/18 などを YYYY-MM-DD に。言われなければ今日）。未来の日・60日より前の日は入れられないので、そう伝えます。',
+  '・その日にもう「やったメニュー」が入っているときは、足すか置きかえるかを言われていなければ rec を入れずに聞き返します（「この日はもう〇〇が入っています。足しますか？置きかえますか？」choices：足す・置きかえる・やめる）。' +
+    '決まったら rec.mode を add（足す）か replace（置きかえる）に。その日にまだないときは rec.mode は空。',
+  '・重さや回数がわからない・どの種目かわからない（例：「ベンチ」がベンチプレスかインクラインか）・写真の字が読めないときは、rec を入れずに聞き返します。選手でない人は、やったメニューを入れられません。',
+  '・マックス：rec.type は max。bp（ベンチプレス）・sq（スクワット）・dl（デッドリフト）を kg で、言われた種目だけ。その日のマックスがもうあって数が違うときは、直してよいか聞き返します。3種目のほかはマックスに入れられません（やったメニューなら入れられる）。',
+  '【グラフ】推移を見たいと言われたら（または、見せるとわかりやすいときは）、chart にグラフの種類だけを入れます（数は入れない。アプリが本人の記録から描く）。kind：max（マックスの推移。ex に bench・squat・dead のどれか、空なら3種目）・' +
+    'count（週ごとの実施回数）・body（体重）・lift（やったメニューの種目の重さの推移。ex に種目名）・volume（やったメニューの総負荷量）。グラフは聞いた本人の記録だけです。answer には、データからわかることを短く書きます（数はデータにあるものだけ）。',
+  '返す形：answer に答え（Markdown）。choices は聞き返したときだけ（それ以外は空）。rec・chart は上のときだけ。next に、このあと質問した人が聞きたくなりそうな短い質問を2〜3個（質問した人の言葉で・20字以内・この会話とデータに合うもの。聞き返したときは空）。' +
     'title に、この会話の短い題（15字以内。【会話の題がいる】と書かれたときだけ。それ以外は空）。'
 ].join('\n');
 // 答えの形（Gemini の structured output）。answer を先に書かせる（長さの上限で切れても答えは残る）
-const AI_SCHEMA = { type: 'OBJECT', properties: { answer: { type: 'STRING' }, next: { type: 'ARRAY', items: { type: 'STRING' } }, title: { type: 'STRING' } },
-  required: ['answer'], propertyOrdering: ['answer', 'next', 'title'] };
+// 2.32.0-t10：choices（聞き返したときの答えの候補）・rec（記録の下書き）・chart（グラフの種類）。数は null にできる（自重の種目など）
+const AI_NUM = { type: 'NUMBER', nullable: true };
+const AI_SCHEMA = { type: 'OBJECT', properties: {
+  answer: { type: 'STRING' },
+  choices: { type: 'ARRAY', items: { type: 'STRING' }, description: '聞き返したときの答えの候補（2〜5個）。聞き返さないときは空' },
+  rec: { type: 'OBJECT', description: '記録の下書き（やったメニュー・マックスを伝えられたときだけ）', properties: {
+    type: { type: 'STRING', enum: ['workout', 'max'] }, date: { type: 'STRING', description: 'YYYY-MM-DD' }, mode: { type: 'STRING', description: 'add・replace・空' },
+    items: { type: 'ARRAY', items: { type: 'OBJECT', properties: { n: { type: 'STRING' }, w: AI_NUM, r: AI_NUM, s: AI_NUM }, required: ['n'] } },
+    bp: AI_NUM, sq: AI_NUM, dl: AI_NUM, note: { type: 'STRING' } }, required: ['type'] },
+  chart: { type: 'OBJECT', description: 'グラフの種類（推移を見せるときだけ）', properties: {
+    kind: { type: 'STRING', enum: ['max', 'count', 'body', 'lift', 'volume'] }, ex: { type: 'STRING' }, title: { type: 'STRING' } }, required: ['kind'] },
+  next: { type: 'ARRAY', items: { type: 'STRING' } }, title: { type: 'STRING' } },
+  required: ['answer'], propertyOrdering: ['answer', 'choices', 'rec', 'chart', 'next', 'title'] };
 // 作り直すときの答え方（2.32.0-t8）
 const AI_STYLE = { short: '短く。要点だけ、200字くらいで', long: 'くわしく。理由・具体例・注意点まで', easy: 'やさしく。はじめての人にもわかる言葉で（むずかしい言葉は言いかえる）' };
 /**
@@ -4441,9 +4467,36 @@ function aiParse_(text) {
       if (m) { try { o = { answer: JSON.parse('"' + m[1].replace(/\\$/, '') + '"') + '\n\n（答えが長すぎて、ここで切れました）' }; } catch (e2) { o = null; } }
     }
   }
-  if (!o || typeof o.answer !== 'string') return { answer: t, next: [], title: '' };
-  const next = (Array.isArray(o.next) ? o.next : []).map(function (x) { return String(x || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 40); }).filter(Boolean).slice(0, 3);
-  return { answer: o.answer.trim(), next: next, title: String(o.title || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 30) };
+  if (!o || typeof o.answer !== 'string') return { answer: t, next: [], title: '', act: {} };
+  const line = function (x, n) { return String(x || '').replace(/[\r\n]+/g, ' ').trim().slice(0, n); };
+  const next = (Array.isArray(o.next) ? o.next : []).map(function (x) { return line(x, 40); }).filter(Boolean).slice(0, 3);
+  return { answer: o.answer.trim(), next: next, title: line(o.title, 30), act: aiAct_(o) };
+}
+/**
+ * AIの提案（2.32.0-t10）を確かめて形をそろえる：choices（聞き返したときの答えの候補。5つまで）・rec（記録の下書き）・chart（グラフの種類）。
+ * どれも画面に出すだけ（記録は本人が開いた画面で確かめて保存する）。おかしいものは捨てる
+ */
+const AI_CHART_KINDS = { max: 1, count: 1, body: 1, lift: 1, volume: 1 };
+function aiAct_(o) {
+  const out = {}, line = function (x, n) { return String(x == null ? '' : x).replace(/[\x00-\x1f]+/g, ' ').trim().slice(0, n); };
+  const num = function (v, max, pos) { if (v === null || v === undefined || v === '') return null; const x = Number(v); return isFinite(x) && x >= 0 && x <= max && (!pos || x > 0) ? Math.round(x * 100) / 100 : null; };
+  const ch = (Array.isArray(o.choices) ? o.choices : []).map(function (x) { return line(x, 30); }).filter(Boolean).filter(function (x, i, a) { return a.indexOf(x) === i; }).slice(0, 5);
+  if (ch.length) out.choices = ch;
+  const r = o.rec && typeof o.rec === 'object' ? o.rec : null, date = r && /^\d{4}-\d\d-\d\d$/.test(String(r.date || '')) ? String(r.date) : '';
+  if (r && r.type === 'workout') {
+    const items = (Array.isArray(r.items) ? r.items : []).slice(0, 100).map(function (it) {
+      it = it || {};
+      const w = num(it.w, 1000, true), rr = num(it.r, 1000, true), sx = num(it.s, 100, true);
+      return { n: line(it.n, 40), w: w, r: rr === null ? null : Math.round(rr), s: sx === null ? null : Math.round(sx) };
+    }).filter(function (it) { return it.n; });
+    if (items.length) out.rec = { type: 'workout', date: date, mode: r.mode === 'add' || r.mode === 'replace' ? r.mode : '', items: items, note: line(r.note, 300) };
+  } else if (r && r.type === 'max') {
+    const m = { type: 'max', date: date, bp: num(r.bp, 1000, true), sq: num(r.sq, 1000, true), dl: num(r.dl, 1000, true), note: line(r.note, 100) };
+    if (m.bp !== null || m.sq !== null || m.dl !== null) out.rec = m;
+  }
+  const c = o.chart && typeof o.chart === 'object' ? o.chart : null;
+  if (c && AI_CHART_KINDS[c.kind]) out.chart = { kind: String(c.kind), ex: line(c.ex, 40), title: line(c.title, 40) };
+  return out;
 }
 // files：ファイルを付けられるか（2.32.0-t9。はじめはオン。管理者がオフにできる）
 function aiConf_() {
@@ -4458,7 +4511,12 @@ function aiFilesOf_(r) {
 function aiWire_(r) {
   return { id: r.id, th: r.threadId, at: r.at, kind: r.kind, ref: r.ref || '', q: r.q, a: r.a, model: r.model, note: r.note || '',
     title: r.title || '', next: r.next ? String(r.next).split('\n').filter(Boolean) : [], style: r.style || '',
-    think: r.think || '', files: aiFilesOf_(r).map(function (f) { return { k: f.k, n: f.n || '', s: Number(f.s) || 0 }; }) }; // 添付は種類・名前・大きさだけ（uri は画面に出さない）
+    think: r.think || '', files: aiFilesOf_(r).map(function (f) { return { k: f.k, n: f.n || '', s: Number(f.s) || 0 }; }), // 添付は種類・名前・大きさだけ（uri は画面に出さない）
+    act: aiActOf_(r) }; // AIの提案（2.32.0-t10）
+}
+function aiActOf_(r) {
+  if (!r || !r.act) return {};
+  try { const v = JSON.parse(r.act); return v && typeof v === 'object' ? v : {}; } catch (x) { return {}; }
 }
 /** 今日（朝4時で切りかえ）その人が使った回数 */
 function aiUsedToday_(memberId) {
@@ -4556,10 +4614,15 @@ function aiDataMe_(m, today, info) {
   only[m.id] = 1;
   const xb = badgeExtras_(only)[m.id] || null, maxes = maxWire_(null), body = bodyWire_(null);
   const x = aiMemberLines_(m, idx, goal, today, xb, maxes, body);
-  const wk = table_('workouts').rows.filter(function (r) { return r.memberId === m.id && !r.deletedAt; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; }).slice(0, 8).map(function (r) {
+  // 2.32.0-t10：やったメニューは20日分（記録の下書きで「その日にもう入っているか」を見るため）・よく使う種目名（種目名をそろえるため。多い順に40まで）
+  const wkRows = table_('workouts').rows.filter(function (r) { return r.memberId === m.id && !r.deletedAt; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; });
+  const wk = wkRows.slice(0, 20).map(function (r) {
     const w = wkWire_(r);
     return r.date + '：' + w.items.map(function (it) { return it.n + (it.w ? ' ' + it.w + 'kg' : '') + (it.r ? '×' + it.r + '回' : '') + (it.s ? '×' + it.s + 'セット' : ''); }).join('、');
   });
+  const used = {};
+  wkRows.forEach(function (r) { wkWire_(r).items.forEach(function (it) { if (it.n) used[it.n] = (used[it.n] || 0) + 1; }); });
+  const usedNames = Object.keys(used).sort(function (a, b) { return used[b] - used[a]; }).slice(0, 40);
   if (info) { info.total = x.total; info.weeks = x.weeks.length; info.max = x.maxHist.length; info.bw = x.bwHist.length; info.titles = x.titles.length; info.wk = wk.length; }
   return [
     '今日：' + today + '（週の目標は週' + goal + '回以上' + (m.player ? '' : '。この人は動画の特例で、週の目標はありません') + '）',
@@ -4569,7 +4632,8 @@ function aiDataMe_(m, today, info) {
     'マックス（新しい順ではなく古い順）：' + (x.maxHist.join('／') || 'なし'),
     '体重：' + (x.bwHist.join('／') || 'なし'),
     '取った称号（新しい順）：' + (x.titles.join('、') || 'なし'),
-    'やったメニュー（新しい順・8日分）：' + (wk.join('／') || 'なし')
+    'やったメニュー（新しい順・20日分）：' + (wk.join('／') || 'なし'),
+    'よく使う種目名：' + (usedNames.join('、') || 'なし')
   ].join('\n');
 }
 function aiDataTeam_(today, masker, people) {
@@ -4929,6 +4993,16 @@ function opAiAsk_(ctx) {
     throw e;
   }
 }
+/** 残す形の AIの提案（JSON。答えの候補・グラフの題・記録のメモは「部員A」を名前にもどす）。なければ空 */
+function aiActOut_(act, masker) {
+  act = act || {};
+  if (!Object.keys(act).length) return '';
+  const o = JSON.parse(JSON.stringify(act));
+  if (o.choices) o.choices = o.choices.map(function (x) { return masker.unmask(x); });
+  if (o.chart) o.chart.title = masker.unmask(o.chart.title);
+  if (o.rec) o.rec.note = masker.unmask(o.rec.note || '');
+  return JSON.stringify(o).slice(0, 20000);
+}
 /** opAiAsk_ の本体（送るものを作る → Gemini に聞く → 残す）。段階を prog に書く */
 function aiAskRun_(ctx, me, m, staff, q, th, prev, today, lim, used, prog, redo) {
   redo = redo || { drop: [], style: '' };
@@ -4980,7 +5054,8 @@ function aiAskRun_(ctx, me, m, staff, q, th, prev, today, lim, used, prog, redo)
   const row = { id: newId_('a'), memberId: me.id, threadId: th, at: now_(), day: today, kind: keys.join('+'), ref: names.join('・').slice(0, 200), q: q,
     a: masker.unmask(pa.answer).slice(0, 8000), model: out.model, note: out.note, ms: String(Date.now() - t0),
     title: needTitle ? (masker.unmask(pa.title) || keepTitle).slice(0, 30) : '', next: pa.next.map(function (x) { return masker.unmask(x); }).join('\n'), style: redo.style, deletedAt: '',
-    think: redo.deep ? 'high' : 'medium', files: files.length ? JSON.stringify(files.map(function (f) { return { id: f.id, uri: f.uri, m: f.m, k: f.k, s: f.s, n: f.n, at: f.at }; })) : '' };
+    think: redo.deep ? 'high' : 'medium', files: files.length ? JSON.stringify(files.map(function (f) { return { id: f.id, uri: f.uri, m: f.m, k: f.k, s: f.s, n: f.n, at: f.at }; })) : '',
+    act: aiActOut_(pa.act, masker) };
   withLock_(function () {
     insert_('aiChats', [row]);
     if (redo.drop.length) { // 置きかえた行：読み直してから（そのあいだに題を変えたなどを消さない）「消した日時」を入れる

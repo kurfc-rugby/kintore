@@ -253,7 +253,8 @@
     return out;
   }
   const wkSetCount = () => WK.ex.reduce((a, c) => a + c.sets.length, 0);
-  async function openWorkout(d) {
+  /** pre：AIの下書き（2.32.0-t10）{ items, note, mode（add＝その日の分に足す・replace＝置きかえる・空＝その日はまだない） }。入れかけの下書きより先に使う。保存は本人が押す */
+  async function openWorkout(d, pre) {
     const m = me();
     if (!m || !mePlayer()) return;
     d = d || S.data.today;
@@ -263,9 +264,14 @@
     if (!$('#sheet-root .sheet')) return;
     if (!list) { $('#sheet-root .sheet-b').innerHTML = '<p class="form-err">読み込めませんでした。' + esc(S.wkErr[m.id] || '') + '</p><div class="actions"><button type="button" class="btn" data-act="sheet-close">閉じる</button><button type="button" class="btn primary" data-act="wk-open" data-d="' + d + '">もう一度</button></div>'; return; }
     const cur = wkOf(m.id, d);
-    WK = { d: d, ex: cur ? wkToEx(cur.items) : [], note: cur ? cur.note : '', had: !!cur, moreEx: false, restored: false };
+    WK = { d: d, ex: cur ? wkToEx(cur.items) : [], note: cur ? cur.note : '', had: !!cur, moreEx: false, restored: false, ai: !!pre };
+    if (pre) {
+      const add = wkToEx(pre.items || []);
+      WK.ex = pre.mode === 'add' ? WK.ex.concat(add) : add;
+      if (pre.note) WK.note = pre.mode === 'add' && WK.note ? WK.note + ' / ' + pre.note : pre.note;
+    }
     // 入れかけの下書きがあり、保存した中身と違えば、それを戻す（2.28.1 の下書き＝行の形も読める）
-    const dr = wkDraftGet(d);
+    const dr = pre ? null : wkDraftGet(d);
     if (dr) {
       const dex = Array.isArray(dr.ex) ? dr.ex.map((c) => ({ n: String(c.n || ''), sets: (Array.isArray(c.sets) && c.sets.length ? c.sets : [{}]).map((x) => ({ w: wkN(x.w), r: wkN(x.r) })), auto: !!c.auto })) : wkToEx(dr.items);
       if (wkSig(dex, dr.note) !== wkSig(WK.ex, WK.note) && wkFromEx(dex).length + (String(dr.note || '').trim() ? 1 : 0) > 0) { WK.ex = dex; WK.note = dr.note || ''; WK.restored = true; }
@@ -330,8 +336,9 @@
     };
     const sc = wkSetCount();
     $('#sheet-root .sheet-b').innerHTML =
+      (WK.ai ? aiBackHtml() : '') + // AIの下書きから開いた（2.32.0-t10）：AIの会話にもどれる
       '<form data-form="workout" class="form wk-form">' +
-      '<p class="lead-line small">やった種目を残しておくと、部員のページの「やった種目」に重さの推移と自己ベストが出ます。入れるかどうかは自由です（「実施した」は動画で付きます）。</p>' +
+      (WK.ai ? aiDraftNote() : '<p class="lead-line small">やった種目を残しておくと、部員のページの「やった種目」に重さの推移と自己ベストが出ます。入れるかどうかは自由です（「実施した」は動画で付きます）。</p>') +
       (WK.restored ? '<p class="wk-restored" role="status">' + icon('alert') + '<span>前に入れかけた内容を戻しました（まだ保存していません）</span><button type="button" class="textbtn" data-act="wk-draft-drop">捨てる</button></p>' : '') +
       (src.length ? '<div class="wk-src"><p class="wk-src-t">ワンタップで入れる</p>' +
         grp('day', '日ごと', '前にやった日の種目をまるごと') + grp('ex', '種目ごと', '前回の重さ・回数で1種目') + grp('menu', '部のメニュー') + '</div>' : '') +

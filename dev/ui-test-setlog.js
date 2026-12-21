@@ -2247,6 +2247,77 @@ async function guideOverflow(pg) {
     ok(await x.locator('.ai-qf').count() === 3 && /plan\.pdf/.test(await x.locator('.ai-log').innerText()), '履歴から開いても、付けたファイル（種類と名前）が出る');
     fsm.rmSync(dirm, { recursive: true, force: true });
     await c.close();
+    // 2.32.0-t10：聞き返す（答えの候補）・記録の下書き（やったメニュー・マックス）・グラフ。AI（まね）の答えは /__ai-reply で決める（サーバーを通る）
+    {
+      const reply = (o) => fetch(BASE + '__ai-reply', { method: 'POST', body: JSON.stringify(o) });
+      const st0 = await ex({ op: 'state', token: mori }), today = st0.today, moriId = idOf('森 健太');
+      const dA = (n) => { const t = new Date(today + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+      await ex({ op: 'saveWorkout', token: mori, date: today, items: [{ n: 'ベンチプレス', w: 60, r: 5, s: 1 }], note: '' });
+      await ex({ op: 'saveMax', token: mori, rows: [{ memberId: moriId, date: dA(-30), bp: 80 }, { memberId: moriId, date: dA(-10), bp: 85 }] });
+      ({ c, x } = await ctx(mori));
+      await x.goto(BASE + '#home'); await x.waitForSelector('.top-ai', { timeout: 10000 });
+      await x.click('.top-ai'); await x.waitForSelector('form[data-form="ai"]');
+      if (await x.locator('[data-act="ai-new"]').count()) await x.click('[data-act="ai-new"]');
+      const askR = async (q, o) => {
+        await reply(o);
+        const n = await x.locator('.ai-msg.ai .ai-model').count();
+        await x.fill('form[data-form="ai"] textarea', q); await x.click('.ai-send');
+        await x.waitForFunction((k) => document.querySelectorAll('.ai-msg.ai .ai-model').length > k && !document.querySelector('.ai-msg.wait'), n, { timeout: 15000 }).catch(() => {});
+      };
+      await askR('ベンチを記録して', { answer: 'どのベンチですか？', choices: ['ベンチプレス', 'インクラインベンチプレス'], next: ['次の質問'] });
+      ok(await x.locator('.ai-choice').count() === 2 && await x.locator('.ai-next').count() === 0 && /書いて答えても大丈夫/.test(await x.locator('.ai-choices').innerText()),
+        '聞き返したときは、答えの候補をボタンで出す（書いて答えてもよい。「次に聞くなら」は出さない）');
+      await reply({ answer: 'わかりました。重さと回数を教えてください。', choices: ['80kg 5回3セット', 'あとで言う'] });
+      await x.click('.ai-choice >> nth=0');
+      await x.waitForFunction(() => document.querySelectorAll('.ai-msg.ai .ai-model').length === 2 && !document.querySelector('.ai-msg.wait'), null, { timeout: 15000 }).catch(() => {});
+      ok((await x.locator('.ai-msg.me .ai-bub').last().innerText()).trim() === 'ベンチプレス' && await x.locator('.ai-choice').count() === 2 && /80kg 5回3セット/.test(await x.locator('.ai-choices').innerText()),
+        '候補を押すと、その言葉で答える（答えの候補は、いちばん下の答えにだけ）');
+      // やったメニューの下書き：その日にもう記録がある → 足す・置きかえるを聞く → 足して開く → 保存
+      await askR('ベンチプレス80kg5回3セットと懸垂10回2セット', { answer: '今日の下書きを作りました。', rec: { type: 'workout', date: today, mode: '', items: [
+        { n: 'ベンチプレス', w: 80, r: 5, s: 1 }, { n: 'ベンチプレス', w: 80, r: 5, s: 1 }, { n: 'ベンチプレス', w: 80, r: 5, s: 1 }, { n: '懸垂', w: null, r: 10, s: 1 }, { n: '懸垂', w: null, r: 10, s: 1 }] } });
+      const rc = x.locator('.ai-rec').last(), rct = (await rc.innerText().catch(() => '')).replace(/\s+/g, ' ');
+      ok(/やったメニューの下書き/.test(rct) && /ベンチプレス 80kg×5回 ×3セット/.test(rct) && /懸垂 自重×10回 ×2セット/.test(rct) && /まだ保存していません/.test(rct) && await rc.locator('.ai-rec-go').count() === 1,
+        '記録の下書き：中身（同じセットはまとめる）と「やったメニューに入れる」（まだ保存していない）');
+      await rc.locator('.ai-rec-go').click();
+      await x.waitForSelector('.ai-rec-ask', { timeout: 8000 }).catch(() => {});
+      ok(/もう「.*60kg.*」が入っています/.test(await x.locator('.ai-rec-ask').innerText().catch(() => '')) && await x.locator('.ai-rec-ask [data-mode="add"]').count() === 1,
+        'その日にもう記録があるのに、足すか置きかえるかが決まっていなければ、先に聞く');
+      await x.click('.ai-rec-ask [data-mode="add"]');
+      await x.waitForSelector('form[data-form="workout"]', { timeout: 8000 }).catch(() => {});
+      ok(await x.locator('.ai-draft').isVisible().catch(() => false) && await x.locator('.sheet-b > .ai-backto').count() === 1 && await x.locator('.wk-exs > li').count() === 3,
+        '「足して開く」：やったメニューの画面が、前の分＋下書きで開く（AIの下書きと出る・AIの会話にもどれる）');
+      await x.click('form[data-form="workout"] button[type="submit"]');
+      await x.waitForFunction(() => !document.querySelector('form[data-form="workout"]'), null, { timeout: 10000 }).catch(() => {});
+      const wks = (await ex({ op: 'workouts', token: mori })).workouts.find((w) => w.d === today);
+      ok(!!wks && wks.items.length === 6 && wks.items.filter((it) => it.n === '懸垂').length === 2, '保存を押すと、前の分に足して記録される（保存は本人が押したときだけ）');
+      await x.waitForTimeout(400);
+      if (await x.locator('#sheet-root [data-act="sheet-close"]').count()) await x.locator('#sheet-root [data-act="sheet-close"]').first().click(); // 自己ベスト更新のお祝い
+      await x.waitForTimeout(300);
+      // マックスの下書き → 開いて保存 → グラフに出る
+      await x.click('.top-ai'); await x.waitForSelector('.ai-log', { timeout: 8000 }).catch(() => {});
+      await askR('ベンチのマックスが92.5kg出た', { answer: 'マックスの下書きです。', rec: { type: 'max', date: today, bp: 92.5 } });
+      await x.locator('.ai-rec-go').last().click();
+      await x.waitForSelector('form[data-form="max1"]', { timeout: 8000 }).catch(() => {});
+      ok(await x.inputValue('form[data-form="max1"] input[name="bp"]').catch(() => '') === '92.5' && await x.inputValue('form[data-form="max1"] input[name="sq"]').catch(() => 'x') === '' &&
+        await x.locator('.ai-draft').count() === 1 && await x.locator('.ai-backto').count() === 1, 'マックスの下書き：マックスの画面が、言った種目だけ入って開く');
+      await x.click('form[data-form="max1"] button[type="submit"]');
+      await x.waitForFunction(() => !document.querySelector('form[data-form="max1"]'), null, { timeout: 10000 }).catch(() => {});
+      await x.waitForTimeout(400);
+      if (await x.locator('#sheet-root [data-act="sheet-close"]').count()) await x.locator('#sheet-root [data-act="sheet-close"]').first().click();
+      await x.waitForTimeout(300);
+      await x.click('.top-ai'); await x.waitForSelector('.ai-log', { timeout: 8000 }).catch(() => {});
+      await askR('ベンチの伸びを見せて', { answer: 'ベンチは伸びています。', chart: { kind: 'max', ex: 'bench' } });
+      const ch = x.locator('.ai-chart').last();
+      ok(await ch.locator('svg.ai-line polyline').count() === 1 && /ベンチプレス 92\.5kg/.test(await ch.locator('.ai-last').innerText().catch(() => '')) && /マックス測定/.test(await ch.innerText()),
+        'グラフ：AIは種類だけ。数はアプリの記録から描く（いま保存した 92.5kg も入る）');
+      await askR('週の回数', { answer: '回数です。', chart: { kind: 'count' } });
+      ok(await x.locator('.ai-chart').last().locator('svg.ai-bars rect').count() >= 4, '週ごとの実施回数のグラフ');
+      await shot(x, '70-ai-chart');
+      await x.click('[data-act="ai-hist"]'); await x.waitForSelector('.ai-threads li', { timeout: 10000 }).catch(() => {});
+      await x.click('.ai-threads [data-act="ai-thread"] >> nth=0'); await x.waitForSelector('.ai-msg.me');
+      ok(await x.locator('.ai-rec').count() === 2 && await x.locator('.ai-chart').count() === 2, '履歴から開いても、下書きとグラフが出る（グラフはいまの記録で描く）');
+      await c.close();
+    }
     // 動画の特例（管理者が部員の編集で付ける）
     ({ c, x } = await ctx(adm));
     await x.goto(BASE + '#member/' + idOf('マネ 花子')); await x.waitForSelector('[data-act="member-edit"]', { timeout: 10000 });

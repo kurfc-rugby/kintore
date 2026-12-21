@@ -32,7 +32,7 @@
   // keepTop：種目の画面へ行く前の会話の位置（もどったら同じところを見せる）
   // deep：熟考（押している間）・att：入力欄に付けたファイル（送ると質問に移る）
   const AI = { th: '', items: [], ref: '', ctx: '', used: null, lim: null, sending: false, view: 'chat', threads: null, histErr: '', guide: null,
-    edit: -1, redoOpen: false, hq: '', thMenu: '', thRen: '', thDel: '', keepTop: null, deep: false, att: [] };
+    edit: -1, redoOpen: false, hq: '', thMenu: '', thRen: '', thDel: '', keepTop: null, deep: false, att: [], recAsk: -1 }; // recAsk：記録の下書きで「足す・置きかえる」を聞いている答えの番号
   // 付けられるファイル（2.32.0-t9）。大きさの上限（MB）・長さの上限（秒）はサーバー（AI_FILE_KINDS）と同じ
   const AI_KIND = { image: '写真', video: '動画', audio: '音声', pdf: 'PDF', text: 'テキスト' };
   const AI_KIND_ICON = { image: 'image', video: 'film', audio: 'wave', pdf: 'doc', text: 'doc' };
@@ -157,10 +157,13 @@
         (x.note ? '<span class="ai-switch">' + esc(x.note) + '</span>' : '') + '</div>';
       const redo = redoOk && AI.redoOpen ? '<div class="ai-redo" role="group" aria-label="作り直す">' +
         AI_REDO.map((r) => '<button type="button" class="ai-pill" data-act="ai-redo" data-v="' + r[0] + '">' + r[1] + '</button>').join('') + '<span class="ai-redo-n">1回と数えます</span></div>' : '';
-      const next = last && idle && x.next && x.next.length ? '<div class="ai-next"><p class="ai-label">次に聞くなら</p><ul>' +
+      // 2.32.0-t10：AIの提案（聞き返したときの答えの候補・記録の下書き・グラフ）。答えの候補を出すときは「次に聞くなら」は出さない
+      const act = x.act || {}, choices = last && idle && act.choices && act.choices.length ? aiChoicesHtml(act.choices) : '';
+      const extra = (act.rec ? aiRecHtml(act.rec, i) : '') + (act.chart ? aiChartHtml(act.chart, i) : '');
+      const next = !choices && last && idle && x.next && x.next.length ? '<div class="ai-next"><p class="ai-label">次に聞くなら</p><ul>' +
         x.next.map((t) => '<li><button type="button" data-act="ai-eg" data-v="' + esc(t) + '">' + esc(t) + '</button></li>').join('') + '</ul></div>' : '';
       return q + '<li class="ai-msg ai" data-i="' + i + '">' + av + '<div class="ai-body">' + flow + '<div class="ai-ans">' + aiText(x.a) + '</div>' +
-        meta + redo + next + '</div></li>';
+        extra + choices + meta + redo + next + '</div></li>';
     }
     if (x.err) {
       // 熟考のモデルが使えなかった（2.32.0-t9）：熟考をオフにして送り直せる
@@ -410,6 +413,159 @@
   }
   /** 流れている答えを、すぐ最後まで出す（■・次を送る・新しい会話・履歴） */
   function aiStreamAll() { AI.items.filter((x) => x.shown != null).forEach((x) => aiStreamEnd(x, false)); }
+  // ---------- AIの提案（2.32.0-t10：ユーザーの決定 12/21「不明なところはAIが聞き返してくる」「やったことを話して・写真から記録」「グラフで見せる」） ----------
+  /** 聞き返したときの答えの候補（押すと、その言葉で答える。書いて答えてもよい） */
+  function aiChoicesHtml(list) {
+    return '<div class="ai-choices" role="group" aria-label="答えを選ぶ">' + list.map((t) => '<button type="button" class="ai-pill ai-choice" data-act="ai-eg" data-v="' + esc(t) + '">' + esc(t) + '</button>').join('') +
+      '<span class="ai-redo-n">書いて答えても大丈夫です</span></div>';
+  }
+  /** 記録の下書きの日付：AIが言った日（なければ今日）。未来・やったメニューの60日より前は入れられない（bad に理由） */
+  function aiRecDate(r) {
+    const t = S.data.today, d = /^\d{4}-\d\d-\d\d$/.test(r.date || '') ? r.date : t;
+    if (d > t) return { d: t, bad: '未来の日には入れられません' };
+    if (r.type === 'workout' && d < L.addDays(t, -WK_PAST)) return { d: d, bad: WK_PAST + '日より前の日には入れられません' };
+    return { d: d, bad: '' };
+  }
+  /** 1種目のセットの書き方：同じ重さ・回数が続くところはまとめる（60kg×8回 ×3セット） */
+  function aiSetsText(its) {
+    const runs = [];
+    its.forEach((it) => {
+      const k = (it.w == null ? '' : it.w) + '|' + (it.r == null ? '' : it.r), n = Math.max(1, it.s || 1), last = runs[runs.length - 1];
+      if (last && last.k === k) last.n += n; else runs.push({ k: k, w: it.w, r: it.r, n: n });
+    });
+    return runs.map((x) => (x.w != null ? maxKg(x.w) + 'kg' : x.r != null ? '自重' : '') + (x.r != null ? '×' + x.r + '回' : '') + (x.n > 1 || (x.w == null && x.r == null) ? (x.w != null || x.r != null ? ' ×' : '') + x.n + 'セット' : '')).join('・');
+  }
+  /** 記録の下書きのカード：中身と「入れる」（押すと、いつもの画面が中身入りで開く。保存は本人が押す） */
+  function aiRecHtml(r, i) {
+    const max = r.type === 'max', dd = aiRecDate(r), can = max ? !!me() && me().perm !== 'guest' : mePlayer();
+    const body = max ? '<ul class="ai-rec-l">' + MAX_K.map((k) => '<li><span>' + k[1] + '</span><b>' + (r[k[0]] != null ? '<span class="num">' + maxKg(r[k[0]]) + '</span>kg' : '<span class="dash">－</span>') + '</b></li>').join('') + '</ul>'
+      : '<ul class="ai-rec-l">' + wkGroups(r.items).map((g) => '<li><span>' + esc(g.n) + '</span><b>' + esc(aiSetsText(g.its) || '種目だけ') + '</b></li>').join('') + '</ul>';
+    let foot;
+    if (!can) foot = '<p class="ai-rec-hint">' + (max ? 'マックスを入れられるのは部員だけです。' : 'やったメニューを入れられるのは選手だけです。') + '</p>';
+    else if (dd.bad) foot = '<p class="ai-rec-hint err">' + esc(dd.bad) + '。日付を言い直してください。</p>';
+    else if (AI.recAsk === i) {
+      const cur = wkOf(me().id, dd.d);
+      foot = '<div class="ai-rec-ask" role="alert"><p>' + mdw(dd.d) + 'には、もう「' + esc(cur ? wkLinesText(cur.items) : '') + '」が入っています。</p><div class="ai-rec-b">' +
+        '<button type="button" class="btn small primary" data-act="ai-rec-open" data-i="' + i + '" data-mode="add">足して開く</button>' +
+        '<button type="button" class="btn small" data-act="ai-rec-open" data-i="' + i + '" data-mode="replace">置きかえて開く</button>' +
+        '<button type="button" class="btn small" data-act="ai-rec-x">やめる</button></div></div>';
+    } else {
+      foot = '<button type="button" class="btn small primary ai-rec-go" data-act="ai-rec-open" data-i="' + i + '">' + icon('plus') + (max ? 'マックスに入れる' : 'やったメニューに入れる') + '</button>' +
+        '<p class="ai-rec-hint">押すと、いつもの画面がこの中身で開きます。確かめてから「保存」を押してください（まだ保存していません）。</p>';
+    }
+    return '<div class="ai-rec" role="group" aria-label="記録の下書き"><p class="ai-rec-h">' + icon('edit') + '<b>' + (max ? 'マックス' : 'やったメニュー') + 'の下書き</b><span>' + mdw(dd.d) +
+      (r.mode === 'add' ? '・前の分に足す' : r.mode === 'replace' ? '・前の分と置きかえる' : '') + '</span></p>' + body +
+      (r.note ? '<p class="ai-rec-note">メモ：' + esc(r.note) + '</p>' : '') + foot + '</div>';
+  }
+  /** 「入れる」：やったメニュー・マックスの画面を、下書きを入れて開く（上に「AIの会話にもどる」）。その日にもう記録があって、足すか置きかえるかが決まっていなければ先に聞く */
+  async function aiRecOpen(i, mode) {
+    const x = AI.items[i], r = x && x.act && x.act.rec, m = me();
+    if (!r || !m) return;
+    const dd = aiRecDate(r);
+    if (dd.bad) { toast(dd.bad); return; }
+    const sc = $('#sheet-root .ai-scroll');
+    AI.keepTop = sc ? sc.scrollTop : null;
+    if (r.type === 'max') { aiMaxDraft(r, dd.d); return; }
+    if (!mePlayer()) { toast('やったメニューを入れられるのは選手だけです'); return; }
+    const list = await loadWk(m.id);
+    if (!list) { toast('やったメニューを読み込めませんでした。少し待ってもう一度押してください'); return; }
+    const cur = wkOf(m.id, dd.d), md = mode || r.mode;
+    if (cur && !md) { AI.recAsk = i; aiRefresh(); if (sc && AI.keepTop != null) sc.scrollTop = AI.keepTop; return; }
+    AI.recAsk = -1;
+    openWorkout(dd.d, { items: r.items, note: r.note || '', mode: cur ? md : '' });
+  }
+  /** マックスの画面を、下書きの数を入れて開く（その日の記録があれば、その値に下書きの種目だけ重ねる） */
+  function aiMaxDraft(r, d) {
+    const m = me();
+    openMax(m.id);
+    const f = $('#sheet-root form[data-form="max1"]');
+    if (!f) return;
+    f.date.value = d; maxFill(f, m.id, d);
+    MAX_K.forEach((k) => { if (r[k[0]] != null) f[k[0]].value = r[k[0]]; });
+    if (r.note && !f.note.value) f.note.value = r.note;
+    f.insertAdjacentHTML('afterbegin', aiDraftNote());
+    const b = $('#sheet-root .sheet-b');
+    if (b) b.insertAdjacentHTML('afterbegin', aiBackHtml());
+  }
+  const aiDraftNote = () => '<p class="ai-draft" role="status">' + icon('spark') + '<span>AIの下書きを入れました（まだ保存していません）。確かめてから「保存」を押してください。</span></p>';
+  const aiBackHtml = () => '<button type="button" class="btn small ai-backto" data-act="ai-open">' + icon('back') + 'AIの会話にもどる</button>';
+  // ---------- グラフ（2.32.0-t10）：AIはグラフの種類だけを返し、数はアプリの記録（本人の分）から描く ----------
+  const AI_CHART_TITLE = { max: 'マックスの推移', count: '週ごとの実施回数', body: '体重の推移', lift: '重さの推移', volume: '総負荷量（週ごと）' };
+  const AI_LIFT = { bench: 'bp', squat: 'sq', dead: 'dl' };
+  function aiChartHtml(c, i) {
+    const m = me();
+    if (!m) return '';
+    let body = '', src = '';
+    if (c.kind === 'max') {
+      const key = AI_LIFT[c.ex] || (MAX_K.find((k) => c.ex && k[1].indexOf(c.ex.slice(0, 3)) === 0) || [])[0] || '', rows = maxOf(m.id);
+      const ser = MAX_K.filter((k) => !key || k[0] === key).map((k) => ({ name: k[1], pts: rows.filter((x) => x[k[2]] != null).map((x) => ({ d: x[2], v: x[k[2]] })) })).filter((x) => x.pts.length);
+      body = ser.length ? aiLineChart(ser, 'kg') : ''; src = 'マックス測定';
+    } else if (c.kind === 'body') {
+      body = aiLineChart([{ name: '体重', pts: bodyOf(m.id).map((b) => ({ d: b[2], v: b[3] })) }], 'kg'); src = '体重の記録';
+    } else if (c.kind === 'count') {
+      const mm = memberById(m.id), g = goal(), from = L.weekStart(S.data.range.from), ws0 = L.weekStart(S.data.today), bars = [];
+      if (mm && mm.player) for (let k = 11; k >= 0; k--) { const ws = L.addDays(ws0, -7 * k); if (ws >= from) bars.push({ lab: md(ws), v: L.weekCount(S.idx, mm, ws), need: L.weekNeed(S.idx, mm, ws, g).need || 0, t: md(ws) + '〜の週' }); }
+      body = bars.length ? aiBarChart(bars, '回') : ''; src = '実施記録・' + bars.length + '週分';
+    } else {
+      const st = mePlayer() ? S.wk[m.id] : []; // やったメニューは選手だけ
+      src = 'やったメニュー';
+      if (!Array.isArray(st)) {
+        // 読み込んでから描く（読めなかったときは、もう読みに行かない：書き直すたびに読みに行かないように）
+        if (S.wkErr[m.id]) return '<figure class="ai-chart"><figcaption>' + icon('rank') + esc(c.title || AI_CHART_TITLE[c.kind]) + '</figcaption><p class="empty small">やったメニューを読み込めませんでした。</p></figure>';
+        if (st !== 'loading') loadWk(m.id).then(() => { if (AI.view === 'chat') aiRefresh(); });
+        else { const wait = () => setTimeout(() => { if (S.wk[m.id] === 'loading') wait(); else if (AI.view === 'chat') aiRefresh(); }, 800); wait(); }
+        return '<figure class="ai-chart"><figcaption>' + icon('rank') + esc(c.title || AI_CHART_TITLE[c.kind]) + '</figcaption><p class="empty small loading">読み込んでいます…</p></figure>';
+      }
+      if (c.kind === 'volume') body = st.length ? wkVolChart(st, 'week') : '';
+      else {
+        const k = c.ex ? wkCanon(c.ex) : '', pts = [];
+        st.slice().reverse().forEach((x) => {
+          const its = x.items.filter((it) => it.n && k && wkCanon(it.n) === k), ws = its.map((it) => wkN(it.w)).filter((v) => v !== null);
+          if (ws.length) pts.push({ d: x.d, v: Math.max(...ws) });
+        });
+        body = pts.length ? aiLineChart([{ name: c.ex + '（その日のいちばん重いセット）', pts: pts }], 'kg') : '';
+      }
+    }
+    return '<figure class="ai-chart"><figcaption>' + icon('rank') + esc(c.title || (c.kind === 'lift' && c.ex ? c.ex + 'の重さ' : AI_CHART_TITLE[c.kind])) + '</figcaption>' +
+      (body || '<p class="empty small">まだグラフにできる記録がありません。</p>') + '<p class="ai-chart-n">アプリの記録（' + esc(src) + '）から描いています。</p></figure>';
+  }
+  /** 折れ線（3本まで）。横は日付の間隔どおり。点を押すと日付と数 */
+  function aiLineChart(ser, unit) {
+    const all = [].concat(...ser.map((x) => x.pts));
+    if (!all.length) return '';
+    const W = 320, H = 156, PL = 36, PR = 12, PT = 12, PB = 24;
+    const tt = all.map((p) => L.parse(p.d).getTime()), t0 = Math.min(...tt), t1 = Math.max(...tt), vs = all.map((p) => p.v);
+    let lo = Math.min(...vs), hi = Math.max(...vs);
+    const pad = (hi - lo) * 0.12 || Math.max(1, hi * 0.05);
+    // 目盛りはきりのいい数（5・10・25・50…）で3〜5本
+    const nice = (x) => { const e = Math.pow(10, Math.floor(Math.log10(x))), f = x / e; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * e; };
+    const step = nice((hi - lo + pad * 2) / 3);
+    lo = Math.max(0, Math.floor((lo - pad) / step) * step); hi = Math.ceil((hi + pad) / step) * step;
+    const fx = (d) => (t1 === t0 ? (PL + W - PR) / 2 : PL + (L.parse(d).getTime() - t0) / (t1 - t0) * (W - PL - PR)), fy = (v) => PT + (1 - (v - lo) / (hi - lo)) * (H - PT - PB);
+    const r1 = (v) => Math.round(v * 10) / 10, grid = [];
+    for (let v = lo; v <= hi + step / 2; v += step) grid.push(v);
+    const last = ser.map((x) => x.name + ' ' + r1(x.pts[x.pts.length - 1].v) + unit + '（' + md(x.pts[x.pts.length - 1].d) + '）').join('、');
+    return '<svg class="bchart ai-line" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc('いちばん新しい記録：' + last) + '">' +
+      grid.map((v) => '<line class="gl" x1="' + PL + '" x2="' + (W - PR) + '" y1="' + fy(v).toFixed(1) + '" y2="' + fy(v).toFixed(1) + '"/><text class="ax" x="' + (PL - 4) + '" y="' + (fy(v) + 4).toFixed(1) + '" text-anchor="end">' + r1(v) + '</text>').join('') +
+      ser.map((x, si) => (x.pts.length > 1 ? '<polyline class="s' + si + '" points="' + x.pts.map((p) => fx(p.d).toFixed(1) + ',' + fy(p.v).toFixed(1)).join(' ') + '"/>' : '') +
+        x.pts.map((p) => '<circle class="s' + si + '" cx="' + fx(p.d).toFixed(1) + '" cy="' + fy(p.v).toFixed(1) + '" r="3.2"><title>' + esc(x.name) + ' ' + md(p.d) + ' ' + r1(p.v) + unit + '</title></circle>').join('')).join('') +
+      '<text x="' + PL + '" y="' + (H - 6) + '">' + md(all.reduce((a, p) => (p.d < a ? p.d : a), all[0].d)) + '</text>' +
+      '<text x="' + (W - PR) + '" y="' + (H - 6) + '" text-anchor="end">' + md(all.reduce((a, p) => (p.d > a ? p.d : a), all[0].d)) + '</text></svg>' +
+      (ser.length > 1 ? '<p class="ai-legend">' + ser.map((x, si) => '<span class="s' + si + '"><i></i>' + esc(x.name) + '</span>').join('') + '</p>' : '') +
+      '<p class="ai-last">いちばん新しい記録：' + esc(last) + '</p>';
+  }
+  /** 棒（週ごとの実施回数など）。need があれば目標の印 */
+  function aiBarChart(bars, unit) {
+    const W = 320, H = 150, P = 8, PT = 16, PB = 22, bw = (W - P * 2) / bars.length, barW = Math.min(bw * 0.62, 22);
+    const max = Math.max(1, ...bars.map((b) => Math.max(b.v, b.need || 0))), fy = (v) => PT + (1 - v / max) * (H - PT - PB), step = Math.ceil(bars.length / 6);
+    const x = (k) => P + bw * k + bw / 2;
+    return '<svg class="bchart ai-bars" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(bars.map((b) => b.t + ' ' + b.v + unit).join('、')) + '">' +
+      bars.map((b, k) => '<rect class="' + (b.need && b.v >= b.need ? 'hit' : '') + '" x="' + (x(k) - barW / 2).toFixed(1) + '" y="' + fy(b.v).toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + (H - PB - fy(b.v)).toFixed(1) + '" rx="2"><title>' + esc(b.t) + ' ' + b.v + unit + (b.need ? '（目標' + b.need + unit + '）' : '') + '</title></rect>' +
+        (b.need ? '<line class="need" x1="' + (x(k) - bw / 2 + 1).toFixed(1) + '" x2="' + (x(k) + bw / 2 - 1).toFixed(1) + '" y1="' + fy(b.need).toFixed(1) + '" y2="' + fy(b.need).toFixed(1) + '"/>' : '') +
+        (b.v ? '<text class="v" x="' + x(k).toFixed(1) + '" y="' + (fy(b.v) - 3).toFixed(1) + '" text-anchor="middle">' + b.v + '</text>' : '') +
+        ((bars.length - 1 - k) % step === 0 ? '<text x="' + x(k).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="middle">' + esc(b.lab) + '</text>' : '')).join('') + '</svg>' +
+      (bars.some((b) => b.need) ? '<p class="ai-legend"><span class="hit"><i></i>目標に届いた週</span><span class="need"><i></i>その週の目標</span></p>' : '');
+  }
   /**
    * 下の入力欄（会話を書きかえても、これは作り直さない：入れかけの文・付けたファイル・キーボードを残すため）。
    * 2.32.0-t9：1つの枠の中に、付けたファイル・文・道具の行（＋ファイル・熟考・話して入力・送る）

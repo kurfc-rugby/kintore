@@ -184,6 +184,16 @@ http.createServer((req, res) => {
     res.end(JSON.stringify({ model: x ? x.model : '', text: (lp.filter((p) => typeof p.text === 'string').pop() || { text: '' }).text, files: lp.filter((p) => p.fileData).map((p) => p.fileData.mimeType),
       gen: x ? x.body.generationConfig : null, turns: c.length, histFiles: c.slice(0, -1).reduce((n, t) => n + t.parts.filter((p) => p.fileData).length, 0) })); return;
   }
+  if (url === '/__ai-reply') { // テスト用：次の1回だけ、AI（まね）の答えをこの JSON にする（2.32.0-t10：聞き返し・記録の下書き・グラフをサーバーを通して試す）
+    let b = '';
+    req.on('data', (c) => { b += c; });
+    req.on('end', () => {
+      let o = null; try { o = JSON.parse(b || 'null'); } catch (e) { o = null; }
+      if (o) { const prev = gas.ai.respond; gas.ai.respond = (model) => { gas.ai.respond = prev; return { code: 200, json: { modelVersion: model, candidates: [{ content: { parts: [{ text: JSON.stringify(o) }] } }] } }; }; }
+      res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: !!o }));
+    });
+    return;
+  }
   if (url.startsWith('/__stall')) { // テスト用：次の n 本の op に返事をしない（Google 側で通信が止まる「失敗・0秒」のまね。2.31.5）。done=1 なら処理はしてから黙る
     const q = new URL(req.url, 'http://x').searchParams;
     OPSTALL = +q.get('n') > 0 ? { n: +q.get('n'), op: q.get('op') || '', done: q.get('done') === '1' } : null;

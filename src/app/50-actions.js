@@ -75,6 +75,8 @@
     'ai-att-x': (el) => aiAttRemove(el.dataset.v),
     'ai-att-re': (el) => aiAttRetry(el.dataset.v),
     'ai-mic': () => aiMic(),
+    'ai-rec-open': (el) => aiRecOpen(+el.dataset.i, el.dataset.mode || ''), // 記録の下書きを、やったメニュー・マックスの画面に入れて開く（2.32.0-t10）
+    'ai-rec-x': () => { const sc = $('#sheet-root .ai-scroll'), t = sc ? sc.scrollTop : 0; AI.recAsk = -1; aiRefresh(); if (sc) sc.scrollTop = t; },
     'ai-flow': (el) => aiFlowToggle(el), // 「いま何をしているか」の1行：押すと時刻つきの流れが開く・閉じる
     // 2.32.0-t8：質問を直す（その場で書きかえる）・作り直す（もう一度／短く／くわしく／やさしく）・いちばん下へ・答えの中の種目名
     'ai-edit': (el) => {

@@ -1593,6 +1593,37 @@ section('AIに聞く（2.32.0）：Gemini の無料枠。キーは画面に返�
       'どのモデルも受け付けない頼み方（400）なら、休ませずに「受け付けない」と返す');
     gas.ai.respond = defaultAi; clearBusy();
   }
+  // 2.32.0-t10：聞き返す（答えの候補）・記録の下書き（やったメニュー・マックス）・グラフ。AIの提案は「AIの提案」の列に残し、履歴でも出す
+  {
+    clearBusy();
+    const sysT = () => lastSent().body.systemInstruction.parts[0].text, sch = () => lastSent().body.generationConfig.responseSchema;
+    const asJ = (o) => () => ({ code: 200, json: { modelVersion: 'gemini-3.8-flash', candidates: [{ content: { parts: [{ text: JSON.stringify(o) }] } }] } });
+    gas.ai.respond = asJ({ answer: 'どのベンチですか？', choices: ['ベンチプレス', 'インクラインベンチプレス', 'ベンチプレス', ''], next: ['x'] });
+    r = api({ op: 'aiAsk', token: ISHI, q: 'ベンチを記録して' });
+    ok(r.ok && r.item.act.choices.join('|') === 'ベンチプレス|インクラインベンチプレス' && !r.item.act.rec && /【聞き返す】/.test(sysT()) && sch().properties.choices && sch().properties.rec && sch().properties.chart && sch().propertyOrdering[0] === 'answer',
+      '聞き返し：答えの候補（同じもの・空は捨てる）を返す。AIへの指示と答えの形に、聞き返し・記録の下書き・グラフ');
+    ok(/よく使う種目名：/.test(lastText()) && /やったメニュー（新しい順・20日分）/.test(lastText()), 'AIには、やったメニュー20日分と、よく使う種目名も送る（種目名をそろえる・その日にもう入っているかを見る）');
+    gas.ai.respond = asJ({ answer: '12/18 の下書きを作りました。', rec: { type: 'workout', date: '2026-11-18', mode: 'nope', items: [{ n: 'ベンチプレス', w: 60, r: 8, s: 1 }, { n: 'ベンチプレス', w: 60, r: 8, s: 1 }, { n: '懸垂', w: 0, r: 10.4, s: 1 }, { n: '', w: 5 }, { n: 'x'.repeat(60), w: -3, r: 5000 }], note: '肩が軽い' } });
+    r = api({ op: 'aiAsk', token: ISHI, q: '昨日ベンチ60kg8回2セットと懸垂10回' });
+    const rec = r.item.act.rec;
+    ok(r.ok && rec && rec.type === 'workout' && rec.date === '2026-11-18' && rec.mode === '' && rec.items.length === 4 && rec.items[2].w === null && rec.items[2].r === 10 && rec.items[3].n.length === 40 && rec.items[3].w === null && rec.items[3].r === null && rec.note === '肩が軽い',
+      'やったメニューの下書き：種目名のない行は捨て、おかしい数は空に（0kg・マイナス・大きすぎ）。足す・置きかえる以外の mode は空');
+    ok(api({ op: 'aiChats', token: ISHI }).items.find((x) => x.id === r.item.id).act.rec.items.length === 4, '下書きは「AIの提案」の列に残り、履歴からも出せる');
+    gas.ai.respond = asJ({ answer: 'マックスの下書きです。', rec: { type: 'max', date: 'きのう', bp: 100, sq: null, dl: 0 } });
+    r = api({ op: 'aiAsk', token: ISHI, q: 'ベンチのマックスが100kg出た' });
+    ok(r.ok && r.item.act.rec.type === 'max' && r.item.act.rec.bp === 100 && r.item.act.rec.sq === null && r.item.act.rec.dl === null && r.item.act.rec.date === '', 'マックスの下書き（言った種目だけ。日付の形がおかしければ空＝画面で今日）');
+    gas.ai.respond = asJ({ answer: '数はありません', rec: { type: 'max', bp: null } });
+    ok(!api({ op: 'aiAsk', token: ISHI, q: 'x' }).item.act.rec, '数のないマックスの下書きは捨てる');
+    gas.ai.respond = asJ({ answer: 'グラフです', chart: { kind: 'max', ex: 'bench', title: '部員Aのベンチ' } });
+    r = api({ op: 'aiAsk', token: ISHI, q: 'ベンチの伸びを見せて' });
+    ok(r.ok && r.item.act.chart.kind === 'max' && r.item.act.chart.ex === 'bench' && !/部員A/.test(r.item.act.chart.title) && /石川|森|田中|大地|部員/.test(r.item.act.chart.title) === /石川|森|田中|大地/.test(r.item.act.chart.title), 'グラフは種類だけ（数はアプリが描く）。題の「部員A」は名前にもどす');
+    gas.ai.respond = asJ({ answer: 'x', chart: { kind: 'pie' } });
+    ok(!('chart' in api({ op: 'aiAsk', token: ISHI, q: 'x' }).item.act), '知らない種類のグラフは捨てる');
+    gas.ai.respond = defaultAi;
+    r = api({ op: 'aiAsk', token: ISHI, q: 'ふつうの質問' });
+    ok(r.ok && JSON.stringify(r.item.act) === '{}' && gas.sheet('AIとの会話').data.find((x) => x.indexOf(r.item.id) >= 0).filter((v) => String(v).indexOf('{"') === 0).length === 0, '提案がないときは、列は空');
+    ok(gas.run('aiParse_', '{"answer":"途中').act && JSON.stringify(gas.run('aiParse_', 'ふつう').act) === '{}', '切れた JSON・ふつうの文でも、提案は空で読める');
+  }
   // 2.32.0-t9：添付（写真・動画・音声・PDF・テキスト。サーバーが Google の Files API に置く。48時間）
   {
     const b64 = (n, c) => Buffer.alloc(n, c || 7).toString('base64');
