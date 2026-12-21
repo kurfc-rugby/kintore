@@ -10,7 +10,7 @@
  * 最初にやること：スプレッドシートのメニュー「筋トレ管理」→「管理者を登録」
  * 詳しくは 04_ドキュメント/筋トレ管理アプリ_使い方と引き継ぎ.md
  */
-const APP_VERSION = '2.32.0-t11';
+const APP_VERSION = '2.32.0-t12';
 const SCHEMA_VERSION = '20'; // 13：トレーニング内容（やったメニュー）のシート。14：マックス測定のシート。15：動画の「審議の理由」の列（2.31.6）。16：部員設定の「動画の特例」の列（2.32.0）。17：AIとの会話のシート（2.32.0）。18：AIとの会話の「題」「続きの候補」「答え方」「消した日時」の列（2.32.0-t8）。19：AIとの会話の「考える深さ」「添付」の列（2.32.0-t9）。20：AIとの会話の「AIの提案」の列（2.32.0-t10）
 const TZ = 'Asia/Tokyo';
 const SESSION_DAYS = 90;
@@ -4377,10 +4377,13 @@ function notifyMenu_(w) {
 //   無料枠の上限はモデルごと・プロジェクトごと。上限（429）や混雑（503）のモデルはしばらく飛ばして、次のモデルを使う（休ませる長さは理由で変える：aiWhy_）
 // ---------------------------------------------------------------------------
 // 2.32.0-t2：まず 3.8 Flash（1日20回ほど）。上限（429）に来たら、回数の多い Flash-Lite に切りかえる（ユーザーの決定 12/20）
-const AI_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.6-flash'];
-const AI_MODEL_NAMES = { 'gemini-3.8-flash': 'Gemini 3.8 Flash', 'gemini-3.5-flash-lite': 'Gemini 3.5 Flash-Lite', 'gemini-3.1-flash-lite': 'Gemini 3.1 Flash-Lite', 'gemini-3.6-flash': 'Gemini 3.6 Flash' };
-// 会計アプリで2026年9月に測った無料枠の目安（Google は数字を返さないので、目安として出すだけ）
-const AI_FREE_HINT = 'まず 3.8 Flash（1日20回ほど）、上限に来たら Flash-Lite（1日500回ほど）で答えます（2026年9月に会計アプリで測った目安。プロジェクトごと）';
+// 2.32.0-t12：まず Gemini Helium（12/18 に出た 4 Hydrogen の後継。Artificial Analysis の今の点数で、Helium の中は 3.8 Flash の高より上で、書き始めも速い）。
+// 上限に来たら 4 Hydrogen → 3.8 Flash → 3.6 Flash（ここまで、それぞれ1日20回）→ Flash-Lite（それぞれ1日500回）（ユーザーの決定 12/21「それで進めて」）。回数はモデルごとに別々
+const AI_MODELS = ['gemini-helium', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
+const AI_MODEL_NAMES = { 'gemini-helium': 'Gemini Helium', 'gemini-4-hydrogen': 'Gemini 4 Hydrogen', 'gemini-3.8-flash': 'Gemini 3.8 Flash', 'gemini-3.6-flash': 'Gemini 3.6 Flash',
+  'gemini-3.5-flash-lite': 'Gemini 3.5 Flash-Lite', 'gemini-3.1-flash-lite': 'Gemini 3.1 Flash-Lite' };
+// 無料枠の回数：部のプロジェクト（KURFC Kintore・無料枠）を AI Studio で見た数（2026-12-21。Google は API では数字を返さないので、目安として出すだけ）
+const AI_FREE_HINT = 'まず Gemini Helium、上限に来たら 4 Hydrogen・3.8 Flash・3.6 Flash（ここまで、それぞれ1日20回）、そのあと Flash-Lite（それぞれ1日500回）で答えます（2026年12月に AI Studio で確認。回数はモデルごと・プロジェクトごと。毎日夕方5時に戻る）';
 // AI_BUDGET_MS（2.32.0-t5）：次のモデルを試すのは、聞き始めてからこの時間まで。3.8 Flash はくわしい答えに85〜180秒かかる（12/21 のテスト）ので、
 // 画面は時間で打ち切らずに待つ（ユーザーの決定 12/21「制限時間を無制限に」）。Apps Script は1回6分で止まるので、その前（4分半）まで
 const AI_Q_MAX = 500, AI_CTX_MAX = 3000, AI_EX_MAX = 1500, AI_GUIDE_MAX = 9000, AI_BUDGET_MS = 270000;
@@ -4399,9 +4402,9 @@ function aiHistory_(prev) {
   return out;
 }
 // 2.32.0-t9：考える深さは「中」（medium）。熟考ボタンのときだけ「高」（high）（ユーザーの決定 12/21「普段のモデルの考える深さは中にして熟考ボタンを押したときだけ高にしたい」）。
-// 答えの長さの上限（maxOutputTokens）には考える分も入るので、深いほど広くする。熟考は Flash だけ（3.8 Flash → 3.6 Flash。Flash-Lite には落とさない）
+// 答えの長さの上限（maxOutputTokens）には考える分も入るので、深いほど広くする。熟考は Flash-Lite には落とさない（2.32.0-t12：Helium → 4 Hydrogen → 3.8 Flash → 3.6 Flash）
 const AI_THINK = { medium: 16384, high: 32768 };
-const AI_DEEP_MODELS = ['gemini-3.8-flash', 'gemini-3.6-flash'];
+const AI_DEEP_MODELS = ['gemini-helium', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash'];
 // 2.32.0-t9：添付（写真・動画・音声・PDF・テキスト）。Gemini の Files API に置く（Google が48時間で消す）。画面 → このサーバー → Google の順に送る（キーは画面に出さない）。
 // 大きいファイルは分けて送る（1回4MBくらい：Google のアップロードの単位の倍数）。置いた印（id・uri）は署名つきで画面に返し、聞くときに確かめる（ほかの人のファイルは使えない）。
 // 続きの質問でも、48時間以内のファイルは前のやりとりと一緒にもう一度見せる（新しいほうから6つまで）
@@ -4776,12 +4779,13 @@ function aiWhy_(code, j) {
 }
 // 答えの下の「切りかえた理由」と、管理者の「いまのモデルの状態」に使う短い言葉（2.32.0-t3 までのキャッシュの '429' は「1日の上限」として読む）
 // conf：考える深さなど、頼み方がそのモデルに合わない（400。6時間休ませる）・bad：Google が受け付けない頼み方（400。添付の形式など。休ませない）
+// deny：そのモデルを Google が断った（403。無料枠で確認がいる・このキーでは使えない など。6時間休ませる：2.32.0-t12）
 const AI_WHY_SHORT = { day: '今日の上限', min: '1分あたりの上限', zero: 'このキーでは無料枠なし', lim: '上限', '404': '使えないモデル', busy: '混雑', net: 'つながらない', empty: '答えが空',
-  conf: '設定が合わない', bad: '受け付けない' };
+  conf: '設定が合わない', bad: '受け付けない', deny: '使えない状態' };
 const aiWhyOf_ = function (v) { v = String(v || ''); return v === '429' ? 'day' : AI_WHY_SHORT[v] ? v : v ? 'busy' : ''; };
 /**
  * Gemini に聞く。上限・混雑のモデルは飛ばして次へ。{ text, model（使ったモデルのID）, note（切りかえたときの説明）}
- * opt：{ deep（熟考：考える深さを高に。3.8 Flash・3.6 Flash だけ）, t0（聞き始めた時刻。添付を待った分も「次のモデルを試す時間」に入れる） }（2.32.0-t9）
+ * opt：{ deep（熟考：考える深さを高に。Flash-Lite は使わない）, t0（聞き始めた時刻。添付を待った分も「次のモデルを試す時間」に入れる） }（2.32.0-t9）
  */
 function aiCall_(key, contents, prog, opt) {
   opt = opt || {};
@@ -4822,9 +4826,11 @@ function aiCall_(key, contents, prog, opt) {
       return { text: text, model: String(j.modelVersion || model), note: aiNote_(skipped, model) };
     }
     const msg = j && j.error ? String(j.error.message || '') : '';
-    if (code === 400 && /API key/i.test(msg) || code === 401 || code === 403 && !/file/i.test(msg)) throw err_('ai_key', 'AIのキーが正しくないか、使えなくなっています。管理者に伝えてください。');
+    if (aiKeyErr_(code, j, msg)) throw err_('ai_key', 'AIのキーが正しくないか、使えなくなっています。管理者に伝えてください。');
     // 400（頼み方のまちがい）：考える深さなどがそのモデルに合わないときは6時間休ませて次へ。ほか（添付の形式など）は休ませずに次へ（どのモデルでも同じなら、最後にまとめて伝える）
-    const w = code === 400 && /think/i.test(msg) ? { why: 'conf', sec: 21600 } : code === 400 || code === 403 ? { why: 'bad', sec: 0 } : aiWhy_(code, j);
+    // 403（2.32.0-t12）：キーの問題でなければ、そのモデルだけ断られた（無料枠で確認がいる・このキーでは使えない など）。6時間休ませて次のモデルへ（ファイルの403は前のまま「受け付けない」）
+    const w = code === 400 && /think/i.test(msg) ? { why: 'conf', sec: 21600 } : code === 403 && !/file/i.test(msg) ? { why: 'deny', sec: 21600 }
+      : code === 400 || code === 403 ? { why: 'bad', sec: 0 } : aiWhy_(code, j);
     park(model, w.why, w.sec, code + ' ' + msg);
     st.why = w.why; st.code = code; prog.end(st);
     skipped.push({ model: model, why: w.why });
@@ -4833,13 +4839,25 @@ function aiCall_(key, contents, prog, opt) {
   if (whys.length && whys.every(function (w) { return w === 'bad'; })) throw err_('ai_bad', 'Gemini が受け付けませんでした（添付の形式などが合わないとき）。添付を外すか、別の形式で付け直してください。');
   if (opt.deep) {
     const why = whys.filter(function (w, k) { return whys.indexOf(w) === k; }).map(function (w) { return AI_WHY_SHORT[w] || '混雑'; }).join('・');
-    throw err_('ai_deep', '熟考に使う Gemini 3.8 Flash・3.6 Flash が、いま使えません' + (why ? '（' + why + '）' : '') + '。熟考をオフにすると、Flash-Lite で答えます。');
+    throw err_('ai_deep', '熟考に使う Gemini（Helium・4 Hydrogen・3.8 Flash・3.6 Flash）が、いま使えません' + (why ? '（' + why + '）' : '') + '。熟考をオフにすると、Flash-Lite で答えます。');
   }
-  if (whys.length === models.length && whys.every(function (w) { return w === 'day' || w === 'zero' || w === '404' || w === 'conf'; })) throw err_('ai_busy', 'AIの無料枠を今日は使い切りました。夕方5時ごろ（太平洋時間の0時）に戻ります。');
+  if (whys.length === models.length && whys.every(function (w) { return w === 'deny'; })) throw err_('ai_key', 'Google が、このキーではどのモデルも使えないと返しました（AI Studio で確認がいるかもしれません）。管理者に伝えてください。');
+  if (whys.length === models.length && whys.every(function (w) { return w === 'day' || w === 'zero' || w === '404' || w === 'conf' || w === 'deny'; })) throw err_('ai_busy', 'AIの無料枠を今日は使い切りました。夕方5時ごろ（太平洋時間の0時）に戻ります。');
   if (whys.some(function (w) { return w === 'min' || w === 'lim'; })) throw err_('ai_busy', 'AIが混み合っています（1分あたりの上限）。1分ほどしてから、もう一度試してください。');
   throw err_('ai_busy', 'AIから返事がありませんでした。少し待ってもう一度試してください。');
 }
-/** 切りかえたときの説明：「Gemini 3.8 Flash が今日の上限だったので、Gemini 3.5 Flash-Lite で答えました」 */
+/**
+ * キーそのものの問題か（2.32.0-t12）：401・Google の理由がキー（API_KEY_〜・SERVICE_DISABLED・CONSUMER_SUSPENDED）・
+ * 言葉がキー（API key・API が止まっている）で、モデルや無料枠の話ではないとき。そうでない403は、そのモデルだけ断られたとして次のモデルへ
+ */
+function aiKeyErr_(code, j, msg) {
+  if (code === 401) return true;
+  if (code !== 400 && code !== 403) return false;
+  const reasons = ((j && j.error && j.error.details) || []).map(function (d) { return String((d && d.reason) || ''); }).join(' ');
+  if (/API_KEY|SERVICE_DISABLED|CONSUMER_SUSPENDED/i.test(reasons)) return true;
+  return !/model|tier|verif/i.test(msg) && /API key|api_key|has not been used in project|it is disabled|suspended/i.test(msg);
+}
+/** 切りかえたときの説明：「Gemini Helium が今日の上限だったので、Gemini 4 Hydrogen で答えました」 */
 function aiNote_(skipped, model) {
   if (!skipped.length) return '';
   const nm = function (k) { return AI_MODEL_NAMES[k] || k; };

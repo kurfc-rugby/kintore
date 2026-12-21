@@ -1888,7 +1888,7 @@ async function guideOverflow(pg) {
     await x.click('.ai-sugg [data-act="ai-eg"]');
     await x.waitForSelector('.ai-msg.ai .ai-model', { timeout: 15000 }).catch(() => {});
     const aa = await x.locator('.ai-log').innerText().catch(() => '');
-    ok(await x.locator('.ai-msg.me').count() === 1 && /テストのAIの答え/.test(aa) && /Gemini 3\.8 Flash で回答/.test(aa) && /今日 1\/5回/.test(await x.locator('.ai-used').innerText()), '「たとえば」を押すとそのまま聞けて、答えと使ったモデル（Gemini 3.8 Flash）・今日の回数が出る');
+    ok(await x.locator('.ai-msg.me').count() === 1 && /テストのAIの答え/.test(aa) && /Gemini Helium で回答/.test(aa) && /今日 1\/5回/.test(await x.locator('.ai-used').innerText()), '「たとえば」を押すとそのまま聞けて、答えと使ったモデル（Gemini 3.8 Flash）・今日の回数が出る');
     ok(/見たもの：自分の記録・部のメニュー/.test(await x.locator('.ai-saw').first().innerText().catch(() => '')), '答えの下に「見たもの：自分の記録・部のメニュー」');
     ok(await x.locator('.ai-ans ul li').count() >= 1 && await x.locator('.ai-ans ul').evaluate((u) => getComputedStyle(u).listStyleType) === 'disc', 'AI の答えの「・」の並びが、点つきで出る');
     ok(/テストの会話|のこと/.test(await x.locator('.ai-ctx').innerText()), '会話の途中は、上の帯に会話の題（2.32.0-t8：AIが最初の答えといっしょに付けた題）');
@@ -1970,7 +1970,7 @@ async function guideOverflow(pg) {
       await last.locator('.ai-steps').isHidden(), '答えが来たら、答えの上に「✓ 0:05 で答えました ›」（たたんである）');
     await last.locator('.ai-fh').click(); await x.waitForTimeout(200);
     const fl2 = (await last.locator('.ai-steps').innerText().catch(() => '')).replace(/\s+/g, ' ');
-    ok(/0:00 質問を送った/.test(fl2) && /Gemini 3\.8 Flash から答えを受け取った（[\d,]+字）/.test(fl2) && /名前をもとにもどして保存した/.test(fl2) && /\d:\d\d 答えが届いた$/.test(fl2) && await last.locator('.ai-steps li.run').count() === 0,
+    ok(/0:00 質問を送った/.test(fl2) && /Gemini Helium から答えを受け取った（[\d,]+字）/.test(fl2) && /名前をもとにもどして保存した/.test(fl2) && /\d:\d\d 答えが届いた$/.test(fl2) && await last.locator('.ai-steps li.run').count() === 0,
       '押すと、答えができるまでの流れ（サーバーの段階と、答えが届いた時刻）が見られる');
     await shot(x, '65-ai-flow-done');
     // 返事が画面に届かなくても（Google 側で通信が止まった・アプリが裏に回った）、サーバーが作った答えを受け取る（送り直さない）
@@ -2194,7 +2194,7 @@ async function guideOverflow(pg) {
     await x.route(BASE + 'exec', async (route) => {
       let op = '';
       try { op = JSON.parse(route.request().postData() || '{}').op; } catch (e) { /* noop */ }
-      if (op === 'aiAsk' && JSON.parse(route.request().postData()).deep) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'ai_deep', message: '熟考に使う Gemini 3.8 Flash・3.6 Flash が、いま使えません（今日の上限）。熟考をオフにすると、Flash-Lite で答えます。' }) });
+      if (op === 'aiAsk' && JSON.parse(route.request().postData()).deep) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'ai_deep', message: '熟考に使う Gemini（Helium・4 Hydrogen・3.8 Flash・3.6 Flash）が、いま使えません（今日の上限）。熟考をオフにすると、Flash-Lite で答えます。' }) });
       if (op === 'aiProgress') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, now: Date.now(), p: null }) });
       return route.continue();
     });

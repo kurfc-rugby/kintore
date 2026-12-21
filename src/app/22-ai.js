@@ -20,11 +20,15 @@
   const AI_FINE = 'Google の Gemini（無料枠）が答えます。答えはまちがうことがあります。送った内容は Google のサービスの改善に使われ、人が読むこともあります。名前やけがなど、個人のことは書かないでください。けがや痛みは、トレーナーや病院に相談してください。';
   // 見たもの（サーバーが「me+menu+team+ex+guide」の形で残す。guide はいつも送るので出さない）。2.32.0-t3 までの会話は general・me・ex・menu・team のどれか
   const AI_SAW = { me: '自分の記録', menu: '部のメニュー', team: '部全体の記録（名前なし）' };
-  const AI_MODEL_LABEL = { 'gemini-3.8-flash': 'Gemini 3.8 Flash', 'gemini-3.5-flash-lite': 'Gemini 3.5 Flash-Lite', 'gemini-3.1-flash-lite': 'Gemini 3.1 Flash-Lite', 'gemini-flash-latest': 'Gemini Flash（最新）', 'gemini-3.6-flash': 'Gemini 3.6 Flash' };
+  const AI_MODEL_LABEL = { 'gemini-helium': 'Gemini Helium', 'gemini-4-hydrogen': 'Gemini 4 Hydrogen', // 2.32.0-t12：まず Helium
+    'gemini-3.8-flash': 'Gemini 3.8 Flash', 'gemini-3.5-flash-lite': 'Gemini 3.5 Flash-Lite', 'gemini-3.1-flash-lite': 'Gemini 3.1 Flash-Lite', 'gemini-flash-latest': 'Gemini Flash（最新）', 'gemini-3.6-flash': 'Gemini 3.6 Flash' };
+  /** 使ったモデルの名前。Google が版の番号つき（gemini-helium-001 など）で返したときも、知っている名前で出す。知らないものは単語の頭を大文字に */
   const aiModelName = (id) => {
-    const k = String(id || '').replace(/^models\//, '');
+    const k = String(id || '').replace(/^models\//, ''), base = k.replace(/-\d{3}$/, '');
     if (AI_MODEL_LABEL[k]) return AI_MODEL_LABEL[k];
-    return k.replace(/^gemini-/, 'Gemini ').replace(/-flash-lite/i, ' Flash-Lite').replace(/-flash/i, ' Flash').replace(/-pro/i, ' Pro').replace(/-preview.*$/i, '（プレビュー）');
+    if (AI_MODEL_LABEL[base]) return AI_MODEL_LABEL[base];
+    return k.replace(/^gemini-/, 'Gemini ').replace(/-flash-lite/i, ' Flash-Lite').replace(/-flash/i, ' Flash').replace(/-pro/i, ' Pro').replace(/-preview.*$/i, '（プレビュー）')
+      .replace(/-(?=[a-z0-9])/g, ' ').replace(/\b([a-z])/g, (m) => m.toUpperCase());
   };
   const aiOn = () => !!(loginAll() && S.data && S.data.ai && S.data.ai.on && me() && me().perm !== 'guest');
   // view：chat（会話）・hist（履歴）。threads：履歴の会話（null は読み込み中）。ref・ctx：種目の画面から開いたときの種目名と説明。guide：使い方ガイドの要点（開くたびに作る）
@@ -183,7 +187,7 @@
   // 流れの中身は、サーバーが書く段階（aiProgress を2〜4秒ごとに見る）と、画面で起きたこと（送った・通信が切れた・送り直した・届いた）。
   // 時間では打ち切らない（12/21「制限時間を無制限に」）。裏に回っても、戻ったら続きを見て受け取る
   const AI_WHY_TEXT = { day: '今日の上限', min: '1分あたりの上限', zero: 'このキーでは無料枠なし', lim: '上限', '404': '使えないモデル', busy: '混雑', net: 'つながらない', empty: '答えが空',
-    conf: '設定が合わない', bad: '受け付けない頼み方' }; // conf・bad：2.32.0-t9（考える深さがそのモデルに合わない・添付の形式など）
+    conf: '設定が合わない', bad: '受け付けない頼み方', deny: '使えない状態' }; // conf・bad：2.32.0-t9（考える深さがそのモデルに合わない・添付の形式など）。deny：2.32.0-t12（Google がそのモデルを断った）
   const aiClock = (ms) => { const sec = Math.max(0, Math.floor((ms || 0) / 1000)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); };
   const aiNum = (n) => Number(n || 0).toLocaleString('ja-JP');
   const aiMD = (d) => { const m = /^\d{4}-(\d\d)-(\d\d)$/.exec(d || ''); return m ? Number(m[1]) + '/' + Number(m[2]) : ''; };
@@ -1190,7 +1194,7 @@
   function aiThink() {
     AI.deep = !AI.deep;
     aiCompSync();
-    toast(AI.deep ? '熟考：深く考えて答えます（時間がかかります。Gemini 3.8 Flash・3.6 Flash で答えます）' : '熟考をオフにしました');
+    toast(AI.deep ? '熟考：深く考えて答えます（時間がかかります。Flash-Lite は使いません）' : '熟考をオフにしました');
   }
   let aiRec = null;
   const AI_MIC_ERR = { 'not-allowed': 'マイクが使えません。ブラウザの設定でマイクを許可してください', 'service-not-allowed': 'この端末では話して入力が使えません',
@@ -1430,7 +1434,7 @@
   // ---------- 管理者：AIの設定と、使った回数 ----------
   // 管理者の「いまのモデルの状態」（サーバーの aiWhy_ の理由）。last：前回の失敗（いつ・理由・Google の言葉。6時間残す：2.32.0-t5）
   const AI_BUSY_LABEL = { day: '今日の上限（夕方5時ごろ戻る）', min: '1分あたりの上限（すぐ戻る）', zero: 'このキーでは無料枠がない（6時間後にまた試す）', lim: '上限（5分後にまた試す）', '404': '使えない（6時間後にまた試す）', busy: '混雑中（1分ほど）', net: 'つながらない（1分ほど）', empty: '答えが空だった（1分ほど）',
-    conf: '設定が合わない（6時間後にまた試す）' };
+    conf: '設定が合わない（6時間後にまた試す）', deny: 'Google が断った（無料枠の確認など。6時間後にまた試す）' };
   async function aiSettingsOpen() {
     openSheet('AI（Gemini）', '<p class="empty small"><span class="spin"></span>読み込み中…</p>');
     let r;
