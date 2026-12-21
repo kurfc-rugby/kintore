@@ -123,7 +123,9 @@
     st.forEach((y) => {
       const t = off + (y.t || 0), nm = aiModelName(y.m);
       const add = (sx, text, tt) => rows.push({ t: tt != null ? tt : t, s: sx, text: text, o: 1 });
-      if (y.k === 'recv') add('ok', '質問を受け取った' + (y.prev ? '（前のやりとり' + y.prev + 'つも一緒に）' : ''));
+      if (y.k === 'recv') {
+        add('ok', '質問を受け取った' + (y.prev ? '（前のやりとり' + y.prev + 'つも一緒に' + (y.all > y.prev ? '。古い' + (y.all - y.prev) + 'つは長いので送らない' : '') + '）' : ''));
+      }
       else if (y.k === 'me') {
         add('ok', '自分の記録を集めた（' + [(y.weeks || 12) + '週分の回数', y.max ? 'マックス' + y.max + '回分' : '', y.bw ? '体重' + y.bw + '回分' : '',
           y.titles ? '称号' + y.titles + '個' : '', y.wk ? 'やったメニュー' + y.wk + '日分' : ''].filter(Boolean).join('・') + '）');

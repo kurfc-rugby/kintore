@@ -1448,6 +1448,13 @@ section('AIに聞く（2.32.0）：Gemini の無料枠。キーは画面に返�
   ok(r.ok && names.every((n) => JSON.stringify(lastSent().body).indexOf(n) < 0) && lastText().indexOf('森くん') < 0 && /部員[A-Z]+くん/.test(lastText()), '部員の質問の中の名前もかえる（「森くん」も）');
   ok(names.some((n) => r.item.a.indexOf(n) >= 0) && r.item.a.indexOf('部員') < 0 && r.item.q === '石川 大地と森くんはどう？', '答えの「部員A」は本当の名前にもどして返す（質問はそのまま残す）');
   // 名前のかえ方（2.32.0-t4）：ほかの言葉の一部はかえない・1文字の名は「くん」などがつくときだけ・同じ姓が2人なら（名前）
+  // 2.32.0-t7：前のやりとりは字数（質問＋答え）で5万字まで。新しいほうから入れ、こえた古い分は送らない。1回分が長すぎても直前の1回は入れる
+  const ex = (k, n) => ({ q: 'q' + k, a: 'あ'.repeat(n) });
+  const hA = gas.run('aiHistory_', [ex(1, 100), ex(2, 100), ex(3, 100)]);
+  const hB = gas.run('aiHistory_', [ex(1, 20000), ex(2, 20000), ex(3, 20000)]);
+  const hC = gas.run('aiHistory_', [ex(1, 100), ex(2, 70000)]);
+  ok(hA.length === 3 && hB.map((x) => x.q).join() === 'q2,q3' && hC.map((x) => x.q).join() === 'q2' && gas.run('aiHistory_', []).length === 0,
+    '前のやりとり：短ければ全部・5万字をこえたら古い分から送らない・直前の1回は必ず入れる');
   const mk = gas.run('aiMasker_', [{ id: 'p1', name: '東 太郎' }, { id: 'p2', name: '石川 大地' }, { id: 'p3', name: '前田 剛' }, { id: 'p4', name: '田中 一郎' }, { id: 'p5', name: '田中 健太' }, { id: 'p6', name: '森 力' }]);
   ok(mk.mask('東京遠征で東さんと話した') === '東京遠征で部員Aさんと話した', '「東京」の東はかえない（東さんはかえる）');
   ok(mk.mask('大地震のときの大地くん、大地は') === '大地震のときの部員Bくん、部員Bは', '「大地震」の大地はかえない');

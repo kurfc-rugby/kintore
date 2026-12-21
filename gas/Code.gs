@@ -10,7 +10,7 @@
  * 最初にやること：スプレッドシートのメニュー「筋トレ管理」→「管理者を登録」
  * 詳しくは 04_ドキュメント/筋トレ管理アプリ_使い方と引き継ぎ.md
  */
-const APP_VERSION = '2.32.0-t6';
+const APP_VERSION = '2.32.0-t7';
 const SCHEMA_VERSION = '17'; // 13：トレーニング内容（やったメニュー）のシート。14：マックス測定のシート。15：動画の「審議の理由」の列（2.31.6）。16：部員設定の「動画の特例」の列（2.32.0）。17：AIとの会話のシート（2.32.0）
 const TZ = 'Asia/Tokyo';
 const SESSION_DAYS = 90;
@@ -4373,7 +4373,21 @@ const AI_MODEL_NAMES = { 'gemini-3.8-flash': 'Gemini 3.8 Flash', 'gemini-3.5-fla
 const AI_FREE_HINT = 'まず 3.8 Flash（1日20回ほど）、上限に来たら Flash-Lite（1日500回ほど）で答えます（2026年9月に会計アプリで測った目安。プロジェクトごと）';
 // AI_BUDGET_MS（2.32.0-t5）：次のモデルを試すのは、聞き始めてからこの時間まで。3.8 Flash はくわしい答えに85〜180秒かかる（12/21 のテスト）ので、
 // 画面は時間で打ち切らずに待つ（ユーザーの決定 12/21「制限時間を無制限に」）。Apps Script は1回6分で止まるので、その前（4分半）まで
-const AI_Q_MAX = 500, AI_CTX_MAX = 3000, AI_EX_MAX = 1500, AI_GUIDE_MAX = 9000, AI_BUDGET_MS = 270000, AI_HISTORY = 6;
+const AI_Q_MAX = 500, AI_CTX_MAX = 3000, AI_EX_MAX = 1500, AI_GUIDE_MAX = 9000, AI_BUDGET_MS = 270000;
+// 前のやりとりは、新しいほうから字数（質問＋答え）で5万字まで送る（2.32.0-t7：ユーザーの決定 12/21「上限は5万字にしたい」。前は直近6回）。
+// 無料枠は1分25万トークン（どのモデルも）なので、ふつうの会話なら最初から全部入る。こえた古い分は送らない（AIは覚えていない）
+const AI_HIST_CHARS = 50000;
+/** 送る前のやりとり（新しいほうから AI_HIST_CHARS まで。少なくとも直前の1回は入れる） */
+function aiHistory_(prev) {
+  const out = [];
+  let n = 0;
+  for (let i = prev.length - 1; i >= 0; i--) {
+    const len = String(prev[i].q || '').length + String(prev[i].a || '').length;
+    if (out.length && n + len > AI_HIST_CHARS) break;
+    n += len; out.unshift(prev[i]);
+  }
+  return out;
+}
 // 考える深さは決めない（モデルのはじめのまま。ユーザーの決定 12/21「変えなくていい」）。温度（temperature）も決めない（1.0 のまま）：
 // Google は Gemini 3 では 1.0 のままを強くすすめている（下げると、同じことのくり返し・遅れ・答えの質が下がることがある）
 const AI_SYSTEM = [
@@ -4659,7 +4673,8 @@ function opAiAsk_(ctx) {
 }
 /** opAiAsk_ の本体（送るものを作る → Gemini に聞く → 残す）。段階を prog に書く */
 function aiAskRun_(ctx, me, m, staff, q, th, prev, today, lim, used, prog) {
-  prog.step({ k: 'recv', prev: Math.min(prev.length, AI_HISTORY) });
+  const hist = aiHistory_(prev);
+  prog.step({ k: 'recv', prev: hist.length, all: prev.length }); // all：この会話の前のやりとりの数（prev より多ければ、古い分は送っていない）
   // 送るもの（えらばない・毎回ぜんぶ：ユーザーの決定 12/21）。種類は「見たもの」として残す（me・menu・team・ex・guide）
   const team = staff ? sortedPeople_() : [];
   const maskPeople = aiMaskPeople_(team), masker = aiMasker_(maskPeople);
@@ -4675,7 +4690,7 @@ function aiAskRun_(ctx, me, m, staff, q, th, prev, today, lim, used, prog) {
   const guide = String(ctx.req.guide || '').replace(/\r/g, '').slice(0, AI_GUIDE_MAX).trim();
   if (guide) { keys.push('guide'); blocks.push('■ アプリの使い方（使い方ガイドの要点）\n' + masker.mask(guide)); prog.step({ k: 'guide', n: guide.length }); }
   const contents = [];
-  prev.slice(-AI_HISTORY).forEach(function (r) {
+  hist.forEach(function (r) {
     contents.push({ role: 'user', parts: [{ text: masker.mask(r.q) }] }, { role: 'model', parts: [{ text: masker.mask(r.a) }] });
   });
   contents.push({ role: 'user', parts: [{ text: '【アプリのデータ】\n' + blocks.join('\n\n') + '\n\n【質問】\n' + masker.mask(q) }] });
