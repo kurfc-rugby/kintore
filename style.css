@@ -2279,6 +2279,7 @@ html[data-theme="dark"] .bchart.ai-bars rect:not(.hit) { fill: #3a2025; }
 .ai-steps[hidden] { display: none; }
 .ai-flow:not(.run) .ai-steps { margin: 0 0 8px; padding: 10px 12px; border-radius: 12px; background: var(--soft); }
 .ai-steps li { display: flex; align-items: flex-start; gap: 7px; }
+.ai-steps li.note { margin-top: 0; font-size: inherit; line-height: inherit; }
 .ai-steps .ai-t { flex: none; width: 2.5em; text-align: right; font-variant-numeric: tabular-nums; }
 .ai-steps li > .ic, .ai-steps .ai-ng, .ai-steps .spin, .ai-steps .ai-dot { flex: none; width: 14px; height: 14px; margin-top: 2px; }
 .ai-steps li.ok > .ic { color: var(--done); }

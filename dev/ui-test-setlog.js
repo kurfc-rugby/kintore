@@ -1871,14 +1871,14 @@ async function guideOverflow(pg) {
     ok(await x.locator('.top-ai').count() === 1, '管理者が設定でオンにしてキーを入れると、上のバーに「AI」');
     await x.click('[data-act="ai-settings-open"]'); await x.waitForSelector('.ai-usage h3', { timeout: 8000 }).catch(() => {});
     const us = await x.locator('.sheet').innerText().catch(() => '');
-    ok(/登録済み（…wxyz）/.test(us) && !/AIzaUITESTKEY/.test(await x.content()) && /いまのモデルの状態/.test(us), '設定の画面：キーは末尾4文字だけ・モデルの状態と使った回数');
+    ok(/登録済み（…wxyz）/.test(us) && !/AIzaUITESTKEY/.test(await x.content()) && /モデルごとの、前回の結果/.test(us) && /Gemini Helium\s*まだ使っていません/.test(us) && !/使える/.test(await x.locator('.ai-usage').innerText().catch(() => '使える')), '設定の画面：キーは末尾4文字だけ・モデルごとの前回の結果と使った回数（使う前は「まだ使っていません」。2.32.0-t17）');
     await c.close();
     ({ c, x } = await ctx(mori));
     await x.goto(BASE + '#member/' + idOf('森 健太')); await x.waitForSelector('.top-ai', { timeout: 10000 });
     await x.click('.top-ai'); await x.waitForSelector('form[data-form="ai"]');
     const hello = await x.locator('.ai-hello').innerText();
-    ok(await x.locator('.ai-kinds, [data-act="ai-kind"]').count() === 0 && /何でも聞いてください/.test(hello) && /自分の記録（回数・マックス・体重など）・部のメニューも一緒に送って答えます/.test(hello) && !/部全体の記録/.test(hello),
-      '何について聞くかは選ばない（何でも聞ける）。部員には「自分の記録・部のメニューも一緒に送る」と出る');
+    ok(await x.locator('.ai-kinds, [data-act="ai-kind"]').count() === 0 && /何でも聞いてください/.test(hello) && /自分の記録（回数・マックス・体重・免除の期間など）・部のメニューも一緒に送って答えます/.test(hello) && /アプリで見られるのは自分だけですが、部のスプレッドシートを開ける人は記録を見られます/.test(hello) && !/部全体の記録/.test(hello),
+      '何について聞くかは選ばない（何でも聞ける）。部員には「自分の記録（免除は期間だけ）・部のメニューも一緒に送る」と出る。だれが見られるかも書いてある（2.32.0-t17）');
     ok(/病名・くわしい症状など人に知られたくないことは書かないでください/.test(hello) && /けがで休むときは「けが」と書けば十分/.test(hello) && !/名前やけがなど/.test(hello) && /人が読むこともあります/.test(hello), '注意書き：送った内容は Google の改善に使われ、人が読むこともある・病名やくわしい症状は書かない（けがで休むときは「けが」で十分：2.32.0-t15）');
     // 2.32.0-t16：AIでできることの動画（AIの画面の上）。開くと音つきで流れる（muted ではない）・× で閉じると AI の画面にもどる
     ok(await x.locator('.ai-hello .ai-vid[data-act="video-open"][data-v="ai"]').count() === 1 && /2分の動画で、できることを見る/.test(await x.locator('.ai-vid').innerText()), 'AIの画面に「2分の動画で、できることを見る」');
@@ -1957,7 +1957,7 @@ async function guideOverflow(pg) {
     await x.click('.ai-msg.wait .ai-fh'); await x.waitForTimeout(250);
     const fl = (await x.locator('.ai-msg.wait .ai-steps').innerText().catch(() => '')).replace(/\u2060/g, '').replace(/\s+/g, ' '); // \u2060：「約」と数のあいだで折らない印
     const want = ['質問を送った', '質問を受け取った（前のやりとり1つも一緒に）', '自分の記録を集めた（12週分の回数・マックス3回分・体重5回分・称号4個・やったメニュー8日分）', '部のメニューを集めた（14件・10/29〜12/3）',
-      '使い方ガイドを入れた（約6,200字）', '名前を「部員A」などにかえた（部員38人分）', 'Gemini 3.8 Flash に送った（約12,400字）', 'Gemini 3.8 Flash：混雑（Googleの返事 503） → Gemini 3.5 Flash-Lite へ',
+      '使い方ガイドを入れた（約6,200字）', '名前を「部員A」などにかえた（部員38人分）', 'Gemini 3.8 Flash に送った（約12,400字）', 'Gemini 3.8 Flash：Google 側が混んでいて使えない（Googleの返事 503） → Gemini 3.5 Flash-Lite へ',
       'Gemini 3.5 Flash-Lite に送った', 'Gemini 3.5 Flash-Lite が答えを書いています…'];
     const miss = want.filter((w) => fl.indexOf(w) < 0);
     const ts = await x.locator('.ai-msg.wait .ai-steps .ai-t').allInnerTexts();
@@ -2008,7 +2008,7 @@ async function guideOverflow(pg) {
       '使えなかったときも、エラーの上に「× 0:02 で止まりました ›」（エラーの中身と「もう一度送る」はそのまま）');
     await eh.locator('.ai-fh').click(); await x.waitForTimeout(200);
     const fe = (await eh.locator('.ai-steps').innerText().catch(() => '')).replace(/\s+/g, ' ');
-    ok(/Gemini 3\.8 Flash：1分あたりの上限（Googleの返事 429） → Gemini 3\.5 Flash-Lite へ/.test(fe) && /Gemini 3\.5 Flash-Lite：混雑（Googleの返事 503）/.test(fe) && await eh.locator('.ai-steps li.ng').count() === 2,
+    ok(/Gemini 3\.8 Flash：1分あたりの上限（Googleの返事 429） → Gemini 3\.5 Flash-Lite へ/.test(fe) && /Gemini 3\.5 Flash-Lite：Google 側が混んでいて使えない（Googleの返事 503）/.test(fe) && await eh.locator('.ai-steps li.ng').count() === 2,
       '押すと、どのモデルがなぜ使えなかったか（Google の返事）が時刻つきで見られる');
     await shot(x, '66-ai-flow-err');
     await x.unroute(BASE + 'exec');
@@ -2161,7 +2161,8 @@ async function guideOverflow(pg) {
     await x.click('.sheet [data-act="sheet-close"]'); await x.waitForTimeout(300);
     await x.goto(BASE + '#settings'); await x.waitForSelector('[data-act="ai-settings-open"]', { timeout: 10000 });
     await x.click('[data-act="ai-settings-open"]'); await x.waitForSelector('.ai-u-list', { timeout: 8000 }).catch(() => {});
-    ok(/使える/.test(await x.locator('.ai-usage').innerText().catch(() => '')), '設定の「いまのモデルの状態」');
+    const ust = (await x.locator('.ai-usage').innerText().catch(() => '')).replace(/\s+/g, ' ');
+    ok(/Gemini Helium 答えた \d+\/\d+ \d\d:\d\d・[\d.]+秒/.test(ust) && /Gemini 3\.8 Flash まだ使っていません/.test(ust), '設定の「モデルごとの、前回の結果」：いつ・何秒で答えたか（' + ust.slice(0, 160) + '）');
     await c.close();
     // 2.32.0-t9：熟考・ファイルを付ける（写真・動画・PDF）・話して入力（ブラウザの音声入力のまね）。森は今日の5回を使ったので、回数は無制限にしておく
     await ex({ op: 'aiSettings', token: adm, save: true, on: true, perDay: '', staffPerDay: '', files: true });

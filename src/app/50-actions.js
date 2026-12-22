@@ -60,8 +60,8 @@
     'ai-new': () => {
       if (AI.sending) return;
       aiStreamAll();
-      AI.items.forEach((x) => (x.files || []).forEach((f) => { if (f.url) { try { URL.revokeObjectURL(f.url); } catch (e) { /* noop */ } } })); // 前の会話の写真の絵
-      AI.th = ''; AI.items = []; AI.ref = ''; AI.ctx = ''; AI.view = 'chat'; AI.edit = -1; AI.redoOpen = false; aiRefresh();
+      AI.items.forEach((x) => aiDropUrls(x.files)); // 前の会話の写真の絵
+      AI.th = ''; AI.items = []; AI.ref = ''; AI.ctx = ''; AI.view = 'chat'; AI.edit = -1; AI.editText = null; AI.redoOpen = false; AI.recAsk = -1; aiRefresh();
     },
     'ai-unref': () => { if (AI.sending) return; AI.ref = ''; AI.ctx = ''; if (!AI.items.length) aiRefresh(); else aiCompSync(); },
     'ai-hist': () => { if (!AI.sending) aiHistory(); },
@@ -82,11 +82,11 @@
     // 2.32.0-t8：質問を直す（その場で書きかえる）・作り直す（もう一度／短く／くわしく／やさしく）・いちばん下へ・答えの中の種目名
     'ai-edit': (el) => {
       if (AI.sending) return;
-      AI.edit = +el.dataset.i; AI.redoOpen = false; aiRefresh();
+      AI.edit = +el.dataset.i; AI.editText = null; AI.redoOpen = false; aiRefresh();
       const ta = $('#sheet-root .ai-edit textarea');
       if (ta) { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); ta.closest('.ai-msg').scrollIntoView({ block: 'nearest' }); }
     },
-    'ai-edit-x': () => { AI.edit = -1; aiRefresh(); },
+    'ai-edit-x': () => { AI.edit = -1; AI.editText = null; aiRefresh(); },
     'ai-redo-open': () => {
       AI.redoOpen = !AI.redoOpen; aiRefresh();
       const r = $('#sheet-root .ai-redo');
@@ -186,6 +186,7 @@
       const all = loginAll();
       S.token = ''; store.del('token'); store.del('navHint'); pendingOldPin = '';
       if (all) { store.del('state2'); store.del('clipQueue'); store.del('thumbPrune'); CLIPQ.clear(); THUMB.clear(); clipUrlsDrop(); S.clipCache = {}; S.clipErr = {}; S.clipThumb = {}; } // 動画の絵・再生した動画も端末に残さない（F-004・F-005）
+      aiReset(); // AIの会話・付けたファイル・入れかけの質問も（2.32.0-t17：残っていて、次にログインした人に見えていた）
       S.wk = {}; S.wkErr = {}; S.wkPR = null; store.del('wkDraft'); // やったメニュー（入れかけの下書きも）は本人と幹部だけのもの。ログアウトしたら端末に残さない
       closeSheet(); await loadState(); render(); toast('ログアウトしました');
     },
@@ -1088,7 +1089,7 @@
       return;
     }
     if (t.dataset && t.dataset.actChange === 'arch-by') { S.archive.by = t.value; render(); return; }
-    if (t.dataset && t.dataset.actChange === 'max-date') { const f = t.form; if (f && t.value) maxFill(f, f.memberId.value, t.value); return; } // 日付を変えたら、その日の値に（A-004）
+    if (t.dataset && t.dataset.actChange === 'max-date') { const f = t.form; if (f && t.value) { const keep = f.aiRec ? aiMaxKeep(f) : null; maxFill(f, f.memberId.value, t.value); if (keep) keep(); } return; } // 日付を変えたら、その日の値に（A-004）。AIの下書きから開いたときは、下書きの数は残す（2.32.0-t17）
     if (t.dataset && t.dataset.actChange === 'maxbulk-date') { const f = t.form; if (f && t.value) maxBulkFill(f); return; }
     if (t.dataset && t.dataset.actChange === 'tpl-fill') {
       const tp = (S.data.templates || []).find((x) => x.id === t.value), f = t.form;

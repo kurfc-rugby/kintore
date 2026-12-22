@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.32.0-t16';
+  const VERSION = '2.32.0-t17';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -477,7 +477,8 @@
   // 同時に送る本数（F-007）：ウェブアプリは持ち主1人の実行として数えられ、Google の「同時に動ける数」に上限がある。
   // 1台から一度に送るのは2本まで。裏の読み込み（サムネイル・アイコン・動画の先読み）は1本まで（押した操作を待たせない）
   const NET_MAX = 2, NET_BG_MAX = 1;
-  const BG_OPS = { clipThumbs: 1, icons: 1 };
+  // aiProgress（2.32.0-t17）：AIを待っている間の様子見も裏のもの（押した操作を先に）
+  const BG_OPS = { clipThumbs: 1, icons: 1, aiProgress: 1 };
   const NET = { n: 0, bg: 0, q: [] };
   function netNext() {
     while (NET.n < NET_MAX && NET.q.length) {
@@ -520,6 +521,8 @@
   const INFLIGHT = new Set();
   const KEEP_IN_BG = { clipStart: 1, clipDraft: 1, clipDraftDrop: 1, clipUpload: 1, clientError: 1, pushInbox: 1, aiFileStart: 1, aiFileChunk: 1 }; // aiFile〜：AIに付けるファイル（2.32.0-t9。送り直しは 22-ai.js）
   function abortInflight() { INFLIGHT.forEach((f) => { f.hidden = true; try { f.ctl.abort(); } catch (e) { /* noop */ } }); }
+  /** その印（rid）の通信をやめる（AIの■。2.32.0-t17）。サーバーは続けている */
+  function abortReq(rid) { INFLIGHT.forEach((f) => { if (rid && f.rid === rid) { f.stop = true; try { f.ctl.abort(); } catch (e) { /* noop */ } } }); }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') abortInflight(); });
   window.addEventListener('pagehide', abortInflight);
   /** 本当に画面に出ているか：表示中で、しかも画面の描き直し（requestAnimationFrame）が1秒以内に来る。
@@ -551,7 +554,9 @@
       if (!RIDS.has(ridKey)) RIDS.set(ridKey, newRid());
       payload = Object.assign({}, payload, { rid: RIDS.get(ridKey) });
     }
-    const free = await netTake(!!(opt && opt.bg) || !!BG_OPS[op]);
+    // AIに聞く（答えまで何分もかかることがある）は「2本まで」に数えない（2.32.0-t17）：数えると、そのあいだ保存・動画・ページの読み込みが1本ずつになり、
+    // ■で止めてすぐ次を聞くと、ほかの操作が全部待たされていた。AIは1台から1つずつ（AI.sending）で、サーバーでも同時に10人までにしている
+    const free = op === 'aiAsk' ? () => {} : await netTake(!!(opt && opt.bg) || !!BG_OPS[op]);
     const W = autoResend(op) && !TIMEOUT_RETRY[op];
     const C = !!CLIP_TRY[op]; // 動画を送る通信（2.31.5）
     const tries = TIMEOUT_RETRY[op] ? TRY_MS : C ? clipTries(op) : W ? W_TRY_MS : null;
@@ -594,7 +599,7 @@
     if (AFTER_OPS[op] && S.data && S.data.range && S.data.today === todaySrv()) body.after = { from: S.data.range.from, to: S.data.range.to };
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
     const timer = ctl ? setTimeout(() => ctl.abort(), waitMs || (op === 'aiAsk' ? 390000 : op === 'aiFileStart' || op === 'aiFileChunk' ? 180000 : op === 'clipUpload' || op === 'clipVideo' ? 60000 : op === 'clipDraft' ? 20000 : READ_OPS[op] || op === 'ping' ? 15000 : 30000)) : 0;
-    const fl = ctl && !KEEP_IN_BG[op] ? { ctl: ctl, hidden: false } : null;
+    const fl = ctl && !KEEP_IN_BG[op] ? { ctl: ctl, hidden: false, rid: op === 'aiAsk' ? body.rid : '' } : null;
     if (fl) INFLIGHT.add(fl);
     let res, j;
     const t0 = Date.now();
@@ -602,11 +607,13 @@
       try {
         res = await fetch(API, { method: 'POST', body: JSON.stringify(body), redirect: 'follow', signal: ctl ? ctl.signal : undefined });
       } catch (e) {
+        if (fl && fl.stop) throw { code: 'stopped', message: '止めました。' };
         if (fl && fl.hidden) throw { code: 'hidden', message: 'アプリが裏に回ったので、通信を止めました。' };
         if (ctl && ctl.signal.aborted) throw timeoutError(op);
         throw { code: 'network', message: '通信できませんでした。電波の状態を確認して、もう一度試してください。' };
       }
       try { j = await res.json(); } catch (e) {
+        if (fl && fl.stop) throw { code: 'stopped', message: '止めました。' };
         if (fl && fl.hidden) throw { code: 'hidden', message: 'アプリが裏に回ったので、通信を止めました。' };
         if (ctl && ctl.signal.aborted) throw timeoutError(op);
         // Google のエラー画面（HTML）：同時に動ける数の上限など、混んでいるとき（busy＝やり直してよいことがある）
@@ -666,7 +673,8 @@
     (d.stamps || []).forEach((x) => { S.stampMap[x.t + '|' + x.e] = x; });
     // ログインが切れた（期限切れ・登録を消された）：全員ログイン版では、端末に残した前の情報も消す。
     // 残すと、電波のない所で開いたときに前の人の画面（幹部向けの内容も）が出てしまう（E-011）
-    if (S.token && !d.me) { S.token = ''; store.del('token'); store.del('navHint'); if (d.loginAll || d.needLogin) store.del('state2'); }
+    // 2.32.0-t17：画面が覚えているAIの会話・やったメニューも忘れる（同じ端末で次にログインした人に見えていた）
+    if (S.token && !d.me) { S.token = ''; store.del('token'); store.del('navHint'); if (d.loginAll || d.needLogin) store.del('state2'); aiReset(); S.wk = {}; S.wkErr = {}; S.wkPR = null; }
     saveNavHint(d);
     if (!gate) { d.savedAt = Date.now(); store.set('state2', d); }
   }

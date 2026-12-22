@@ -203,7 +203,7 @@
   function wkDraftSave() {
     if (!WK || !me()) return;
     const o = wkDraftAll();
-    o[wkDraftKey(WK.d)] = { ex: WK.ex, note: WK.note || '', t: Date.now() };
+    o[wkDraftKey(WK.d)] = Object.assign({ ex: WK.ex, note: WK.note || '', t: Date.now() }, WK.aiKey ? { ai: WK.aiKey } : {}); // ai：どのAIの下書きから開いたか（2.32.0-t17）
     Object.keys(o).sort((a, b) => (+o[b].t || 0) - (+o[a].t || 0)).slice(8).forEach((k) => delete o[k]);
     store.set('wkDraft', o);
   }
@@ -264,19 +264,24 @@
     if (!$('#sheet-root .sheet')) return;
     if (!list) { $('#sheet-root .sheet-b').innerHTML = '<p class="form-err">読み込めませんでした。' + esc(S.wkErr[m.id] || '') + '</p><div class="actions"><button type="button" class="btn" data-act="sheet-close">閉じる</button><button type="button" class="btn primary" data-act="wk-open" data-d="' + d + '">もう一度</button></div>'; return; }
     const cur = wkOf(m.id, d);
-    WK = { d: d, ex: cur ? wkToEx(cur.items) : [], note: cur ? cur.note : '', had: !!cur, moreEx: false, restored: false, ai: !!pre };
-    if (pre) {
-      const add = wkToEx(pre.items || []);
-      WK.ex = pre.mode === 'add' ? WK.ex.concat(add) : add;
-      if (pre.note) WK.note = pre.mode === 'add' && WK.note ? WK.note + ' / ' + pre.note : pre.note;
-    }
-    // 入れかけの下書きがあり、保存した中身と違えば、それを戻す（2.28.1 の下書き＝行の形も読める）
-    const dr = pre ? null : wkDraftGet(d);
+    WK = { d: d, ex: cur ? wkToEx(cur.items) : [], note: cur ? cur.note : '', had: !!cur, moreEx: false, restored: false, ai: !!pre, aiKey: pre && pre.key ? pre.key + ':' + (pre.mode || 'new') : '', merged: '' };
+    // 入れかけの下書き（まだ保存していないもの）：保存した中身と違えば dex に（2.28.1 の下書き＝行の形も読める）
+    const dr = wkDraftGet(d);
+    let dex = null;
     if (dr) {
-      const dex = Array.isArray(dr.ex) ? dr.ex.map((c) => ({ n: String(c.n || ''), sets: (Array.isArray(c.sets) && c.sets.length ? c.sets : [{}]).map((x) => ({ w: wkN(x.w), r: wkN(x.r) })), auto: !!c.auto })) : wkToEx(dr.items);
-      if (wkSig(dex, dr.note) !== wkSig(WK.ex, WK.note) && wkFromEx(dex).length + (String(dr.note || '').trim() ? 1 : 0) > 0) { WK.ex = dex; WK.note = dr.note || ''; WK.restored = true; }
-      else wkDraftDrop(d);
+      dex = Array.isArray(dr.ex) ? dr.ex.map((c) => ({ n: String(c.n || ''), sets: (Array.isArray(c.sets) && c.sets.length ? c.sets : [{}]).map((x) => ({ w: wkN(x.w), r: wkN(x.r) })), auto: !!c.auto })) : wkToEx(dr.items);
+      if (wkSig(dex, dr.note) === wkSig(WK.ex, WK.note) || wkFromEx(dex).length + (String(dr.note || '').trim() ? 1 : 0) === 0) { dex = null; if (!pre) wkDraftDrop(d); }
     }
+    const own = !!(pre && pre.key && dex && String(dr.ai || '').split(':')[0] === pre.key); // その入れかけは、同じAIの下書きを前に開いて直していたもの
+    if (own && dr.ai === WK.aiKey) { WK.ex = dex; WK.note = dr.note || ''; WK.merged = 'again'; } // その続き
+    else if (pre) {
+      if (own) dex = null; // 「足す」「置きかえる」を選び直した：初めから作る（AIの分が二重に入らないように）
+      // 手で入れかけていた内容があれば、それに足す（2.32.0-t17：前は、AIの下書きを保存すると、入れかけが消えていた）。「置きかえる」を選んだときだけ、入れかけは使わない
+      const from = dex && pre.mode !== 'replace' ? { ex: dex.filter((c) => c.n || c.sets.some((x) => x.w !== null || x.r !== null)), note: dr.note || '', join: 1 } : pre.mode === 'add' ? { ex: WK.ex, note: WK.note, join: 1 } : { ex: [], note: WK.note, join: 0 };
+      WK.ex = from.ex.concat(wkToEx(pre.items || []));
+      WK.note = pre.note ? (from.join && from.note ? from.note + ' / ' + pre.note : pre.note) : from.note;
+      WK.merged = dex ? (pre.mode === 'replace' ? 'drop' : 'add') : '';
+    } else if (dex) { WK.ex = dex; WK.note = dr.note || ''; WK.restored = true; WK.aiKey = dr.ai || ''; }
     if (!WK.ex.length) WK.ex.push(wkBlank());
     wkRender();
   }
@@ -338,7 +343,7 @@
     $('#sheet-root .sheet-b').innerHTML =
       (WK.ai ? aiBackHtml() : '') + // AIの下書きから開いた（2.32.0-t10）：AIの会話にもどれる
       '<form data-form="workout" class="form wk-form">' +
-      (WK.ai ? aiDraftNote() : '<p class="lead-line small">やった種目を残しておくと、部員のページの「やった種目」に重さの推移と自己ベストが出ます。入れるかどうかは自由です（「実施した」は動画で付きます）。</p>') +
+      (WK.ai ? aiDraftNote('', { add: '保存していなかった入れかけの内容に、足してあります。', drop: '保存していなかった入れかけの内容は、入れていません。', again: '前に開いて直していた続きです。' }[WK.merged] || '') : '<p class="lead-line small">やった種目を残しておくと、部員のページの「やった種目」に重さの推移と自己ベストが出ます。入れるかどうかは自由です（「実施した」は動画で付きます）。</p>') +
       (WK.restored ? '<p class="wk-restored" role="status">' + icon('alert') + '<span>前に入れかけた内容を戻しました（まだ保存していません）</span><button type="button" class="textbtn" data-act="wk-draft-drop">捨てる</button></p>' : '') +
       (src.length ? '<div class="wk-src"><p class="wk-src-t">ワンタップで入れる</p>' +
         grp('day', '日ごと', '前にやった日の種目をまるごと') + grp('ex', '種目ごと', '前回の重さ・回数で1種目') + grp('menu', '部のメニュー') + '</div>' : '') +
@@ -445,7 +450,7 @@
     wkDraftDrop(WK.d);
     const cur = wkOf(me().id, WK.d);
     WK.ex = cur ? wkToEx(cur.items) : [wkBlank()];
-    WK.note = cur ? cur.note : ''; WK.restored = false;
+    WK.note = cur ? cur.note : ''; WK.restored = false; WK.aiKey = '';
     wkRender(); toast('入れかけの内容を捨てました');
   }
   /** ワンタップ：中身の種目をカードで足す（空のカードは置きかえる）。もう入っている種目は足さない（数のないカードなら数を入れる） */

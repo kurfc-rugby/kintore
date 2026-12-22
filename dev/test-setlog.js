@@ -1247,7 +1247,7 @@ section('書く操作の印（rid）：時間切れで送り直しても二重�
   const kc = onceKeys(fsx.readFileSync(pathx.join(__dirname, '../src/app/00-core.js'), 'utf8')), ks = onceKeys(fsx.readFileSync(pathx.join(__dirname, '../gas/Code.gs'), 'utf8'));
   ok(kc && kc === ks && kc.split(',').length >= 40, '印を付ける操作の一覧が、画面とサーバーで同じ（' + kc.split(',').length + '個）');
   const allOps = fsx.readFileSync(pathx.join(__dirname, '../gas/Code.gs'), 'utf8').match(/case '([A-Za-z]+)': return op/g).map((x) => x.slice(6, x.indexOf("'", 6)));
-  const READS = 'ping,state,viewLogin,logout,clips,clipThumbs,clipVideo,icons,logs,memberHistory,menuArchive,trash,sessions,feedbackList,workouts,wkPRs,wkNames,pushInbox,pushMove,pushRegister,pushUnregister,pushTest,clientError,clipStart,clipDraft,clipDraftDrop,clipUpload,saveRecords,saveRecordsWeek,saveWorkout,aiChats,aiUsage,aiAsk,aiProgress,aiFileStart,aiFileChunk'.split(','); /* aiFile〜（2.32.0-t9）：送る位置（off）で二重を防ぐ。画面が自分で送り直す */ // aiAsk は自動で送り直さない（AIの回数を二重に使わない）
+  const READS = 'ping,state,viewLogin,logout,clips,clipThumbs,clipVideo,icons,logs,memberHistory,menuArchive,trash,sessions,feedbackList,workouts,wkPRs,wkNames,pushInbox,pushMove,pushRegister,pushUnregister,pushTest,clientError,clipStart,clipDraft,clipDraftDrop,clipUpload,saveRecords,saveRecordsWeek,saveWorkout,aiChats,aiUsage,aiAsk,aiProgress,aiStop,aiFileStart,aiFileChunk'.split(','); /* aiFile〜（2.32.0-t9）：送る位置（off）で二重を防ぐ。画面が自分で送り直す */ // aiAsk は自動で送り直さない（AIの回数を二重に使わない）
   const miss = allOps.filter((o) => kc.split(',').indexOf(o) < 0 && READS.indexOf(o) < 0);
   ok(!miss.length, '書く操作で印のないものがない（読むだけ・別の仕組みで二重を防ぐもの以外）' + (miss.length ? '：' + miss.join('、') : ''));
 }
@@ -1382,7 +1382,9 @@ section('動画の特例（2.32.0）：選手でない人でも、管理者が�
 section('AIに聞く（2.32.0）：Gemini の無料枠。キーは画面に返さない。名前は送らない。上限・混雑のモデルは飛ばす');
 {
   const KEY = 'AIzaTESTKEY0000000000000000abcd';
-  const clearBusy = () => ['gemini-helium', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'].forEach((k) => gas.cache.remove('ai-busy:' + k));
+  const MODELS = ['gemini-helium', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.6-flash', 'gemini-4-hydrogen', 'gemini-3.8-flash']; // ふだんの順（2.32.0-t17）
+  const clearBusy = () => MODELS.forEach((k) => { gas.cache.remove('ai-skip:' + k); gas.cache.remove('ai-last:' + k); });
+  const lastOf = (k) => JSON.parse(gas.cache.get('ai-last:' + k) || '{}'), skipOf = (k) => JSON.parse(gas.cache.get('ai-skip:' + k) || 'null');
   const lastSent = () => gas.ai.sent[gas.ai.sent.length - 1];
   const defaultAi = gas.ai.respond;
   ok(api({ op: 'aiAsk', token: ISHI, q: 'こんにちは' }).error === 'ai_off', 'はじめはオフ（キーもない）');
@@ -1403,7 +1405,7 @@ section('AIに聞く（2.32.0）：Gemini の無料枠。キーは画面に返�
   const names = api({ op: 'state', token: A }).members.map((m) => m.name);
   // 1回目（2.32.0-t4：何について聞くかは選ばない。毎回、その人が見られるものを全部送る：ユーザーの決定 12/21「送る量はB」）
   r = api({ op: 'aiAsk', token: ISHI, q: 'ベンチを伸ばすには？' });
-  ok(r.ok && /テストのAIの答え/.test(r.item.a) && r.item.model === 'gemini-helium' && !r.item.note && r.used === 1 && r.lim === 2 && /^t[0-9a-f]{10}$/.test(r.item.th), '聞くと答えと使ったモデルが返る（まず 3.8 Flash）');
+  ok(r.ok && /テストのAIの答え/.test(r.item.a) && r.item.model === 'gemini-helium' && !r.item.note && r.used === 1 && r.lim === 2 && /^t[0-9a-f]{10}$/.test(r.item.th), '聞くと答えと使ったモデルが返る（まず Gemini Helium）');
   const sys = lastSent().body.systemInstruction.parts[0].text;
   ok(lastSent().key === KEY && /アシスタント/.test(sys) && /何でも答えます/.test(sys) && /ふつうの知識で答えます/.test(sys) && /作ってはいけません/.test(sys) && !/データにないことを聞かれたら「アプリのデータにはありません」と答えます/.test(sys),
     'キーはヘッダーで送る。何でも答え、データにないことはふつうの知識で答える（記録の数字・名前は作らない）ように指示している');
@@ -1479,36 +1481,36 @@ section('AIに聞く（2.32.0）：Gemini の無料枠。キーは画面に返�
   clearBusy();
   gas.ai.respond = (model, b) => (model === 'gemini-helium' ? q429('GenerateRequestsPerDayPerProjectPerModel-FreeTier') : defaultAi(model, b));
   r = api({ op: 'aiAsk', token: ISHI, q: '混んでる？' });
-  ok(r.ok && r.item.model === 'gemini-4-hydrogen' && r.item.note === 'Gemini Helium が今日の上限だったので、Gemini 4 Hydrogen で答えました' && !gas.cache.get('ai-busy:gemini-helium') && JSON.parse(gas.cache.get('ai-last:gemini-helium') || '{}').why === 'day',
-    '1日の上限のときは、切りかえた理由を書く（休ませない：2.32.0-t14。前回の失敗には残す）');
+  ok(r.ok && r.item.model === 'gemini-3.5-flash-lite' && r.item.note === 'Gemini Helium が今日の上限（部全体）だったので、Gemini 3.5 Flash-Lite で答えました' && !skipOf('gemini-helium') && lastOf('gemini-helium').why === 'day',
+    '1日の上限のときは、すぐ Flash-Lite へ。切りかえた理由を書く（飛ばす印は付けない。前回の結果には残す）');
   const n0 = gas.ai.sent.length;
   r = api({ op: 'aiAsk', token: ISHI, q: 'もう一度' });
-  ok(r.ok && gas.ai.sent.slice(n0).map((x) => x.model).join() === 'gemini-helium,gemini-4-hydrogen' && /今日の上限/.test(r.item.note), '次の質問でも、また上から試す（休ませない：2.32.0-t14）');
+  ok(r.ok && gas.ai.sent.slice(n0).map((x) => x.model).join() === 'gemini-helium,gemini-3.5-flash-lite' && /今日の上限/.test(r.item.note), '上限のモデルは、次の質問でもまた上から試す（休ませない：2.32.0-t14）');
   clearBusy();
   gas.ai.respond = (model, b) => (model === 'gemini-helium' ? q429('GenerateRequestsPerMinutePerProjectPerModel-FreeTier', [{ '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '7s' }]) : defaultAi(model, b));
   r = api({ op: 'aiAsk', token: ISHI, q: '1分' });
-  ok(r.ok && /1分あたりの上限だったので/.test(r.item.note) && !gas.cache.get('ai-busy:gemini-helium') && JSON.parse(gas.cache.get('ai-last:gemini-helium') || '{}').why === 'min', '1分あたりの上限も、休ませずに次のモデルへ');
+  ok(r.ok && /1分あたりの上限だったので/.test(r.item.note) && !skipOf('gemini-helium') && lastOf('gemini-helium').why === 'min', '1分あたりの上限も、休ませずに次のモデルへ');
   clearBusy();
   gas.ai.respond = (model, b) => (model === 'gemini-helium' ? { code: 429, json: { error: { message: 'Quota exceeded for metric: x, limit: 0, model: gemini-helium' } } } : defaultAi(model, b));
   r = api({ op: 'aiAsk', token: ISHI, q: '無料枠なし' });
   const last0 = JSON.parse(gas.cache.get('ai-last:gemini-helium') || 'null');
-  ok(r.ok && /無料枠なし/.test(r.item.note) && !gas.cache.get('ai-busy:gemini-helium') && last0 && last0.why === 'zero' && /limit: 0/.test(last0.msg) && /^\d+\/\d+ \d\d:\d\d$/.test(last0.at) && ttl['ai-last:gemini-helium'] === 21600,
-    '無料枠がない（limit: 0）ときも休ませない。前回の失敗（いつ・理由・Google の言葉）を6時間残す');
+  ok(r.ok && /このキーでは使えなかった/.test(r.item.note) && !skipOf('gemini-helium') && last0 && last0.why === 'zero' && /limit: 0/.test(last0.msg) && /^\d+\/\d+ \d\d:\d\d$/.test(last0.at) && typeof last0.sec === 'number' && ttl['ai-last:gemini-helium'] === 21600,
+    '無料枠がない（limit: 0）ときも休ませない。前回の結果（いつ・理由・秒数・Google の言葉）を6時間残す');
   clearBusy();
-  gas.ai.respond = (model, b) => (model === 'gemini-helium' ? { code: 429, json: {} } : model === 'gemini-4-hydrogen' ? { code: 404, json: { error: { message: 'models/x is not found' } } } : defaultAi(model, b));
+  gas.ai.respond = (model, b) => (model === 'gemini-helium' ? { code: 429, json: {} } : model === 'gemini-3.5-flash-lite' ? { code: 404, json: { error: { message: 'models/x is not found' } } } : defaultAi(model, b));
   r = api({ op: 'aiAsk', token: ISHI, q: 'わからない上限' });
-  ok(r.ok && r.item.model === 'gemini-3.8-flash' && r.item.note === 'Gemini Helium（上限）・Gemini 4 Hydrogen（使えないモデル） が使えなかったので、Gemini 3.8 Flash で答えました' &&
-    JSON.parse(gas.cache.get('ai-last:gemini-helium') || '{}').why === 'lim' && JSON.parse(gas.cache.get('ai-last:gemini-4-hydrogen') || '{}').why === '404' && !gas.cache.get('ai-busy:gemini-4-hydrogen'), '種類のわからない上限・ないモデルも、休ませずに次へ（理由は残す）');
+  ok(r.ok && r.item.model === 'gemini-3.1-flash-lite' && r.item.note === 'Gemini Helium（上限）・Gemini 3.5 Flash-Lite（使えないモデル） が使えなかったので、Gemini 3.1 Flash-Lite で答えました' &&
+    lastOf('gemini-helium').why === 'lim' && lastOf('gemini-3.5-flash-lite').why === '404' && !skipOf('gemini-3.5-flash-lite'), '種類のわからない上限・ないモデルも、休ませずに次へ（理由は残す）');
   clearBusy();
   gas.cache.put('ai-busy:gemini-helium', 'day', 600);
   gas.ai.respond = defaultAi;
   r = api({ op: 'aiAsk', token: ISHI, q: '前の版の印' });
   ok(r.ok && r.item.model === 'gemini-helium' && !r.item.note, '前の版が残した「休ませる印」は見ない（Helium で答える：2.32.0-t14）');
   clearBusy();
-  gas.ai.respond = (model) => (model === 'gemini-3.1-flash-lite' ? { code: 200, json: { modelVersion: 'gemini-3.1-flash-lite-002', candidates: [{ content: { parts: [{ text: 'ok' }] } }] } } : { code: 503, json: {} });
+  gas.ai.respond = (model) => (model === 'gemini-3.8-flash' ? { code: 200, json: { modelVersion: 'gemini-3.8-flash-002', candidates: [{ content: { parts: [{ text: 'ok' }] } }] } } : { code: 503, json: {} });
   r = api({ op: 'aiAsk', token: ISHI, q: '最新は？' });
-  ok(r.ok && r.item.model === 'gemini-3.1-flash-lite-002' && /Gemini Helium（混雑）・Gemini 4 Hydrogen（混雑）・Gemini 3\.8 Flash（混雑）・Gemini 3\.6 Flash（混雑）・Gemini 3\.5 Flash-Lite（混雑） が使えなかった/.test(r.item.note),
-    'どれも混んでいたら最後のモデル（3.1 Flash-Lite）まで試し、返事にあるモデルの名前を残す（2.32.0-t12：Helium → 4 Hydrogen → 3.8 → 3.6 → 3.5 Lite → 3.1 Lite）');
+  ok(r.ok && r.item.model === 'gemini-3.8-flash-002' && r.item.note === 'Gemini Helium（Google 側が混雑）・Gemini 3.5 Flash-Lite（Google 側が混雑）・Gemini 3.1 Flash-Lite（Google 側が混雑）・Gemini 3.6 Flash（Google 側が混雑）・Gemini 4 Hydrogen（Google 側が混雑） が使えなかったので、gemini-3.8-flash で答えました'.replace('gemini-3.8-flash', 'Gemini 3.8 Flash'),
+    'Helium と Flash-Lite が全部だめなら、予備（3.6 Flash → 4 Hydrogen → 3.8 Flash）まで試し、返事にあるモデルの名前を残す（2.32.0-t17）');
   clearBusy();
   gas.ai.respond = () => q429('GenerateRequestsPerDayPerProjectPerModel-FreeTier');
   ok(/使い切りました/.test(api({ op: 'aiAsk', token: ISHI, q: '全部だめ', rid: 'rid-test-0003' }).message || '') , 'どのモデルも1日の上限なら「今日は使い切った」と返す');
@@ -1517,7 +1519,7 @@ section('AIに聞く（2.32.0）：Gemini の無料枠。キーは画面に返�
   const nA = gas.ai.sent.length;
   r = api({ op: 'aiAsk', token: ISHI, q: '休ませ中', rid: 'rid-test-0004' });
   pg = api({ op: 'aiProgress', token: ISHI, rid: 'rid-test-0004' });
-  ok(gas.ai.sent.length - nA === 6 && pg.p && !pg.p.steps.some((x) => x.skip) && pg.p.steps.filter((x) => x.k === 'ask' && x.why === 'day').length === 6, '続けて聞いても、6つとも試す（「休ませ中 → とばした」はない：2.32.0-t14）');
+  ok(gas.ai.sent.length - nA === 6 && pg.p && !pg.p.steps.some((x) => x.skip) && pg.p.steps.filter((x) => x.k === 'ask' && x.why === 'day').length === 6, '1日の上限なら、続けて聞いても6つとも試す（飛ばさない：2.32.0-t14）');
   clearBusy();
   gas.ai.respond = () => q429('GenerateRequestsPerMinutePerProjectPerModel-FreeTier');
   r = api({ op: 'aiAsk', token: ISHI, q: '全部1分' });
@@ -1525,16 +1527,16 @@ section('AIに聞く（2.32.0）：Gemini の無料枠。キーは画面に返�
   clearBusy();
   gas.ai.respond = () => ({ code: 403, json: { error: { message: 'API key not valid' } } });
   ok(api({ op: 'aiAsk', token: ISHI, q: 'キー' }).error === 'ai_key', 'キーがおかしいときは管理者に伝えるように返す');
-  // 2.32.0-t12：403 でも、キーの問題でなければ（無料枠で確認がいる・このキーでは使えない など）、そのモデルを6時間休ませて次のモデルへ
+  // 2.32.0-t12：403 でも、キーの問題でなければ（無料枠で確認がいる・このキーでは使えない など）、次のモデルへ
   clearBusy();
   const deny403 = { code: 403, json: { error: { code: 403, status: 'PERMISSION_DENIED', message: 'Free tier access to gemini-helium requires account verification.', details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'FREE_TIER_VERIFICATION_REQUIRED' }] } } };
   gas.ai.respond = (model, b) => (model === 'gemini-helium' ? deny403 : defaultAi(model, b));
   r = api({ op: 'aiAsk', token: ISHI, q: '確認がいる' });
-  ok(r.ok && r.item.model === 'gemini-4-hydrogen' && r.item.note === 'Gemini Helium が使えない状態だったので、Gemini 4 Hydrogen で答えました' && !gas.cache.get('ai-busy:gemini-helium') && JSON.parse(gas.cache.get('ai-last:gemini-helium') || '{}').why === 'deny',
+  ok(r.ok && r.item.model === 'gemini-3.5-flash-lite' && r.item.note === 'Gemini Helium が使えない状態だったので、Gemini 3.5 Flash-Lite で答えました' && !skipOf('gemini-helium') && lastOf('gemini-helium').why === 'deny',
     'モデルだけ断られた（403・無料枠の確認がいる）ときは、キーのまちがいにせず、休ませずに次のモデルで答える（前回の失敗には残す）');
   const nD = gas.ai.sent.length;
   r = api({ op: 'aiAsk', token: ISHI, q: '確認がいる2' });
-  ok(r.ok && gas.ai.sent.slice(nD).map((x) => x.model).join() === 'gemini-helium,gemini-4-hydrogen', '次の質問でも、また Helium から試す（使えるようになったらすぐもどる：2.32.0-t13）');
+  ok(r.ok && gas.ai.sent.slice(nD).map((x) => x.model).join() === 'gemini-helium,gemini-3.5-flash-lite', '次の質問でも、また Helium から試す（使えるようになったらすぐもどる：2.32.0-t13）');
   clearBusy();
   gas.ai.respond = () => ({ code: 403, json: { error: { code: 403, message: 'Permission denied on resource model.', details: [{ reason: 'API_KEY_SERVICE_BLOCKED' }] } } });
   ok(api({ op: 'aiAsk', token: ISHI, q: 'キー2' }).error === 'ai_key', 'Google の理由がキー（API_KEY_〜）なら、言葉にモデルが出てもキーの問題として止める');
@@ -1592,12 +1594,12 @@ section('AIに聞く（2.32.0）：Gemini の無料枠。キーは画面に返�
       '熟考は考える深さ「高」（答えの長さの上限も32768に）。Helium から。段階にも熟考と残す');
     gas.ai.respond = (model, b) => (model === 'gemini-helium' ? q429('GenerateRequestsPerDayPerProjectPerModel-FreeTier') : defaultAi(model, b));
     r = api({ op: 'aiAsk', token: ISHI, q: '熟考2', deep: 1 });
-    ok(r.ok && r.item.model === 'gemini-4-hydrogen' && r.item.note === 'Gemini Helium が今日の上限だったので、Gemini 4 Hydrogen で答えました', '熟考で Helium が上限なら 4 Hydrogen（Flash-Lite には落とさない）');
+    ok(r.ok && r.item.model === 'gemini-4-hydrogen' && r.item.note === 'Gemini Helium が今日の上限（部全体）だったので、Gemini 4 Hydrogen で答えました', '熟考で Helium が上限なら 4 Hydrogen（Flash-Lite には落とさない）');
     clearBusy();
     gas.ai.respond = (model, b) => (/^gemini-(helium|4-hydrogen|3\.[86]-flash)$/.test(model) ? q429('GenerateRequestsPerDayPerProjectPerModel-FreeTier') : defaultAi(model, b));
     let nS = gas.ai.sent.length;
     r = api({ op: 'aiAsk', token: ISHI, q: '熟考3', deep: 1 });
-    ok(r.error === 'ai_deep' && /熟考をオフにすると、Flash-Lite で答えます/.test(r.message) && /今日の上限/.test(r.message) && /Helium・4 Hydrogen・3\.8 Flash・3\.6 Flash/.test(r.message) && gas.ai.sent.slice(nS).every((x) => !/lite/.test(x.model)),
+    ok(r.error === 'ai_deep' && /熟考をオフにすると、Flash-Lite でも答えます/.test(r.message) && /今日の上限/.test(r.message) && /Helium・4 Hydrogen・3\.8 Flash・3\.6 Flash/.test(r.message) && gas.ai.sent.slice(nS).every((x) => !/lite/.test(x.model)),
       '熟考の4つとも使えなければ「熟考をオフにすると Flash-Lite で答えます」（Flash-Lite は試さない）');
     r = api({ op: 'aiAsk', token: ISHI, q: '熟考オフ' });
     ok(r.ok && /lite/.test(r.item.model) && r.item.think === 'medium', '熟考をオフにすれば Flash-Lite で答える');
@@ -1605,13 +1607,13 @@ section('AIに聞く（2.32.0）：Gemini の無料枠。キーは画面に返�
     clearBusy();
     gas.ai.respond = (model, b) => (model === 'gemini-helium' ? { code: 400, json: { error: { message: 'Thinking level medium is not supported for this model.' } } } : defaultAi(model, b));
     r = api({ op: 'aiAsk', token: ISHI, q: '設定' });
-    ok(r.ok && r.item.model === 'gemini-4-hydrogen' && JSON.parse(gas.cache.get('ai-last:gemini-helium') || '{}').why === 'conf' && /設定が合わない/.test(r.item.note), '考える深さがそのモデルに合わない（400）ときは、次のモデルへ');
+    ok(r.ok && r.item.model === 'gemini-3.5-flash-lite' && lastOf('gemini-helium').why === 'conf' && /設定が合わなかった/.test(r.item.note), '考える深さがそのモデルに合わない（400）ときは、次のモデルへ');
     clearBusy();
     gas.ai.respond = () => ({ code: 400, json: { error: { message: 'Unsupported MIME type: video/x-matroska' } } });
     nS = gas.ai.sent.length;
     r = api({ op: 'aiAsk', token: ISHI, q: '受け付けない' });
-    ok(r.error === 'ai_bad' && /添付を外すか/.test(r.message) && gas.ai.sent.length - nS === 6 && ['gemini-helium', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'].every((k) => !gas.cache.get('ai-busy:' + k)),
-      'どのモデルも受け付けない頼み方（400）なら、休ませずに「受け付けない」と返す');
+    ok(r.error === 'ai_bad' && /言い方を変えるか/.test(r.message) && !/添付|ファイル/.test(r.message) && gas.ai.sent.length - nS === 6 && MODELS.every((k) => !skipOf(k)),
+      'どのモデルも受け付けない頼み方（400）なら、休ませずに「受け付けない」と返す。ファイルを付けていないときは、ファイルの話をしない（2.32.0-t17）');
     gas.ai.respond = defaultAi; clearBusy();
   }
   // 2.32.0-t10：聞き返す（答えの候補）・記録の下書き（やったメニュー・マックス）・グラフ。AIの提案は「AIの提案」の列に残し、履歴でも出す
@@ -1656,7 +1658,7 @@ section('AIに聞く（2.32.0）：Gemini の無料枠。キーは画面に返�
       /exreqs：免除の申し込みを認める［主将・副主将・管理者］/.test(sysT()) && /14日より前の分/.test(sysT()) &&
       sch().properties.rec.properties.type.enum.join() === 'workout,max,exempt,feedback,body' && sch().properties.go.properties.to.enum.length === 22 && sch().propertyOrdering.join() === 'answer,choices,rec,chart,go,next,title',
       'AIへの指示と答えの形に、免除の申し込み（理由・14日前まで）・要望・不具合・体重をまとめて・画面の案内（開ける画面22）');
-    ok(/自分の免除（60日前から先の分）：/.test(lastText()) && /免除の申し込み中：/.test(lastText()), 'AIには、自分の免除と申し込み中のものも送る（重なっていたら伝える）');
+    ok(/自分の免除（60日前から先の分。期間だけ）：/.test(lastText()) && /免除の申し込み中：/.test(lastText()), 'AIには、自分の免除と申し込み中のものも送る（重なっていたら伝える）');
     // 免除の申し込み
     gas.ai.respond = asJ({ answer: '下書きです', rec: { type: 'exempt', from: '2026-11-25', to: '2026-11-20', reason: '捻挫', note: '右足首の捻挫、全治2週間' + 'x'.repeat(200) } });
     let rc = api({ op: 'aiAsk', token: ISHI, q: '捻挫で11/20から25まで休む' }).item.act.rec;
@@ -1793,11 +1795,198 @@ section('AIに聞く（2.32.0）：Gemini の無料枠。キーは画面に返�
   ok(api({ op: 'aiUsage', token: MG }).error === 'forbidden', '使った回数を見られるのは管理者だけ');
   r = api({ op: 'aiUsage', token: A });
   ok(r.ok && r.members.some((x) => x.name === '石川 大地' && x.today >= 6) && r.byModel['gemini-helium'] >= 1 && r.models.length === 6 && /Helium/.test(r.hint) && /Flash-Lite/.test(r.hint) && JSON.stringify(r).indexOf('ベンチを伸ばすには') < 0, '管理者は人ごと・モデルごとの回数を見られる（中身は見えない）');
-  gas.cache.put('ai-busy:gemini-helium', 'zero', 600); gas.cache.put('ai-last:gemini-helium', JSON.stringify({ at: '12/21 01:47', why: 'busy', msg: '503 The model is overloaded.' }), 600); gas.cache.remove('ai-last:gemini-4-hydrogen');
-  r = api({ op: 'aiUsage', token: A });
-  ok(r.models[0].busy === 'zero' /* 前の版の印が残っていれば出す */ && r.models[0].last.at === '12/21 01:47' && /overloaded/.test(r.models[0].last.msg) && r.models[1].busy === '' && r.models[1].last === null, 'いまのモデルの状態に、休ませている理由と、前回の失敗（いつ・Google の言葉）が出る');
+  // 2.32.0-t17：モデルごとの、前回の結果（うまくいったときも）と、いま飛ばしているか。前は、上限に来ていても「使える」と出ていた
   clearBusy();
-  ok(api({ op: 'aiUsage', token: A }).models[0].last.why === 'busy', '休ませる時間が過ぎても、前回の失敗は残る（6時間）');
+  gas.ai.respond = (model, b) => (model === 'gemini-helium' ? q429('GenerateRequestsPerDayPerProjectPerModel-FreeTier') : model === 'gemini-3.5-flash-lite' ? { code: 503, sec: 25, json: { error: { message: 'This model is currently experiencing high demand.' } } } : defaultAi(model, b));
+  api({ op: 'aiAsk', token: A, q: '状態' });
+  gas.ai.respond = defaultAi;
+  r = api({ op: 'aiUsage', token: A });
+  const um = (k) => r.models.find((x) => x.model === k);
+  ok(r.models.map((x) => x.model).join() === MODELS.join() && um('gemini-helium').last.why === 'day' && !um('gemini-helium').skip && /^夕方[45]時ごろ$/.test(r.reset) &&
+    um('gemini-3.5-flash-lite').last.why === 'busy' && um('gemini-3.5-flash-lite').last.sec === 25 && /high demand/.test(um('gemini-3.5-flash-lite').last.msg) && um('gemini-3.5-flash-lite').skip.left > 590 &&
+    um('gemini-3.1-flash-lite').last.why === 'ok' && um('gemini-3.6-flash').last === null,
+    'モデルごとの前回の結果（今日の上限・混雑・答えた・まだ）と秒数、いま飛ばしているか、上限が戻る時刻が出る');
+  clearBusy();
+  // ===== 2.32.0-t17：AI周りの直し（ユーザーの依頼 12/22「全て直して欲しい」） =====
+  {
+    const busy = (sec) => ({ code: 503, sec: sec || 0, json: { error: { code: 503, status: 'UNAVAILABLE', message: 'This model is currently experiencing high demand.' } } });
+    const hang = { sec: 1000, hang: 1 }, now = () => gas.clock.offset;
+    const asked = (n) => gas.ai.sent.slice(n).map((x) => x.model.replace('gemini-', '')).join();
+    const row = (iid) => { const d = gas.sheet('AIとの会話').data, h = d[0], x = d.find((y) => y[0] === iid); return x ? Object.fromEntries(h.map((k, i) => [k, x[i] === undefined ? '' : x[i]])) : null; };
+    const asJ = (o) => () => ({ code: 200, json: { modelVersion: 'gemini-helium', candidates: [{ content: { parts: [{ text: typeof o === 'string' ? o : JSON.stringify(o) }] } }] } });
+    // ---- 1 待ち時間の上限 ----
+    clearBusy(); gas.ai.respond = defaultAi;
+    let n = gas.ai.sent.length;
+    r = api({ op: 'aiAsk', token: ISHI, q: '待つ長さ' });
+    ok(r.ok && lastSent().srv === '75' && lastSent().wait === 78, 'Google に頼むとき、待つ長さを決める（Helium は75秒。Google 側の締め切りも同じ）');
+    gas.ai.respond = (m, b) => (m === 'gemini-helium' ? hang : defaultAi(m, b));
+    let t = now(); n = gas.ai.sent.length;
+    r = api({ op: 'aiAsk', token: ISHI, q: '固まった', rid: 'rid-t17-hang1' });
+    ok(r.ok && r.item.model === 'gemini-3.5-flash-lite' && now() - t < 90000 && r.item.note === 'Gemini Helium は時間内に返事がなかったので、Gemini 3.5 Flash-Lite で答えました', '1つのモデルが固まっても、90秒かからずに次のモデルが答える');
+    ok(skipOf('gemini-helium').why === 'slow' && asked(n) === 'helium,3.5-flash-lite' && /^helium:slow:77\.7｜3\.5-flash-lite:ok:/.test(row(r.item.id)['モデルごとの時間']), '20秒以上待たされたモデルは10分飛ばす印。モデルごとの結果と秒数をシートに残す');
+    n = gas.ai.sent.length; gas.clock.offset += 590000;
+    r = api({ op: 'aiAsk', token: ISHI, q: '10分以内' });
+    ok(r.ok && asked(n) === '3.5-flash-lite', '10分たつまでは、そのモデルを飛ばす');
+    n = gas.ai.sent.length; gas.clock.offset += 20000; gas.ai.respond = defaultAi;
+    r = api({ op: 'aiAsk', token: ISHI, q: '10分すぎ' });
+    ok(r.ok && asked(n) === 'helium' && !skipOf('gemini-helium'), '10分たったら、また Helium から');
+    clearBusy(); gas.ai.respond = () => hang; t = now();
+    r = api({ op: 'aiAsk', token: ISHI, q: '全部固まった', rid: 'rid-t17-hang2' });
+    let pg2 = api({ op: 'aiProgress', token: ISHI, rid: 'rid-t17-hang2' }).p;
+    ok(r.error === 'ai_slow' && /時間内に答えができませんでした/.test(r.message) && now() - t <= 330000 && pg2.err && pg2.err.code === 'ai_slow', '全部固まっても、6分になる前に「できませんでした」と返す（' + Math.round((now() - t) / 1000) + '秒。段階にも残る）');
+    clearBusy(); t = now();
+    r = api({ op: 'aiAsk', token: ISHI, q: '熟考が固まった', deep: 1 });
+    ok(r.error === 'ai_deep' && now() - t <= 330000 && /時間内に終わりませんでした/.test(r.message), '熟考で全部固まっても、6分になる前に返す（' + Math.round((now() - t) / 1000) + '秒）');
+    clearBusy(); gas.ai.respond = (m, b) => (m === 'gemini-helium' ? { sec: 1000 } : defaultAi(m, b));
+    r = api({ op: 'aiAsk', token: ISHI, q: 'Google 側の締め切り' });
+    ok(r.ok && lastOf('gemini-helium').why === 'slow' && lastOf('gemini-helium').sec === 75, 'Google が締め切りで返した504も「時間内に返事なし」');
+    clearBusy(); gas.ai.respond = (m) => (/helium|lite/.test(m) ? busy(70) : hang); t = now();
+    r = api({ op: 'aiAsk', token: ISHI, q: '遅い混雑が続く' });
+    ok(!r.ok && now() - t <= 330000, '混雑の返事が遅いモデルが続いても、6分をこえない（前は369秒になる組み合わせがあった）');
+    // ---- Helium は混雑なら2分だけ飛ばす ----
+    clearBusy(); gas.ai.respond = (m, b) => (m === 'gemini-helium' ? busy() : defaultAi(m, b)); n = gas.ai.sent.length;
+    r = api({ op: 'aiAsk', token: ISHI, q: '混雑1', rid: 'rid-t17-busy1' });
+    ok(r.ok && asked(n) === 'helium,3.5-flash-lite' && r.item.note === 'Gemini Helium は Google 側が混んでいたので、Gemini 3.5 Flash-Lite で答えました', 'Helium が混雑なら、すぐ Flash-Lite へ（Hydrogen・3.8・3.6 には回さない：ユーザーの希望 12/22）');
+    n = gas.ai.sent.length; gas.clock.offset += 60000;
+    r = api({ op: 'aiAsk', token: ISHI, q: '混雑2', rid: 'rid-t17-busy2' });
+    pg2 = api({ op: 'aiProgress', token: ISHI, rid: 'rid-t17-busy2' }).p.steps.filter((x) => x.k === 'ask');
+    ok(r.ok && asked(n) === '3.5-flash-lite' && pg2[0].skip === 1 && pg2[0].m === 'gemini-helium' && pg2[0].left > 50 && pg2[0].left <= 60 && /Google 側が混んでいた/.test(r.item.note), '混雑のあと2分は Helium を飛ばす（1日20回の節約）。段階に「飛ばした・あと何秒」');
+    n = gas.ai.sent.length; gas.clock.offset += 61000; gas.ai.respond = defaultAi;
+    r = api({ op: 'aiAsk', token: ISHI, q: '混雑3' });
+    ok(r.ok && asked(n) === 'helium', '2分たったら、また Helium から');
+    clearBusy(); gas.ai.respond = (m, b) => (/helium|lite/.test(m) ? busy() : defaultAi(m, b)); api({ op: 'aiAsk', token: ISHI, q: 'x' });
+    ok(skipOf('gemini-helium') && !skipOf('gemini-3.5-flash-lite') && !skipOf('gemini-3.1-flash-lite'), 'すぐ断られたほかのモデルは飛ばさない（毎回試す）');
+    n = gas.ai.sent.length;
+    r = api({ op: 'aiAsk', token: ISHI, q: 'x' });
+    ok(r.ok && asked(n) === '3.5-flash-lite,3.1-flash-lite,helium,3.6-flash' && r.item.model === 'gemini-3.6-flash', '飛ばしていても、Flash-Lite が2つともだめなら、予備のモデルの前に Helium も試す');
+    clearBusy(); n = gas.ai.sent.length;
+    r = api({ op: 'aiAsk', token: ISHI, q: 'x', deep: 1 });
+    ok(r.ok && asked(n) === 'helium,4-hydrogen' && r.item.model === 'gemini-4-hydrogen', '熟考は今までどおり Helium → 4 Hydrogen → 3.8 Flash → 3.6 Flash');
+    // ---- 免除の理由は送らない・曜日 ----
+    clearBusy(); gas.ai.respond = defaultAi;
+    const d0 = api({ op: 'state', token: ISHI }).today, dd = (k) => new Date(Date.parse(d0 + 'T00:00:00Z') + k * 864e5).toISOString().slice(0, 10);
+    r = api({ op: 'saveExempt', token: MG, memberId: id['石川 大地'], from: dd(20), to: dd(24), reason: 'けが', note: 'ひざの手術' });
+    api({ op: 'exemptRequest', token: ISHI, from: dd(40), to: dd(42), reason: '病気・体調不良', note: '持病' });
+    api({ op: 'aiAsk', token: ISHI, q: '調子は？' });
+    const lt = lastText();
+    ok(r.ok && lt.indexOf(dd(20) + '〜' + dd(24)) >= 0 && lt.indexOf(dd(40) + '〜' + dd(42)) >= 0 && !/けが|手術|病気|体調不良|持病/.test(lt), '免除は期間だけ送る。理由（けが・病気など）とメモは Google に送らない（ユーザーの決定 12/22）');
+    const wd = '日月火水木金土'.charAt(new Date(d0 + 'T00:00:00Z').getUTCDay());
+    ok(lt.indexOf('今日：' + d0 + '（' + wd + '）') >= 0 && /日付と曜日：先週 \d+\/\d+\(月\)〜\d+\/\d+\(日\)・今週 .*・来週 \d+\/\d+\(月\)〜\d+\/\d+\(日\)・再来週 /.test(lt) && !/今日：\d{4}-\d\d-\d\d（週/.test(lt), '今日の曜日と、先週〜再来週の日付も伝える（「来週の月〜水」をまちがえないように）');
+    // ---- 免除の下書きの日付 ----
+    const recOf = (o) => { gas.ai.respond = asJ({ answer: 'x', rec: Object.assign({ type: 'exempt', reason: 'けが' }, o) }); return api({ op: 'aiAsk', token: ISHI, q: '当分休む' }).item.act.rec; };
+    let rc = recOf({ from: d0, to: '9999-12-31' });
+    ok(rc && rc.from === d0 && rc.to === dd(366) && rc.cut === 1, '免除の終わりがずっと先（9999年など）なら1年先までにする');
+    ok(!recOf({ from: '2999-01-01', to: '9999-12-31' }) && !recOf({ from: '0001-01-01', to: d0 }) && !recOf({ from: '2026-02-30' }), '1年より先から・大昔から・ない日付の下書きは捨てる');
+    rc = recOf({ from: dd(1), to: dd(3) });
+    ok(rc && rc.to === dd(3) && !('cut' in rc) && /「当分」「治るまで」/.test(lastSent().body.systemInstruction.parts[0].text), 'ふつうの期間はそのまま。「当分」などは聞き返すように指示している');
+    // ---- 答えの読み取り ----
+    const pz = (x) => gas.run('aiParse_', x);
+    ok(pz('{"answer":"全部書けた","next":["続き').answer === '全部書けた' && /ここで切れました/.test(pz('{"answer":"途中').answer) && /^途中\n\n（答えが長すぎて/.test(pz('{"answer":"途中\\u30').answer) && pz('{"answer":"1行目\n2行目","next":[}').answer === '1行目\n2行目',
+      '「ここで切れました」は、答えの文が途中で切れたときだけ（あとの候補だけ切れたときは出さない）');
+    ok(pz('{"answer":"","rec":{"type":"max","bp":100}}').answer === '下書きを作りました。下のカードで確かめてください。' && pz('{"choices":["A","B"]}').answer === 'どれですか？' && pz('{"answer":""}').answer === '', '文がなくても、下書きや答えの候補があれば答えにする');
+    clearBusy(); gas.ai.respond = (m, b) => (m === 'gemini-helium' ? asJ({ answer: '' })() : defaultAi(m, b));
+    const u0 = api({ op: 'aiChats', token: ISHI }).used;
+    r = api({ op: 'aiAsk', token: ISHI, q: '空の答え' });
+    ok(r.ok && r.item.model === 'gemini-3.5-flash-lite' && lastOf('gemini-helium').why === 'empty' && r.used === u0 + 1, '空の答えは残さず、次のモデルに聞く');
+    gas.ai.respond = asJ({ answer: 'あ'.repeat(9000) });
+    ok(api({ op: 'aiAsk', token: ISHI, q: '長い' }).item.a.length === 9000, '8,000字をこえる答えも、そのまま残す');
+    gas.ai.respond = asJ({ answer: 'あ'.repeat(25000) });
+    r = api({ op: 'aiAsk', token: ISHI, q: 'とても長い' });
+    ok(r.item.a.length < 20100 && /（長いので、ここまでにしました）$/.test(r.item.a), '2万字をこえたら切り、切ったことを書く');
+    // ---- 安全のための断り・消えたファイル ----
+    clearBusy(); gas.ai.respond = () => ({ code: 200, json: { candidates: [{ finishReason: 'SAFETY' }] } }); n = gas.ai.sent.length;
+    r = api({ op: 'aiAsk', token: ISHI, q: 'x' });
+    ok(r.error === 'ai_safe' && /言い方を変えて/.test(r.message) && gas.ai.sent.length - n === 2, '安全のため断られたら、2つのモデルでやめて、そう伝える（「混雑」とは言わない）');
+    clearBusy(); gas.ai.respond = defaultAi;
+    const fz = api({ op: 'aiFileStart', token: ISHI, kind: 'image', mime: 'image/jpeg', name: 'a.jpg', size: 10, data: Buffer.alloc(10, 7).toString('base64') }).file;
+    const q1 = api({ op: 'aiAsk', token: ISHI, q: '写真つき', files: [fz] });
+    gas.ai.respond = (m, b) => (b.contents.some((c) => c.parts.some((x) => x.fileData)) ? { code: 403, json: { error: { code: 403, status: 'PERMISSION_DENIED', message: 'You do not have permission to access the File abc or it may not exist.' } } } : defaultAi(m, b)); n = gas.ai.sent.length;
+    r = api({ op: 'aiAsk', token: ISHI, q: '続き', thread: q1.item.th, rid: 'rid-t17-refile' });
+    ok(r.ok && gas.ai.sent.length - n === 2 && /（もう見られません）/.test(lastSent().body.contents[0].parts[0].text) && api({ op: 'aiProgress', token: ISHI, rid: 'rid-t17-refile' }).p.steps.some((x) => x.k === 'refile'),
+      '前に付けたファイルが Google から消えていても、外して聞き直し、会話を続けられる');
+    r = api({ op: 'aiAsk', token: ISHI, q: '作り直し', thread: q1.item.th, from: q1.item.id });
+    ok(r.error === 'ai_bad' && /もう一度ファイルを付けて/.test(r.message), 'その質問に付けたファイルが消えていたら、付け直すように伝える');
+    // ---- 会話を消すと中身も消える・バックアップに入れない ----
+    clearBusy(); gas.ai.respond = defaultAi;
+    const w1 = api({ op: 'aiAsk', token: ISHI, q: 'ひみつの質問その1', ref: 'スクワット', ctx: 'x' }), w2 = api({ op: 'aiAsk', token: ISHI, q: 'ひみつの質問その2', thread: w1.item.th });
+    const w3 = api({ op: 'aiAsk', token: ISHI, q: 'ひみつの質問その3', thread: w1.item.th, from: w2.item.id });
+    const gone = (iid) => { const x = row(iid); return x && x['消した日時'] && x['モデル'] && x['日付'] && x['部員ID'] === id['石川 大地'] && ['対象', '質問', '答え', '題', '続きの候補', '添付', 'AIの提案'].every((k) => x[k] === ''); };
+    ok(w3.ok && gone(w2.item.id) && row(w1.item.id)['質問'] === 'ひみつの質問その1' && row(w3.item.id)['質問'] === 'ひみつの質問その3', '作り直して置きかわった分は、質問と答えの中身もシートから消える（だれ・いつ・モデルだけ残る）');
+    const u1 = api({ op: 'aiChats', token: ISHI }).used;
+    r = api({ op: 'aiThread', token: ISHI, thread: w1.item.th, act: 'delete' });
+    ok(r.ok && r.n === 2 && gone(w1.item.id) && gone(w3.item.id) && !JSON.stringify(gas.sheet('AIとの会話').data).match(/ひみつの質問/) && api({ op: 'aiChats', token: ISHI }).used === u1, '会話を消すと、中身もシートから消える（今日の回数はそのまま）');
+    gas.run('menuBackupNow');
+    const book = gas.books[gas.props.getProperty('BACKUP_ID')], tab = book && book.sheets[book.sheets.length - 1], heads = tab ? tab.data.filter((x) => x[0] === '■').map((x) => x[1]) : [];
+    ok(book && book.sheets.some((sh) => sh.data.some((x) => x[0] === '■' && x[1] === 'やることと記録' || x[0] === '■')) && !book.sheets.some((sh) => sh.data.some((x) => x[0] === '■' && x[1] === 'AIとの会話')), 'バックアップに、AIとの会話は入れない（ほかの表は入る）' + (heads.length ? '（' + heads.length + '表）' : ''));
+    // ---- 題・会話ID・止める ----
+    const t1 = api({ op: 'aiAsk', token: ISHI, q: '題1', thread: 't00aa11bb22' });
+    ok(t1.ok && t1.item.th === 't00aa11bb22' && t1.item.title, '画面が決めた会話IDで始められる（最初の質問を止めても、次が同じ会話になるように）');
+    api({ op: 'aiThread', token: ISHI, thread: t1.item.th, act: 'rename', title: '自分で付けた題' });
+    const t2 = api({ op: 'aiAsk', token: ISHI, q: '題2', thread: t1.item.th, from: t1.item.id });
+    ok(t2.ok && t2.item.title === '自分で付けた題', '自分で変えた題は、最初の質問を直しても変わらない');
+    ok(api({ op: 'aiStop', token: ISHI, rid: 'rid-t17-stop1' }).ok, '作り直しを止める印を付ける'); n = gas.ai.sent.length;
+    r = api({ op: 'aiAsk', token: ISHI, q: '題3', thread: t1.item.th, from: t2.item.id, rid: 'rid-t17-stop1' });
+    ok(r.error === 'ai_stopped' && gas.ai.sent.length === n && row(t2.item.id)['質問'] === '題2' && !row(t2.item.id)['消した日時'], '止めた作り直しは、Google に頼まず、前の答えも置きかえない');
+    api({ op: 'aiStop', token: MG, rid: 'rid-t17-stop2' });
+    ok(api({ op: 'aiAsk', token: ISHI, q: '題4', thread: t1.item.th, from: t2.item.id, rid: 'rid-t17-stop2' }).ok, 'ほかの人の質問は止められない');
+    // ---- 待つ長さの頼み方が使えないと言われても、質問は失敗させない ----
+    [['timeoutSeconds'], ['header'], ['timeoutSeconds', 'header']].forEach((rj) => {
+      gas.ai.reject = rj; n = gas.ai.sent.length; clearBusy();
+      r = api({ op: 'aiAsk', token: ISHI, q: '使えない引数' });
+      const l = gas.ai.sent[gas.ai.sent.length - 1];
+      ok(r.ok && gas.ai.sent.length === n + 1 && l.model === 'gemini-helium' && (l.wait === undefined) === (rj.indexOf('timeoutSeconds') >= 0) && (l.srv === undefined) === (rj.indexOf('header') >= 0) && l.key, '「' + rj.join('・') + '」が使えないと言われたら、それだけ外して同じモデルにもう一度頼む');
+    });
+    gas.ai.reject = null;
+    // ---- 同じ秒に入った質問の順番 ----
+    {
+      const TH = 't00aa11bb33', q3 = ['あ', 'い', 'う'].map((q) => api({ op: 'aiAsk', token: ISHI, q: '順番' + q, thread: TH }).item), sh = gas.sheet('AIとの会話'), hd = sh.data[0], ci = hd.indexOf('ID'), ct = hd.indexOf('日時');
+      const rs = q3.map((x) => sh.data.findIndex((d) => d[ci] === x.id));
+      rs.forEach((i) => { sh.data[i][ct] = sh.data[rs[0]][ct]; }); if (gas.forget) gas.forget();
+      const seq = api({ op: 'aiChats', token: ISHI }).items.filter((x) => x.th === TH).map((x) => x.q).join();
+      ok(rs.every((i) => i > 0) && seq === '順番う,順番い,順番あ', '同じ秒に入った質問も、履歴は新しい順のまま（' + seq + '）');
+      const rd = api({ op: 'aiAsk', token: ISHI, q: '順番い2', thread: TH, from: q3[1].id }), left = api({ op: 'aiChats', token: ISHI }).items.filter((x) => x.th === TH).map((x) => x.q).sort().join();
+      ok(rd.ok && rd.replaced.length === 2 && left === '順番あ,順番い2', '同じ秒の質問の2つ目を直すと、2つ目から先だけが置きかわる（' + left + '）');
+    }
+    // ---- 保存できなくても答えは返す ----
+    n = gas.sheet('AIとの会話').data.length;
+    gas.spy('insert_', () => { throw new Error('いま混み合っています'); });
+    r = api({ op: 'aiAsk', token: ISHI, q: '保存できない', rid: 'rid-t17-nosave' });
+    pg2 = api({ op: 'aiProgress', token: ISHI, rid: 'rid-t17-nosave' }).p;
+    ok(r.ok && /テストのAIの答え/.test(r.item.a) && r.item.nosave === 1 && r.item.id === '' && gas.sheet('AIとの会話').data.length === n && pg2.done.item.nosave === 1 && pg2.steps.some((x) => x.k === 'save' && x.ng), '保存が混み合ってできなくても、できた答えは返す（履歴に残っていない印つき）');
+    // ---- 同時に10人まで・1日の上限 ----
+    const runs = (k, who, ago) => { const o = {}; for (let i = 0; i < k; i++) o['r' + i] = [Date.now() + gas.clock.offset - (ago || 0), who]; gas.cache.put('ai-runs', JSON.stringify(o)); };
+    ok(gas.cache.get('ai-runs') === '{}', '答え終わった質問は、同時の数から外れる');
+    runs(10, 'だれか'); n = gas.ai.sent.length;
+    r = api({ op: 'aiAsk', token: ISHI, q: '11人目', rid: 'rid-t17-wait1' });
+    ok(r.error === 'ai_wait' && /同時に10人まで/.test(r.message) && gas.ai.sent.length === n && api({ op: 'aiProgress', token: ISHI, rid: 'rid-t17-wait1' }).p === null, '同時に10人をこえたら、始めずに「順番待ち」と返す');
+    runs(9, 'だれか'); ok(api({ op: 'aiAsk', token: ISHI, q: '10人目' }).ok, '10人目までは始まる');
+    runs(10, 'だれか', 366000); ok(api({ op: 'aiAsk', token: ISHI, q: '古い印' }).ok, '6分より前の印は数えない');
+    const used9 = api({ op: 'aiChats', token: ISHI }).used;
+    api({ op: 'aiSettings', token: A, save: true, on: true, perDay: String(used9 + 1), staffPerDay: '' });
+    runs(1, id['石川 大地']);
+    r = api({ op: 'aiAsk', token: ISHI, q: '同時に2つ' });
+    ok(r.error === 'ai_own', '答えている途中の分も数える（同時に送って、1日の上限をこえられないように）');
+    gas.cache.put('ai-runs', '{}'); ok(api({ op: 'aiAsk', token: ISHI, q: '最後の1回' }).ok && api({ op: 'aiAsk', token: ISHI, q: 'もう1回' }).error === 'ai_limit', '終われば、残りの1回は使える');
+    api({ op: 'aiSettings', token: A, save: true, on: true, perDay: '', staffPerDay: '' });
+    // ---- ほかの操作を重くしない ----
+    const dv = gas.props.getProperty('DV');
+    const z1 = api({ op: 'aiAsk', token: ISHI, q: '重さ' }); api({ op: 'aiThread', token: ISHI, thread: z1.item.th, act: 'rename', title: 'あ' }); api({ op: 'aiThread', token: ISHI, thread: z1.item.th, act: 'delete' });
+    ok(gas.props.getProperty('DV') === dv, 'AIに聞く・題を変える・消すでは、全員分の作り置き（state）を捨てない');
+    gas.cache.clear(); api({ op: 'state', token: ISHI }); api({ op: 'state', token: MG }); api({ op: 'aiAsk', token: ISHI, q: '覚え' });
+    ok(!Object.keys(gas.cache._all).some((k) => /^t:aiChats:/.test(k)) && Object.keys(gas.cache._all).some((k) => /^t:menus:/.test(k)), 'AIとの会話は、共通の表の覚えに入れない（AIに関係ない操作では読まない）');
+    r = api({ op: 'aiAsk', token: ISHI, q: '様子見', rid: 'rid-t17-poll1' });
+    const cnt = () => Object.keys(gas.cache._all).filter((k) => /^rl:w:/.test(k)).map((k) => +gas.cache._all[k]).reduce((a, b) => a + b, 0), c0 = cnt();
+    gas.setRateLimit({ six: 1 });
+    const polls = Array.from({ length: 20 }, () => api({ op: 'aiProgress', token: ISHI, rid: 'rid-t17-poll1' }));
+    ok(polls.every((x) => x.ok && x.p && x.p.done && !('tk' in x.p) && !('who' in x.p) && typeof x.now === 'number') && cnt() === c0, '待っている間の様子見は、部全体の回数の制限に数えない・制限中でも返す（印は返さない）');
+    gas.setRateLimit({ six: 1e9 });
+    ok(api({ op: 'aiProgress', token: MG, rid: 'rid-t17-poll1' }).p === null && api({ op: 'aiProgress', token: 'x'.repeat(40), rid: 'rid-t17-poll1' }).error === 'auth' && api({ op: 'aiProgress', token: ISHI, rid: 'rid-t17-none1' }).p === null, '速い道でも、読めるのは聞いた本人だけ');
+    // ---- 名前をかえる ----
+    const mk2 = gas.run('aiMasker_', [{ id: 'p1', name: '今 太郎' }, { id: 'p2', name: '中間 健' }, { id: 'p3', name: '林 大輔' }, { id: 'p4', name: '山田 元気' }, { id: 'p5', name: '東 翔' }]);
+    ok(mk2.mask('今は中間の重さで、元気にやる') === '今は中間の重さで、元気にやる' && mk2.mask('今さんと中間くんと元気くん') === '部員Aさんと部員Bくんと部員Dくん', '「今」「中間」「元気」など、ふつうの言葉でもある名前は「さん・くん」がつくときだけかえる');
+    ok(mk2.mask('林の中を走る。林が休んだ。東に向く。東は来た') === '林の中を走る。部員Cが休んだ。東に向く。部員Eは来た' && mk2.mask('今 太郎と中間健') === '部員Aと部員B', '「林の中」「東に向く」など場所や方角はかえない（人のときと、姓名はかえる）');
+    clearBusy(); gas.ai.respond = defaultAi;
+  }
   r = api({ op: 'aiSettings', token: A, save: true, on: false, clearKey: true });
   ok(r.ok && !r.ai.on && !r.ai.keySet && api({ op: 'aiAsk', token: ISHI, q: 'x' }).error === 'ai_off', 'オフにしてキーを消すと使えない');
 }

@@ -1,6 +1,7 @@
 # 「AIに聞く」でできること（使い方動画・720×1280・30fps・BGM つき）を組み立てる
 #   python3 dev/ai-howto-render.py <素材フォルダ(ai-howto-capture.js の出力)> <出力フォルダ>
 #   PREVIEW=1 … 動画にせず、場面ごとに数枚の画像だけ書き出す（確認用）
+#   SCENES=10,11 … その番号の場面だけ描き直す（ほかは出力フォルダにある前のものを使う）
 # beats.json：場面ごとに [{img, cap, d, tap?, hl?}]。字幕と長さは撮るときに決めている。
 # 場面ごとに1本ずつ書き出してから、つなぐ（-c copy）→ BGM（dev/ai-howto-bgm.py）をのせる。
 import json, os, subprocess, sys
@@ -17,6 +18,7 @@ SX, SY, SW = 128, 42, 464
 SH = round(SW * 1624 / 750)
 R = 28
 PREV = os.environ.get('PREVIEW')
+ONLY = {int(x) for x in os.environ.get('SCENES', '').split(',') if x.strip()}
 NAME = 'ai-howto'
 # ゆっくりにする（12/21 ユーザー「テンポが速すぎる」）：ふつうの画面は1.4倍、答えが流れて出る途中の画面は1.2倍
 SLOW = float(os.environ.get('SLOW', '1.4'))
@@ -68,6 +70,7 @@ def render_scene(idx, sc):
     nf = ends[-1]
     XF = 12
     tmp = os.path.join(OUT, 'scene%02d.tmp.mp4' % idx); dst = os.path.join(OUT, 'scene%02d.mp4' % idx)
+    if ONLY and idx not in ONLY: return None if PREV else (dst, nf)
     p = None if PREV else subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', '%dx%d' % (W, H), '-r', str(FPS), '-i', '-',
                                             '-c:v', 'libx264', '-crf', '20', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-r', str(FPS), tmp], stdin=subprocess.PIPE)
     bi = 0

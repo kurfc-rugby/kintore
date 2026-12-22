@@ -195,7 +195,7 @@ const ME = '森 健太', PIN = 'mori-ai-1';
   await page.evaluate(() => window.scrollTo(0, 0)); await wait(300);
   await openAi(false);
   const h1 = await tapBeat('[data-act="ai-hist"]', 'これまでのやりとりは\n「履歴」から', 2.6, 0, 1500);
-  const h2 = await still('見られるのは\n自分だけ', 3.0);
+  const h2 = await still('アプリで見られるのは\n自分だけ', 3.0);
   scenes.push({ id: 'hist', beats: [h1, h2] });
 
   // 11 おわり：AI の最初の画面

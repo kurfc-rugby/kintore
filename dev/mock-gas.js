@@ -75,6 +75,12 @@ function create(opts) {
     deleteColumns(at, n) { this.maxCols = (this.maxCols || 26) - n; this.data.forEach((r) => r.splice(at - 1, n)); }
     getDataRange() { return new Range(this, 1, 1, Math.max(this.getLastRow(), 1), Math.max(this.getLastColumn(), 1)); }
     getRange(r, c, nr, nc) { return new Range(this, r, c, nr || 1, nc || 1); }
+    /** とびとびのマス（'B5' の形）をまとめて（2.32.0-t17） */
+    getRangeList(list) {
+      const cells = list.map((a) => { const m = /^([A-Z]+)(\d+)$/.exec(a); if (!m) throw new Error('範囲が正しくありません: ' + a); let c = 0; for (const ch of m[1]) c = c * 26 + ch.charCodeAt(0) - 64; return new Range(this, +m[2], c, 1, 1); });
+      const rl = { clearContent: () => { cells.forEach((x) => x.clearContent()); return rl; }, setValue: (v) => { cells.forEach((x) => x.setValue(v)); return rl; } };
+      return rl;
+    }
     appendRow(arr) { new Range(this, this.getLastRow() + 1, 1, 1, arr.length).setValues([arr]); return this; }
     deleteRow(r) { this.data.splice(r - 1, 1); this.maxRows--; this.writes++; }
     deleteRows(r, n) { this.data.splice(r - 1, n); this.maxRows -= n; this.writes++; }
@@ -265,7 +271,23 @@ function create(opts) {
           return res(200, { name: 'files/' + fm[1], mimeType: f.mime, state: f.state });
         }
         const gm = /generativelanguage\.googleapis\.com\/v1beta\/models\/([^:]+):generateContent/.exec(url);
-        if (gm) { const body = JSON.parse(o.payload); ai.sent.push({ model: gm[1], key: (o.headers || {})['x-goog-api-key'], body }); const res = ai.respond(gm[1], body) || { code: 500, json: {} }; if (res === 'throw') throw new Error('DNS error'); return { getResponseCode: () => res.code, getContentText: () => JSON.stringify(res.json) }; }
+        if (gm) {
+          const body = JSON.parse(o.payload);
+          // 使えない引数・見出しだと言われるまね（2.32.0-t17）
+          if (ai.reject && ai.reject.indexOf('timeoutSeconds') >= 0 && 'timeoutSeconds' in o) throw new Error('Attribute provided with invalid value: timeoutSeconds');
+          if (ai.reject && ai.reject.indexOf('header') >= 0 && H['x-server-timeout']) throw new Error('Attribute provided with invalid value: Header:X-Server-Timeout');
+          ai.sent.push({ model: gm[1], key: (o.headers || {})['x-goog-api-key'], body, wait: o.timeoutSeconds, srv: H['x-server-timeout'] });
+          const res = ai.respond(gm[1], body) || { code: 500, json: {} };
+          if (res === 'throw') throw new Error('DNS error');
+          // 時間がかかるまね（2.32.0-t17）：sec 秒で返る。Google 側の締め切り（X-Server-Timeout）をこえたら 504、こちらの待つ長さ（timeoutSeconds。はじめは360秒）をこえたら例外。hang なら Google は 504 も返さない
+          if (res.sec) {
+            const srv = res.hang ? 1e9 : +(H['x-server-timeout'] || 1e9), wait = o.timeoutSeconds || 360, t = Math.min(res.sec, srv, wait);
+            clock.offset += t * 1000 - (t === wait && res.sec > wait ? 300 : 0); // 本物は、待つ長さより0.3秒ほど早く打ち切る（12/22 に確かめた：1秒の指定で699ミリ秒）
+            if (res.sec > srv && srv <= wait) return { getResponseCode: () => 504, getContentText: () => JSON.stringify({ error: { code: 504, status: 'DEADLINE_EXCEEDED', message: 'Deadline expired before operation could complete.' } }) };
+            if (res.sec > wait) throw new Error('タイムアウト: ' + url); // 本物の言葉（日本語の部のアカウント）
+          }
+          return { getResponseCode: () => res.code, getContentText: () => JSON.stringify(res.json) };
+        }
         const r = Object.assign({ url: url }, o || {}); const code = push.respond(r); if (code === 'throw') throw new Error('DNS error: ' + url); push.sent.push(r); return { getResponseCode: () => code }; }
     },
     ScriptApp: { getProjectTriggers: () => push.triggers.slice(), deleteTrigger: (t) => { push.triggers = push.triggers.filter((x) => x !== t); },
