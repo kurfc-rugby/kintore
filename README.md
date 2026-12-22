@@ -45,6 +45,8 @@ node dev/server.js          # http://localhost:8765 で、テスト用データ�
 TODAY=2026-11-19 node dev/server.js 8765                          # → node dev/ui-test.js
 TODAY=2026-11-19 SETLOG=1 node dev/server.js 8766                 # → node dev/ui-test-setlog.js（全員ログイン版）
 TODAY=2026-11-19 SETLOG=1 DELAY=2000 node dev/server.js 8767      # → node dev/ui-test-slow.js（往復2秒の遅い通信）
+TODAY=2026-11-19 SETLOG=1 node dev/server.js 8770                 # → node dev/ui-test-ai.js（AIに聞く）
+TODAY=2026-11-19 SETLOG=1 node dev/server.js 8771                 # → node dev/ui-test-login.js（ログインの切りかえ・取り消された動画のお知らせ）
 ```
 画面のテストは、ブラウザの時計も模擬サーバーの時計（その日の12時から進む）にそろえて動きます（dev/ui-clock.js）。
 日付を決めずに起動したサーバーでは、テストは始まらずに止まります。テストのたびに、模擬サーバーは起動し直してください（前のテストのデータが残るため）。

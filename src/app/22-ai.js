@@ -177,7 +177,7 @@
         '<span class="ai-model">' + esc(aiModelName(x.model)) + ' で回答' + (tags.length ? '（' + tags.join('・') + '）' : '') + '</span>' +
         (saw ? '<span class="ai-saw">' + esc(saw) + '</span>' : '') +
         (x.note ? '<span class="ai-switch">' + esc(x.note) + '</span>' : '') +
-        (x.nosave ? '<span class="ai-switch">混み合っていて、この答えは「履歴」に残せませんでした（とっておくときは、コピーしてください）</span>' : '') + '</div>';
+        (x.nosave ? '<span class="ai-switch">' + (x.nosave === 2 ? 'この会話はほかの画面で消されたので、この答えは「履歴」に残していません' : '混み合っていて、この答えは「履歴」に残せませんでした') + '（とっておくときは、コピーしてください）</span>' : '') + '</div>';
       const redo = redoOk && AI.redoOpen ? '<div class="ai-redo" role="group" aria-label="作り直す">' +
         AI_REDO.map((r) => '<button type="button" class="ai-pill" data-act="ai-redo" data-v="' + r[0] + '">' + r[1] + '</button>').join('') + '<span class="ai-redo-n">1回と数えます</span></div>' : '';
       // 2.32.0-t10：AIの提案（聞き返したときの答えの候補・記録の下書き・グラフ）。答えの候補を出すときは「次に聞くなら」は出さない
@@ -244,7 +244,7 @@
           add('ng', nm + '：' + (AI_WHY_TEXT[y.why] || '使えなかった') + (y.code ? '（Googleの返事 ' + y.code + '）' : '') + (nx ? ' → ' + aiModelName(nx.m) + ' へ' : ''), t + (y.d || 0));
         }
       } else if (y.k === 'answer') add('ok', nm + ' から答えを受け取った（' + aiNum(y.n) + '字）');
-      else if (y.k === 'save') add(y.ng ? 'ng' : 'ok', y.ng ? '混み合っていて、履歴に保存できなかった' : '名前をもとにもどして保存した');
+      else if (y.k === 'save') add(y.ng ? 'ng' : 'ok', y.ng === 2 ? 'この会話はほかの画面で消されたので、履歴には残さなかった' : y.ng ? '混み合っていて、履歴に保存できなかった' : '名前をもとにもどして保存した');
     });
     return rows.map((r, k) => Object.assign({ k: k }, r)).sort((a, b) => a.t - b.t || a.o - b.o || a.k - b.k);
   }
@@ -976,11 +976,14 @@
     };
     /** ログアウトなど：何も出さずに待つのをやめる */
     item.quit = () => { fin = true; clearInterval(tick); clearTimeout(timer); abortReq(item.rid); };
-    /** ■：つかんでいた通信をはなす（サーバーは続けている）。作り直し・質問の直しは、できても置きかえないように伝える（2.32.0-t17） */
+    /** ■：つかんでいた通信をはなす（サーバーは続けている）。作り直し・質問の直しは、できても置きかえないように伝える（2.32.0-t17）。
+     *  もう新しい答えを書いたあとだったとき（late）は、会話を読み直して、本当の中身を出す（2.32.0-t20：精査 12/22 の3番） */
     item.stop = () => {
-      abortReq(item.rid);
-      if (item.undo && !inq) api('aiStop', { rid: item.rid }).catch(() => {});
+      const rid = item.rid, th = AI.th, redo = !!item.undo && !inq;
+      abortReq(rid);
       end(() => { item.parked = inq ? 'queue' : true; });
+      if (redo) api('aiStop', { rid: rid }).then((r) => { if (r && r.late) aiReload(th, '止めるのが間に合わず、新しい答えに置きかわりました'); },
+        () => toast('「止める」がサーバーに届きませんでした。新しい答えに置きかわることがあります', 'err'));
     };
     const send = () => {
       const rid = item.rid;
@@ -1023,7 +1026,9 @@
           if (p.done) { ok(p.done); return; }
           if (p.err) { bad({ code: p.err.code, message: p.err.message }); return; }
         } else if (!seen && !inq && polls >= 3 && age > (dead ? 15000 : 40000)) { // 届かなかった（Google 側で止まった・電波が切れた）
-          if (resent) { bad({ code: 'not_sent', message: 'サーバーに届きませんでした。電波のよい所で、もう一度送ってください（届いていたときは、答えが「履歴」に入ります）。' }); return; }
+          // 送った分が、あとから届いて動き出しても、Google に聞かずに終わるように止める（同じ質問に2回答えない・Helium の1日20回をむだに使わない。2.32.0-t20：精査 12/22 の16番）
+          api('aiStop', { rid: rid }).catch(() => {});
+          if (resent) { bad({ code: 'not_sent', message: 'サーバーに届きませんでした。電波のよい所で、もう一度送ってください。' }); return; }
           resent = true; item.rid = newRid(); item.lost = false; item.steps = []; item.off = null; // 1回だけ送り直す
           note('サーバーに届いていなかったので、送り直した'); send();
         }
@@ -1039,14 +1044,14 @@
     send();
     setTimeout(poll, 1500);
   }
-  /** 会話を読み直す（作り直す・質問を直す相手が「見つからない」とき：ほかの画面で変えた・止めた分があとで置きかわっていた。2.32.0-t17） */
-  async function aiReload(th) {
+  /** 会話を読み直す（作り直す・質問を直す相手が「見つからない」とき：ほかの画面で変えた。止めるのが間に合わなかったとき。2.32.0-t17）。msg：出す知らせ */
+  async function aiReload(th, msg) {
     try { const r = await api('aiChats', {}); S.aiChats = r.items || []; AI.used = r.used; AI.lim = r.lim; } catch (e) { return; }
     if (!th || AI.th !== th || AI.sending) return;
     AI.items = aiThItems(th).map((x) => Object.assign({}, x));
     AI.edit = -1; AI.editText = null; AI.redoOpen = false; AI.recAsk = -1;
     aiRefresh(); aiScroll('end');
-    toast('会話を最新にしました。もう一度押してください');
+    toast(!AI.items.length ? 'この会話は、ほかの画面で消されていました' : msg || '会話を最新にしました。もう一度押してください');
   }
   /** 送り直す（付けたファイルも一緒に）。light：熟考をオフにして（2.32.0-t9：熟考のモデルが使えなかったとき） */
   function aiRetry(i, light) {
@@ -1313,7 +1318,7 @@
       S.aiChats = r.items || [];
       AI.used = r.used; AI.lim = r.lim;
       aiThreadsBuild();
-    } catch (e) { AI.histErr = (e && e.message) || '読み込めませんでした。'; AI.threads = []; }
+    } catch (e) { if (e && e.code === 'relogin') return; AI.histErr = (e && e.message) || '読み込めませんでした。'; AI.threads = []; }
     if (AI.view === 'hist') { aiRefresh(); const sc = $('#sheet-root .ai-scroll'); if (sc) sc.scrollTop = 0; }
   }
   function aiThreadsBuild() {

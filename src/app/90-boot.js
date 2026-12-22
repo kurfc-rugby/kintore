@@ -41,6 +41,6 @@
     if (S.data && !gated()) setTimeout(() => { if (document.visibilityState === 'visible') loadDict(); }, 2500); // 種目辞典（メニューの「フォーム」・種目一覧）
     if (S.data && !gated() && guideDue()) openGuide(0);
     else if (S.data && !gated()) setTimeout(() => { if (!maybeNews() && !maybeIconAsk()) maybeRoleTour(); }, 1200);
-    if (S.data && S.data.loginAll) { syncQueueList().then(() => retryClips()); window.addEventListener('online', () => retryClips()); }
+    if (S.data && S.data.loginAll) { clipsResume(); window.addEventListener('online', () => retryClips()); }
   })();
 })();

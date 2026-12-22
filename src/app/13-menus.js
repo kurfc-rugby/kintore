@@ -395,7 +395,7 @@
   // これまでのメニュー（引き継ぎ用）
   async function loadArchive() {
     try { const r = await api('menuArchive', {}); S.archive = { list: r.menus, q: (S.archive && S.archive.q) || '', by: (S.archive && S.archive.by) || '' }; }
-    catch (e) { S.archive = { list: [], q: '', by: '', err: e.message }; }
+    catch (e) { if (e && e.code === 'relogin') return; S.archive = { list: [], q: '', by: '', err: e.message }; }
     if (S.route.name === 'archive') render();
   }
   function archiveFiltered() {

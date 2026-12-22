@@ -10,7 +10,7 @@
  * 最初にやること：スプレッドシートのメニュー「筋トレ管理」→「管理者を登録」
  * 詳しくは 04_ドキュメント/筋トレ管理アプリ_使い方と引き継ぎ.md
  */
-const APP_VERSION = '2.32.0-t19';
+const APP_VERSION = '2.32.0-t20';
 const SCHEMA_VERSION = '21'; // 13：トレーニング内容（やったメニュー）のシート。14：マックス測定のシート。15：動画の「審議の理由」の列（2.31.6）。16：部員設定の「動画の特例」の列（2.32.0）。17：AIとの会話のシート（2.32.0）。18：AIとの会話の「題」「続きの候補」「答え方」「消した日時」の列（2.32.0-t8）。19：AIとの会話の「考える深さ」「添付」の列（2.32.0-t9）。20：AIとの会話の「AIの提案」の列（2.32.0-t10）。21：AIとの会話の「モデルごとの時間」「題を変えた人」の列（2.32.0-t17）
 const TZ = 'Asia/Tokyo';
 const SESSION_DAYS = 90;
@@ -4723,8 +4723,8 @@ function aiMemberLines_(m, idx, goal, today, xb, maxes, body) {
     titles: Object.keys(p.earned).sort(function (a, b) { return p.earned[a] < p.earned[b] ? 1 : -1; }).slice(0, 12).map(function (k) { return names[k] + '（' + p.earned[k] + '）'; })
   };
 }
-/** info があれば、集めた数（待っている間の流れに出す）を入れる */
-function aiDataMe_(m, today, info) {
+/** info があれば、集めた数（待っている間の流れに出す）を入れる。masker：種目名（本人が自由に書く）に人の名前が入っていても、そのまま送らない（2.32.0-t20：精査 12/22 の15番） */
+function aiDataMe_(m, today, info, masker) {
   const goal = weekGoal_(), idx = logicIdx_(), only = {};
   only[m.id] = 1;
   const xb = badgeExtras_(only)[m.id] || null, maxes = maxWire_(null), body = bodyWire_(null);
@@ -4733,11 +4733,11 @@ function aiDataMe_(m, today, info) {
   const wkRows = table_('workouts').rows.filter(function (r) { return r.memberId === m.id && !r.deletedAt; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; });
   const wk = wkRows.slice(0, 20).map(function (r) {
     const w = wkWire_(r);
-    return r.date + '：' + w.items.map(function (it) { return it.n + (it.w ? ' ' + it.w + 'kg' : '') + (it.r ? '×' + it.r + '回' : '') + (it.s ? '×' + it.s + 'セット' : ''); }).join('、');
+    return r.date + '：' + w.items.map(function (it) { return masker.mask(it.n) + (it.w ? ' ' + it.w + 'kg' : '') + (it.r ? '×' + it.r + '回' : '') + (it.s ? '×' + it.s + 'セット' : ''); }).join('、');
   });
   const used = {};
   wkRows.forEach(function (r) { wkWire_(r).items.forEach(function (it) { if (it.n) used[it.n] = (used[it.n] || 0) + 1; }); });
-  const usedNames = Object.keys(used).sort(function (a, b) { return used[b] - used[a]; }).slice(0, 40);
+  const usedNames = Object.keys(used).sort(function (a, b) { return used[b] - used[a]; }).slice(0, 40).map(function (n) { return masker.mask(n); });
   // 2.32.0-t11：免除（自分の分と部全体のオフ）と、申し込み中のもの（免除の申し込みの下書きで、重なりを伝えるため）。
   // 2.32.0-t17：期間だけ。理由（けが・病気など）は Google に送らない（ユーザーの決定 12/22。管理者が入れた理由は本人の画面にも出ない）
   const since = addDays_(today, -60);
@@ -5172,6 +5172,8 @@ function opAiAsk_(ctx) {
   const me = requireRole_(ctx, ['admin', 'manager', 'leader', 'member']);
   const conf = aiConf_();
   if (!conf.on || !conf.keySet) throw err_('ai_off', 'AIは今は使えません（管理者がオフにしています）。');
+  const rid = AI_RID.test(String(ctx.req.rid || '')) ? String(ctx.req.rid) : '';
+  if (aiStopped_(rid, me.id)) throw err_('ai_stopped', '止めました。'); // 画面が「届いていない」とみなして送り直したあとに、おくれて届いた分（2.32.0-t20：精査 12/22 の16番。同じ質問に2回答えない）
   // 2.32.0-t9：添付（質問を直す・作り直すときは、置きかえる質問に付けていたファイルをそのまま使う：下）。添付があれば質問の文はなくてもよい
   const from = String(ctx.req.from || ''), style = Object.prototype.hasOwnProperty.call(AI_STYLE, ctx.req.style) ? String(ctx.req.style) : '';
   let files = from ? [] : aiFilesIn_(ctx.req.files, me.id);
@@ -5192,12 +5194,12 @@ function opAiAsk_(ctx) {
     if (at < 0) throw err_('not_found', 'その質問は見つかりませんでした（ほかの画面で消したか、もう新しい答えに置きかわっています）。会話を開き直してください。');
     drop = prev.slice(at); prev = prev.slice(0, at);
     files = aiFilesOf_(drop[0]); // 2.32.0-t9：その質問に付けていたファイル（Google から消えていたら作り直せない）
+    if (files.length && !conf.files) throw err_('ai_files_off', 'この質問にはファイルが付いています。いまはファイルを使うのを管理者がオフにしているので、作り直せません。'); // 2.32.0-t20（精査 12/22 の17番）
     if (files.some(function (f) { return Date.now() - Number(f.at) > AI_FILE_LIVE_MS; })) throw err_('ai_file_old', 'この質問に付けたファイルは48時間たって Google から消えたので、作り直せません。もう一度ファイルを付けて聞いてください。');
   }
   if (!q && !files.length) throw err_('required', '質問を入力してください。');
   if (!thOk) th = newId_('t');
   const today = today_();
-  const rid = AI_RID.test(String(ctx.req.rid || '')) ? String(ctx.req.rid) : '';
   // 2.32.0-t17：同時に答えるのは AI_RUNS_MAX 人まで（こえた分は画面が待って、空いたら送り直す）。いま答えている自分の分も1日の回数に入れて数える
   const runs = aiRuns_(), run = rid || newId_('r'), others = Object.keys(runs).filter(function (k) { return k !== run; });
   const mine = others.filter(function (k) { return runs[k][1] === me.id; }).length;
@@ -5206,11 +5208,22 @@ function opAiAsk_(ctx) {
   runs[run] = [Date.now(), me.id]; aiRunsPut_(runs);
   const prog = aiProg_(rid, me.id, ctx.req.token);
   try {
-    return aiAskRun_(ctx, me, m, staff, q, th, prev, today, lim, used, prog, { drop: drop, style: style, files: files, deep: deep, rid: rid });
+    return aiAskRun_(ctx, me, m, staff, q, th, prev, today, lim, used, prog, { drop: drop, style: style, files: files, deep: deep, rid: rid, nofiles: !conf.files });
   } catch (e) {
     prog.fail((e && e.code) || 'error', (e && e.message) || String(e));
     throw e;
   } finally { const v = aiRuns_(); delete v[run]; aiRunsPut_(v); }
+}
+/** その番号の質問を止めたか（opAiStop_ が付けた印） */
+function aiStopped_(rid, who) { return !!rid && CacheService.getScriptCache().get('ai-stop:' + rid) === who; }
+/** その行が、まだ消えていないか（シートの1行だけ読む。行の場所がずれていたら、会話の行を読み直す）。ロックの中で、書く直前に使う（2.32.0-t20） */
+function aiRowLive_(r) {
+  const t = meta_('aiChats');
+  if (r._r <= t.sheet.getLastRow()) {
+    const v = t.sheet.getRange(r._r, 1, 1, t.width).getValues()[0], at = function (k) { return decodeCell_(v[t.col[k]], k); };
+    if (at('id') === r.id) return !at('deletedAt');
+  }
+  return aiThreadRows_(r.threadId, r.memberId).some(function (x) { return x.id === r.id; });
 }
 /** その会話の、自分の行（古い順。消したもの・置きかわったものは入れない）。シートの全部は読まない（2.32.0-t17） */
 function aiThreadRows_(th, memberId) {
@@ -5230,13 +5243,22 @@ function aiWipe_(rows) {
   if (REQ_) delete REQ_.tables.aiChats;
   touch_('aiChats');
 }
-/** 残す形の AIの提案（JSON。答えの候補・グラフの題・記録のメモは「部員A」を名前にもどす）。なければ空 */
-function aiActOut_(act, masker) {
+/**
+ * 残す形の AIの提案（JSON。答えの候補・グラフの題・記録のメモは「部員A」を名前にもどす）。なければ空。
+ * known：聞いた人が使っている種目名と、説明を送った種目名（関数。いるときだけ呼ぶ）。種目名は、伏せた形が同じものがあれば、もとの書き方（「〇〇くんの補助」など）にそのままもどす
+ * （前からある種目名とずれると、グラフや前回の重さがつながらないため）。なければ「部員A」を名前にもどす（2.32.0-t20：前は種目名が「部員A…」のままだった）
+ */
+function aiActOut_(act, masker, known) {
   act = act || {};
   if (!Object.keys(act).length) return '';
   const o = JSON.parse(JSON.stringify(act));
+  const exName = function (n) {
+    if (!/部員[A-Z]|（名前）/.test(n)) return n;
+    return known().filter(function (x) { return masker.mask(x) === n; })[0] || masker.unmask(n).slice(0, 40);
+  };
   if (o.choices) o.choices = o.choices.map(function (x) { return masker.unmask(x); });
-  if (o.chart) o.chart.title = masker.unmask(o.chart.title);
+  if (o.chart) { o.chart.title = masker.unmask(o.chart.title); o.chart.ex = exName(o.chart.ex); }
+  if (o.rec && o.rec.type === 'workout') o.rec.items.forEach(function (it) { it.n = exName(it.n); });
   if (o.rec && o.rec.note != null) o.rec.note = masker.unmask(o.rec.note);
   if (o.rec && o.rec.type === 'feedback') o.rec.text = masker.unmask(o.rec.text);
   // 体重をまとめて（2.32.0-t11）：「部員A」は名簿の人にもどし、だれの欄かも付ける。写真などの名前は、名簿の名前とはっきり合うときだけ付ける（決められなければ画面で「見つからない」）
@@ -5245,6 +5267,12 @@ function aiActOut_(act, masker) {
     return { n: lb && id ? masker.unmask(lb[1]) : masker.unmask(x.n), w: x.w, id: id || '' };
   });
   return JSON.stringify(o).slice(0, 20000);
+}
+/** その人が「やったメニュー」に書いた種目名（多い順でなくてよい。同じものは1つ） */
+function aiMyExNames_(memberId) {
+  const seen = {};
+  table_('workouts').rows.forEach(function (r) { if (r.memberId === memberId && !r.deletedAt) wkWire_(r).items.forEach(function (it) { if (it.n) seen[it.n] = 1; }); });
+  return Object.keys(seen);
 }
 /** 名前（写真や文に書かれたもの）から、在籍の選手を1人に決める：同じ名前 → 空白を除いて同じ → 名字か名前だけで1人。決められなければ空 */
 function aiFindMember_(name) {
@@ -5259,7 +5287,7 @@ function aiFindMember_(name) {
 function aiAskRun_(ctx, me, m, staff, q, th, prev, today, lim, used, prog, redo) {
   redo = redo || { drop: [], style: '' };
   const files = redo.files || [];
-  const stopped = function () { return !!redo.rid && CacheService.getScriptCache().get('ai-stop:' + redo.rid) === me.id; }; // 作り直しを止めた（2.32.0-t17：opAiStop_）
+  const stopped = function () { return aiStopped_(redo.rid, me.id); }; // 作り直しを止めた（2.32.0-t17：opAiStop_）・画面が送り直した（2.32.0-t20）
   const needTitle = !prev.length; // 会話の最初の質問：AIに題も付けてもらう（同じ1回の中で。回数は増えない）
   const hist = aiHistory_(prev);
   prog.step({ k: 'recv', prev: hist.length, all: prev.length }); // all：この会話の前のやりとりの数（prev より多ければ、古い分は送っていない）
@@ -5267,13 +5295,13 @@ function aiAskRun_(ctx, me, m, staff, q, th, prev, today, lim, used, prog, redo)
   const team = staff ? sortedPeople_() : [];
   const maskPeople = aiMaskPeople_(team), masker = aiMasker_(maskPeople);
   const keys = [], blocks = ['■ 聞いている人：' + aiWho_(me, m) + '\n今日：' + aiYmd_(today) + '（週の目標は週' + weekGoal_() + '回以上）\n日付と曜日：' + aiCal_(today)];
-  if (m && counted_(m)) { const info = { k: 'me' }; keys.push('me'); blocks.push('■ 自分の記録\n' + aiDataMe_(m, today, info)); prog.step(info); }
+  if (m && counted_(m)) { const info = { k: 'me' }; keys.push('me'); blocks.push('■ 自分の記録\n' + aiDataMe_(m, today, info, masker)); prog.step(info); }
   const mi = { k: 'menu' };
   keys.push('menu'); blocks.push('■ 部のメニュー\n' + masker.mask(aiDataMenu_(today, mi))); prog.step(mi);
   if (staff) { keys.push('team'); blocks.push('■ 部全体の記録\n' + aiDataTeam_(today, masker, team)); prog.step({ k: 'team', n: team.length }); }
   const ref = text_(ctx.req.ref, 60, '種目名', false), exs = aiExList_(ctx.req.exs), names = [];
-  if (ref && String(ctx.req.ctx || '').trim()) { names.push(ref); blocks.push('■ 種目の説明：' + ref + '（この種目の画面から聞いています）\n' + masker.mask(String(ctx.req.ctx).slice(0, AI_CTX_MAX))); }
-  exs.forEach(function (x) { if (names.indexOf(x.n) < 0) { names.push(x.n); blocks.push('■ 種目の説明：' + x.n + '\n' + masker.mask(x.t)); } });
+  if (ref && String(ctx.req.ctx || '').trim()) { names.push(ref); blocks.push('■ 種目の説明：' + masker.mask(ref) + '（この種目の画面から聞いています）\n' + masker.mask(String(ctx.req.ctx).slice(0, AI_CTX_MAX))); }
+  exs.forEach(function (x) { if (names.indexOf(x.n) < 0) { names.push(x.n); blocks.push('■ 種目の説明：' + masker.mask(x.n) + '\n' + masker.mask(x.t)); } });
   if (names.length) { keys.push('ex'); prog.step({ k: 'ex', names: names }); }
   const guide = String(ctx.req.guide || '').replace(/\r/g, '').slice(0, AI_GUIDE_MAX).trim();
   if (guide) { keys.push('guide'); blocks.push('■ アプリの使い方（使い方ガイドの要点）\n' + masker.mask(guide)); prog.step({ k: 'guide', n: guide.length }); }
@@ -5285,7 +5313,7 @@ function aiAskRun_(ctx, me, m, staff, q, th, prev, today, lim, used, prog, redo)
   /** 送る中身。old：前のやりとりのファイルも見せるか。{ contents, n（見せる前のファイルの数） } */
   const build = function (old) {
     const contents = [], fs2 = [];
-    let room = old ? AI_HIST_FILES : 0, n = 0;
+    let room = old && !redo.nofiles ? AI_HIST_FILES : 0, n = 0; // nofiles：管理者がファイルをオフにしている（前のやりとりの分も見せない。2.32.0-t20）
     for (let i = histFiles.length - 1; i >= 0; i--) {
       fs2[i] = histFiles[i].map(function (f) { const live = room > 0 && Date.now() - Number(f.at) < AI_FILE_LIVE_MS; if (live) { room--; n++; } return { f: f, live: live }; });
     }
@@ -5327,19 +5355,34 @@ function aiAskRun_(ctx, me, m, staff, q, th, prev, today, lim, used, prog, redo)
     title: needTitle ? (own ? old0.title : masker.unmask(pa.title) || (old0 && old0.title) || '').slice(0, 30) : '', titleBy: own ? old0.titleBy : '',
     next: pa.next.map(function (x) { return masker.unmask(x); }).join('\n'), style: redo.style, deletedAt: '',
     think: redo.deep ? 'high' : 'medium', files: files.length ? JSON.stringify(files.map(function (f) { return { id: f.id, uri: f.uri, m: f.m, k: f.k, s: f.s, n: f.n, at: f.at }; })) : '',
-    act: aiActOut_(pa.act, masker), flow: out.flow };
+    act: aiActOut_(pa.act, masker, function () { return names.concat(aiMyExNames_(me.id)); }), flow: out.flow };
   // 保存（名簿は読み直さない・ほかの人の作り置きは捨てない）。混み合っていて保存できなくても、できた答えは返す（nosave：履歴には残っていない。2.32.0-t17）
-  let saved = true;
+  // 2.32.0-t20（精査 12/22 の 3・8・18番）：書く直前に、ロックの中でもう一度確かめる。lost：残さなかったわけ
+  //  stop＝答えができてから止めた（前の答えのまま）　moved＝置きかえる元の答えが、ほかの画面でもう置きかわった・消された　gone＝待っている間に、ほかの画面で会話が消された
+  // 「書き始めた」の印（ai-save）を付けてから「止めたか」を見る。opAiStop_ は止めた印を付けてから、この印を見る。だから、ちょうど同時でも、どちらかが必ず気づく
+  let saved = false, lost = '';
   try {
     withLock_(function () {
-      insert_('aiChats', [row]);
-      const ids = redo.drop.map(function (r) { return r.id; });
-      if (ids.length) aiWipe_(aiThreadRows_(th, me.id).filter(function (r) { return ids.indexOf(r.id) >= 0; })); // 置きかえた行：読み直してから（行の番号を確かにする）
+      const c = CacheService.getScriptCache(), mk = 'ai-save:' + redo.rid;
+      if (redo.rid) c.put(mk, me.id, 900);
+      try {
+        if (stopped()) lost = 'stop';
+        else if (redo.drop.length) lost = aiRowLive_(redo.drop[0]) ? '' : 'moved';
+        else if (prev.length && !aiRowLive_(prev[prev.length - 1]) && !aiThreadRows_(th, me.id).length) lost = 'gone';
+        if (lost) return;
+        insert_('aiChats', [row]);
+        SpreadsheetApp.flush(); // 本当に書けたかを、ここで確かめる（書けなければエラーになる）
+        saved = true; // ここから先（前の答えを消す）で失敗しても、新しい答えは残っている
+        const ids = redo.drop.map(function (r) { return r.id; });
+        if (ids.length) aiWipe_(aiThreadRows_(th, me.id).filter(function (r) { return ids.indexOf(r.id) >= 0; })); // 置きかえた行：読み直してから（行の番号を確かにする）
+      } finally { if (redo.rid && !saved) c.remove(mk); }
     }, { keepRoster: true, quiet: true });
-  } catch (x) { console.error(x); saved = false; }
-  prog.step(saved ? { k: 'save' } : { k: 'save', ng: 1 });
+  } catch (x) { console.error(x); }
+  if (lost === 'stop') throw err_('ai_stopped', '止めました。');
+  if (lost === 'moved') throw err_('not_found', 'その質問は、待っている間にほかの画面で消したか、もう新しい答えに置きかわっていました。');
+  prog.step(saved ? { k: 'save' } : { k: 'save', ng: lost ? 2 : 1 });
   const item = aiWire_(row);
-  if (!saved) { item.id = ''; item.nosave = 1; }
+  if (!saved) { item.id = ''; item.nosave = lost ? 2 : 1; } // 2：会話がほかの画面で消されていたので、残していない
   const out2 = { ok: true, item: item, used: used + (saved ? 1 : 0), lim: lim, replaced: saved ? redo.drop.map(function (r) { return r.id; }) : [] };
   prog.done({ item: out2.item, used: out2.used, lim: out2.lim });
   out2.prog = prog.view();
@@ -5359,11 +5402,16 @@ function aiProgressFast_(req) {
     return { ok: true, p: p, now: Date.now() };
   } catch (x) { console.error(x); return null; }
 }
-/** 作り直し・質問の直しを止める（2.32.0-t17）：答えができても置きかえない・残さない。次のモデルにも進まない（もう Google に頼んだ分は止められない） */
+/**
+ * 作り直し・質問の直しを止める（2.32.0-t17）：答えができても置きかえない・残さない。次のモデルにも進まない（もう Google に頼んだ分は止められない）
+ * late（2.32.0-t20：精査 12/22 の3番）：もう新しい答えを書いていた（止めるのが間に合わなかった）。書いている途中なら、書き終わるのを待ってから答える。画面は会話を読み直す
+ */
 function opAiStop_(ctx) {
   const me = requireRole_(ctx, ['admin', 'manager', 'leader', 'member']), rid = String(ctx.req.rid || '');
-  if (AI_RID.test(rid)) CacheService.getScriptCache().put('ai-stop:' + rid, me.id, 900);
-  return { ok: true };
+  if (!AI_RID.test(rid)) return { ok: true };
+  const c = CacheService.getScriptCache(), saving = function () { return c.get('ai-save:' + rid) === me.id; };
+  c.put('ai-stop:' + rid, me.id, 900);
+  return { ok: true, late: saving() && withLock_(saving, { keepRoster: true, quiet: true }) };
 }
 /** 待っている間の段階（2.32.0-t5）：聞いた本人だけ読める。キャッシュを読むだけ（軽い） */
 function opAiProgress_(ctx) {

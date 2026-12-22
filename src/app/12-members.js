@@ -131,7 +131,7 @@
     try {
       const r = await api('memberHistory', { memberId: id });
       S.hist[id] = { at: Date.now(), records: r.records, exempts: r.exempts, xb: r.xb || null };
-    } catch (e) { S.hist[id] = { at: Date.now(), err: e.message }; }
+    } catch (e) { if (e && e.code === 'relogin') { delete S.hist[id]; return; } S.hist[id] = { at: Date.now(), err: e.message }; } // relogin：待っている間にログインが変わった（2.32.0-t20）
     if (S.route.name === 'member' && S.route.arg === id) render();
   }
   function personalOf(m) {

@@ -14,7 +14,7 @@
     if (S.wk[mid] === 'loading') return null;
     S.wk[mid] = 'loading'; delete S.wkErr[mid];
     try { const r = await api('workouts', { memberId: mid }); S.wk[mid] = r.workouts || []; }
-    catch (e) { delete S.wk[mid]; S.wkErr[mid] = e.message || 'error'; }
+    catch (e) { delete S.wk[mid]; if (e && e.code === 'relogin') return null; S.wkErr[mid] = e.message || 'error'; } // relogin：待っている間にログインが変わった（2.32.0-t20）
     return Array.isArray(S.wk[mid]) ? S.wk[mid] : null;
   }
   const wkList = (mid) => (Array.isArray(S.wk[mid]) ? S.wk[mid] : []);

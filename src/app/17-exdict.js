@@ -376,7 +376,7 @@
     if (S.wkNames === 'loading') return;
     S.wkNames = 'loading';
     api('wkNames', {}, { bg: true }).then((r) => { S.wkNames = { at: Date.now(), list: r.names || [] }; })
-      .catch(() => { S.wkNames = { at: Date.now(), list: [], err: true }; })
+      .catch((e) => { S.wkNames = e && e.code === 'relogin' ? null : { at: Date.now(), list: [], err: true }; })
       .then(() => { if (S.route.name === 'exlist' && !$('#sheet-root').innerHTML) render(); }); // 2.31.1：幹部の道具は種目一覧に（F-009）
   }
   function exUnknownHtml() {

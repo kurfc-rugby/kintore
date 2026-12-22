@@ -1673,7 +1673,8 @@ button.banner { width: 100%; border: 0; font: inherit; font-size: 13px; text-ali
 .clip-flag-by small { display: block; font-size: 11px; color: var(--sub); }
 
 /* 管理者：新しい登録（E-001） */
-.banner.newregs span small { display: block; font-weight: 400; margin-top: 2px; }
+.banner.newregs span small, .banner.clipnote span small { display: block; font-weight: 400; margin-top: 2px; }
+.banner.clipnote span small.why { font-weight: 700; overflow-wrap: anywhere; } /* 取り消された理由（2.32.0-t20） */
 .banner.newregs .nr-list { font-weight: 400; }
 .banner.newregs.staff { background: var(--not-tint); color: var(--err-fg); }
 .banner.newregs .nr-staff { font-weight: 700; }

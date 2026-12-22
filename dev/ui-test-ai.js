@@ -177,6 +177,18 @@ const wait = (ms) => new Promise((k) => setTimeout(k, ms));
     await p.click('[data-act="ai-redo-open"]'); await p.click('.ai-redo [data-v="long"]');
     await p.waitForFunction(() => /（くわしく/.test((document.querySelector('.ai-msg.ai .ai-model') || {}).innerText || ''), null, { timeout: 10000 }).catch(() => {});
     ok(/（くわしく）/.test(await text(p, '.ai-msg.ai .ai-model')), 'そのあと、もう一度作り直せる');
+    // 止めるのが間に合わなかった（サーバーではもう新しい答えに置きかわっている）：会話を読み直して、本当の中身を出す（2.32.0-t20）
+    const quiet = async (route) => { await json(route, { ok: true, now: NOW(), p: null }); return true; };
+    await reply({ answer: '間に合わなかった新しい答え', title: 'x' });
+    p.hook.aiProgress = quiet; p.hook.aiAsk = async (route) => { await fetch(BASE + 'exec', { method: 'POST', body: route.request().postData() }); await wait(9000); return true; }; // サーバーは終わったのに、返事が画面に届いていない
+    await p.click('[data-act="ai-redo-open"]'); await p.click('.ai-redo [data-v="easy"]'); await p.waitForTimeout(1500); await p.click('.ai-send.stop');
+    await p.waitForFunction(() => /間に合わなかった新しい答え/.test((document.querySelector('.ai-msg.ai .ai-ans') || {}).innerText || ''), null, { timeout: 8000 }).catch(() => {});
+    ok(/間に合わなかった新しい答え/.test(await text(p, '.ai-msg.ai .ai-ans')) && await p.locator('.ai-msg.ai .ai-model').count() === 1 && /止めるのが間に合わず、新しい答えに置きかわりました/.test(await text(p, '#toast-root')), '止めるのが間に合わなかったら、新しい答えを出して、そう伝える（画面とサーバーがずれない）');
+    // 「止める」がサーバーに届かなかった：前の答えのまま、そう伝える
+    p.hook.aiAsk = async () => { await wait(9000); return true; }; p.hook.aiStop = async (route) => { await route.abort(); return true; };
+    await p.click('[data-act="ai-redo-open"]'); await p.click('.ai-redo [data-v="short"]'); await p.waitForTimeout(700); await p.click('.ai-send.stop'); await p.waitForTimeout(2600);
+    ok(/「止める」がサーバーに届きませんでした/.test(await text(p, '#toast-root')) && /間に合わなかった新しい答え/.test(await text(p, '.ai-msg.ai .ai-ans')), '「止める」が届かなかったときは、置きかわることがあると伝える');
+    p.hook.aiAsk = null; p.hook.aiProgress = null; p.hook.aiStop = null;
     // もう置きかわっていた答えを作り直したとき：会話を読み直す
     p.hook.aiAsk = async (route) => { await json(route, { ok: false, error: 'not_found', message: 'その質問は見つかりませんでした。' }); return true; };
     await p.click('[data-act="ai-redo-open"]'); await p.click('.ai-redo [data-v="easy"]'); await p.waitForTimeout(1500);
@@ -198,6 +210,14 @@ const wait = (ms) => new Promise((k) => setTimeout(k, ms));
     p.hook.aiAsk = null; p.hook.aiProgress = null;
     await p.click('[data-act="ai-retry"]'); await done(p, 1);
     ok(await p.locator('.ai-msg.ai .ai-model').count() === 1 && /届かない質問/.test(await text(p, '.ai-msg.me')), '「もう一度送る」で同じ質問を送れる');
+    // 1回目が、画面が送り直したあとにおくれてサーバーに届いた：Google に聞かずに終わる。答えも回数も1つだけ（2.32.0-t20）
+    let first = null; n = 0; p.ops = [];
+    p.hook.aiAsk = async (route) => { n++; if (n > 1) return false; first = route.request().postData(); return true; };
+    await ask(p, 'おくれて届く質問'); await p.waitForFunction(() => document.querySelectorAll('.ai-msg.ai .ai-model').length >= 2, null, { timeout: 70000 }).catch(() => {});
+    const u0 = (await call({ op: 'aiChats', token: await tok('石川 大地') })).used, late = await fetch(BASE + 'exec', { method: 'POST', body: first }).then((r) => r.json());
+    const its = await call({ op: 'aiChats', token: await tok('石川 大地') }), rid1 = JSON.parse(first).rid, stops = p.ops.filter((o) => o.op === 'aiStop').map((o) => o.rid);
+    ok(n === 2 && stops.join() === rid1 && late.error === 'ai_stopped' && its.used === u0 && its.items.filter((x) => x.q === 'おくれて届く質問').length === 1, '送り直すときに1回目を止めるので、あとから届いても2回答えない（' + (late.error || '答えた') + '）');
+    p.hook.aiAsk = null;
     await p.context().close();
   }
 
@@ -282,6 +302,11 @@ const wait = (ms) => new Promise((k) => setTimeout(k, ms));
     await shot(p, 'a4-flow-skip');
     await done(p, 1);
     ok(/履歴」に残せませんでした/.test(await text(p, '.ai-msg.ai .ai-meta')) && await p.locator('[data-act="ai-redo-open"]').count() === 0 && await p.locator('.ai-qedit').count() === 0, '保存できなかった答えも出す（「履歴に残せませんでした」。作り直し・直すは出さない）');
+    // 待っている間に、ほかの画面で会話を消した（2.32.0-t20）
+    p.hook.aiProgress = null; p.hook.aiAsk = null; await p.click('[data-act="ai-new"]'); await askR(p, '消される会話', { answer: '1つ目の答え', title: '消す' });
+    p.hook.aiAsk = async (route) => { const r = await route.fetch(), j = await r.json(); if (j.ok) { j.item.nosave = 2; j.item.id = ''; delete j.prog; } await json(route, j); return true; }; p.hook.aiProgress = async (route) => { await json(route, { ok: true, now: NOW(), p: null }); return true; };
+    await ask(p, '消された会話の続き'); await done(p, 2);
+    ok(/この会話はほかの画面で消されたので、この答えは「履歴」に残していません/.test(await text(p, '.ai-msg.ai:last-child .ai-meta').then(async (t) => t || flat(await p.evaluate(() => [...document.querySelectorAll('.ai-msg.ai .ai-meta')].pop().innerText)))), '待っている間にほかの画面で会話を消していたら、履歴に残していないことを伝える');
     p.hook.aiAsk = null; p.hook.aiProgress = null;
     // 使い方ガイドの「AIに聞く」・AIに送る要点の長さ
     await closeS(p); await p.evaluate(() => { location.hash = '#help'; }); await p.waitForSelector('.help .hsec', { timeout: 8000 });

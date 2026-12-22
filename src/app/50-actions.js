@@ -171,24 +171,26 @@
     logout: async () => {
       if (!recLeaveOk()) return;
       // 送れていない動画・入れかけのやったメニューは、ログアウトすると端末から消える。消す前に確かめる（B-002。消すのは E-011・A-006 の決定どおり）
-      const qn = (store.get('clipQueue', []) || []).length, wd = !!store.get('wkDraft', null);
+      const qn = qMine().length, wd = !!store.get('wkDraft', null), mid = me() ? me().id : '';
       if (qn || wd) {
-        const what = (qn ? 'まだ送れていない動画が' + qn + '本' : '') + (qn && wd ? '、' : '') + (wd ? '入れかけのやったメニュー' : '');
+        const what = (qn ? 'まだ送れていない動画（' + qn + '本）' : '') + (qn && wd ? 'と、' : '') + (wd ? '入れかけのやったメニュー' : '');
         if (!confirm(what + 'があります。ログアウトするとこの端末から消え、' + (qn ? 'その日の「実施した」は付きません。' : '戻せません。') + '\n\nそれでもログアウトしますか？' + (qn ? '\n（先に送るときは「キャンセル」を押して、電波のよい所で開き直してください）' : ''))) return;
       } else if (!confirm('ログアウトしますか？')) return;
+      // 先に画面と端末の中身を片づけてから通信する（電波があってもなくても、同じ動きになるように。2.32.0-t20）
+      const tk = { token: S.token };
+      forgetSeen(loginAll());
+      if (loginAll()) { qSet(qOther()); CLIPQ.dropOf(mid); } // 送れていない動画。前にログインしていた人の分は、その人が送れるように残す（24時間で消える）
+      store.del('wkDraft'); // やったメニュー（入れかけの下書きも）は本人と幹部だけのもの。ログアウトしたら端末に残さない
+      S.data = null; S.idx = null; S.stale = false; S.loadError = '';
+      closeSheet(); render();
       // この端末の通知の登録も外す（ログアウトしたあと、前の人あての通知が届かないように：A-006）
       try {
         const sub = PWA.reg && pushSupported() ? await PWA.reg.pushManager.getSubscription() : null;
-        if (sub) { await api('pushUnregister', { sub: { endpoint: sub.endpoint } }).catch(() => {}); await sub.unsubscribe().catch(() => {}); }
+        if (sub) { await api('pushUnregister', Object.assign({ sub: { endpoint: sub.endpoint } }, tk)).catch(() => {}); await sub.unsubscribe().catch(() => {}); }
         PUSH.endpoint = ''; store.del('pushKinds');
       } catch (e) { /* 通知を使っていない端末 */ }
-      try { await api('logout', {}); } catch (e) { /* 通信できなくても端末側は消す */ }
-      const all = loginAll();
-      S.token = ''; store.del('token'); store.del('navHint'); pendingOldPin = '';
-      if (all) { store.del('state2'); store.del('clipQueue'); store.del('thumbPrune'); CLIPQ.clear(); THUMB.clear(); clipUrlsDrop(); S.clipCache = {}; S.clipErr = {}; S.clipThumb = {}; } // 動画の絵・再生した動画も端末に残さない（F-004・F-005）
-      aiReset(); // AIの会話・付けたファイル・入れかけの質問も（2.32.0-t17：残っていて、次にログインした人に見えていた）
-      S.wk = {}; S.wkErr = {}; S.wkPR = null; store.del('wkDraft'); // やったメニュー（入れかけの下書きも）は本人と幹部だけのもの。ログアウトしたら端末に残さない
-      closeSheet(); await loadState(); render(); toast('ログアウトしました');
+      try { await api('logout', tk); } catch (e) { /* 通信できなくても端末側は消す */ }
+      await loadState(); render(); toast('ログアウトしました');
     },
     // やったメニュー（任意）
     'wk-open': (el) => openWorkout(el.dataset.d),
@@ -553,7 +555,8 @@
     'cam-retake': () => { dropDraft(CAM.at); CAM.blob = null; const pv = $('#cam-preview'); if (pv) { pv.pause(); pv.hidden = true; } $('#cam-canvas').hidden = false; $('#cam-bottom').innerHTML = camButtons('ready'); camStart(); },
     'cam-send': (el) => busy(el, camSend),
     'clip-retry': (el) => busy(el, () => retryClips(true)),
-    'clip-drop': () => { if (!confirm('送れていない動画を捨てますか？（その日の「実施した」は付きません）')) return; store.del('clipQueue'); CLIPQ.clear(); render(); },
+    'clip-drop': async () => { if (!confirm('送れていない動画を捨てますか？（その日の「実施した」は付きません）')) return; const id = me() ? me().id : ''; qSet(qOther()); render(); await CLIPQ.dropOf(id); },
+    'clip-drop-other': async () => { if (!confirm('前にログインしていた人の、送れていない動画を捨てますか？（その人の「実施した」は付きません）')) return; await dropQueued(qOther().map((x) => x.at)); render(); },
     'clips-tab': (el) => { location.hash = el.dataset.v === 'queue' ? '#clips/queue' : '#clips'; },
     'clip-unit': (el) => { S.clipUnit = el.dataset.v; store.set('clipUnit', el.dataset.v); render(); },
     'clip-week': (el) => { const d = L.addDays(L.weekStart(S.clipDay || S.data.today), 7 * +el.dataset.v); if (d > S.data.today) return; S.clipDay = d === L.weekStart(S.data.today) ? S.data.today : d; vt(render, +el.dataset.v < 0 ? 'prev' : 'next'); },
@@ -676,9 +679,9 @@
         try {
           const pin = f.pin.value;
           const r = await api('login', { memberId: f.memberId.value, pin: pin, deviceName: deviceName() });
-          S.token = r.token; store.set('token', r.token); S.loginErr = '';
+          loginAs(r.token); S.loginErr = '';
           pendingOldPin = r.me.mustChange ? pin : '';
-          await loadState(); render();
+          await loadState(); render(); clipsResume();
           if (!r.me.mustChange) { toast(r.me.name + ' さんでログインしました'); afterLogin(); }
         } catch (e) { sheetErrorIn(f, e.message); }
       });
@@ -688,8 +691,8 @@
       await busy(btn, async () => {
         try {
           const r = await api('register', { memberId: f.memberId.value, pin: f.pin.value, deviceName: deviceName() });
-          S.token = r.token; store.set('token', r.token); S.loginErr = '';
-          await loadState(); render(); toast('登録しました。ようこそ、' + r.me.name + ' さん'); openSetup(afterLogin);
+          loginAs(r.token); S.loginErr = '';
+          await loadState(); render(); clipsResume(); toast('登録しました。ようこそ、' + r.me.name + ' さん'); openSetup(afterLogin);
         } catch (e) { sheetErrorIn(f, e.message); }
       });
     },
@@ -723,7 +726,7 @@
       await busy(btn, async () => {
         try {
           const r = await api('login', { memberId: f.memberId.value, pin: pin, deviceName: deviceName() });
-          S.token = r.token; store.set('token', r.token);
+          loginAs(r.token);
           pendingOldPin = r.me.mustChange ? pin : '';
           closeSheet(); await loadState(); render();
           if (!r.me.mustChange) { toast(r.me.name + ' さんでログインしました'); afterLogin(); }
@@ -1143,8 +1146,10 @@
   window.addEventListener('beforeunload', (ev) => {
     if (S.route.name === 'record' && S.idx && can('mark') && recDirty()) { ev.preventDefault(); ev.returnValue = ''; }
   });
+  // 電波がないときに開いた・ログアウトした（画面の中身が無い）：つながったら、自分で読み込む（2.32.0-t20）
+  window.addEventListener('online', async () => { if (S.data || S.loading || installGateOn() || document.visibilityState !== 'visible') return; await loadState(); render(); });
   // 表示に戻ったとき：本当に画面に出ているときだけ通信する（通知でロック画面が点いただけのときは何もしない：2.28.1）
-  document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && S.data && S.data.loginAll && await onScreen()) syncQueueList().then(() => retryClips()); });
+  document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && await onScreen()) clipsResume(); });
   // 開いたまま日付の切り替え（2.31.0 から朝4時）をまたいだら読み直す（前の日が「今日」のままにならないように：B-007）。
   // 入力の途中（シートを開いている・記録をつけている途中）なら読み直さずに知らせる。見ていないときは、戻ったときに下で読み直す
   async function midnightTick() {
@@ -1165,8 +1170,8 @@
   document.addEventListener('visibilitychange', async () => {
     if (document.visibilityState !== 'visible' || !(await onScreen())) return; // 本当に画面に出ているときだけ（2.28.1）
     if (PWA.reg) PWA.reg.update().catch(() => {});
-    if (!S.data || S.loading) return;
-    if (Date.now() - S.lastLoad < 60000) return;
+    if (S.loading || installGateOn()) return;
+    if (S.data && Date.now() - S.lastLoad < 60000) return; // 中身が無い（電波がないときに開いた・ログアウトした）ときは、すぐ読み込む（2.32.0-t20）
     if ($('#sheet-root').innerHTML || (S.route.name === 'record' && S.idx && can('mark') && recDirty())) return;
     await loadState(); render();
     // 戻った直後に読めなかったときは、15秒後に1回だけ自分で読み直す（「再読み込み」を押さなくても直るように）

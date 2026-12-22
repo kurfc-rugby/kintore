@@ -2000,6 +2000,81 @@ section('AIに聞く（2.32.0）：Gemini の無料枠。キーは画面に返�
     ok(mk2.mask('今は中間の重さで、元気にやる') === '今は中間の重さで、元気にやる' && mk2.mask('今さんと中間くんと元気くん') === '部員Aさんと部員Bくんと部員Dくん', '「今」「中間」「元気」など、ふつうの言葉でもある名前は「さん・くん」がつくときだけかえる');
     ok(mk2.mask('林の中を走る。林が休んだ。東に向く。東は来た') === '林の中を走る。部員Cが休んだ。東に向く。部員Eは来た' && mk2.mask('今 太郎と中間健') === '部員Aと部員B', '「林の中」「東に向く」など場所や方角はかえない（人のときと、姓名はかえる）');
     clearBusy(); gas.ai.respond = defaultAi;
+
+    // ===== 2.32.0-t20（精査 12/22 の 3・8・15〜18番。直る前なら落ちる形で書いてある） =====
+    const rowsOf = (th) => api({ op: 'aiChats', token: ISHI }).items.filter((x) => x.th === th), usedNow = () => api({ op: 'aiChats', token: ISHI }).used;
+    // ---- 種目名に書いた人の名前も「部員A」にかえる。下書き・グラフの種目名は、もとの書き方にもどす ----
+    {
+      const day = api({ op: 'state', token: ISHI }).today, EXN = '森 健太くんの補助でスクワット';
+      ok(api({ op: 'saveWorkout', token: ISHI, date: day, items: [{ n: EXN, w: 80, r: 5, s: 3 }] }).ok, '（準備）種目名に人の名前を書いて残す');
+      r = api({ op: 'aiAsk', token: ISHI, q: '次は？', ref: '森 健太スペシャル', ctx: '説明', exs: [{ n: '森健太プレス', t: '森 健太が考えた種目' }] });
+      const t = lastText(), lab = (t.match(/(部員[A-Z]+)くんの補助でスクワット/) || [])[1] || '';
+      ok(r.ok && lab && !/森 ?健太/.test(JSON.stringify(lastSent().body)) && t.indexOf('■ 種目の説明：' + lab + 'スペシャル') >= 0 && t.indexOf('■ 種目の説明：' + lab + 'プレス') >= 0, '自分の記録の種目名・種目の説明の名前に人の名前があっても、「部員A」にかえて送る');
+      gas.ai.respond = asJ({ answer: '下書きです。', rec: { type: 'workout', date: day, mode: 'new', items: [{ n: lab + 'くんの補助でスクワット', w: 82.5, r: 5, s: 3 }, { n: lab + 'プレス', w: 40, r: 10, s: 3 }, { n: lab + 'ロウ', w: 30, r: 10, s: 3 }, { n: 'ベンチプレス', w: 60, r: 8, s: 3 }], note: lab + 'と一緒' }, chart: { kind: 'lift', ex: lab + 'くんの補助でスクワット', title: '伸び' } });
+      r = api({ op: 'aiAsk', token: ISHI, q: '入れて', exs: [{ n: '森健太プレス', t: '説明' }] });
+      const act = r.item.act || {}, ns = ((act.rec || {}).items || []).map((x) => x.n).join('｜');
+      ok(ns === EXN + '｜森健太プレス｜森 健太ロウ｜ベンチプレス', '下書きの種目名は、前に書いた種目名・送った種目名と同じ書き方にもどる。なければ名前にもどす（' + ns + '）');
+      ok((act.chart || {}).ex === EXN && act.rec.note === '森 健太と一緒', 'グラフの種目名・メモも、もとの名前にもどる');
+      clearBusy(); gas.ai.respond = defaultAi;
+    }
+    // ---- 作り直しを止める：保存する直前に届いたら前の答えのまま。書いたあとなら、そう伝える ----
+    {
+      const q1 = api({ op: 'aiAsk', token: ISHI, q: '止める前の質問' }).item;
+      let st = null;
+      gas.interleave('withLock_', () => { st = api({ op: 'aiStop', token: ISHI, rid: 'rid-t20-stop1' }); }, { before: true });
+      r = api({ op: 'aiAsk', token: ISHI, q: '止める前の質問', thread: q1.th, from: q1.id, rid: 'rid-t20-stop1' });
+      ok(r.error === 'ai_stopped' && st && st.ok && !st.late && rowsOf(q1.th).length === 1 && rowsOf(q1.th)[0].id === q1.id && row(q1.id)['質問'] === '止める前の質問', '答えができてから保存するまでの間に止めても、前の答えのまま残る');
+      r = api({ op: 'aiAsk', token: ISHI, q: '止める前の質問', thread: q1.th, from: q1.id, rid: 'rid-t20-stop2' });
+      st = api({ op: 'aiStop', token: ISHI, rid: 'rid-t20-stop2' });
+      ok(r.ok && st.ok && st.late === true && rowsOf(q1.th).length === 1 && rowsOf(q1.th)[0].id === r.item.id, 'もう置きかわったあとに止めると、「間に合わなかった」と返る');
+      ok(api({ op: 'aiStop', token: MG, rid: 'rid-t20-stop2' }).late === false, 'ほかの人の番号では、「間に合わなかった」とは返らない');
+      gas.spy('insert_', () => { throw new Error('いま混み合っています'); });
+      const r2 = api({ op: 'aiAsk', token: ISHI, q: '書けない', thread: q1.th, from: r.item.id, rid: 'rid-t20-stop3' });
+      ok(r2.ok && r2.item.nosave === 1 && api({ op: 'aiStop', token: ISHI, rid: 'rid-t20-stop3' }).late === false && rowsOf(q1.th)[0].id === r.item.id, '書けなかったときは、前の答えのまま（「間に合わなかった」とも返さない）');
+    }
+    // ---- 2台で同時に作り直しても、答えは1つだけ残る ----
+    {
+      const q1 = api({ op: 'aiAsk', token: ISHI, q: '2台で作り直す' }).item, u0 = usedNow();
+      let b2 = null;
+      gas.interleave('aiFetch_', () => { b2 = api({ op: 'aiAsk', token: ISHI, q: '2台で作り直す', thread: q1.th, from: q1.id, style: 'long', rid: 'rid-t20-two2' }); });
+      r = api({ op: 'aiAsk', token: ISHI, q: '2台で作り直す', thread: q1.th, from: q1.id, style: 'short', rid: 'rid-t20-two1' });
+      ok(b2 && b2.ok && r.error === 'not_found' && /ほかの画面/.test(r.message) && rowsOf(q1.th).length === 1 && rowsOf(q1.th)[0].id === b2.item.id && usedNow() === u0 + 1, '2台で同じ答えを同時に作り直しても、残るのは先にできた1つだけ');
+    }
+    // ---- 答えを待つ間に会話を消した：答えは見せるが、履歴には残さない ----
+    {
+      const q1 = api({ op: 'aiAsk', token: ISHI, q: '消す会話の1つ目' }).item, q2 = api({ op: 'aiAsk', token: ISHI, q: '消す会話の2つ目', thread: q1.th }).item;
+      gas.interleave('aiFetch_', () => { api({ op: 'aiThread', token: ISHI, thread: q1.th, act: 'delete' }); });
+      r = api({ op: 'aiAsk', token: ISHI, q: '消す会話の3つ目', thread: q1.th, rid: 'rid-t20-gone1' });
+      const pg = api({ op: 'aiProgress', token: ISHI, rid: 'rid-t20-gone1' }).p;
+      ok(q2.id && r.ok && /テストのAIの答え/.test(r.item.a) && r.item.nosave === 2 && r.item.id === '' && !rowsOf(q1.th).length && pg.steps.some((x) => x.k === 'save' && x.ng === 2), '待っている間にほかの画面で会話を消したら、答えは出すが履歴には残さない');
+      // 1つ前の質問だけ置きかわったとき（会話は残っている）は、残す
+      const p1 = api({ op: 'aiAsk', token: ISHI, q: '続ける会話の1つ目' }).item, p2 = api({ op: 'aiAsk', token: ISHI, q: '続ける会話の2つ目', thread: p1.th }).item;
+      gas.interleave('aiFetch_', () => { api({ op: 'aiAsk', token: ISHI, q: '続ける会話の2つ目を直した', thread: p1.th, from: p2.id }); });
+      r = api({ op: 'aiAsk', token: ISHI, q: '続ける会話の3つ目', thread: p1.th });
+      ok(r.ok && !r.item.nosave && rowsOf(p1.th).map((x) => x.q).sort().join() === '続ける会話の1つ目,続ける会話の2つ目を直した,続ける会話の3つ目', '会話が残っていれば、前の質問がほかの画面で直されていても、新しい答えは残す');
+    }
+    // ---- 止めた番号の質問が、あとから届いたら、始めずに終わる ----
+    {
+      const u0 = usedNow(); n = gas.ai.sent.length;
+      api({ op: 'aiStop', token: ISHI, rid: 'rid-t20-late1' });
+      r = api({ op: 'aiAsk', token: ISHI, q: 'おくれて届いた', rid: 'rid-t20-late1' });
+      ok(r.error === 'ai_stopped' && gas.ai.sent.length === n && usedNow() === u0 && !api({ op: 'aiChats', token: ISHI }).items.some((x) => x.q === 'おくれて届いた') && !Object.keys(JSON.parse(gas.cache.get('ai-runs') || '{}')).length,
+        '画面が送り直したあとに、前の分がおくれて届いても、Google には聞かず、回数にも履歴にも入らない');
+    }
+    // ---- 管理者が添付をオフにしたら、前に付けたファイルも使わない ----
+    {
+      const f1 = api({ op: 'aiFileStart', token: ISHI, kind: 'image', mime: 'image/jpeg', name: 'a.jpg', size: 10, data: Buffer.alloc(10, 7).toString('base64') }).file;
+      const q1 = api({ op: 'aiAsk', token: ISHI, q: 'このフォームは？', files: [f1] }).item, hasFile = () => JSON.stringify(lastSent().body).indexOf('fileData') >= 0;
+      ok(q1.id && hasFile(), '（準備）写真を付けて聞く');
+      api({ op: 'aiSettings', token: A, save: true, on: true, perDay: '', staffPerDay: '', files: false }); n = gas.ai.sent.length;
+      r = api({ op: 'aiAsk', token: ISHI, q: 'このフォームは？', thread: q1.th, from: q1.id });
+      ok(r.error === 'ai_files_off' && /管理者がオフにしている/.test(r.message) && gas.ai.sent.length === n && rowsOf(q1.th)[0].id === q1.id, '添付がオフの間は、ファイルを付けた質問の作り直しを断る（前の答えはそのまま）');
+      r = api({ op: 'aiAsk', token: ISHI, q: '続きを聞く', thread: q1.th });
+      ok(r.ok && gas.ai.sent.length === n + 1 && !hasFile() && /このフォームは？/.test(JSON.stringify(lastSent().body.contents[0])), '続きの質問には答えるが、前のファイルは渡さない（文は渡す）');
+      api({ op: 'aiSettings', token: A, save: true, on: true, perDay: '', staffPerDay: '', files: true });
+      ok(api({ op: 'aiAsk', token: ISHI, q: 'もう一度', thread: q1.th }).ok && hasFile(), 'オンにもどすと、また見て答える');
+    }
+    clearBusy(); gas.ai.respond = defaultAi;
   }
   r = api({ op: 'aiSettings', token: A, save: true, on: false, clearKey: true });
   ok(r.ok && !r.ai.on && !r.ai.keySet && api({ op: 'aiAsk', token: ISHI, q: 'x' }).error === 'ai_off', 'オフにしてキーを消すと使えない');

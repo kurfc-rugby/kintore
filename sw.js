@@ -6,7 +6,7 @@
  *  通知（push）… 中身は来ないので、サーバー（pushInbox）に取りに行って表示する
  *  動画（Background Sync・Android）… 画面を閉じても、端末にしまった動画をサーバーに送る
  * 版を上げるときは VERSION と、index.html の ?v= を一緒に変える。 */
-const VERSION = '2.32.0-t19';
+const VERSION = '2.32.0-t20';
 try { importScripts('config.js?v=' + VERSION); } catch (e) { /* 読めなくても画面はしまっておいたもので動く */ }
 // テスト環境（KINTORE_STORE = 'kintoreTest'）は、本番としまう場所の名前を分ける（同じ github.io の中なので）
 const CPREFIX = (self.KINTORE_STORE || 'kintore') + '-';
@@ -221,7 +221,7 @@ async function sendClips() {
           g.onsuccess = () => { if (g.result) { if (g.result.draftRes) it.draftRes = g.result.draftRes; st.put(Object.assign(g.result, { started: true })); } };
           return null;
         });
-        await clipTell({ clip: 'started', at: it.at, thumb: it.thumb, r: j }, null);
+        await clipTell({ clip: 'started', at: it.at, m: it.m, thumb: it.thumb, r: j }, null);
       }
     }
     // 下書き（撮ってすぐ画面が送った分）で動画がもう届いていれば、送らない
@@ -259,17 +259,18 @@ async function sendClips() {
     if (j && j.ok) {
       await clipTx(db, 'readwrite', (st) => st.delete(it.at));
       const day = it.at.slice(5, 7).replace(/^0/, '') + '/' + it.at.slice(8, 10).replace(/^0/, '');
-      await clipTell({ clip: 'sent', at: it.at, thumb: it.thumb, r: j, tm: tm }, { title: '🎥 動画を送りました', body: j.pending ? '幹部の確認待ちです（確認されると「実施した」になります）' : day + 'は「実施した」になりました' });
+      await clipTell({ clip: 'sent', at: it.at, m: it.m, thumb: it.thumb, r: j, tm: tm }, { title: '🎥 動画を送りました', body: j.pending ? '幹部の確認待ちです（確認されると「実施した」になります）' : day + 'は「実施した」になりました' });
     } else if (j && /^(bad_|too_|not_|forbidden)/.test(String(j.error || ''))) {
       await clipTx(db, 'readwrite', (st) => st.delete(it.at));
       clipReport(it, stage, j, 'other', true);
-      await clipTell({ clip: 'dropped', at: it.at, message: j.message }, { title: '⚠️ 動画を送れませんでした', body: j.message || '' });
+      await clipTell({ clip: 'dropped', at: it.at, m: it.m, message: j.message }, { title: '⚠️ 動画を送れませんでした', body: j.message || '' });
     } else {
       // 電波が無い・サーバーが混んでいる・返事が来ない → あとでもう一度（ログインが切れたときは、開いたときに画面が送る）
       const why = !j ? 'network' : j.error === 'busy' ? 'busy' : j.error === 'auth' ? 'auth' : j.error === 'timeout' ? 'timeout' : 'other';
       clipReport(it, stage, j, why, false);
-      await clipTell({ clip: 'wait', at: it.at, busy: why === 'busy', why: why }, null); // 画面の言い方を、わけに合わせる（2.31.5）
-      retry = !(j && j.error === 'auth');
+      await clipTell({ clip: 'wait', at: it.at, m: it.m, busy: why === 'busy', why: why }, null); // 画面の言い方を、わけに合わせる（2.31.5）
+      if (why === 'auth') continue; // その人のログインが切れている：次の動画へ（動画ごとに、撮った人の印（token）で送っている。2.32.0-t20）
+      retry = true;
       break;
     }
   }

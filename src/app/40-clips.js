@@ -283,7 +283,7 @@
   function dayTaken(day) {
     const id = me() && me().id;
     if (!id || (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && store.get('noOneClip', 0))) return false; // 開発用サーバーのテストで止めるとき（同じ人が何本も送る仕組みのテスト）
-    return (S.data.clips || []).some((c) => c.m === id && c.d === day && c.st !== 'canceled') || qList().some((x) => L.dayOfAt(x.at) === day);
+    return (S.data.clips || []).some((c) => c.m === id && c.d === day && c.st !== 'canceled') || qMine().some((x) => L.dayOfAt(x.at) === day);
   }
   /** 「今日」または、夜中（0〜3時台）なら「12/2（火）」 */
   const clipDayLabel = (day) => (L.dayOfAt(jstStamp()) !== jstStamp().slice(0, 10) ? mdw(day) : '今日');
@@ -479,7 +479,7 @@
   }
   const blobToB64 = (blob) => new Promise((ok, ng) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = ng; r.readAsDataURL(blob); });
   /** 送る前の動画を端末にしまっておく場所（IndexedDB）。localStorage は本番と共用で小さいので使わない。
-   *  一覧（撮った時刻だけ）は localStorage の clipQueue、中身はここ */
+   *  一覧（撮った時刻 at と、撮った人 m だけ）は localStorage の clipQueue、中身はここ */
   const CLIPQ = {
     db: null, mem: {},
     open() {
@@ -528,7 +528,13 @@
       const ks = (await this.run('readonly', (st) => st.getAllKeys())) || [];
       return ks.concat(mem.filter((k) => ks.indexOf(k) < 0));
     },
-    async clear() { this.mem = {}; if (await this.open()) await this.run('readwrite', (st) => st.clear()).catch(() => {}); }
+    /** その人の動画（と、だれのものか分からない前の版のもの）を全部消す。ほかの人の分は残す */
+    async dropOf(id) {
+      const own = (v) => !v.m || v.m === id;
+      Object.keys(this.mem).forEach((k) => { if (own(this.mem[k])) delete this.mem[k]; });
+      if (!await this.open()) return;
+      await this.run('readwrite', (st) => { const g = st.openCursor(); g.onsuccess = () => { const c = g.result; if (!c) return; if (own(c.value)) c.delete(); c.continue(); }; return null; }).catch(() => {});
+    }
   };
   /** 動画を送るのは1つずつ（画面と Service Worker が同時に送らないように） */
   const clipLock = (fn) => (navigator.locks && navigator.locks.request) ? navigator.locks.request(SP + 'clip-send', fn) : fn();
@@ -545,6 +551,8 @@
   /** 端末にしまってある動画と、一覧（clipQueue）を合わせる（Service Worker が送った分を消す） */
   async function syncQueueList() {
     if (!qList().length) return;
+    const late = S.stale ? [] : qOther().filter((x) => clipAgeH(x.at) > 24).map((x) => x.at); // 前の人の動画で、もう受け付けないもの（サーバーの CLIP_LATE_HOURS）は消す。サーバーの時計に合わせてから
+    if (late.length) { await dropQueued(late); render(); }
     let keys;
     try { keys = await CLIPQ.keys(); } catch (e) { return; } // 読めないときは消さない
     const l = qList().filter((x) => keys.indexOf(x.at) >= 0);
@@ -552,6 +560,20 @@
   }
   const qList = () => store.get('clipQueue', []).filter((x) => x && x.at);
   const qSet = (l) => { if (l.length) store.set('clipQueue', l); else store.del('clipQueue'); };
+  // 送る前の動画は、撮った人（m）ごとに分ける（2.32.0-t20）。m が無いもの（前の版でしまった分）は、今までどおり今ログインしている人の分とみる
+  /** 今ログインしている人の、送れていない動画 */
+  const qMine = () => { const m = me(); return qList().filter((x) => !x.m || (m && x.m === m.id)); };
+  /** 前にログインしていた人の、送れていない動画。送らずに残しておく（その人が24時間以内にログインし直せば送れる） */
+  const qOther = () => { const m = me(); return m ? qList().filter((x) => x.m && x.m !== m.id) : []; };
+  /** 撮ってから何時間たったか */
+  const clipAgeH = (at) => { const t = (s) => Date.parse(String(s).replace(' ', 'T') + 'Z'); return (t(jstStamp()) - t(at)) / 3600000; };
+  /** 端末にしまってある動画を消す（ats：撮った時刻） */
+  async function dropQueued(ats) {
+    qSet(qList().filter((x) => ats.indexOf(x.at) < 0));
+    for (const at of ats) await CLIPQ.del(at);
+  }
+  /** しまってある動画を、一覧とそろえてから送る（開いたとき・表示に戻ったとき・ログインしたとき） */
+  function clipsResume() { if (S.data && S.data.loginAll) syncQueueList().then(() => retryClips()); }
   /** 「送る」：端末にしまってすぐ閉じる。送るのは裏でやる（待たなくていい） */
   async function camSend() {
     if (!CAM.blob || CAM.sending) return;
@@ -561,9 +583,9 @@
     let item, stored = false;
     try {
       // token・device も入れておく（Service Worker が画面なしで送るときに使う）
-      item = { at: CAM.at, mime: CAM.mime, buf: await CAM.blob.arrayBuffer(), thumb: CAM.thumb, code: CAM.code || S.data.clipCode, token: S.token || '', device: DEVICE, drafting: !!S.drafts[CAM.at], draftRes: S.draftRes[CAM.at] || '', tryScale: clipTryScale() };
+      item = { at: CAM.at, m: me() ? me().id : '', mime: CAM.mime, buf: await CAM.blob.arrayBuffer(), thumb: CAM.thumb, code: CAM.code || S.data.clipCode, token: S.token || '', device: DEVICE, drafting: !!S.drafts[CAM.at], draftRes: S.draftRes[CAM.at] || '', tryScale: clipTryScale() };
       stored = await CLIPQ.put(item);
-      qSet(qList().filter((x) => x.at !== item.at).concat([{ at: item.at }]).slice(-3));
+      qSet(qList().filter((x) => x.at !== item.at).concat([{ at: item.at, m: item.m }]).slice(-3));
     } finally { CAM.sending = false; }
     // スマホの空きが無いなどで、端末にしまえなかった：裏の係（Service Worker）には頼めないので、この画面から送る（F-001）
     if (!stored) toast('この端末に動画をしまえませんでした（空きが少ないかもしれません）。送り終わるまで、この画面を閉じないでください', 'err');
@@ -574,7 +596,7 @@
     if (bg) {
       S.bgSync = true; S.clipSending = true; render();
       // 1分たっても Service Worker から返事が無ければ、画面から送る
-      setTimeout(() => { if (S.clipSending && !clipRetrying && qList().length) { S.clipSending = false; retryClips(); } }, 60000);
+      setTimeout(() => { if (S.clipSending && !clipRetrying && qMine().length) { S.clipSending = false; retryClips(); } }, 60000);
     } else {
       render();
       retryClips();
@@ -754,6 +776,7 @@
   /** 送れたあとの画面（自分で送ったとき・Service Worker が送ったとき）
    *  stage：start（先に送った小さいデータが届いた＝「実施した」）／ video（動画も届いた） */
   function clipSentUI(item, r, stage) {
+    if (!S.data || !S.data.me) return;
     if (r.records) { replaceDay(L.dayOfAt(item.at), r.records); setData(S.data); }
     S.data.clips = (S.data.clips || []).filter((c) => c.id !== 'local:' + item.at); // 仮の行は、サーバーの行に置きかえる
     const list = S.data.clips;
@@ -775,11 +798,16 @@
     navigator.serviceWorker.addEventListener('message', (e) => {
       const d = e.data || {};
       if (!d.clip || !S.data) return;
+      const q0 = qList().find((x) => x.at === d.at), own = d.m || (q0 && q0.m) || ''; // だれの動画か
+      if (own && !(me() && me().id === own)) { // 前にログインしていた人の分：一覧だけそろえる（2.32.0-t20）
+        if (d.clip === 'sent' || d.clip === 'dropped') { qSet(qList().filter((x) => x.at !== d.at)); render(); }
+        return;
+      }
       qSet(qList().filter((x) => x.at !== d.at));
       if (d.clip === 'started') { tlMark(d.at, 'started'); clipSentUI({ at: d.at, thumb: d.thumb }, d.r || {}, 'start'); render(); return; }
       if (d.clip === 'sent') { tlMark(d.at, 'done'); if (d.tm) saveTimes(d.tm); clipSentUI({ at: d.at, thumb: d.thumb }, d.r || {}, 'video'); }
       else if (d.clip === 'dropped') { tlMark(d.at, 'dropped'); toast(d.message || 'この動画は送れませんでした', 'err'); unmarkLocal(d.at); }
-      else if (d.clip === 'wait') { tlMark(d.at, 'queued'); S.tl[d.at].busy = !!d.busy; S.tl[d.at].why = d.why || (d.busy ? 'busy' : 'network'); qSet(qList().concat(qList().some((x) => x.at === d.at) ? [] : [{ at: d.at }])); }
+      else if (d.clip === 'wait') { tlMark(d.at, 'queued'); S.tl[d.at].busy = !!d.busy; S.tl[d.at].why = d.why || (d.busy ? 'busy' : 'network'); qSet(qList().concat(qList().some((x) => x.at === d.at) ? [] : [q0 || { at: d.at, m: own || undefined }])); }
       S.clipSending = false;
       render();
     });
@@ -803,8 +831,9 @@
       (e && e.ms ? '・' + Math.round(e.ms / 1000) + '秒' : '') + '・' + (document.visibilityState === 'visible' ? '表示中' : '裏') + net + '）' +
       (dropped ? '・送れない動画として外した：' + String((e && e.message) || '').slice(0, 60) : '・あとで自動で送る') + '・撮影 ' + String(item.at || '').slice(5, 16), 'clip', 0, true);
   }
-  /** 1本送る。結果：sent / queued（電波が悪い・ログインが切れた → あとで送り直す）/ dropped（送れない動画） */
+  /** 1本送る。結果：sent / queued（電波が悪い・ログインが切れた → あとで送り直す）/ dropped（送れない動画）/ relogin（送っている間にログインが変わった → ここでやめる。続きは、撮った人がログインし直したとき。2.32.0-t20） */
   async function sendClip(item) {
+    const ln = loginN;
     let stage = '①（実施した）';
     try {
       // 1. 小さいデータだけ先に送る → すぐ「実施した」
@@ -821,6 +850,7 @@
           if (S.draftRes[item.at]) item.draftRes = S.draftRes[item.at];
           // 下書きの結果（draftRes）を消さないよう、1つの取引の中で読んでから書く
           await CLIPQ.patch(item.at, (cur) => Object.assign(cur, { started: true, startClip: item.startClip, draftRes: cur.draftRes || item.draftRes || '' }));
+          if (loginN !== ln) return 'relogin';
           clipSentUI(item, r0, 'start');
           render();
         }
@@ -829,6 +859,7 @@
       // 下書きで動画がもう届いていれば、送らなくてよい
       let have = !!(item.startClip && item.startClip.nv === 0) || item.draftRes === 'have' || S.draftRes[item.at] === 'have';
       if (!have && S.drafts[item.at]) { have = await S.drafts[item.at]; if (S.draftTimes[item.at]) TM.draft = S.draftTimes[item.at]; }
+      if (loginN !== ln) return have && !one ? 'sent' : 'relogin';
       if (have) {
         TM.skip = true; TM.kb = Math.round(item.buf.byteLength / 1024);
         saveTimes(TM);
@@ -846,14 +877,17 @@
       const s1 = Date.now();
       const data = await blobToB64(new Blob([item.buf], { type: item.mime }));
       TM.prep = Date.now() - s1;
+      if (loginN !== ln) return 'relogin';
       const s2 = Date.now();
       const r = await api('clipUpload', { mime: item.mime, data: data, thumb: item.thumb, recordedAt: item.at, code: item.code });
       TM.upload = Date.now() - s2; if (r.t) TM.uploadSrv = r.t; TM.kb = Math.round(item.buf.byteLength / 1024);
+      if (loginN !== ln) return 'sent';
       tlMark(item.at, 'done');
       saveTimes(TM);
       clipSentUI(item, r, one ? 'start' : 'video');
       return 'sent';
     } catch (e) {
+      if (loginN !== ln) return 'relogin';
       const why = clipWhy(e);
       if (/^(bad_|too_|not_|forbidden)/.test(String(e.code || ''))) { reportClip(item, stage, e, why, true); tlMark(item.at, 'dropped'); toast(e.message, 'err'); unmarkLocal(item.at); return 'dropped'; }
       const t = S.tl[item.at] || (S.tl[item.at] = {});
@@ -866,20 +900,24 @@
   let clipRetrying = false;
   async function retryClips(byHand) {
     if (clipRetrying || !S.data || !S.data.me) return;
-    if (!qList().length) return;
+    if (!qMine().length) return; // 送るのは、今ログインしている人の分だけ
     if (!navigator.onLine) { if (byHand) toast('電波がありません。つながったら自動で送ります', 'err'); return; }
     clipRetrying = true; S.clipSending = true; render();
     let left = false, leftWhy = '';
+    const ln = loginN;
     try {
       await clipLock(async () => {
         let fresh = false;
-        for (const q of qList()) {
+        for (const q of qMine()) {
+          if (loginN !== ln) break;
           let item;
           try { item = await CLIPQ.get(q.at); } catch (e) { left = true; leftWhy = 'other'; tlMark(q.at, 'queued'); break; } // 端末から読めない：消さずに、あとでもう一度
           let r = item ? await sendClip(item) : 'gone';
+          if (r === 'relogin') break;
           if (r === 'gone') {
             // 端末にもう無い：ふつうは裏の係（Service Worker）が送り終えた。サーバーの一覧で確かめてから「送れた」にする（F-001）
             if (!clipOnServer(q.at) && !fresh) { fresh = true; await loadState().catch(() => {}); }
+            if (loginN !== ln) break;
             if (clipOnServer(q.at) || !navigator.onLine) tlMark(q.at, 'done'); // 電波が無くて確かめられないときは、前と同じく送れたと見る
             else { r = 'dropped'; tlMark(q.at, 'dropped'); unmarkLocal(q.at); toast('送る前の動画が端末から消えていて、送れませんでした。撮り直してください', 'err'); }
           }
@@ -889,6 +927,7 @@
         }
       });
     } finally { clipRetrying = false; S.clipSending = false; render(); }
+    if (loginN !== ln) { clipsResume(); return; } // 送っている間にログインが変わった：新しい人の分があれば、それを送る
     if (left && !CAM.meter) toast((CLIP_WHY[leftWhy] || CLIP_WHY.other)[2], 'err');
     // 送れなかった動画は、電波があれば少しあとで自動で送り直す（サーバーが混んでいたときも）（F-007）。30秒・1分・…と間をあけて6回まで
     if (left && navigator.onLine && clipAgainN < 6) { clearTimeout(clipAgainT); clipAgainT = setTimeout(() => { clipAgainN++; retryClips(); }, 30000 * (clipAgainN + 1)); }
@@ -901,11 +940,30 @@
     return !!(m && (S.data.clips || []).some((c) => !c.local && c.at === at && c.m === m.id));
   }
   function queueBanner() {
-    const q = qList();
-    if (!q.length || !S.data || !S.data.me) return '';
-    if (S.clipSending) return '<div class="banner" role="status"><span class="spin"></span><span>動画を送っています…</span></div>';
-    return '<div class="banner warn" role="status">' + icon('alert') + '<span>送れていない動画が' + q.length + '本あります</span>' +
+    if (!S.data || !S.data.me) return '';
+    const q = qMine();
+    const other = qOther().length ? '<div class="banner warn draft clipnote clip-other" role="status">' + icon('alert') + '<span>前にログインしていた人の動画が残っています' +
+      '<small>その人がこの端末でログインすると送れます（撮ってから24時間まで）。</small></span><button class="btn small" data-act="clip-drop-other">捨てる</button></div>' : '';
+    if (!q.length) return other;
+    if (S.clipSending) return other + '<div class="banner" role="status"><span class="spin"></span><span>動画を送っています…</span></div>';
+    return other + '<div class="banner warn" role="status">' + icon('alert') + '<span>送れていない動画が' + q.length + '本あります</span>' +
       '<button class="btn small primary" data-act="clip-retry">送る</button><button class="btn small" data-act="clip-drop">捨てる</button></div>';
+  }
+  /** 動画が取り消されたことを、本人のホームに理由つきで出す（2.32.0-t20）。撮り直せるのはその日のうちだけなので、通知を切っている人も気づけるように。
+   *  文は通知（サーバーの opClipCancel_）と同じ。出すのは今日と前の日の分だけ。その日にほかの動画（実施した・確認待ち・送る前）があるとき、手で「実施した」が付いているときは出さない */
+  function canceledBanner() {
+    const m = me();
+    if (!loginAll() || !m) return '';
+    const today = S.data.today;
+    return [today, L.addDays(today, -1)].map((d) => {
+      const day = (S.data.clips || []).filter((c) => c.m === m.id && c.d === d), rec = L.getRec(S.idx, m.id, d);
+      if (!day.length || day.some((c) => c.st !== 'canceled') || qMine().some((x) => L.dayOfAt(x.at) === d) || (rec && rec.s === 1)) return '';
+      const c = day.slice().sort((a, b) => (a.at < b.at ? 1 : -1)).find((x) => !/動画は1日1本/.test(x.why || '')) || day[0]; // 2本目を自動で外した分より、取り消された分の理由を先に
+      const lab = d === today ? clipDayLabel(d) : mdw(d); // 夜中（0〜3時台）は、まだ前の日の分：日付で出す
+      return '<div class="banner warn draft clipnote clip-canceled" role="status">' + icon('alert') + '<span>' + lab + 'の動画は取り消されました' + (c.why ? '<small class="why">理由：' + esc(c.why) + '</small>' : '') +
+        '<small>' + (d !== today ? 'その日の分はもう撮り直せないので、筋トレしていたら管理者に伝えてください。' : (lab === '今日' ? '今日のうち' : '朝4時まで') + 'に撮り直すと、確認待ちになります。') + '</small></span>' +
+        (d === today && mePlayer() ? '<button class="btn small primary" data-act="cam-open">撮り直す</button>' : '') + '</div>';
+    }).join('');
   }
 
   // ---- 動画の一覧・再生 ----
@@ -1042,6 +1100,7 @@
       if (!ahead || S.clipWait[key]) prefetchClips(r.clips);
     } catch (e) {
       delete S.clipCache[key];
+      if (e && e.code === 'relogin') return null; // 待っている間にログインが変わった（2.32.0-t20）
       if (!ahead) { S.clipErr[key] = e.message || 'error'; if (!quiet) toast(e.message, 'err'); }
       // 先読みに失敗して、画面が待っていたら、もう一度取りに行く
       if (ahead && S.clipWait[key]) { const pl = S.clipWait[key]; delete S.clipWait[key]; return loadClips(key, pl); }
@@ -1167,13 +1226,13 @@
     const list = clipsNow('d:' + today, today, today);
     const own = me() ? (S.data.clips || []).filter((c) => c.m === me().id && c.d === today && c.st !== 'canceled') : [];
     const mine = own.some((c) => c.st === 'ok'), wait = !mine && own.length > 0;
-    const held = !mine && !wait && qList().some((x) => L.dayOfAt(x.at) === today);
+    const held = !mine && !wait && qMine().some((x) => L.dayOfAt(x.at) === today);
     // 送っている途中の自分の動画（仮の行）も先頭に出す
     const lst = Array.isArray(list) ? list : [];
     const strip = (S.data.clips || []).filter((c) => c.local && c.d === today && !lst.some((x) => x.id === c.id)).concat(lst);
     const q = can('anyStaff') && S.data.clipQueue ? '<a class="banner warn" href="#clips/queue">' + icon('alert') + '<span>確認が要る動画が' + S.data.clipQueue + '本あります</span></a>' : '';
     return q + '<section class="block home-clips"><div class="block-h"><h2>今日の動画</h2><a class="more" href="#clips">すべて見る</a></div>' +
-      (mePlayer() ? (mine ? '<p class="clip-done">' + icon('check') + '今日の1本は出しました' + (qList().some((x) => L.dayOfAt(x.at) === today) ? '<small>' + (S.clipSending ? '<span class="spin"></span>動画を送っています…' : '動画はまだ送れていません') + '</small>' : '') + '</p>' : wait ? '<p class="clip-done wait">確認待ちです。幹部が確認すると「実施した」になります</p>' : held ? '<p class="clip-done wait">' + (S.clipSending ? '<span class="spin"></span>今日の1本を送っています…' : '今日の1本はまだ送れていません。電波のよい所で「送る」を押してください') + '</p>' : '<button class="btn primary wide cam-cta" data-act="cam-open">' + icon('cam') + '今日の1本を撮る（' + CLIP_SEC + '秒）</button>') : '') +
+      (mePlayer() ? (mine ? '<p class="clip-done">' + icon('check') + '今日の1本は出しました' + (qMine().some((x) => L.dayOfAt(x.at) === today) ? '<small>' + (S.clipSending ? '<span class="spin"></span>動画を送っています…' : '動画はまだ送れていません') + '</small>' : '') + '</p>' : wait ? '<p class="clip-done wait">確認待ちです。幹部が確認すると「実施した」になります</p>' : held ? '<p class="clip-done wait">' + (S.clipSending ? '<span class="spin"></span>今日の1本を送っています…' : '今日の1本はまだ送れていません。電波のよい所で「送る」を押してください') + '</p>' : '<button class="btn primary wide cam-cta" data-act="cam-open">' + icon('cam') + '今日の1本を撮る（' + CLIP_SEC + '秒）</button>') : '') +
       homeWkCta(mine || wait || held) +
       (strip.length ? '<div class="clip-strip">' + strip.slice(0, 12).map((c) => clipCard(c)).join('') + '</div>' : Array.isArray(list) ? '<p class="empty small">まだだれも出していません。</p>' : '') + '</section>';
   }

@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.32.0-t19';
+  const VERSION = '2.32.0-t20';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -547,7 +547,14 @@
   }
   const W_BUSY_WAIT = [2000, 3500, 5000, 7000];
   const autoResend = (op) => !!(RESEND_OK[op] || ONCE_OPS[op]);
+  // だれのログインで始めた通信か（2.32.0-t20）。ログイン・登録・ログアウト・ログイン切れのたびに増える番号（暗証番号を変えただけでは増えない）。
+  // 通信は始めたときの番号を覚えておき、待っている間に変わっていたら、送り直さない・返事も使わない（relogin）。動画を送る通信の返事だけは、届いたことを知るために受け取る
+  let loginN = 0;
+  const RELOGIN = 'ログインが変わりました。';
+  /** ログイン・登録ができた：その人の印（トークン）で通信する */
+  function loginAs(token) { S.token = token; store.set('token', token); loginN++; }
   async function api(op, payload, opt) {
+    const ln = loginN;
     let ridKey = '';
     if (ONCE_OPS[op]) {
       ridKey = op + '|' + JSON.stringify(payload || {});
@@ -568,6 +575,7 @@
     try {
       for (let k = 0; ; k++) {
         try {
+          if (loginN !== ln) throw { code: 'relogin', message: RELOGIN };
           const r = await apiOnce(op, payload, tries ? tries[timedOut] : 0);
           if (ridKey) RIDS.delete(ridKey);
           if (timedOut || netErr) reportNet(op, kind + 'やり直しで' + (W || C ? 'できた' : '読めた'), Date.now() - t0);
@@ -592,7 +600,7 @@
     } finally { free(); }
   }
   async function apiOnce(op, payload, waitMs) {
-    const body = Object.assign({ op: op, device: DEVICE }, payload || {});
+    const body = Object.assign({ op: op, device: DEVICE }, payload || {}), ln = loginN;
     if (S.token) body.token = S.token;
     if (S.viewToken) body.viewToken = S.viewToken;
     S.after = null;
@@ -622,8 +630,9 @@
     } finally { clearTimeout(timer); if (fl) INFLIGHT.delete(fl); }
     if (j && typeof j.now === 'number') clockSet(j.now, t0, Date.now());
     else if (j && j._state && typeof j._state.now === 'number') clockSet(j._state.now, t0, Date.now());
+    if (loginN !== ln && !CLIP_TRY[op]) throw { code: 'relogin', message: RELOGIN };
     if (!j.ok) throw { code: j.error, busy: j.error === 'busy', message: j.message || 'うまくいきませんでした。少し待ってもう一度試してください。' };
-    if (j._state) { if (j._state.ok) S.after = { d: j._state, at: Date.now() }; delete j._state; }
+    if (j._state) { if (j._state.ok && loginN === ln) S.after = { d: j._state, at: Date.now() }; delete j._state; }
     return j;
   }
 
@@ -671,12 +680,21 @@
     S.lastLoad = Date.now();
     S.stampMap = {};
     (d.stamps || []).forEach((x) => { S.stampMap[x.t + '|' + x.e] = x; });
-    // ログインが切れた（期限切れ・登録を消された）：全員ログイン版では、端末に残した前の情報も消す。
-    // 残すと、電波のない所で開いたときに前の人の画面（幹部向けの内容も）が出てしまう（E-011）
-    // 2.32.0-t17：画面が覚えているAIの会話・やったメニューも忘れる（同じ端末で次にログインした人に見えていた）
-    if (S.token && !d.me) { S.token = ''; store.del('token'); store.del('navHint'); if (d.loginAll || d.needLogin) store.del('state2'); aiReset(); S.wk = {}; S.wkErr = {}; S.wkPR = null; }
+    if (S.token && !d.me) forgetSeen(!!(d.loginAll || d.needLogin)); // ログインが切れた（期限切れ・登録を消された）
     saveNavHint(d);
     if (!gate) { d.savedAt = Date.now(); store.set('state2', d); }
+  }
+  /** 画面と端末が覚えている中身を忘れる（ログアウトしたとき・ログインが切れたとき）。all：全員ログイン版（端末にしまった前の情報も消す：E-011）。
+   *  2.32.0-t20：ログアウトとログイン切れで別々に書いてあったものを、ここ1つにまとめた。画面が新しく何かを覚えるようにしたら、ここにも足す。
+   *  送り残しの動画と入れかけのやったメニューは、ここでは消さない（ログインが切れただけの人が、ログインし直して続けられるように。どちらも部員ごとに分けてある） */
+  function forgetSeen(all) {
+    S.token = ''; store.del('token'); store.del('navHint'); pendingOldPin = ''; S.after = null; S.clipSending = false; loginN++;
+    if (all) { // 動画の絵・再生した動画も端末に残さない（F-004・F-005）
+      store.del('state2'); store.del('thumbPrune'); THUMB.clear(); clipUrlsDrop();
+      S.clipCache = {}; S.clipErr = {}; S.clipThumb = {}; S.clipWait = {};
+    }
+    aiReset(); // AIの会話・付けたファイル・入れかけの質問も
+    S.wk = {}; S.wkErr = {}; S.wkPR = null; S.wkNames = null; S.hist = {}; S.logs = null; S.archive = null; S.fb = null;
   }
   /** その日の記録を入れ替え、通算（life）もそろえる（「通算○回」のおめでとうがずれないように） */
   function replaceDay(date, recs) {
@@ -703,6 +721,7 @@
       else setData(d);
       S.stale = false;
     } catch (e) {
+      if (e && e.code === 'relogin') return; // 待っている間にログアウト・ログインした：そのあとの読み込みにまかせる
       S.loadError = e.message; S.loadCode = e.busy ? 'busy' : (e.code || ''); // busy：サーバーの混み合い（やり直してもだめだった）
       // もう画面に出ている情報があるときは、「前の情報のまま」と分かる文にする（電波のせいと決めつけない）
       const why = { timeout: '時間がかかったため', busy: 'サーバーが混み合っていたため', network: 'つながらなかったため' }[S.loadCode];
