@@ -2432,3 +2432,5 @@ html[data-theme="dark"] .bchart.ai-bars rect:not(.hit) { fill: #3a2025; }
    AI があって幅320pxのときは、自分のアイコンも隠す（ホームの自分のカード・部員の「自分」から開ける） */
 @media (max-width: 399px) { html[data-size="xl"] .top-help { display: none; } }
 @media (max-width: 359px) { html[data-size="xl"] .top-ai + .top-me { display: none; } }
+/* アップデート情報の「動画で見る」は、文の次の行に（文の途中だと、押せる高さの分だけ行の間が空く。2.32.0-t19） */
+.news-l .news-vid { display: block; }

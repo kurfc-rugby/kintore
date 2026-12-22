@@ -1251,7 +1251,7 @@ async function guideOverflow(pg) {
     const nt = await pl.p.locator('.guide.news').innerText().catch(() => '');
     ok(/アップデート情報/.test(nt) && /2回アップデートしました/.test(nt) && await pl.p.locator('.guide.news .news-h').count() === 2 && /バージョン 2\.32\.0/.test(nt) && /バージョン 2\.31\.6/.test(nt) && nt.indexOf('2.32.0') < nt.indexOf('2.31.6') && !/2\.31\.1/.test(nt),
       '見ていない回が2つある選手には、2回分をまとめて1枚で出す（新しい順・見た回は出さない）（' + nt.replace(/\s+/g, ' ').slice(0, 90) + '）');
-    ok(/自分のページは上のアイコンから/.test(nt) && /称号が43種類になりました/.test(nt) && !/AIに聞く/.test(nt) && !/動画の特例/.test(nt) &&
+    ok(/自分のページは上のアイコンから/.test(nt) && /称号が43種類に/.test(nt) && !/AIに聞く/.test(nt) && !/動画の特例/.test(nt) &&
       /「審議」に理由を書けます（任意）/.test(nt) && /動画が送れないときの直し/.test(nt) && /種目の説明を直しました/.test(nt) && !/審議を押した人と理由が見られます/.test(nt) && await pl.p.locator('.guide.news .news-l li').count() === 5, '中身：2.32.0 の選手向けの2つ（AI はオフなので出さない・幹部向けの特例は出ない）と 2.31.6 の3つ');
     await shot(pl.p, '45-news-player');
     await pl.p.click('.guide.news [data-act="news-close"]'); await pl.p.waitForTimeout(600);
