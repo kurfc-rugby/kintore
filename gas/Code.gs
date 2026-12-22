@@ -10,7 +10,7 @@
  * 最初にやること：スプレッドシートのメニュー「筋トレ管理」→「管理者を登録」
  * 詳しくは 04_ドキュメント/筋トレ管理アプリ_使い方と引き継ぎ.md
  */
-const APP_VERSION = '2.32.0-t17';
+const APP_VERSION = '2.32.0-t18';
 const SCHEMA_VERSION = '21'; // 13：トレーニング内容（やったメニュー）のシート。14：マックス測定のシート。15：動画の「審議の理由」の列（2.31.6）。16：部員設定の「動画の特例」の列（2.32.0）。17：AIとの会話のシート（2.32.0）。18：AIとの会話の「題」「続きの候補」「答え方」「消した日時」の列（2.32.0-t8）。19：AIとの会話の「考える深さ」「添付」の列（2.32.0-t9）。20：AIとの会話の「AIの提案」の列（2.32.0-t10）。21：AIとの会話の「モデルごとの時間」「題を変えた人」の列（2.32.0-t17）
 const TZ = 'Asia/Tokyo';
 const SESSION_DAYS = 90;
@@ -4390,14 +4390,14 @@ const AI_MODELS = ['gemini-helium', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-l
 const AI_MODEL_NAMES = { 'gemini-helium': 'Gemini Helium', 'gemini-4-hydrogen': 'Gemini 4 Hydrogen', 'gemini-3.8-flash': 'Gemini 3.8 Flash', 'gemini-3.6-flash': 'Gemini 3.6 Flash',
   'gemini-3.5-flash-lite': 'Gemini 3.5 Flash-Lite', 'gemini-3.1-flash-lite': 'Gemini 3.1 Flash-Lite' };
 // 無料枠の回数：部のプロジェクト（KURFC Kintore・無料枠）を AI Studio で見た数（2026-12-21。Google は API では数字を返さないので、目安として出すだけ）
-const AI_FREE_HINT = 'ふだんは、まず Gemini Helium（部全体で1日20回）、だめならすぐ 3.5 Flash-Lite・3.1 Flash-Lite（それぞれ1日500回）で答えます。3.6 Flash・4 Hydrogen・3.8 Flash（それぞれ1日20回）は、どれもだめなときの予備です。' +
+const AI_FREE_HINT = 'ふだんは、まず Gemini Helium（部全体で1日20回）、だめならすぐ 3.5 Flash-Lite・3.1 Flash-Lite（それぞれ1日500回。考える深さは「高」）で答えます。3.6 Flash・4 Hydrogen・3.8 Flash（それぞれ1日20回）は、どれもだめなときの予備です。' +
   '熟考は Helium・4 Hydrogen・3.8 Flash・3.6 Flash の順です。回数は2026年12月に AI Studio で見た数で、毎日夕方5時ごろ戻ります。混雑で断られた分も、数えられることがあります';
 const AI_Q_MAX = 500, AI_CTX_MAX = 3000, AI_EX_MAX = 1500, AI_GUIDE_MAX = 12000, AI_A_MAX = 20000;
 // 1つのモデルを待つ長さ（秒。2.32.0-t17）。決めないと Google への通信は6分まで待つので（UrlFetchApp の timeoutSeconds のはじめの値）、1つが固まっただけで Apps Script の
 // 6分の上限に当たり、エラーも残さずに止まっていた（12/21 に2回）。ふだんの答えまでの時間より長めにしてある。添付（動画など）があるときは AI_WAIT_FILE_S を足す
 const AI_WAIT_S = {
   medium: { 'gemini-helium': 75, 'gemini-3.5-flash-lite': 60, 'gemini-3.1-flash-lite': 60, 'gemini-3.6-flash': 90, 'gemini-4-hydrogen': 90, 'gemini-3.8-flash': 200 },
-  high: { 'gemini-helium': 150, 'gemini-4-hydrogen': 150, 'gemini-3.8-flash': 240, 'gemini-3.6-flash': 150 }
+  high: { 'gemini-3.5-flash-lite': 90, 'gemini-3.1-flash-lite': 90, 'gemini-helium': 150, 'gemini-4-hydrogen': 150, 'gemini-3.8-flash': 240, 'gemini-3.6-flash': 150 }
 };
 const AI_WAIT_FILE_S = 45;
 const AI_END_MS = 315000; // リクエストが始まってからここまでに、答えかエラーを決める（そのあとの保存に最長30秒ほど。Apps Script は1回6分で止まる）
@@ -4423,6 +4423,9 @@ function aiHistory_(prev) {
 // 2.32.0-t9：考える深さは「中」（medium）。熟考ボタンのときだけ「高」（high）（ユーザーの決定 12/21「普段のモデルの考える深さは中にして熟考ボタンを押したときだけ高にしたい」）。
 // 答えの長さの上限（maxOutputTokens）には考える分も入るので、深いほど広くする。熟考は時間がかかってもいいときのものなので、Flash-Lite には落とさない（Helium → 4 Hydrogen → 3.8 Flash → 3.6 Flash。2.32.0-t17 でもそのまま）
 const AI_THINK = { medium: 16384, high: 32768 };
+// 2.32.0-t18：ふだんの質問でも、Flash-Lite だけは「高」で聞く（ユーザーの決定 12/22：Helium が混んでいて Flash-Lite になることが多いので、代わりの答えをよくする）。
+// 「高」が使えないと言われたら（400）、同じモデルに「中」で聞き直す（aiCall_）
+const AI_HIGH_ALWAYS = { 'gemini-3.5-flash-lite': 1, 'gemini-3.1-flash-lite': 1 };
 const AI_DEEP_MODELS = ['gemini-helium', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash'];
 // 2.32.0-t9：添付（写真・動画・音声・PDF・テキスト）。Gemini の Files API に置く（Google が48時間で消す）。画面 → このサーバー → Google の順に送る（キーは画面に出さない）。
 // 大きいファイルは分けて送る（1回4MBくらい：Google のアップロードの単位の倍数）。置いた印（id・uri）は署名つきで画面に返し、聞くときに確かめる（ほかの人のファイルは使えない）。
@@ -4867,7 +4870,7 @@ function aiBlocked_(j, cand) {
  */
 function aiCall_(key, contents, prog, opt) {
   opt = opt || {};
-  const c = CacheService.getScriptCache(), skipped = [], flow = [], level = opt.deep ? 'high' : 'medium';
+  const c = CacheService.getScriptCache(), skipped = [], flow = [];
   const groups = opt.deep ? [AI_DEEP_MODELS] : [AI_MODELS.slice(0, 3), AI_MODELS.slice(3)]; // ふだん：Helium と Flash-Lite → だめなときだけ予備の3つ
   const nAll = groups.reduce(function (n, g) { return n + g.length; }, 0), end = ((REQ_ && REQ_.t0) || Date.now()) + AI_END_MS;
   prog = prog || { step: function (x) { return x; }, end: function () {}, upd: function () {} };
@@ -4882,7 +4885,8 @@ function aiCall_(key, contents, prog, opt) {
       if (n) c.put('ai-skip:' + model, JSON.stringify({ why: why, until: Date.now() + n * 1000 }), n); else if (why === 'ok') c.remove('ai-skip:' + model);
     } catch (x) { console.error(x); }
   };
-  const one = function (model) {
+  const one = function (model, lv) {
+    const level = lv || (opt.deep || AI_HIGH_ALWAYS[model] ? 'high' : 'medium');
     const room = Math.floor((end - Date.now()) / 1000);
     if (room < AI_MIN_S) { late = true; return null; }
     if (opt.stopped && opt.stopped()) throw err_('ai_stopped', '止めました。');
@@ -4892,7 +4896,7 @@ function aiCall_(key, contents, prog, opt) {
       res = aiFetch_('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
         method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key }, muteHttpExceptions: true,
         payload: JSON.stringify({ systemInstruction: { parts: [{ text: aiSystem_() }] }, contents: contents,
-          // 考える分も上限に入る（Google の説明）。答え・続きの候補・題を1回で（2.32.0-t8）。考える深さはふだん中・熟考は高（2.32.0-t9）
+          // 考える分も上限に入る（Google の説明）。答え・続きの候補・題を1回で（2.32.0-t8）。考える深さはふだん中・熟考と Flash-Lite は高（2.32.0-t9・t18）
           generationConfig: { maxOutputTokens: AI_THINK[level], responseMimeType: 'application/json', responseSchema: AI_SCHEMA, thinkingConfig: { thinkingLevel: level } } })
       }, sec, true);
     } catch (x) { msg = String((x && x.message) || x); }
@@ -4912,7 +4916,7 @@ function aiCall_(key, contents, prog, opt) {
         why = aiWhy_(code, j, msg);
       }
     }
-    flow.push(model.replace(/^gemini-/, '') + ':' + (why || 'ok') + ':' + Math.round(d * 10) / 10);
+    flow.push(model.replace(/^gemini-/, '') + (level === 'high' && !opt.deep ? '(高)' : '') + ':' + (why || 'ok') + ':' + Math.round(d * 10) / 10);
     note(model, why || 'ok', d, (code && why ? code + ' ' : '') + msg);
     if (!why) {
       st.ok = 1; prog.end(st);
@@ -4920,6 +4924,7 @@ function aiCall_(key, contents, prog, opt) {
     }
     st.why = why; if (code) st.code = code;
     prog.end(st);
+    if (why === 'conf' && level === 'high' && !opt.deep) return one(model, 'medium');
     skipped.push({ model: model, why: why });
     if (why === 'bad' && opt.files && AI_FILE_GONE.test(msg)) throw err_('ai_bad', '付けたファイルが Google から消えていて、見られませんでした。もう一度ファイルを付けて送ってください。'); // どのモデルでも同じなので、ほかは試さない
     if (why === 'safe' && ++safe >= 2) throw err_('ai_safe', 'Gemini が、安全のためこの質問には答えませんでした。言い方を変えて、もう一度聞いてください。体のことで心配なことは、トレーナーや病院に相談してください。'); // 2つのモデルが断ったら、ほかも同じ

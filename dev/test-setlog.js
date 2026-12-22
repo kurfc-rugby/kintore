@@ -1823,7 +1823,7 @@ section('AIに聞く（2.32.0）：Gemini の無料枠。キーは画面に返�
     let t = now(); n = gas.ai.sent.length;
     r = api({ op: 'aiAsk', token: ISHI, q: '固まった', rid: 'rid-t17-hang1' });
     ok(r.ok && r.item.model === 'gemini-3.5-flash-lite' && now() - t < 90000 && r.item.note === 'Gemini Helium は時間内に返事がなかったので、Gemini 3.5 Flash-Lite で答えました', '1つのモデルが固まっても、90秒かからずに次のモデルが答える');
-    ok(skipOf('gemini-helium').why === 'slow' && asked(n) === 'helium,3.5-flash-lite' && /^helium:slow:77\.7｜3\.5-flash-lite:ok:/.test(row(r.item.id)['モデルごとの時間']), '20秒以上待たされたモデルは10分飛ばす印。モデルごとの結果と秒数をシートに残す');
+    ok(skipOf('gemini-helium').why === 'slow' && asked(n) === 'helium,3.5-flash-lite' && /^helium:slow:77\.7｜3\.5-flash-lite\(高\):ok:/.test(row(r.item.id)['モデルごとの時間']), '20秒以上待たされたモデルは10分飛ばす印。モデルごとの結果と秒数をシートに残す');
     n = gas.ai.sent.length; gas.clock.offset += 590000;
     r = api({ op: 'aiAsk', token: ISHI, q: '10分以内' });
     ok(r.ok && asked(n) === '3.5-flash-lite', '10分たつまでは、そのモデルを飛ばす');
@@ -1929,6 +1929,20 @@ section('AIに聞く（2.32.0）：Gemini の無料枠。キーは画面に返�
     ok(r.error === 'ai_stopped' && gas.ai.sent.length === n && row(t2.item.id)['質問'] === '題2' && !row(t2.item.id)['消した日時'], '止めた作り直しは、Google に頼まず、前の答えも置きかえない');
     api({ op: 'aiStop', token: MG, rid: 'rid-t17-stop2' });
     ok(api({ op: 'aiAsk', token: ISHI, q: '題4', thread: t1.item.th, from: t2.item.id, rid: 'rid-t17-stop2' }).ok, 'ほかの人の質問は止められない');
+    // ---- 2.32.0-t18：Flash-Lite は、ふだんの質問でも考える深さ「高」 ----
+    {
+      const lv = (k) => gas.ai.sent.slice(k).map((x) => x.model.replace('gemini-', '') + ':' + x.body.generationConfig.thinkingConfig.thinkingLevel).join();
+      clearBusy(); gas.ai.respond = (m, b) => (m === 'gemini-helium' ? busy() : defaultAi(m, b)); n = gas.ai.sent.length;
+      r = api({ op: 'aiAsk', token: ISHI, q: '代わり' });
+      ok(r.ok && lv(n) === 'helium:medium,3.5-flash-lite:high' && lastSent().body.generationConfig.maxOutputTokens === 32768 && lastSent().srv === '90' && r.item.think === 'medium', 'Helium が混んでいて Flash-Lite になったら、「高」で聞く（Helium は「中」のまま。熟考の印は付けない）');
+      clearBusy(); gas.ai.respond = (m, b) => (m === 'gemini-helium' ? busy() : b.generationConfig.thinkingConfig.thinkingLevel === 'high' ? { code: 400, json: { error: { code: 400, message: 'Thinking level HIGH is not supported for this model.' } } } : defaultAi(m, b)); n = gas.ai.sent.length;
+      r = api({ op: 'aiAsk', token: ISHI, q: '高が使えない' });
+      ok(r.ok && lv(n) === 'helium:medium,3.5-flash-lite:high,3.5-flash-lite:medium' && r.item.note === 'Gemini Helium は Google 側が混んでいたので、Gemini 3.5 Flash-Lite で答えました', '「高」が使えないと言われたら、同じ Flash-Lite に「中」で聞き直す');
+      clearBusy(); gas.ai.respond = () => busy(); n = gas.ai.sent.length;
+      api({ op: 'aiAsk', token: ISHI, q: '全部混雑' });
+      ok(/^helium:medium,3\.5-flash-lite:high,3\.1-flash-lite:high,3\.6-flash:medium/.test(lv(n)), '予備の 3.6 Flash などは「中」のまま');
+      clearBusy(); gas.ai.respond = defaultAi;
+    }
     // ---- 待つ長さの頼み方が使えないと言われても、質問は失敗させない ----
     [['timeoutSeconds'], ['header'], ['timeoutSeconds', 'header']].forEach((rj) => {
       gas.ai.reject = rj; n = gas.ai.sent.length; clearBusy();
