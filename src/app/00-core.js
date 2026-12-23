@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.32.0-t20';
+  const VERSION = '2.33.0-t1';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -431,12 +431,14 @@
   const posOf = (code) => positions().find((p) => p.code === code) || null;
   const memberById = (id) => (S.data.members || []).find((m) => m.id === id) || null;
   const nameOf = (id) => { const m = memberById(id); return m ? m.name : ''; };
+  /** 「自分」の部員ID：全員ログイン版はログインした本人（見るだけの人を除く）、前の版は設定で選んだ名前。いなければ空 */
+  const selfId = () => { if (!S.data || !S.data.members) return ''; const m = me(), id = loginAll() ? (m && m.perm !== 'guest' ? m.id : '') : PREF.self; return id && memberById(id) ? id : ''; };
   const posLabel = (m) => (m.position ? m.position + (m.subs && m.subs.length ? '<small>/' + m.subs.map(esc).join('/') + '</small>' : '') : (m.group || '－'));
   const posText = (m) => (m.position ? m.position + (m.subs && m.subs.length ? '/' + m.subs.join('/') : '') : (m.group || '未設定'));
 
   // ---------- 通信 ----------
   // 待つ時間の上限（電波が弱くて返事が来ないとき、ずっと待たない）。読むだけは15秒、保存などは30秒
-  const READ_OPS = { workouts: 1, wkPRs: 1, state: 1, memberHistory: 1, logs: 1, feedbackList: 1, sessions: 1, trash: 1, menuArchive: 1, clips: 1, clipVideo: 1, aiChats: 1, aiUsage: 1, aiProgress: 1 };
+  const READ_OPS = { workouts: 1, wkPRs: 1, state: 1, memberHistory: 1, logs: 1, feedbackList: 1, feedbackMine: 1, sessions: 1, trash: 1, menuArchive: 1, clips: 1, clipVideo: 1, aiChats: 1, aiUsage: 1, aiProgress: 1 };
   const RESEND_OK = { saveRecords: 1, saveRecordsWeek: 1, saveWorkout: 1 }; // 送り直しても二重にならない
   // 押し直しても二重にできない操作（作るもの：A-012）。同じ中身で送り直すときは同じ印（rid）を付け、サーバーは2回目に1回目の結果を返す。
   // 返事が来たら（うまくいった・中身のまちがい）印を捨てる。時間切れ・通信のエラー・混雑のときだけ残す（押し直しのため）。サーバーの ONCE_OPS と同じ
@@ -499,7 +501,7 @@
   // スマホでアプリを裏から戻した直後などは、前のつながりが切れたままで返事が来ないことがある。新しく送り直すと、たいてい数秒で返る。
   // Google 側で、受け取った通信が動かないまま返事が来ないことがある（2026-12-01 の実測で4回に1回。実行数に「失敗・0秒」と出るもの）。
   // ふだんは4秒以内に返るので、8秒待って返事がなければ止まったとみなして送り直す。やり直しは2回まで（8秒→10秒→12秒）
-  const TIMEOUT_RETRY = { workouts: 1, wkPRs: 1, state: 1, memberHistory: 1, logs: 1, feedbackList: 1, sessions: 1, trash: 1, menuArchive: 1, clips: 1, ping: 1 };
+  const TIMEOUT_RETRY = { workouts: 1, wkPRs: 1, state: 1, memberHistory: 1, logs: 1, feedbackList: 1, feedbackMine: 1, sessions: 1, trash: 1, menuArchive: 1, clips: 1, ping: 1 };
   const TRY_MS = [8000, 10000, 12000];
   // 書く操作（印つき・送り直しても二重にならないもの）の待ち時間と、やり直しの回数（2.28.1：対策③）。
   // 書く操作は読むより時間がかかる（登録は6〜8秒、ほかの人の保存を待つこともある）ので長めに待つ。
@@ -694,7 +696,8 @@
       S.clipCache = {}; S.clipErr = {}; S.clipThumb = {}; S.clipWait = {};
     }
     aiReset(); // AIの会話・付けたファイル・入れかけの質問も
-    S.wk = {}; S.wkErr = {}; S.wkPR = null; S.wkNames = null; S.hist = {}; S.logs = null; S.archive = null; S.fb = null;
+    formForget(); // 入れかけの入力（2.33.0）
+    S.wk = {}; S.wkErr = {}; S.wkPR = null; S.wkNames = null; S.hist = {}; S.logs = null; S.archive = null; S.fb = null; S.fbMine = null;
   }
   /** その日の記録を入れ替え、通算（life）もそろえる（「通算○回」のおめでとうがずれないように） */
   function replaceDay(date, recs) {
@@ -794,6 +797,7 @@
   function openSheet(title, html, opt) {
     opt = opt || {};
     const replacing = !!$('#sheet-root .sheet') || (sheetGhost && performance.now() - ghostAt < 120);
+    formStash(); // 入れかけの画面の上に別のシートを開くとき（2.33.0）
     dropGhost();
     sheetLocked = !!opt.locked;
     $('#sheet-root').innerHTML =
@@ -823,6 +827,7 @@
       setTimeout(() => { if (sheetGhost === g) dropGhost(); else g.remove(); }, 320);
     }
     root.innerHTML = '';
+    FORM = null;
     document.body.classList.remove('sheet-open');
   }
   // 下に引いて閉じる（スマホの縦長シートだけ。必ず入力してもらうシートは閉じない）
@@ -848,7 +853,7 @@
       const s = st; st = null;
       const v = s.dy / Math.max(1, performance.now() - s.t);
       s.sh.classList.remove('dragging');
-      if (s.dy > Math.min(140, s.sh.offsetHeight * .3) || (s.dy > 24 && v > .5)) { tick(6); closeSheet(s.dy); return; }
+      if (s.dy > Math.min(140, s.sh.offsetHeight * .3) || (s.dy > 24 && v > .5)) { tick(6); sheetDismiss(s.dy); return; }
       s.sh.style.transform = ''; if (s.bg) s.bg.style.opacity = '';
     };
     document.addEventListener('pointerup', end);
@@ -926,12 +931,14 @@
   })();
 
   function sheetErrorIn(f, msg) {
+    if (msg) formNg = true; // 送ったものが、うまくいかなかった（入れかけを消さない：46-form.js）
     const el = f && $('.form-err', f);
-    if (el) { el.textContent = msg; el.hidden = !msg; } else if (msg) toast(msg, 'err');
+    if (el) { el.textContent = msg; el.hidden = !msg; if (msg) formSeen(); } else if (msg) toast(msg, 'err');
   }
   function sheetError(msg) {
+    if (msg) formNg = true;
     const el = $('#sheet-root .form-err');
-    if (el) { el.textContent = msg; el.hidden = !msg; } else if (msg) toast(msg, 'err');
+    if (el) { el.textContent = msg; el.hidden = !msg; if (msg) formSeen(); } else if (msg) toast(msg, 'err');
   }
   async function busy(btn, fn) {
     if (btn && btn.disabled) return;

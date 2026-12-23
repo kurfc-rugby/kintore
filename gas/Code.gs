@@ -10,7 +10,7 @@
  * 最初にやること：スプレッドシートのメニュー「筋トレ管理」→「管理者を登録」
  * 詳しくは 04_ドキュメント/筋トレ管理アプリ_使い方と引き継ぎ.md
  */
-const APP_VERSION = '2.32.0-t20';
+const APP_VERSION = '2.33.0-t1';
 const SCHEMA_VERSION = '21'; // 13：トレーニング内容（やったメニュー）のシート。14：マックス測定のシート。15：動画の「審議の理由」の列（2.31.6）。16：部員設定の「動画の特例」の列（2.32.0）。17：AIとの会話のシート（2.32.0）。18：AIとの会話の「題」「続きの候補」「答え方」「消した日時」の列（2.32.0-t8）。19：AIとの会話の「考える深さ」「添付」の列（2.32.0-t9）。20：AIとの会話の「AIの提案」の列（2.32.0-t10）。21：AIとの会話の「モデルごとの時間」「題を変えた人」の列（2.32.0-t17）
 const TZ = 'Asia/Tokyo';
 const SESSION_DAYS = 90;
@@ -412,6 +412,7 @@ function dispatch_(op, ctx) {
     case 'clientError': return opClientError_(ctx);
     case 'feedback': return opFeedback_(ctx);
     case 'feedbackList': return opFeedbackList_(ctx);
+    case 'feedbackMine': return opFeedbackMine_(ctx);
     case 'feedbackDone': return opFeedbackDone_(ctx);
     case 'saveBodyGoal': return opSaveBodyGoal_(ctx);
     case 'aiAsk': return opAiAsk_(ctx);
@@ -430,7 +431,7 @@ function dispatch_(op, ctx) {
   }
 }
 /** 書いたあとの最新の情報を付けない操作（読むだけ・ログインまわり・動画を送るなど） */
-const NO_AFTER = { wkPRs: 1, wkNames: 1, workouts: 1, ping: 1, aiProgress: 1, state: 1, login: 1, logout: 1, register: 1, viewLogin: 1, changePin: 1, clipStart: 1, clipDraft: 1, clipDraftDrop: 1, clipUpload: 1, clipVideo: 1, clips: 1, clipThumbs: 1, icons: 1, logs: 1, sessions: 1, trash: 1, feedbackList: 1, memberHistory: 1, menuArchive: 1, pushInbox: 1, pushMove: 1, clientError: 1 };
+const NO_AFTER = { wkPRs: 1, wkNames: 1, workouts: 1, ping: 1, aiProgress: 1, state: 1, login: 1, logout: 1, register: 1, viewLogin: 1, changePin: 1, clipStart: 1, clipDraft: 1, clipDraftDrop: 1, clipUpload: 1, clipVideo: 1, clips: 1, clipThumbs: 1, icons: 1, logs: 1, sessions: 1, trash: 1, feedbackList: 1, feedbackMine: 1, memberHistory: 1, menuArchive: 1, pushInbox: 1, pushMove: 1, clientError: 1 };
 
 /** 許可リスト（ふつうのオブジェクト）に、その名前が本当にあるか。constructor・toString などは「ない」とする（D-001） */
 function has_(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
@@ -2429,7 +2430,7 @@ function opDeleteExempt_(ctx) {
     try {
       const v = res.revoked, span = md_(v.from) + '〜' + md_(v.to);
       sendPush_(pushRowsOf_(v.m), function () {
-        return { title: withEmoji_('📝', '免除が取り消されました'), body: span + '（' + v.reason + '）の免除は取り消されました。この期間も週の目標に数えます。わからないときはマネージャーに聞いてください。', url: './#member/' + v.m, tag: 'exreq' };
+        return { title: withEmoji_('📝', '免除が取り消されました'), body: span + '（' + v.reason + '）の免除は取り消されました。この期間も週の目標に数えます。わからないときはマネージャーに聞いてください。', url: './#member/' + v.m + '/exempt', tag: 'exreq' };
       });
     } catch (x) { console.error(x); }
   }
@@ -5551,6 +5552,13 @@ function opFeedback_(ctx) {
   } catch (x) { console.error(x); }
   return { ok: true };
 }
+/** 自分が送った要望・不具合（2.33.0）：新しい順に30件。中身と、対応済みかどうかだけ（ほかの人の分は返さない） */
+function opFeedbackMine_(ctx) {
+  if (!ctx.me) throw err_('auth', 'ログインが必要です。');
+  const id = ctx.me.id;
+  const rows = table_('feedback').rows.filter(function (f) { return f.fromId === id; }).sort(function (a, b) { return a.at < b.at ? 1 : a.at > b.at ? -1 : 0; });
+  return { ok: true, items: rows.slice(0, 30).map(function (f) { return { id: f.id, kind: f.kind, text: f.text, at: f.at, done: !!f.doneAt, doneAt: f.doneAt || '' }; }) };
+}
 function opFeedbackList_(ctx) {
   requireRole_(ctx, ['admin']);
   const rows = table_('feedback').rows.slice().sort(function (a, b) { return a.at < b.at ? 1 : a.at > b.at ? -1 : 0; });
@@ -7019,7 +7027,7 @@ function opExemptRequest_(ctx) {
     delete judges[me.id]; // 自分の申し込みは、自分には知らせない
     const rows = pushTargets_('exreq').filter(function (r) { return judges[r.staffId]; });
     const body = res.name + ' さん：' + md_(res.req.from) + '〜' + md_(res.req.to) + '（' + res.req.reason + '）';
-    sendPush_(rows, function () { return { title: withEmoji_(pushEmoji_(me.id, '📝'), '免除の申し込みが届きました'), body: body, url: './#home', tag: 'exreq' }; });
+    sendPush_(rows, function () { return { title: withEmoji_(pushEmoji_(me.id, '📝'), '免除の申し込みが届きました'), body: body, url: './#home/exreq', tag: 'exreq' }; }); // 2.33.0：押すと、認める画面が直接開く（画面の openDeep）
   } catch (x) { console.error(x); }
   delete res.name;
   return res;
@@ -7054,8 +7062,8 @@ function opExemptDecide_(ctx) {
     const rows = pushRowsOf_(q.m);
     const span = md_(q.from) + '〜' + md_(q.to);
     sendPush_(rows, function () {
-      return ok ? { title: withEmoji_('✅', '免除が認められました'), body: span + '（' + q.reason + '）は、週の目標の判定から外れます。', url: './#home', tag: 'exreq' }
-        : { title: withEmoji_('📝', '免除は認められませんでした'), body: span + (q.ans ? '：' + q.ans : '') + '。わからないときは主将・副主将に聞いてください。', url: './#home', tag: 'exreq' };
+      return ok ? { title: withEmoji_('✅', '免除が認められました'), body: span + '（' + q.reason + '）は、週の目標の判定から外れます。', url: './#member/' + q.m + '/exempt', tag: 'exreq' }
+        : { title: withEmoji_('📝', '免除は認められませんでした'), body: span + (q.ans ? '：' + q.ans : '') + '。わからないときは主将・副主将に聞いてください。', url: './#member/' + q.m + '/exempt', tag: 'exreq' };
     });
   } catch (x) { console.error(x); }
   return res;

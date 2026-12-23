@@ -2435,3 +2435,62 @@ html[data-theme="dark"] .bchart.ai-bars rect:not(.hit) { fill: #3a2025; }
 @media (max-width: 359px) { html[data-size="xl"] .top-ai + .top-me { display: none; } }
 /* アップデート情報の「動画で見る」は、文の次の行に（文の途中だと、押せる高さの分だけ行の間が空く。2.32.0-t19） */
 .news-l .news-vid { display: block; }
+
+/* ======================= 2.33.0：操作のしやすさ ======================= */
+/* 保存ボタンをいつも下に（46-form.js の stickActions）。うしろにまだ中身があるとき（部員の編集・要望の「前に送ったもの」など）は、下の余白を食い込ませない */
+.actions.sticky { z-index: 3; }
+.sheet-b.has-bar { scroll-padding: 12px 0 130px; } /* 次の欄へ移ったときに、下の帯に隠れないように */
+.sheet-b > form > .actions.sticky:not(:last-child), .sheet-b > form:not(:last-child) > .actions.sticky { margin-bottom: 0; padding-bottom: 10px; bottom: calc(-18px - var(--safe-b)); }
+.sheet-b > form:not(:last-child) > .actions.sticky { border-bottom: 1px solid var(--line); }
+/* やったメニュー：消したものを戻す */
+.wk-undo { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 4px 0; padding: 8px 8px 8px 12px; border-radius: 10px; background: var(--bar); color: #fff; font-size: 13px; font-weight: 700; animation: toast-in .3s var(--ease-out) backwards; }
+.wk-undo span { min-width: 0; overflow-wrap: anywhere; }
+.wk-undo .btn { flex: none; background: #fff; color: #1d1d20; border-color: #fff; }
+.wk-exs > li:has(> .wk-undo) { padding: 0; border: 0; }
+/* ホームのお知らせ：まだ保存できていないやったメニュー（文を1段目に、ボタンを2段目の右に） */
+.banner.wk-wait { justify-content: flex-end; }
+.banner.wk-wait > span { flex: 1 1 calc(100% - 40px); }
+.banner.wk-wait > .spin { flex: none; }
+/* 動画を続けて見る：左右のボタン・何本目か・払ったときの動き */
+.clip-player { touch-action: pan-y; transition: transform .22s var(--ease-out); }
+.clip-player.dragging { transition: none; }
+.clip-player.nudge { animation: nudge .36s var(--ease-out); }
+.clip-player.in-next { animation: clip-in-next .26s var(--ease-out); }
+.clip-player.in-prev { animation: clip-in-prev .26s var(--ease-out); }
+@keyframes clip-in-next { from { transform: translateX(56px); opacity: .2; } to { transform: none; opacity: 1; } }
+@keyframes clip-in-prev { from { transform: translateX(-56px); opacity: .2; } to { transform: none; opacity: 1; } }
+.clip-nav { position: absolute; top: 50%; width: 44px; height: 64px; margin-top: -32px; border: 0; padding: 0; display: grid; place-items: center; background: rgba(0, 0, 0, .38); color: #fff; }
+.clip-nav.prev { left: 0; border-radius: 0 12px 12px 0; }
+.clip-nav.next { right: 0; border-radius: 12px 0 0 12px; }
+.clip-nav:active { background: rgba(0, 0, 0, .6); }
+.clip-nav:disabled { visibility: hidden; }
+.clip-pos { position: absolute; top: 8px; right: 8px; padding: 1px 9px; border-radius: 99px; background: rgba(0, 0, 0, .55); color: #fff; font-size: 14px; }
+/* 免除の申し込み：理由の欄をほかの入力欄と同じ大きさに（前は高さ26pxで、iPhone では押すと画面が拡大されていた） */
+.exq-f label { margin: 0 0 4px; }
+.exreqs .actions .btn { padding-left: 8px; padding-right: 8px; }
+/* 自分の行・自分が対象のメニュー */
+.me-tag { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 99px; background: var(--ink); color: var(--on-ink); font-size: 10.5px; font-weight: 800; font-style: normal; line-height: 17px; white-space: nowrap; vertical-align: 2px; }
+.rrank.is-me a { background: var(--enji-tint); box-shadow: inset 4px 0 0 var(--enji); border-radius: 0 6px 6px 0; }
+@media (min-width: 360px) and (max-width: 389px) { html:not([data-size="l"]):not([data-size="xl"]) .rrank .me-tag { display: none; } } /* 名前の欄に入りきらない幅では、行の色だけ */
+.matrix tbody tr.is-me > th, .matrix tbody tr.is-me > td { background: var(--enji-tint); }
+.matrix tbody tr.is-me > th { box-shadow: inset 4px 0 0 var(--enji), 1px 0 0 var(--line); }
+.menu-top .me-tag { margin-left: 0; }
+.today-menus .me-tag { margin-left: 0; flex: none; }
+/* 体重をまとめて：その日にもう入れてある体重（うすい数字） */
+.form .bulk.bodyb input[type="text"]::placeholder { color: var(--sub); opacity: .62; }
+.bulk.bodyb .bulk-r.has .bulk-n small::after { content: "・入力ずみ"; color: var(--done); font-weight: 700; }
+/* 自分が送った要望・不具合 */
+.fb-mine h3 { margin: 18px 0 2px; font-size: 14px; }
+.fb-mine .fb-h time { margin-left: 0; }
+.fb-st { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; color: var(--sub); }
+.fb-st.ok { color: var(--done); }
+.fb-st .ic { width: 15px; height: 15px; }
+/* ダークで読みにくかった文字（称号・「今日の1本は出しました」・確認待ち） */
+html[data-theme="dark"] .ttag { color: var(--gold); }
+.clip-done { color: var(--done); }
+html[data-theme="dark"] .clip-done.wait { color: var(--warn-fg); }
+/* 文字「大」「特大」＋せまい画面：部員のページの名前が1文字ずつ折り返さないように、ジャージを隠して幅をあける */
+@media (max-width: 430px) {
+  html[data-size="l"] .profile, html[data-size="xl"] .profile { grid-template-columns: auto minmax(0, 1fr) auto; }
+  html[data-size="l"] .profile-j, html[data-size="xl"] .profile-j { display: none; }
+}

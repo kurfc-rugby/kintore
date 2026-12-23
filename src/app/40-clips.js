@@ -572,8 +572,8 @@
     qSet(qList().filter((x) => ats.indexOf(x.at) < 0));
     for (const at of ats) await CLIPQ.del(at);
   }
-  /** しまってある動画を、一覧とそろえてから送る（開いたとき・表示に戻ったとき・ログインしたとき） */
-  function clipsResume() { if (S.data && S.data.loginAll) syncQueueList().then(() => retryClips()); }
+  /** しまってある動画を、一覧とそろえてから送る（開いたとき・表示に戻ったとき・ログインしたとき）。保存できていないやったメニューも保存する（2.33.0） */
+  function clipsResume() { if (S.data && S.data.loginAll) { syncQueueList().then(() => retryClips()); wkFlush(); } }
   /** 「送る」：端末にしまってすぐ閉じる。送るのは裏でやる（待たなくていい） */
   async function camSend() {
     if (!CAM.blob || CAM.sending) return;
@@ -1219,6 +1219,11 @@
         : '<p class="empty">' + (day === today ? 'まだだれも出していません。' + (mePlayer() ? '「撮る」から今日の1本を出そう。' : '') : 'この日の動画はありません。') + '</p>') + '</section>';
     return h;
   }
+  /** ホームの「今日の動画」に並べるもの（送っている途中の自分の動画＝仮の行も先頭に） */
+  function homeStrip() {
+    const today = S.data.today, l = clipsNow('d:' + today, today, today), lst = Array.isArray(l) ? l : [];
+    return (S.data.clips || []).filter((c) => c.local && c.d === today && !lst.some((x) => x.id === c.id)).concat(lst);
+  }
   /** ホームの「今日の動画」 */
   function homeClips() {
     if (!loginAll()) return '';
@@ -1227,9 +1232,7 @@
     const own = me() ? (S.data.clips || []).filter((c) => c.m === me().id && c.d === today && c.st !== 'canceled') : [];
     const mine = own.some((c) => c.st === 'ok'), wait = !mine && own.length > 0;
     const held = !mine && !wait && qMine().some((x) => L.dayOfAt(x.at) === today);
-    // 送っている途中の自分の動画（仮の行）も先頭に出す
-    const lst = Array.isArray(list) ? list : [];
-    const strip = (S.data.clips || []).filter((c) => c.local && c.d === today && !lst.some((x) => x.id === c.id)).concat(lst);
+    const strip = homeStrip();
     const q = can('anyStaff') && S.data.clipQueue ? '<a class="banner warn" href="#clips/queue">' + icon('alert') + '<span>確認が要る動画が' + S.data.clipQueue + '本あります</span></a>' : '';
     return q + '<section class="block home-clips"><div class="block-h"><h2>今日の動画</h2><a class="more" href="#clips">すべて見る</a></div>' +
       (mePlayer() ? (mine ? '<p class="clip-done">' + icon('check') + '今日の1本は出しました' + (qMine().some((x) => L.dayOfAt(x.at) === today) ? '<small>' + (S.clipSending ? '<span class="spin"></span>動画を送っています…' : '動画はまだ送れていません') + '</small>' : '') + '</p>' : wait ? '<p class="clip-done wait">確認待ちです。幹部が確認すると「実施した」になります</p>' : held ? '<p class="clip-done wait">' + (S.clipSending ? '<span class="spin"></span>今日の1本を送っています…' : '今日の1本はまだ送れていません。電波のよい所で「送る」を押してください') + '</p>' : '<button class="btn primary wide cam-cta" data-act="cam-open">' + icon('cam') + '今日の1本を撮る（' + CLIP_SEC + '秒）</button>') : '') +
@@ -1262,8 +1265,71 @@
   }
   function findClip(id) {
     for (const k of Object.keys(S.clipCache)) { const l = S.clipCache[k]; if (Array.isArray(l)) { const c = l.find((x) => x.id === id); if (c) return c; } }
-    return (S.data.clips || []).find((x) => x.id === id) || null;
+    return (S.data.clips || []).find((x) => x.id === id) || (CLIPSEQ && CLIPSEQ.list.find((x) => x.id === id)) || null;
   }
+  // ---------- 続けて見る（2.33.0）：一覧から開いた動画は、横に払う・「＜」「＞」・←→キーで、一覧の並びのまま前後へ ----------
+  // CLIPSEQ：いま見ている並び { list（動画）, id（いま出しているもの）, queue（「確認」の一覧か）, moved（1回でも次へ進んだか） }。1本だけ開いたとき（カレンダー・履歴）は null
+  let CLIPSEQ = null;
+  /** 押したカードから、その一覧の並びを作る。ホームは今日の全部（画面に出ている12本より後ろも）、動画の画面は出ている全部（週は日をまたいで続く） */
+  function clipSeqOf(el) {
+    if (!el || !el.closest) return null;
+    let list = [];
+    if (el.closest('.clip-strip')) list = homeStrip();
+    else if (el.closest('.clip-grid')) list = $$('#main .clip-grid .clip-card[data-id]').map((x) => findClip(x.dataset.id));
+    const seen = {}; list = list.filter((c) => c && !seen[c.id] && (seen[c.id] = 1));
+    return list.length > 1 || (S.route.name === 'clips' && S.route.arg === 'queue') ? { list: list, id: '', queue: S.route.name === 'clips' && S.route.arg === 'queue', moved: false } : null;
+  }
+  const clipAt = (id) => (CLIPSEQ ? CLIPSEQ.list.findIndex((c) => c.id === id) : -1);
+  /** d：1＝次・-1＝前。端なら、行き止まりとわかる小さな動きだけ */
+  function clipMove(d) {
+    if (!CLIPSEQ || !$('#sheet-root .clip-player')) return;
+    const c = CLIPSEQ.list[clipAt(CLIPSEQ.id) + d];
+    if (!c) { const p = $('#sheet-root .clip-player'); p.classList.remove('nudge'); void p.offsetWidth; p.classList.add('nudge'); return; }
+    CLIPSEQ.moved = true; tick(5);
+    openClip(c.id, CLIPSEQ, d);
+  }
+  /** 次の1本を裏で取っておく：確認のときと、続けて見ているとき。はじめの1本のときは Wi‑Fi だけ（1本しか見ない人の通信を増やさない）。データセーバーではしない */
+  function clipAhead() {
+    const n = CLIPSEQ && CLIPSEQ.list[clipAt(CLIPSEQ.id) + 1], net = navigator.connection;
+    if (!n || n.nv || n.gone || n.local || S.clipUrl[n.id] || S.clipLoad[n.id] || (net && net.saveData) || !(CLIPSEQ.queue || CLIPSEQ.moved || onWifi())) return;
+    clipVideoUrl(n, true).catch(() => { /* 開いたときにもう一度 */ });
+  }
+  /** 「確認」の一覧で1本終わったら、次の動画へ。なければ閉じる。戻り値：次があれば true（自分の動画は判断できないので飛ばす） */
+  function clipQueueNext(id) {
+    const i = clipAt(id), my = (me() || {}).id;
+    if (!CLIPSEQ || !CLIPSEQ.queue || i < 0) { closeSheet(); return false; }
+    const n = CLIPSEQ.list.slice(i + 1).find((c) => c.m !== my);
+    CLIPSEQ.list.splice(i, 1);
+    if (!n) { closeSheet(); return false; }
+    openClip(n.id, CLIPSEQ, 1);
+    return true;
+  }
+  (function clipSwipe() { // 指で横に払う（動画の上で）。動画は指についてくる
+    let st = null;
+    const player = (t) => (CLIPSEQ && CLIPSEQ.list.length > 1 && t.closest ? t.closest('#sheet-root .clip-player') : null);
+    document.addEventListener('touchstart', (ev) => {
+      const p = ev.touches.length === 1 && player(ev.target);
+      st = p ? { p: p, x: ev.touches[0].clientX, y: ev.touches[0].clientY, t: performance.now(), dx: 0, on: false } : null;
+    }, { passive: true });
+    document.addEventListener('touchmove', (ev) => {
+      if (!st) return;
+      const dx = ev.touches[0].clientX - st.x, dy = ev.touches[0].clientY - st.y;
+      if (!st.on) { if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { st = null; return; } if (Math.abs(dx) < 10) return; st.on = true; st.p.classList.add('dragging'); }
+      const end = !CLIPSEQ.list[clipAt(CLIPSEQ.id) + (dx < 0 ? 1 : -1)];
+      st.dx = dx; st.p.style.transform = 'translateX(' + (end ? dx / 5 : dx) + 'px)';
+    }, { passive: true });
+    const end = (ev) => {
+      const s = st; st = null;
+      if (!s || !s.on) return;
+      s.p.classList.remove('dragging'); s.p.style.transform = '';
+      if (ev.type === 'touchend' && (Math.abs(s.dx) > 70 || (Math.abs(s.dx) > 24 && Math.abs(s.dx) / Math.max(1, performance.now() - s.t) > .4))) clipMove(s.dx < 0 ? 1 : -1);
+    };
+    document.addEventListener('touchend', end); document.addEventListener('touchcancel', end);
+    document.addEventListener('keydown', (ev) => {
+      if ((ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') || !CLIPSEQ || !$('#sheet-root .clip-player') || $('.vplayer') || /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName)) return;
+      ev.preventDefault(); clipMove(ev.key === 'ArrowRight' ? 1 : -1);
+    });
+  })();
   /** 審議を押す・外す。押したらすぐ画面に出す（サーバーには裏で送る。送れなかったら元に戻す）。reason：審議の理由（任意。2.31.6） */
   async function flagSend(c, el, reason) {
     const want = !c.mine;
@@ -1276,7 +1342,7 @@
       clipUpdated({ id: c.id, mine: !want });
       toast('審議を送れませんでした：' + e.message, 'err');
       if (e.code === 'canceled' || e.code === 'gone') { closeSheet(); S.clipCache = {}; await loadState(); render(); } // ほかの幹部が先に取り消した・消えた：一覧を読み直す（A-022）
-      else if ($('.sheet [data-act="clip-flag"]')) openClip(c.id);
+      else if ($('.sheet [data-act="clip-flag"][data-id="' + c.id + '"]')) openClip(c.id, CLIPSEQ);
     } finally { S.flagBusy = false; }
   }
   /** 幹部に見せる「審議を押した人」（2.31.3）。理由を書いた人は、名前のあとに理由も出す（2.31.6） */
@@ -1287,9 +1353,13 @@
     return '<div class="clip-flag-by"><p>審議を押した人<small>（名前と理由は幹部にだけ見えます）</small></p><ul class="clip-flag-why">' +
       c.fb.map((id) => '<li><b>' + nm(id) + '</b>' + (fw[id] ? '<span>' + esc(fw[id]) + '</span>' : '<span class="none">理由なし</span>') + '</li>').join('') + '</ul></div>';
   }
-  async function openClip(id) {
+  /** seq：続けて見る並び（clipSeqOf）。dir：次へ（1）・前へ（-1）で開いたとき */
+  async function openClip(id, seq, dir) {
     const c = findClip(id);
     if (!c) return;
+    CLIPSEQ = seq || null;
+    if (CLIPSEQ) CLIPSEQ.id = c.id;
+    const at = clipAt(c.id), many = CLIPSEQ && CLIPSEQ.list.length > 1;
     const m = me(), staff = can('anyStaff'), own = m && m.id === c.m;
     const name = memberName(c.m);
     const acts = [], live = c.st !== 'canceled' && !c.gone; // 3か月たって消えた動画には、審議・確認・取り消しをしない（A-003）
@@ -1301,7 +1371,9 @@
       acts.push('<button class="btn danger" data-act="clip-cancel-open" data-id="' + esc(c.id) + '">取り消す</button>');
     }
     openSheet(name + '・' + mdw(c.d) + ' ' + (c.at || '').slice(11, 16),
-      '<div class="clip-player"><video id="clip-v" playsinline muted loop autoplay' + (b64ok(S.clipThumb[c.id]) ? ' poster="data:image/jpeg;base64,' + S.clipThumb[c.id] + '"' : '') + '></video><p class="clip-load" id="clip-load"><span class="spin"></span>読み込んでいます…</p></div>' +
+      '<div class="clip-player' + (dir && !reduceMotion() ? (dir > 0 ? ' in-next' : ' in-prev') : '') + '"><video id="clip-v" data-id="' + esc(c.id) + '" playsinline muted loop autoplay' + (b64ok(S.clipThumb[c.id]) ? ' poster="data:image/jpeg;base64,' + S.clipThumb[c.id] + '"' : '') + '></video><p class="clip-load" id="clip-load"><span class="spin"></span>読み込んでいます…</p>' +
+      (many ? '<button type="button" class="clip-nav prev" data-act="clip-prev" aria-label="前の動画"' + (at <= 0 ? ' disabled' : '') + '>' + icon('back') + '</button><button type="button" class="clip-nav next" data-act="clip-next" aria-label="次の動画"' + (at >= CLIPSEQ.list.length - 1 ? ' disabled' : '') + '>' + icon('next') + '</button>' +
+        '<span class="clip-pos num" aria-label="' + CLIPSEQ.list.length + '本のうち' + (at + 1) + '本目">' + (at + 1) + ' / ' + CLIPSEQ.list.length + '</span>' : '') + '</div>' +
       (c.st === 'pending' ? '<p class="note">取り消された日に撮り直した動画です。幹部が確認すると「実施した」になります。</p>' : '') +
       (c.st === 'canceled' ? '<p class="note err">取り消されました' + (c.why ? '（' + esc(c.why) + '）' : '') + '。</p>' : '') +
       (c.gone && c.st !== 'canceled' ? '<p class="note">3か月たったので、動画は消えました。</p>' : '') +
@@ -1327,19 +1399,21 @@
       }
       if (!url) url = await clipVideoUrl(c);
       const v = $('#clip-v');
-      if (v) {
+      if (v && v.dataset.id === c.id) { // 待っている間に、ほかの動画へ移っていたら入れない（2.33.0）
         v.src = url;
         v.play().catch(() => {});
         v.onerror = () => { const l = $('#clip-load'); if (l) { l.hidden = false; l.textContent = 'このスマホでは再生できない形式でした（' + esc(c.id) + '）。'; } };
         const l = $('#clip-load'); if (l) l.hidden = true;
+        clipAhead();
       }
-    } catch (e) { const l = $('#clip-load'); if (l) l.textContent = e.message; }
+    } catch (e) { const v = $('#clip-v'), l = $('#clip-load'); if (l && v && v.dataset.id === c.id) l.textContent = e.message; }
   }
   function clipUpdated(c) {
     Object.keys(S.clipCache).forEach((k) => { const l = S.clipCache[k]; if (Array.isArray(l)) { const i = l.findIndex((x) => x.id === c.id); if (i >= 0) l[i] = Object.assign({}, l[i], c); } });
     const l2 = S.data.clips || [];
     const j = l2.findIndex((x) => x.id === c.id);
     if (j >= 0) l2[j] = Object.assign({}, l2[j], c);
+    const k = clipAt(c.id); if (k >= 0) CLIPSEQ.list[k] = Object.assign({}, CLIPSEQ.list[k], c); // 続けて見ている並びの控えも
   }
 
   // ---- 管理者：部員の登録・見るだけの人 ----

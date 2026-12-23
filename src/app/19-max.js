@@ -97,9 +97,9 @@
     h += '<section class="block maxrk">';
     if (top.length) h += podium(top);
     h += '<div class="rhead"><span>順位</span><span>名前</span><span>' + MAX_EV.find((x) => x[0] === ev)[2] + '</span><span>測定日</span></div><ol class="rlist full">' + rk.map((r) =>
-      '<li class="rrank' + (r.rank <= 3 ? ' is-top' : '') + '"><a href="#member/' + r.id + '">' +
+      '<li class="rrank' + (r.rank <= 3 ? ' is-top' : '') + (r.id === selfId() ? ' is-me' : '') + '"><a href="#member/' + r.id + '">' +
       '<span class="rk">' + r.rank + '<small>位</small></span>' +
-      (iconsOn() ? '<span class="rname has-av">' + avatarOf(r.id, 'av-sm') + '<span>' : '<span class="rname">') + '<b>' + esc(r.name) + '</b><small><span class="pos-tag g-' + (r.group || 'X') + '">' + posLabel(r) + '</span>' + titleTag(r.id) + '</small></span>' + (iconsOn() ? '</span>' : '') +
+      (iconsOn() ? '<span class="rname has-av">' + avatarOf(r.id, 'av-sm') + '<span>' : '<span class="rname">') + '<b>' + esc(r.name) + (r.id === selfId() ? meTag : '') + '</b><small><span class="pos-tag g-' + (r.group || 'X') + '">' + posLabel(r) + '</span>' + titleTag(r.id) + '</small></span>' + (iconsOn() ? '</span>' : '') +
       '<span class="rcount"><span class="num">' + maxKg(r.v) + '</span>kg</span><span class="rrate"><small>' + md(r.d) + '</small></span></a></li>').join('') + '</ol>' +
       '<p class="note">一人一人のいちばん重い記録で並べます（同じ重さは同じ順位）。合計は3種目のベストを足した数で、3種目そろった人だけ出ます。在籍中の選手だけです。</p></section>';
     return h;

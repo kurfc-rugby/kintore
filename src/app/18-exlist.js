@@ -168,7 +168,7 @@
     }
     const x = S.exl, back = x.from && x.from !== '#exlist' ? x.from : '#home';
     if (x.sort === 'mine' && !exlMineOn()) x.sort = 'name';
-    let h = '<div class="sub-h"><a class="ibtn" href="' + esc(back) + '" aria-label="戻る">' + icon('back') + '</a><h1>種目一覧</h1></div>';
+    let h = '<div class="sub-h"><a class="ibtn" href="' + esc(back) + '" data-act="go-back" aria-label="戻る">' + icon('back') + '</a><h1>種目一覧</h1></div>';
     h += exAdminBar(); // 幹部：種目を登録・動画から選ぶ（前はメニューの「種目の動画」にあった：F-009）
     if (!DICT) return h + (DICT_ERR && !dictLoading ? dictWait() : emptyState('menu', '種目辞典を読み込んでいます', ''));
     const all0 = exEntries(), nReg = all0.filter((e) => e.reg).length;

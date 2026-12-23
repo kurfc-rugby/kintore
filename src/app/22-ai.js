@@ -632,7 +632,7 @@
     const f = $('#sheet-root form[data-form="bodybulk"]');
     if (!f) return;
     const mt = aiBodyMatch(r);
-    f.date.value = aiBodyDate(r);
+    f.date.value = aiBodyDate(r); bodyBulkFill(f);
     mt.hit.forEach((x) => { const inp = f['weight_' + x.id]; if (inp) inp.value = x.w; });
     aiDraftMark(f, '保存', mt.miss.length ? '名簿に見つからず入れていない名前：' + mt.miss.map((x) => esc(x.n) + ' ' + x.w + 'kg').join('、') : '');
   }
@@ -679,7 +679,7 @@
     if (p.prep) p.prep();
     if (p.tab) S.memberTab = p.tab;
     const hash = '#' + p.r + (p.arg ? '/' + p.arg() : '');
-    if (location.hash !== hash && !(hash === '#home' && (location.hash === '' || location.hash === '#'))) location.hash = hash; else render();
+    if (location.hash !== hash && !(hash === '#home' && (location.hash === '' || location.hash === '#'))) goHash(hash); else render();
     toast('上の「AI」で、さっきの会話にもどれます');
     if (!p.sel) return;
     const wait = () => new Promise((ok) => setTimeout(ok, 100));
@@ -864,6 +864,7 @@
     if (cur) { const t = $('.ai-edit textarea', w); if (t) { t.focus({ preventScroll: true }); try { t.setSelectionRange(cur[0], cur[1]); } catch (e) { /* noop */ } } }
     aiCompSync();
     aiDownSync();
+    naviWatch(); // 「これまでの会話」と会話は「戻る」で行き来できる（45-back.js）
   }
   /** 「いちばん下へ」：会話の上のほうを見ているときだけ出す */
   function aiDownSync() {

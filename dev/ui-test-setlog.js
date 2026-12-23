@@ -56,7 +56,7 @@ async function guideOverflow(pg) {
     await c.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
     // Wi‑Fi につながっているスマホのまね（Android の Chrome は navigator.connection.type でわかる）（F-022）
     if (o && o.wifi) await c.addInitScript(() => { Object.defineProperty(navigator, 'connection', { configurable: true, value: { type: 'wifi', saveData: false, effectiveType: '4g', addEventListener() {}, removeEventListener() {} } }); });
-    await c.addInitScript(() => { localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '7'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); });
+    await c.addInitScript(() => { localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '99'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); });
     await c.addInitScript((v) => { if (v) localStorage.setItem('kintoreTest.noOneClip', '1'); }, noOne);
     const p = await c.newPage();
     p.on('pageerror', (e) => errors.push(e.message));
@@ -389,7 +389,7 @@ async function guideOverflow(pg) {
   {
     const c3 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
     await c3.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
-    await c3.addInitScript(() => { localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '7'); localStorage.setItem('kintoreTest.noOneClip', '1'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); });
+    await c3.addInitScript(() => { localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '99'); localStorage.setItem('kintoreTest.noOneClip', '1'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); });
     const q = await c3.newPage(); q.on('pageerror', (e) => { errors.push(e.message); console.log('    画面のエラー：', e.message, String(e.stack || '').split('\n').slice(1, 3).join(' / ')); }); q.on('dialog', (d) => d.accept());
     await q.goto(BASE); await q.waitForSelector('.login-gate');
     await pick(q, '森 健太');
@@ -481,7 +481,7 @@ async function guideOverflow(pg) {
     // ほかの人（マネージャー）から見る・元に戻す
     const c4 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
     await c4.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
-    await c4.addInitScript(() => { localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '7'); localStorage.setItem('kintoreTest.noOneClip', '1'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); });
+    await c4.addInitScript(() => { localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '99'); localStorage.setItem('kintoreTest.noOneClip', '1'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); });
     const g4 = await c4.newPage(); g4.on('pageerror', (e) => errors.push(e.message)); g4.on('dialog', (d) => d.accept());
     await g4.goto(BASE); await g4.waitForSelector('.login-gate');
     await pick(g4, 'マネ 花子');
@@ -520,7 +520,7 @@ async function guideOverflow(pg) {
     for (let i = 0; i < 14 && await q.locator('.tour-tip h2').count(); i++) {
       const h = await q.locator('.tour-tip h2').innerText(); tt.push(h); nums.push(await q.locator('.tour-k span').innerText());
       if (/免除|ランキング|応援/.test(h)) {
-        holeOk[h] = await q.evaluate(() => { const hr = document.querySelector('.tour-hole').getBoundingClientRect(), el = window.__tourEl(); const r = el.getBoundingClientRect(); return { inside: hr.left <= r.left + 1 && hr.right >= r.right - 1 && hr.top <= r.top + 1, ex: !!el.querySelector('[data-act="exreq-new"]'), head: !!el.querySelector('h2') && /すべて見る/.test(el.innerText), onScreen: hr.left >= 0 && hr.right <= innerWidth }; });
+        holeOk[h] = await q.evaluate(() => { const hr = document.querySelector('.tour-hole').getBoundingClientRect(), el = window.__tourEl(); const r = el.getBoundingClientRect(); return { inside: hr.left <= r.left + 1 && hr.right >= r.right - 1 && hr.top <= r.top + 1, ex: el.matches('[data-act="exreq-new"]') || !!el.querySelector('[data-act="exreq-new"]'), head: !!el.querySelector('h2') && /すべて見る/.test(el.innerText), onScreen: hr.left >= 0 && hr.right <= innerWidth }; });
         if (/ランキング/.test(h)) await shot(q, '24-tour-rank');
         if (/免除/.test(h)) await shot(q, '25-tour-exreq');
         if (/免除/.test(h)) { // 後から中身が読み込まれて場所がずれても（動画の一覧など）、光らせる所に合わせ直す。上の見出しは固定のまま
@@ -598,7 +598,7 @@ async function guideOverflow(pg) {
     const pushKinds = async (who, pin) => {
       const cx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
       await cx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
-      await cx.addInitScript(() => { localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '7'); localStorage.setItem('kintoreTest.noOneClip', '1'); localStorage.setItem('kintoreTest.swdev', '1'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); });
+      await cx.addInitScript(() => { localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '99'); localStorage.setItem('kintoreTest.noOneClip', '1'); localStorage.setItem('kintoreTest.swdev', '1'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); });
       await cx.grantPermissions(['notifications']).catch(() => {});
       const px = await cx.newPage(); px.on('pageerror', (e) => errors.push(e.message));
       await px.goto(BASE); await px.waitForSelector('.login-gate');
@@ -675,7 +675,7 @@ async function guideOverflow(pg) {
     { // 紹介の版を上げたので、前に見た人（guided=1）にも1回だけもう一度出る。見たら2度目は出ない
       const cz = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
       await cz.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
-      await cz.addInitScript(() => { if (!sessionStorage.getItem('x')) { sessionStorage.setItem('x', '1'); localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '1'); localStorage.setItem('kintoreTest.newsSeen', '7'); localStorage.setItem('kintoreTest.noOneClip', '1'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); } });
+      await cz.addInitScript(() => { if (!sessionStorage.getItem('x')) { sessionStorage.setItem('x', '1'); localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '1'); localStorage.setItem('kintoreTest.newsSeen', '99'); localStorage.setItem('kintoreTest.noOneClip', '1'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); } });
       const pz = await cz.newPage(); pz.on('pageerror', (e) => errors.push(e.message));
       await pz.goto(BASE); await pz.waitForSelector('.login-gate');
       await pick(pz, '森 健太'); await pz.fill('form[data-form="mlogin"] input[name="pin"]', 'mori-pin-1');
@@ -728,7 +728,7 @@ async function guideOverflow(pg) {
   {
     const cq = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
     await cq.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
-    await cq.addInitScript(() => { localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '7'); localStorage.setItem('kintoreTest.noOneClip', '1'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); });
+    await cq.addInitScript(() => { localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '99'); localStorage.setItem('kintoreTest.noOneClip', '1'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); });
     const pq = await cq.newPage(); pq.on('pageerror', (e) => errors.push(e.message)); pq.on('dialog', (d) => d.accept());
     await pq.goto(BASE); await pq.waitForSelector('.login-gate');
     await pick(pq, '石川 大地'); await pq.fill('form[data-form="mlogin"] input[name="pin"]', 'ishi-pin-1');
@@ -813,7 +813,7 @@ async function guideOverflow(pg) {
     ok(await cp.p.locator('[data-act="exreqs-open"]').count() === 1 && /森 健太/.test(await cp.p.locator('[data-act="exreqs-open"]').innerText()), '副主将のホームに「免除の申し込みが1件（森 健太）」が出る');
     await cp.p.click('[data-act="exreqs-open"]'); await cp.p.waitForSelector('.sheet .exreqs');
     ok(/左肩の痛み/.test(await cp.p.locator('.sheet .exreqs').innerText()), '副主将には、理由とメモが見える');
-    await cp.p.click('.sheet [data-act="exreq-ok"]'); await cp.p.waitForTimeout(1800);
+    await cp.p.click('.sheet [data-act="exreq-ok"]'); await cp.p.click('.sheet [data-act="exreq-ok"]'); await cp.p.waitForTimeout(1800); // 2.33.0：2回押すと決まる
     ok(await cp.p.locator('[data-act="exreqs-open"]').count() === 0, '認めると、ホームの申し込みが消える');
     await pl.p.evaluate(() => { location.hash = '#home'; }); await pl.p.reload(); await pl.p.waitForSelector('.board'); await pl.p.waitForTimeout(600);
     await pl.p.evaluate((id) => { location.hash = '#member/' + id; }, MO); await pl.p.waitForTimeout(900);
@@ -1233,7 +1233,7 @@ async function guideOverflow(pg) {
     await pl.c.close(); await ad.c.close(); await ot.c.close();
   }
 
-  console.log('■ アップデート情報（2.28.1〜2.32.0）：前から使っている人に1回だけ。見ていない回はまとめて');
+  console.log('■ アップデート情報（2.28.1〜2.33.0）：前から使っている人に1回だけ。見ていない回はまとめて');
   {
     const ctxNews = async (who, pin, seen) => {
       const c = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
@@ -1246,29 +1246,29 @@ async function guideOverflow(pg) {
       await p.waitForSelector('.guide.news', { timeout: 6000 }).catch(() => {});
       return { c, p };
     };
-    // 2.31.1 まで見ている選手：2.32.0 と 2.31.6 の2回分が1枚に出る（AI はオフなので AI の項目は出ない）
+    // 2.31.1 まで見ている選手：2.33.0・2.32.0・2.31.6 の3回分が1枚に出る（AI はオフなので AI の項目は出ない）
     const pl = await ctxNews('森 健太', 'mori-pin-1', 5);
     const nt = await pl.p.locator('.guide.news').innerText().catch(() => '');
-    ok(/アップデート情報/.test(nt) && /2回アップデートしました/.test(nt) && await pl.p.locator('.guide.news .news-h').count() === 2 && /バージョン 2\.32\.0/.test(nt) && /バージョン 2\.31\.6/.test(nt) && nt.indexOf('2.32.0') < nt.indexOf('2.31.6') && !/2\.31\.1/.test(nt),
-      '見ていない回が2つある選手には、2回分をまとめて1枚で出す（新しい順・見た回は出さない）（' + nt.replace(/\s+/g, ' ').slice(0, 90) + '）');
+    ok(/アップデート情報/.test(nt) && /3回アップデートしました/.test(nt) && await pl.p.locator('.guide.news .news-h').count() === 3 && /バージョン 2\.33\.0/.test(nt) && nt.indexOf('2.33.0') < nt.indexOf('2.32.0') && /バージョン 2\.32\.0/.test(nt) && /バージョン 2\.31\.6/.test(nt) && nt.indexOf('2.32.0') < nt.indexOf('2.31.6') && !/2\.31\.1/.test(nt),
+      '見ていない回が3つある選手には、3回分をまとめて1枚で出す（新しい順・見た回は出さない）（' + nt.replace(/\s+/g, ' ').slice(0, 90) + '）');
     ok(/自分のページは上のアイコンから/.test(nt) && /称号が43種類に/.test(nt) && !/AIに聞く/.test(nt) && !/動画の特例/.test(nt) &&
-      /「審議」に理由を書けます（任意）/.test(nt) && /動画が送れないときの直し/.test(nt) && /種目の説明を直しました/.test(nt) && !/審議を押した人と理由が見られます/.test(nt) && await pl.p.locator('.guide.news .news-l li').count() === 5, '中身：2.32.0 の選手向けの2つ（AI はオフなので出さない・幹部向けの特例は出ない）と 2.31.6 の3つ');
+      /「審議」に理由を書けます（任意）/.test(nt) && /動画が送れないときの直し/.test(nt) && /種目の説明を直しました/.test(nt) && !/審議を押した人と理由が見られます/.test(nt) && /「戻る」で閉じられます/.test(nt) && /電波がなくても大丈夫/.test(nt) && !/確認が早くなりました/.test(nt) && await pl.p.locator('.guide.news .news-l li').count() === 10, '中身：2.33.0 の選手向けの5つ・2.32.0 の選手向けの2つ（AI はオフなので出さない・幹部向けの特例は出ない）と 2.31.6 の3つ');
     await shot(pl.p, '45-news-player');
     await pl.p.click('.guide.news [data-act="news-close"]'); await pl.p.waitForTimeout(600);
     ok(await pl.p.locator('.guide.news').count() === 0, '「わかりました」で閉じる（1回目）');
     await pl.p.reload(); await pl.p.waitForSelector('#main'); await pl.p.waitForTimeout(2500);
     ok(await pl.p.locator('.guide.news').count() === 0, '1回見たら、開き直しても出ない');
     await pl.p.evaluate(() => { location.hash = '#settings'; }); await pl.p.waitForTimeout(500);
-    { const lb = await pl.p.locator('[data-act="news-open"]').innerText().catch(() => ''); ok(/アップデート情報/.test(lb) && /最新 2\.32\.0/.test(lb), '「設定」に「アップデート情報（最新 2.32.0）」（' + lb.replace(/\s+/g, ' ') + '）'); }
+    { const lb = await pl.p.locator('[data-act="news-open"]').innerText().catch(() => ''); ok(/アップデート情報/.test(lb) && /最新 2\.33\.0/.test(lb), '「設定」に「アップデート情報（最新 2.33.0）」（' + lb.replace(/\s+/g, ' ') + '）'); }
     await pl.p.click('[data-act="news-open"]'); await pl.p.waitForSelector('.guide.news');
-    ok(await pl.p.locator('.news-l li').count() === 2 && await pl.p.locator('.guide.news .news-h').count() === 0 && /バージョン 2\.32\.0/.test(await pl.p.locator('.guide.news .news-v').innerText()) && /「設定」→「アップデート情報」/.test(await pl.p.locator('.guide.news').innerText()), '「設定」→「アップデート情報」で、いちばん新しい回をもう一度見られる（選手には2つ・バージョン 2.32.0）');
+    ok(await pl.p.locator('.news-l li').count() === 5 && await pl.p.locator('.guide.news .news-h').count() === 0 && /バージョン 2\.33\.0/.test(await pl.p.locator('.guide.news .news-v').innerText()) && /「設定」→「アップデート情報」/.test(await pl.p.locator('.guide.news').innerText()), '「設定」→「アップデート情報」で、いちばん新しい回をもう一度見られる（選手には5つ・バージョン 2.33.0）');
     await pl.p.click('.guide.news [data-act="news-close"]'); await pl.p.waitForTimeout(300);
     ok(await pl.p.locator('.guide.news').count() === 0, '「わかりました」で閉じる');
-    // 2.31.1 まで見ているマネージャー：2.32.0 の3つ（特例は幹部向け）と、2.31.6 の3つ
+    // 2.31.1 まで見ているマネージャー：2.33.0 の5つ・2.32.0 の3つ（特例は幹部向け）・2.31.6 の3つ
     const mg = await ctxNews('マネ 花子', 'test-mgr-01', 5);
     await mg.p.waitForTimeout(1500);
     const mt = await mg.p.locator('.guide.news').innerText().catch(() => '');
-    ok(/アップデート情報/.test(mt) && /バージョン 2\.32\.0/.test(mt) && /バージョン 2\.31\.6/.test(mt) && /動画の特例/.test(mt) && /称号が43種類/.test(mt) && /審議を押した人と理由が見られます/.test(mt) && !/動画が送れないときの直し/.test(mt) && !/2\.31\.1/.test(mt) && await mg.p.locator('.news-l li').count() === 6 && await mg.p.locator('.guide.news .news-h').count() === 2, 'マネージャー（選手でない幹部）には、2.32.0 の3つ（特例つき）と、2.31.6 の3つ（' + mt.replace(/\s+/g, ' ').slice(0, 80) + '）');
+    ok(/アップデート情報/.test(mt) && /バージョン 2\.32\.0/.test(mt) && /バージョン 2\.31\.6/.test(mt) && /動画の特例/.test(mt) && /称号が43種類/.test(mt) && /審議を押した人と理由が見られます/.test(mt) && !/動画が送れないときの直し/.test(mt) && !/2\.31\.1/.test(mt) && /確認が早くなりました/.test(mt) && !/電波がなくても大丈夫/.test(mt) && await mg.p.locator('.news-l li').count() === 11 && await mg.p.locator('.guide.news .news-h').count() === 3, 'マネージャー（選手でない幹部）には、2.33.0 の5つ・2.32.0 の3つ（特例つき）・2.31.6 の3つ（' + mt.replace(/\s+/g, ' ').slice(0, 80) + '）');
     await shot(mg.p, '45-news-manager');
     await mg.p.click('.guide.news [data-act="news-close"]'); await mg.p.waitForTimeout(300);
     await pl.c.close(); await mg.c.close();
@@ -1340,7 +1340,7 @@ async function guideOverflow(pg) {
   for (const [w, h, lab] of [[360, 560, '縦が短いスマホ'], [844, 390, '横向き'], [768, 1024, 'タブレット']]) {
     const c2 = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, isMobile: w < 700, hasTouch: true, reducedMotion: 'reduce', permissions: ['camera'] });
     await c2.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
-    await c2.addInitScript(() => { localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '7'); localStorage.setItem('kintoreTest.noOneClip', '1'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); });
+    await c2.addInitScript(() => { localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '99'); localStorage.setItem('kintoreTest.noOneClip', '1'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); });
     const q = await c2.newPage(); q.on('pageerror', (e) => errors.push(e.message));
     await q.goto(BASE); await q.waitForSelector('.login-gate');
     await pick(q, '森 健太');
@@ -1644,7 +1644,7 @@ async function guideOverflow(pg) {
     await y.p.click('[data-act="clip-approve"]'); await y.p.waitForTimeout(600);
     const tt3 = await y.p.locator('#toast-root').innerText().catch(() => '');
     await y.p.waitForTimeout(1500);
-    ok(/すでに取り消されています/.test(tt3) && await y.p.locator('[data-act="clip-approve"]').count() === 0, '「問題なし」を押すと「この動画は、すでに取り消されています」と出て、動画の画面が閉じる（A-022）：' + tt3.replace(/\s+/g, ' ').slice(0, 50));
+    ok(/すでに取り消されています/.test(tt3) && await y.p.locator('[data-act="clip-approve"][data-id="' + c0.id + '"]').count() === 0, '「問題なし」を押すと「この動画は、すでに取り消されています」と出て、その動画の画面が閉じる（ほかに確認が要る動画があれば、次へ進む：2.33.0）（A-022）：' + tt3.replace(/\s+/g, ' ').slice(0, 50));
     ok(await y.p.locator('.clip-card[data-id="' + c0.id + '"]').count() === 0 && /確認が要る動画/.test(await y.p.locator('#main').innerText()), '確認の一覧を読み直して、取り消された動画は消える');
     await y.c.close();
   }
@@ -1660,7 +1660,7 @@ async function guideOverflow(pg) {
       await c.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
       await c.addInitScript(([t, z, th]) => {
         localStorage.setItem('kintoreTest.token', JSON.stringify(t)); localStorage.setItem('kintoreTest.size', JSON.stringify(z)); localStorage.setItem('kintoreTest.theme', JSON.stringify(th));
-        localStorage.setItem('kintoreTest.setupDone', '1'); localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '7'); localStorage.setItem('kintoreTest.noOneClip', '1');
+        localStorage.setItem('kintoreTest.setupDone', '1'); localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '99'); localStorage.setItem('kintoreTest.noOneClip', '1');
         ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1'));
       }, [tok, size, theme || 'light']);
       if (extra) await extra(c);
@@ -1738,7 +1738,7 @@ async function guideOverflow(pg) {
     const adTok = (await ex({ op: 'login', memberId: ppl.find((x) => x.name === '管理 太郎').id, pin: 'test-admin-1' })).token;
     const c = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
     await c.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
-    await c.addInitScript((t) => { localStorage.setItem('kintoreTest.token', JSON.stringify(t)); localStorage.setItem('kintoreTest.setupDone', '1'); localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '7'); localStorage.setItem('kintoreTest.noOneClip', '1'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); }, adTok);
+    await c.addInitScript((t) => { localStorage.setItem('kintoreTest.token', JSON.stringify(t)); localStorage.setItem('kintoreTest.setupDone', '1'); localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '99'); localStorage.setItem('kintoreTest.noOneClip', '1'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); }, adTok);
     const x = await c.newPage(); x.on('pageerror', (e) => errors.push(e.message));
     await x.goto(BASE); await x.waitForSelector('.board', { timeout: 10000 }); await x.waitForTimeout(500);
     const self = await x.locator('.selfcard .self-s').innerText().catch(() => '');
@@ -1840,7 +1840,7 @@ async function guideOverflow(pg) {
     const ctx = async (tok) => {
       const c = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
       await c.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
-      await c.addInitScript((t) => { localStorage.setItem('kintoreTest.token', JSON.stringify(t)); localStorage.setItem('kintoreTest.setupDone', '1'); localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '7'); ['manager', 'leader', 'admin', 'member'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); }, tok);
+      await c.addInitScript((t) => { localStorage.setItem('kintoreTest.token', JSON.stringify(t)); localStorage.setItem('kintoreTest.setupDone', '1'); localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '99'); ['manager', 'leader', 'admin', 'member'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); }, tok);
       const x = await c.newPage(); x.on('pageerror', (e) => errors.push(e.message));
       return { c, x };
     };
@@ -2382,7 +2382,7 @@ async function guideOverflow(pg) {
       ok(/免除を開く/.test(await x.locator('.ai-go-b').last().innerText().catch(() => '')), '画面の案内：答えの下に「免除を開く」');
       await x.locator('.ai-go-b').last().click();
       await x.waitForFunction(() => location.hash.indexOf('#member/') === 0 && !!document.querySelector('.ai-spot'), null, { timeout: 8000 }).catch(() => {});
-      ok(await x.evaluate((id) => location.hash === '#member/' + id, moriId) && await x.locator('.ai-spot [data-act="exreq-new"]').count() === 1 && await x.locator('#sheet-root .ai-wrap').count() === 0,
+      ok(await x.evaluate((id) => location.hash === '#member/' + id, moriId) && await x.locator('.ai-spot[data-act="exreq-new"]').count() === 1 && await x.locator('#sheet-root .ai-wrap').count() === 0,
         '押すと、その画面（自分のページ）が開いて、場所（免除を申し込む）が光る。会話は閉じる');
       await shot(x, '72-ai-go');
       await back();

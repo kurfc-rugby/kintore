@@ -202,8 +202,9 @@
   function wkDraftGet(d) { const x = wkDraftAll()[wkDraftKey(d)]; return x && (Array.isArray(x.ex) || Array.isArray(x.items)) && Date.now() - (+x.t || 0) < 14 * 864e5 ? x : null; }
   function wkDraftSave() {
     if (!WK || !me()) return;
-    const o = wkDraftAll();
-    o[wkDraftKey(WK.d)] = Object.assign({ ex: WK.ex, note: WK.note || '', t: Date.now() }, WK.aiKey ? { ai: WK.aiKey } : {}); // ai：どのAIの下書きから開いたか（2.32.0-t17）
+    const o = wkDraftAll(), old = o[wkDraftKey(WK.d)];
+    o[wkDraftKey(WK.d)] = Object.assign({ ex: WK.ex, note: WK.note || '', t: Date.now() }, WK.aiKey ? { ai: WK.aiKey } : {}, // ai：どのAIの下書きから開いたか（2.32.0-t17）
+      old && old.q ? { q: 2, msg: '', base: old.base || '' } : {}); // 保存できなかった分を、あとで直している途中：自動では保存しない（ホームのお知らせは残す。2.33.0）
     Object.keys(o).sort((a, b) => (+o[b].t || 0) - (+o[a].t || 0)).slice(8).forEach((k) => delete o[k]);
     store.set('wkDraft', o);
   }
@@ -215,8 +216,82 @@
     if (!WK || !ev.target || !ev.target.closest || !ev.target.closest('form[data-form="workout"]')) return;
     wkLive(); // セットごとの推定1RMと、その日の合計をすぐ直す
     clearTimeout(wkDraftTimer);
-    wkDraftTimer = setTimeout(() => { if (WK && $('#sheet-root form[data-form="workout"]')) { wkRead(); wkDraftSave(); } }, 300);
+    wkDraftTimer = setTimeout(() => { wkDraftTimer = 0; if (WK && $('#sheet-root form[data-form="workout"]')) { wkRead(); wkDraftSave(); } }, 300);
   });
+  /** 閉じるとき：打った直後の分まで下書きに入れる。保存していない入れかけがあれば true（閉じたときに知らせる。2.33.0） */
+  function wkKeep() {
+    if (!WK || !$('#sheet-root form[data-form="workout"]')) return false;
+    if (wkDraftTimer) { clearTimeout(wkDraftTimer); wkDraftTimer = 0; wkRead(); wkDraftSave(); }
+    const dr = wkDraftGet(WK.d), cur = wkOf(me().id, WK.d);
+    if (!dr || dr.q || !Array.isArray(dr.ex)) return false;
+    const has = wkFromEx(dr.ex).length > 0 || !!String(dr.note || '').trim();
+    return has && wkSig(dr.ex, dr.note) !== wkSig(cur ? wkToEx(cur.items) : [], cur ? cur.note : '');
+  }
+
+  // ---- 保存できなかった分（電波がない・サーバーが混んでいる・ログインが切れた）：下書きに「保存待ち」の印（q）を付けておき、つながったら自動で保存する（2.33.0） ----
+  // q：1＝保存待ち（自動で保存する）・2＝自分で確かめてもらう（その間にほかの端末で同じ日が変わった・中身のまちがい。msg にわけ）。base：保存を押したときの、サーバーの記録の時刻（at。なければ空）
+  const wkWaitErr = (e) => !!e && (e.busy || /^(network|timeout|auth)$/.test(e.code || ''));
+  function wkDraftMark(d, x) { const o = wkDraftAll(), k = wkDraftKey(d); if (o[k]) { o[k] = Object.assign({}, o[k], x); store.set('wkDraft', o); } }
+  /** 今ログインしている人の、保存できていない日 [{ d, q, msg }]（新しい順） */
+  function wkWaits() {
+    const m = me(), o = m ? wkDraftAll() : {};
+    return Object.keys(o).filter((k) => o[k] && o[k].q && k.indexOf(m.id + '|') === 0 && Date.now() - (+o[k].t || 0) < 14 * 864e5).map((k) => ({ d: k.slice(m.id.length + 1), q: o[k].q, msg: o[k].msg || '' })).sort((a, b) => (a.d < b.d ? 1 : -1));
+  }
+  const wkOpenOn = (d) => !!(WK && WK.d === d && $('#sheet-root form[data-form="workout"]'));
+  let wkFlushing = false, wkFlushT = 0, wkFlushN = 0;
+  /** 保存待ちの分を保存する（開いたとき・表示に戻ったとき・電波がもどったとき・ホームの「保存する」）。上書きなので、2回送っても二重にはならない */
+  async function wkFlush(byHand) {
+    const m = me();
+    if (wkFlushing || !m || !S.data || !S.data.loginAll) return;
+    let days = wkWaits().filter((x) => x.q === 1 && !wkOpenOn(x.d)).map((x) => x.d);
+    if (!days.length) return;
+    if (!navigator.onLine) { if (byHand) toast('電波がありません。つながったら自動で保存します', 'err'); return; }
+    clearTimeout(wkFlushT); wkFlushing = true;
+    const ln = loginN, ok = [];
+    let again = null;
+    if (S.route.name === 'home') render();
+    try {
+      // 先に今の記録を読む：前の「保存」が実は届いていた・ほかの端末で同じ日を直していた、を見分ける
+      const now = (await api('workouts', { memberId: m.id })).workouts || [];
+      if (loginN !== ln) return;
+      S.wk[m.id] = now; delete S.wkErr[m.id];
+      for (const d of days) {
+        const dr = wkDraftAll()[wkDraftKey(d)], cur = wkOf(m.id, d);
+        if (!dr || dr.q !== 1 || wkOpenOn(d)) continue;
+        const items = wkFromEx(dr.ex), note = String(dr.note || '').trim();
+        if (cur && wkSig(wkToEx(cur.items), cur.note) === wkSig(dr.ex, note)) { wkDraftDrop(d); ok.push(d); continue; }
+        if ((cur ? cur.at || '' : '') !== (dr.base || '')) { wkDraftMark(d, { q: 2, msg: 'そのあいだに、同じ日の記録がほかの端末で変わっています。' }); continue; }
+        try {
+          const r = await api('saveWorkout', { date: d, items: items.map((it) => ({ n: it.n, w: it.w, r: it.r, s: it.s })), note: note });
+          if (loginN !== ln) return;
+          const list = wkList(m.id).filter((x) => x.d !== d);
+          if (r.workout) list.push(r.workout);
+          S.wk[m.id] = list.sort((a, b) => (a.d < b.d ? 1 : -1)); S.wkPR = null;
+          wkDraftDrop(d); ok.push(d);
+        } catch (e) {
+          if (loginN !== ln) return;
+          if (wkWaitErr(e)) throw e;
+          wkDraftMark(d, { q: 2, msg: e.message || '' });
+        }
+      }
+      wkFlushN = 0;
+    } catch (e) { again = e; } finally {
+      wkFlushing = false;
+      if (loginN === ln && S.data && !gated()) {
+        if (!$('#cam-root .cam')) render();
+        if (ok.length) toast(ok.map(mdw).join('・') + ' のやったメニューを保存しました');
+        else if (again && byHand) toast('まだ保存できませんでした。つながったら自動で保存します', 'err');
+        if (again && again.code !== 'auth' && navigator.onLine && wkFlushN < 6) wkFlushT = setTimeout(() => { wkFlushN++; wkFlush(); }, 30000 * (wkFlushN + 1)); // 電波はあるのに返事がなかった：間をあけて6回まで
+      }
+    }
+  }
+  /** ホームのお知らせ：まだ保存できていないやったメニュー */
+  function wkWaitBanner() {
+    if (!loginAll() || !mePlayer()) return '';
+    return wkWaits().map((x) => '<div class="banner warn draft clipnote wk-wait" role="status">' + (wkFlushing && x.q === 1 ? '<span class="spin"></span>' : icon('alert')) + '<span>' + mdw(x.d) + (wkFlushing && x.q === 1 ? 'のやったメニューを保存しています…' : 'のやったメニューが未保存です') +
+      '<small>' + (x.q === 1 ? '電波がもどったら、自動で保存します。' : esc(x.msg) + '開いて確かめてから、「保存」を押してください。') + '</small></span>' +
+      (x.q === 1 ? '<button class="btn small primary" data-act="wk-flush"' + (wkFlushing ? ' disabled' : '') + '>保存する</button>' : '') + '<button class="btn small' + (x.q === 1 ? '' : ' primary') + '" data-act="wk-open" data-d="' + x.d + '">開く</button></div>').join('');
+  }
 
   // ---- 入力（シート）。2.29.0：種目ごとのカードに、セットを1行ずつ（↑↓で並べ替え）。2.30.0：空のセット3つから・＋は空のセットを足す ----
   let WK = null; // { d, ex:[{ n, sets:[{w, r}] }], note, had, moreEx, restored }
@@ -264,7 +339,7 @@
     if (!$('#sheet-root .sheet')) return;
     if (!list) { $('#sheet-root .sheet-b').innerHTML = '<p class="form-err">読み込めませんでした。' + esc(S.wkErr[m.id] || '') + '</p><div class="actions"><button type="button" class="btn" data-act="sheet-close">閉じる</button><button type="button" class="btn primary" data-act="wk-open" data-d="' + d + '">もう一度</button></div>'; return; }
     const cur = wkOf(m.id, d);
-    WK = { d: d, ex: cur ? wkToEx(cur.items) : [], note: cur ? cur.note : '', had: !!cur, moreEx: false, restored: false, ai: !!pre, aiKey: pre && pre.key ? pre.key + ':' + (pre.mode || 'new') : '', merged: '' };
+    WK = { d: d, ex: cur ? wkToEx(cur.items) : [], note: cur ? cur.note : '', had: !!cur, base: cur ? cur.at || '' : '', undo: null, wait: 0, moreEx: false, restored: false, ai: !!pre, aiKey: pre && pre.key ? pre.key + ':' + (pre.mode || 'new') : '', merged: '' };
     // 入れかけの下書き（まだ保存していないもの）：保存した中身と違えば dex に（2.28.1 の下書き＝行の形も読める）
     const dr = wkDraftGet(d);
     let dex = null;
@@ -281,7 +356,7 @@
       WK.ex = from.ex.concat(wkToEx(pre.items || []));
       WK.note = pre.note ? (from.join && from.note ? from.note + ' / ' + pre.note : pre.note) : from.note;
       WK.merged = dex ? (pre.mode === 'replace' ? 'drop' : 'add') : '';
-    } else if (dex) { WK.ex = dex; WK.note = dr.note || ''; WK.restored = true; WK.aiKey = dr.ai || ''; }
+    } else if (dex) { WK.ex = dex; WK.note = dr.note || ''; WK.restored = true; WK.wait = dr.q || 0; WK.aiKey = dr.ai || ''; }
     if (!WK.ex.length) WK.ex.push(wkBlank());
     wkRender();
   }
@@ -316,7 +391,7 @@
       '<div class="exs" hidden></div>' + wkFreeHtml(c) +
       wkPrevHtml(c, ci, p) +
       '<div class="wk-sh" aria-hidden="true"><span>セット</span><span>重さ（kg）</span><span>回数</span><span>推定1RM</span><span></span></div>' +
-      '<ol class="wk-sets">' + c.sets.map((x, si) => wkSetHtml(x, ci, si, ps)).join('') + '</ol>' + wkCmpHtml(c, p) +
+      '<ol class="wk-sets">' + c.sets.map((x, si) => wkSetHtml(x, ci, si, ps)).join('') + '</ol>' + (WK.undo && WK.undo.set && WK.undo.ci === ci ? wkUndoHtml(WK.undo) : '') + wkCmpHtml(c, p) +
       '<button type="button" class="wk-sadd" data-act="wk-set-add" data-c="' + ci + '">' + icon('plus') + 'セットを足す</button></li>';
   }
   function wkTotHtml() {
@@ -344,17 +419,19 @@
       (WK.ai ? aiBackHtml() : '') + // AIの下書きから開いた（2.32.0-t10）：AIの会話にもどれる
       '<form data-form="workout" class="form wk-form">' +
       (WK.ai ? aiDraftNote('', { add: '保存していなかった入れかけの内容に、足してあります。', drop: '保存していなかった入れかけの内容は、入れていません。', again: '前に開いて直していた続きです。' }[WK.merged] || '') : '<p class="lead-line small">やった種目を残しておくと、部員のページの「やった種目」に重さの推移と自己ベストが出ます。入れるかどうかは自由です（「実施した」は動画で付きます）。</p>') +
-      (WK.restored ? '<p class="wk-restored" role="status">' + icon('alert') + '<span>前に入れかけた内容を戻しました（まだ保存していません）</span><button type="button" class="textbtn" data-act="wk-draft-drop">捨てる</button></p>' : '') +
+      (WK.restored ? '<p class="wk-restored" role="status">' + icon('alert') + '<span>' + (WK.wait ? '前に保存できなかった内容です（まだ保存していません）' : '前に入れかけた内容を戻しました（まだ保存していません）') + '</span><button type="button" class="textbtn" data-act="wk-draft-drop">捨てる</button></p>' : '') +
       (src.length ? '<div class="wk-src"><p class="wk-src-t">ワンタップで入れる</p>' +
         grp('day', '日ごと', '前にやった日の種目をまるごと') + grp('ex', '種目ごと', '前回の重さ・回数で1種目') + grp('menu', '部のメニュー') + '</div>' : '') +
       '<div class="wk-tot" aria-live="polite" aria-label="この日の合計">' + wkTotHtml() + '</div>' +
-      '<ul class="wk-exs">' + WK.ex.map((c, ci) => wkCardHtml(c, ci, WK.ex.length)).join('') + '</ul>' +
+      '<ul class="wk-exs">' + WK.ex.map((c, ci) => (WK.undo && WK.undo.card && WK.undo.ci === ci ? '<li>' + wkUndoHtml(WK.undo) + '</li>' : '') + wkCardHtml(c, ci, WK.ex.length)).join('') +
+      (WK.undo && WK.undo.card && WK.undo.ci >= WK.ex.length ? '<li>' + wkUndoHtml(WK.undo) + '</li>' : '') + '</ul>' +
       '<button type="button" class="btn small wk-add" data-act="wk-add"' + (WK.ex.length >= WK_MAX_EX || sc >= WK_MAX ? ' disabled' : '') + '>' + icon('plus') + '種目を足す</button>' +
       '<label>メモ（任意）<textarea name="note" rows="2" maxlength="300" placeholder="例：ベンチが軽く感じた／肩に違和感">' + esc(WK.note || '') + '</textarea></label>' +
       '<p class="hint">重さ・回数は、わかるところだけで大丈夫です。空いているセットは保存しません（3つのうち2セットだけ入れれば2セット）。空いているセットのうすい数字は前回の分です（そのまま入れるときは「前回と同じを入れる」）。推定1RM は「重さ×(1＋回数÷40)」です。見られるのは自分と幹部（管理者・マネージャー・主将・副主将）だけです。</p>' +
       '<p class="form-err" role="alert" hidden></p>' +
       '<div class="actions">' + (WK.had ? '<button type="button" class="btn danger" data-act="wk-clear">この日の分を消す</button>' : '<button type="button" class="btn" data-act="sheet-close">やめる</button>') +
       '<button class="btn primary" type="submit">保存</button></div></form>';
+    stickActions(); // 「保存」をいつも下に（46-form.js）
   }
   /** 画面の入力を WK に写す（足す・消す・並べ替え・ワンタップの前に、打ちかけの分を消さないように） */
   function wkRead() {
@@ -415,10 +492,33 @@
     wkRead();
     const c = WK.ex[ci];
     if (!c) return;
-    if (c.sets.length > 1) c.sets.splice(si, 1); else c.sets = [{ w: null, r: null }];
+    const x = c.sets[si], last = c.sets.length === 1;
+    if (last) c.sets = [{ w: null, r: null }]; else c.sets.splice(si, 1);
     c.auto = false;
+    wkUndoSet(x && wkFilledSet(x) ? { ci: ci, si: si, set: x, last: last, t: (c.n || '種目') + 'の' + (si + 1) + 'セット目' } : null);
     wkAfter();
   }
+  // 消したものを、すぐ戻せるように（2.33.0）：消した所に「○○を消しました［元に戻す］」を10秒出す。中身のないカード・セットのときは出さない
+  let wkUndoT = 0;
+  function wkUndoSet(u) {
+    clearTimeout(wkUndoT); WK.undo = u;
+    if (u) wkUndoT = setTimeout(() => { if (WK && WK.undo === u) { WK.undo = null; const el = $('#sheet-root .wk-undo'); if (el) el.remove(); } }, 10000);
+  }
+  function wkUndo() {
+    const u = WK && WK.undo;
+    if (!u) return;
+    wkRead();
+    if (u.card) {
+      if (WK.ex.length === 1 && !WK.ex[0].n && !WK.ex[0].sets.some(wkFilledSet)) WK.ex = []; // 全部消したときに出る、空のカード
+      WK.ex.splice(Math.min(u.ci, WK.ex.length), 0, u.card);
+    } else {
+      const c = WK.ex[u.ci];
+      if (c) { if (u.last && c.sets.length === 1 && !wkFilledSet(c.sets[0])) c.sets = [u.set]; else c.sets.splice(Math.min(u.si, c.sets.length), 0, u.set); }
+    }
+    wkUndoSet(null);
+    wkAfter(); toast('元に戻しました');
+  }
+  const wkUndoHtml = (u) => '<div class="wk-undo" role="status"><span>' + esc(u.t) + 'を消しました</span><button type="button" class="btn small" data-act="wk-undo">元に戻す</button></div>';
   /** 「前回と同じを入れる」：空いているセットに前回の数を入れ、前回のほうが多ければセットを足す（入れてあるセットはそのまま） */
   function wkPrevUse(ci) {
     wkRead();
@@ -435,12 +535,19 @@
     wkAfter();
     toast(same ? '前回の分は、もう入っています' : '前回（' + mdw(p.d) + '）と同じ数を入れました。違うところは直してください');
   }
-  function wkExDel(ci) { wkRead(); WK.ex.splice(ci, 1); if (!WK.ex.length) WK.ex.push(wkBlank()); wkAfter(); }
+  function wkExDel(ci) {
+    wkRead();
+    const c = WK.ex.splice(ci, 1)[0], n = c ? c.sets.filter(wkFilledSet).length : 0;
+    if (!WK.ex.length) WK.ex.push(wkBlank());
+    wkUndoSet(c && (c.n || n) ? { ci: ci, card: c, t: (c.n || '種目') + (n ? '（' + n + 'セット）' : '') } : null);
+    wkAfter();
+  }
   function wkExMove(ci, dir) {
     wkRead();
     const j = ci + dir;
     if (j < 0 || j >= WK.ex.length) return;
     const t = WK.ex[ci]; WK.ex[ci] = WK.ex[j]; WK.ex[j] = t;
+    wkUndoSet(null); // 並びが変わると、戻す場所がわからなくなる
     wkAfter();
     const b = $('#sheet-root .wk-ex[data-c="' + j + '"] .wk-mv.' + (dir < 0 ? 'up' : 'dn'));
     if (b && !b.disabled) b.focus(); // 続けて押せるように
@@ -450,7 +557,7 @@
     wkDraftDrop(WK.d);
     const cur = wkOf(me().id, WK.d);
     WK.ex = cur ? wkToEx(cur.items) : [wkBlank()];
-    WK.note = cur ? cur.note : ''; WK.restored = false; WK.aiKey = '';
+    WK.note = cur ? cur.note : ''; WK.restored = false; WK.wait = 0; WK.aiKey = ''; wkUndoSet(null);
     wkRender(); toast('入れかけの内容を捨てました');
   }
   /** ワンタップ：中身の種目をカードで足す（空のカードは置きかえる）。もう入っている種目は足さない（数のないカードなら数を入れる） */
@@ -478,7 +585,9 @@
     const note = clear ? '' : (WK.note || '').trim();
     if (!clear && !items.length && !note) { sheetError(WK.had ? '空にするときは「この日の分を消す」を押してください。' : '種目を1つ以上入れてください（ワンタップでも入れられます）。'); return; }
     const m = me(), d = WK.d;
+    clearTimeout(wkDraftTimer); wkDraftTimer = 0;
     if (!clear) wkDraftSave(); // 送れなかったときのために、送る前に下書きにしておく
+    const sent = wkSig(WK.ex, note), base = WK.base || '';
     await busy(btn, async () => {
       try {
         const prs = clear ? [] : wkPRsFor(wkList(m.id), d, items);
@@ -491,7 +600,16 @@
         WK = null; closeSheet(); render();
         if (prs.length) wkCelebrate(prs);
         else toast(clear ? mdw(d) + 'のやったメニューを消しました' : 'やったメニューを残しました（' + wkTotText(wkTotals(items)) + '）');
-      } catch (e) { sheetError(e.message + (clear ? '' : '（入れた内容はこのスマホに残してあります）')); }
+      } catch (e) {
+        if (clear || !wkWaitErr(e)) { sheetError(e.message + (clear ? '' : '（入れた内容はこのスマホに残してあります）')); return; }
+        // つながらない・混んでいる・ログインが切れた：保存待ちにする（2.33.0）。このあと直したら、直した分をもう一度「保存」してもらう（下書きを書き直すと印が消える）
+        const dr = wkDraftAll()[wkDraftKey(d)];
+        wkDraftMark(d, { q: dr && wkSig(dr.ex, dr.note) === sent ? 1 : 2, msg: '', base: base }); // 送っている間に直していたら、直した分は自動では保存しない
+        const why = e.code === 'auth' ? 'ログインが切れていて、まだ保存できていません。ログインし直すと、自動で保存します。' : (e.code === 'timeout' || e.busy ? 'サーバーから返事がなく、まだ保存できていません。' : '電波が弱くて、まだ保存できていません。') + 'つながったら自動で保存します。';
+        if (S.route.name === 'home') render(); // うしろのホームに「まだ保存できていません」を出しておく
+        if (wkOpenOn(d)) sheetError(why + '入れた内容は残してあるので、このまま閉じても大丈夫です。'); else toast(why, 'err');
+        if (e.code !== 'auth' && navigator.onLine) { clearTimeout(wkFlushT); wkFlushT = setTimeout(wkFlush, 30000); }
+      }
     });
   }
   /** 自己ベストを更新したお祝い（2.28.1） */
@@ -517,6 +635,9 @@
       const t = wkTotals(cur.items);
       body = '<p><b>今日のトレーニング</b>やったメニュー：' + wkExCount(cur.items) + '種目・' + t.sets + 'セット</p>' +
         '<div class="wk-ask-b"><button type="button" class="btn small" data-act="wk-open" data-d="' + today + '">見る・直す</button></div>';
+    } else if (wkWaits().some((x) => x.d === today)) { // 入れたのに、まだ保存できていない：もう一度入れるように聞かない（2.33.0）
+      body = '<p><b>今日のトレーニング</b>やったメニューは入れてあります（未保存）</p>' +
+        '<div class="wk-ask-b"><button type="button" class="btn small" data-act="wk-open" data-d="' + today + '">開く</button></div>';
     } else {
       body = '<p><b>今日のトレーニング</b>今日の1本、おつかれさまでした！今日やったメニューも記録しますか？<small>種目・重さ・回数を残すと、自己ベストと重さの推移が見られます（任意）</small></p>' +
         '<div class="wk-ask-b"><button type="button" class="btn small" data-act="wk-skip">今日はしない</button><button type="button" class="btn primary small" data-act="wk-open" data-d="' + today + '">' + icon('plus') + '記録する</button></div>';

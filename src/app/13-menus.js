@@ -14,7 +14,7 @@
     if (S.menuTab === 'templates') return h + vTemplates();
     const all = d.menus.filter((w) => S.menuGroup === 'ALL' || w.group === S.menuGroup || w.group === 'ALL');
     const list = all.filter((w) => (S.menuTab === 'upcoming' ? w.date >= today : w.date < today));
-    list.sort((a, b) => (S.menuTab === 'upcoming' ? (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) : (a.date > b.date ? -1 : a.date < b.date ? 1 : 0)) || (a.group < b.group ? -1 : 1));
+    list.sort((a, b) => (S.menuTab === 'upcoming' ? (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) : (a.date > b.date ? -1 : a.date < b.date ? 1 : 0)) || (menuMine(b) - menuMine(a)) || (a.group < b.group ? -1 : a.group > b.group ? 1 : 0)); // 同じ日の中では、自分が対象のものを先に（2.33.0）
     if (can('menu') || can('archive')) h += '<div class="toolbar">' + (can('menu') ? '<button class="btn primary" data-act="menu-new">' + icon('plus') + 'メニューを作成</button>' : '') +
       (can('archive') ? '<a class="btn" href="#archive">これまでのメニュー一覧（引き継ぎ）</a>' : '') + '</div>';
     if (S.menuTab === 'upcoming') h += selfRecBlock();
@@ -43,7 +43,7 @@
         last = w.date;
       }
       h += '<li><button class="menu-card g-' + w.group + '" data-act="menu-open" data-id="' + w.id + '">' +
-        '<span class="menu-top">' + targetChip(w) + '<b>' + esc(w.title) + '</b>' + vtagHtml(w) + '</span>' +
+        '<span class="menu-top">' + targetChip(w) + '<b>' + esc(w.title) + '</b>' + menuMeTag(w) + vtagHtml(w) + '</span>' +
         '<span class="menu-body">' + esc(w.content.split('\n').slice(0, 3).join(' / ')) + '</span>' +
         '<span class="menu-foot">対象 ' + w.targets.length + '人' + (w.templateId ? '<small>繰り返し</small>' : '') + '</span></button></li>';
     });

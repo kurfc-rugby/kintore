@@ -22,7 +22,7 @@ let tcChecks = 0;
 const tcBad = [];
 // now（サーバーの今の時刻：D-013）は読むたびに変わるので、いちばん外側の now だけ比べない
 const tcStrip = (s) => JSON.stringify(s, function (k, v) { return k === '_t' || (k === 'now' && this === s) ? undefined : v; });
-const NO_AFTER_T = { wkPRs: 1, wkNames: 1, workouts: 1, ping: 1, aiProgress: 1, state: 1, login: 1, logout: 1, register: 1, viewLogin: 1, changePin: 1, clipStart: 1, clipDraft: 1, clipDraftDrop: 1, clipUpload: 1, clipVideo: 1, clips: 1, clipThumbs: 1, icons: 1, logs: 1, sessions: 1, trash: 1, feedbackList: 1, memberHistory: 1, menuArchive: 1, pushInbox: 1, pushMove: 1, clientError: 1 };
+const NO_AFTER_T = { wkPRs: 1, wkNames: 1, workouts: 1, ping: 1, aiProgress: 1, state: 1, login: 1, logout: 1, register: 1, viewLogin: 1, changePin: 1, clipStart: 1, clipDraft: 1, clipDraftDrop: 1, clipUpload: 1, clipVideo: 1, clips: 1, clipThumbs: 1, icons: 1, logs: 1, sessions: 1, trash: 1, feedbackList: 1, feedbackMine: 1, memberHistory: 1, menuArchive: 1, pushInbox: 1, pushMove: 1, clientError: 1 };
 let afChecks = 0;
 const afBad = [];
 const api = (req) => {
@@ -1247,7 +1247,7 @@ section('書く操作の印（rid）：時間切れで送り直しても二重�
   const kc = onceKeys(fsx.readFileSync(pathx.join(__dirname, '../src/app/00-core.js'), 'utf8')), ks = onceKeys(fsx.readFileSync(pathx.join(__dirname, '../gas/Code.gs'), 'utf8'));
   ok(kc && kc === ks && kc.split(',').length >= 40, '印を付ける操作の一覧が、画面とサーバーで同じ（' + kc.split(',').length + '個）');
   const allOps = fsx.readFileSync(pathx.join(__dirname, '../gas/Code.gs'), 'utf8').match(/case '([A-Za-z]+)': return op/g).map((x) => x.slice(6, x.indexOf("'", 6)));
-  const READS = 'ping,state,viewLogin,logout,clips,clipThumbs,clipVideo,icons,logs,memberHistory,menuArchive,trash,sessions,feedbackList,workouts,wkPRs,wkNames,pushInbox,pushMove,pushRegister,pushUnregister,pushTest,clientError,clipStart,clipDraft,clipDraftDrop,clipUpload,saveRecords,saveRecordsWeek,saveWorkout,aiChats,aiUsage,aiAsk,aiProgress,aiStop,aiFileStart,aiFileChunk'.split(','); /* aiFile〜（2.32.0-t9）：送る位置（off）で二重を防ぐ。画面が自分で送り直す */ // aiAsk は自動で送り直さない（AIの回数を二重に使わない）
+  const READS = 'ping,state,viewLogin,logout,clips,clipThumbs,clipVideo,icons,logs,memberHistory,menuArchive,trash,sessions,feedbackList,feedbackMine,workouts,wkPRs,wkNames,pushInbox,pushMove,pushRegister,pushUnregister,pushTest,clientError,clipStart,clipDraft,clipDraftDrop,clipUpload,saveRecords,saveRecordsWeek,saveWorkout,aiChats,aiUsage,aiAsk,aiProgress,aiStop,aiFileStart,aiFileChunk'.split(','); /* aiFile〜（2.32.0-t9）：送る位置（off）で二重を防ぐ。画面が自分で送り直す */ // aiAsk は自動で送り直さない（AIの回数を二重に使わない）
   const miss = allOps.filter((o) => kc.split(',').indexOf(o) < 0 && READS.indexOf(o) < 0);
   ok(!miss.length, '書く操作で印のないものがない（読むだけ・別の仕組みで二重を防ぐもの以外）' + (miss.length ? '：' + miss.join('、') : ''));
 }
@@ -2078,6 +2078,39 @@ section('AIに聞く（2.32.0）：Gemini の無料枠。キーは画面に返�
   }
   r = api({ op: 'aiSettings', token: A, save: true, on: false, clearKey: true });
   ok(r.ok && !r.ai.on && !r.ai.keySet && api({ op: 'aiAsk', token: ISHI, q: 'x' }).error === 'ai_off', 'オフにしてキーを消すと使えない');
+}
+
+section('操作のしやすさ（2.33.0）：自分が送った要望・通知を押したときに開く画面');
+{
+  const lg = (name, pin) => api({ op: 'login', memberId: id[name], pin: pin }).token;
+  const MRt = lg('森 健太', 'mori-pin-1'), IHt = lg('石川 大地', 'ishi-pin-1');
+  const day = (k) => jst(-k * 1440).slice(0, 10), off0 = gas.clock.offset;
+  // 自分が送った要望・不具合
+  ok(api({ op: 'feedbackMine' }).error && api({ op: 'feedbackMine', token: 'x'.repeat(40) }).error, 'ログインしていないと、送った要望は見られない');
+  const m0 = api({ op: 'feedbackMine', token: MRt }).items.length;
+  gas.clock.offset += 60000; const f1 = api({ op: 'feedback', token: MRt, kind: 'idea', text: '森の1つ目', device: 'f330f330f330f330' });
+  gas.clock.offset += 60000; const f2 = api({ op: 'feedback', token: MRt, kind: 'bug', text: '森の2つ目', device: 'f330f330f330f330' });
+  gas.clock.offset += 60000; const f3 = api({ op: 'feedback', token: IHt, kind: 'bug', text: '石川の分', device: 'f331f331f331f331' });
+  ok(f1.ok && f2.ok && f3.ok, '（準備）2人が要望を送る' + JSON.stringify([f1.error, f2.error, f3.error]));
+  let mine = api({ op: 'feedbackMine', token: MRt }).items;
+  ok(mine.length === m0 + 2 && mine[0].text === '森の2つ目' && mine[1].text === '森の1つ目' && !mine.some((x) => x.text === '石川の分'), '自分の分だけが、新しい順に出る');
+  ok(!mine[0].done && !mine[0].doneAt && Object.keys(mine[0]).sort().join(',') === 'at,done,doneAt,id,kind,text', '返すのは、中身と対応済みかどうかだけ（端末の印などは返さない）');
+  ok(api({ op: 'feedbackDone', token: A, id: mine[1].id, done: true }).ok, '（準備）管理者が1つ目を「対応済み」に');
+  mine = api({ op: 'feedbackMine', token: MRt }).items;
+  ok(mine[1].done && mine[1].doneAt && !mine[0].done, '「対応済み」になったことが、送った人に見える');
+  ok(api({ op: 'feedbackDone', token: A, id: mine[1].id, done: false }).ok && !api({ op: 'feedbackMine', token: MRt }).items[1].done, '管理者が戻したら、「まだ」に戻る');
+  ok(api({ op: 'feedbackMine', token: MRt, memberId: id['石川 大地'], fromId: id['石川 大地'] }).items.every((x) => x.text !== '石川の分'), 'ほかの人のIDを付けて頼んでも、自分の分しか返さない');
+  // 通知を押したときに開く画面
+  const EP1 = 'https://web.push.apple.com/nav-cap', EP2 = 'https://web.push.apple.com/nav-mori', last = (ep) => { const l = api({ op: 'pushInbox', endpoint: ep }).messages; return l[l.length - 1] || {}; }; // 読むと消える：1回だけ読む
+  const toMe = (x, t) => x.url === './#member/' + id['森 健太'] + '/exempt' && t.test(x.title);
+  ok(api({ op: 'pushRegister', token: A, sub: { endpoint: EP1 }, kinds: ['exreq'] }).ok && api({ op: 'pushRegister', token: MRt, sub: { endpoint: EP2 }, memberId: id['森 健太'], kinds: ['goal'] }).ok, '（準備）管理者と森さんが通知をオン');
+  let q = api({ op: 'exemptRequest', token: MRt, from: day(20), to: day(21), reason: '試験', note: '' });
+  ok(q.ok && last(EP1).url === './#home/exreq', '免除の申し込みの通知：押すと、認める画面が直接開く（#home/exreq）');
+  const rid = () => api({ op: 'state', token: A }).exReqs.find((x) => x.m === id['森 健太'] && x.st === 'pending');
+  ok(api({ op: 'exemptDecide', token: A, id: rid().id, ok: false, answer: '日をまちがえていませんか' }).ok && toMe(last(EP2), /認められませんでした/), '認められなかった通知：押すと、自分のページの「免除」が開く');
+  q = api({ op: 'exemptRequest', token: MRt, from: day(20), to: day(21), reason: '試験', note: '' });
+  ok(q.ok && api({ op: 'exemptDecide', token: A, id: rid().id, ok: true }).ok && toMe(last(EP2), /認められました/), '認められた通知も同じ');
+  gas.clock.offset = off0; api({ op: 'pushUnregister', endpoint: EP1 }); api({ op: 'pushUnregister', endpoint: EP2 });
 }
 
 section('シートのキャッシュ');

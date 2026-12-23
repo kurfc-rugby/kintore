@@ -15,11 +15,13 @@
         (m.player ? '<span class="mrow-c">今月<span class="num">' + (r ? r.done : 0) + '</span>回</span>' : '<span class="mrow-c"></span>') + '</a></li>';
     };
     let h = '';
+    const bodyBtn = can('body') ? '<button class="btn" data-act="body-bulk">' + icon('scale') + '体重をまとめて入れる</button>' : ''; // 2.33.0：いちばん下から上に移した
+    if (bodyBtn && !can('admin')) h += '<div class="toolbar">' + bodyBtn + '</div>';
     if (can('admin')) {
       h += '<div class="toolbar"><button class="btn primary" data-act="bulk-open">まとめて編集</button>' +
         '<button class="btn" data-act="member-new">' + icon('plus') + '部員を追加</button>' +
         '<button class="btn" data-act="member-import">一覧を貼り付け</button>' +
-        '<button class="btn" data-act="promote-open">進級（学年を上げる）</button></div>' +
+        '<button class="btn" data-act="promote-open">進級（学年を上げる）</button>' + bodyBtn + '</div>' +
         '<p class="note is-top">名簿は会計アプリと共通です。学年・在籍・ポジションはどちらで変えても両方に反映されます。名前の変更と「財務」は会計アプリで行ってください。</p>';
     }
     // 自分をいちばん上に（2.32.0）
@@ -60,7 +62,9 @@
       (m.perm !== 'member' && (m.player || m.clubRole !== permLabel(m)) ? '<span class="chip role">' + permLabel(m) + '</span>' : '') + ((m.clubRole === '主将' || m.clubRole === '副主将') && m.clubRole !== permLabel(m) ? '<span class="chip">' + esc(m.clubRole) + '</span>' : '') + (!m.active ? '<span class="chip">在籍なし</span>' : '') + '</div></div>' +
       (can('admin') ? '<button class="btn small" data-act="member-edit" data-id="' + m.id + '">編集</button>' : '') + '</div>';
     if (iconsOn() && me() && me().perm !== 'guest') {
-      if (me().id === m.id) h += '<div class="toolbar icon-bar"><button class="btn small" data-act="icon-edit">' + avatar(m, 'av-xs') + (m.ic ? 'アイコンを変える' : 'アイコンを決める') + '</button></div>';
+      // 免除は、いちばん下の「免除」にもあるが、休む人がすぐ見つけられるように上にも出す（2.33.0）
+      if (me().id === m.id) h += '<div class="toolbar icon-bar"><button class="btn small" data-act="icon-edit">' + avatar(m, 'av-xs') + (m.ic ? 'アイコンを変える' : 'アイコンを決める') + '</button>' +
+        (loginAll() && m.player && !m.extra ? (can('record') ? '<button class="btn small ex-top" data-act="exempt-new" data-id="' + m.id + '">' + icon('plus') + '免除を追加</button>' : '<button class="btn small ex-top" data-act="exreq-new">' + icon('plus') + '免除を申し込む</button>') : '') + '</div>';
       else if (m.ic && (can('admin') || me().perm === 'manager')) h += '<div class="toolbar icon-bar"><button class="btn small" data-act="icon-reset" data-id="' + m.id + '">アイコンを元に戻す</button></div>';
     }
     if (!m.player) return h + '<p class="empty">選手ではないため、筋トレの記録はありません。</p>';
@@ -350,13 +354,23 @@
   function openBodyBulk() {
     const list = sortMembers(S.data.members.filter((m) => m.active && m.player));
     openSheet('体重をまとめて入れる',
-      '<form data-form="bodybulk" class="form"><label>測定日<input type="date" name="date" value="' + S.data.today + '" max="' + S.data.today + '" required></label>' +
-      '<p class="hint">測った人だけ入れてください（空の人は保存しません）。同じ日にもう一度入れると、入れた項目だけ書きかえます。数値は部員みんなが見られます。</p>' +
+      '<form data-form="bodybulk" class="form"><label>測定日<input type="date" name="date" value="' + S.data.today + '" max="' + S.data.today + '" required data-act-change="bodybulk-date"></label>' +
+      '<p class="hint">測った人だけ入れてください（空の人は保存しません）。<b>うすい数字は、その日にもう入れてある体重</b>です（直すときは上から入れてください）。数値は部員みんなが見られます。</p><p class="hint strong bb-n" hidden></p>' +
       '<div class="bulk bodyb"><div class="bulk-h"><span>名前</span><span>体重kg</span></div>' +
       list.map((m) => '<div class="bulk-r" data-id="' + m.id + '"><span class="bulk-n"><b>' + esc(m.name) + '</b><small>' + esc(m.position || m.group || '') + '</small></span>' +
         BODY_K.map((k) => '<input type="text" inputmode="decimal" name="' + k[0] + '_' + m.id + '" aria-label="' + esc(m.name) + 'の' + k[1] + '" autocomplete="off">').join('') + '</div>').join('') +
       '</div>' +
       '<div class="actions sticky"><p class="form-err" hidden role="alert"></p><button type="button" class="btn" data-act="sheet-close">やめる</button><button class="btn primary" type="submit">保存</button></div></form>', { wide: true });
+    bodyBulkFill($('#sheet-root form[data-form="bodybulk"]'));
+  }
+  /** その日にもう入れてある体重を、うすく出す（だれまで入れたかがわかるように。2.33.0） */
+  function bodyBulkFill(f) {
+    const on = {}, d = f.date.value;
+    (S.data.body || []).forEach((b) => { if (b[2] === d && b[3] !== null) on[b[1]] = b[3]; });
+    let n = 0;
+    $$('.bulk-r', f).forEach((el) => { const id = el.dataset.id, v = on[id], inp = f['weight_' + id]; if (v !== undefined) n++; inp.placeholder = v === undefined ? '' : v; el.classList.toggle('has', v !== undefined); });
+    const p = $('.bb-n', f), all = $$('.bulk-r', f).length;
+    p.hidden = !n; p.textContent = n ? mdw(d) + 'は、もう ' + n + '人分入っています（あと ' + (all - n) + '人）' : '';
   }
   /** 部員一覧の下：体重の最新（みんなが見られる） */
   function bodyOverview() {
@@ -364,8 +378,7 @@
     (S.data.body || []).forEach((b) => { if (b[3] !== null && (!latest[b[1]] || latest[b[1]][2] < b[2])) latest[b[1]] = b; });
     const list = sortMembers(S.data.members.filter((m) => m.active && m.player && latest[m.id]));
     if (!list.length && !can('body')) return '';
-    let h = can('body') ? '<div class="toolbar"><button class="btn" data-act="body-bulk">' + icon('scale') + '体重をまとめて入れる</button></div>' : '';
-    h += '<details class="block gone-box"' + (list.length ? '' : ' open') + '><summary><h2>体重（最新）</h2><span class="count">' + list.length + '人</span></summary>';
+    let h = '<details class="block gone-box"' + (list.length ? '' : ' open') + '><summary><h2>体重（最新）</h2><span class="count">' + list.length + '人</span></summary>';
     if (!list.length) return h + '<p class="empty small">まだ記録がありません。</p></details>';
     h += '<table class="btable"><thead><tr><th>名前</th><th>体重</th><th>測定日</th></tr></thead><tbody>' + list.map((m) => {
       const b = latest[m.id];
@@ -386,7 +399,7 @@
     const own = loginAll() && me() && me().id === m.id && m.player;
     const reqs = own ? (d.exReqs || []).filter((r) => r.m === m.id && (r.st === 'pending' || r.st === 'no' || r.st === 'revoked')).sort((a, b) => (a.at < b.at ? 1 : -1)) : []; // revoked：認めたあとに幹部が取り消した（A-008）
     if (!mine.length && !staff && !own) return '';
-    let h = '<section class="block"><div class="block-h"><h2>免除</h2>' + (staff ? '<button class="btn small" data-act="exempt-new" data-id="' + m.id + '">' + icon('plus') + '免除を追加</button>'
+    let h = '<section class="block exempt-sec"><div class="block-h"><h2>免除</h2>' + (staff ? '<button class="btn small" data-act="exempt-new" data-id="' + m.id + '">' + icon('plus') + '免除を追加</button>'
       : own ? '<button class="btn small" data-act="exreq-new">' + icon('plus') + '免除を申し込む</button>' : '') + '</div>';
     if (reqs.length) h += '<ul class="exlist exreq-mine">' + reqs.map(exReqMineRow).join('') + '</ul>';
     if (!mine.length) h += reqs.length ? '' : '<p class="empty small">' + (own && !staff ? 'けが・病気・試験などで筋トレできない期間は「免除を申し込む」から。主将・副主将（または管理者）が認めると、その期間は週' + goal() + '回の判定とメニューの対象から外れます。'
@@ -461,20 +474,20 @@
       (list.length ? '<ul class="exreqs">' + list.map((r) => '<li data-id="' + r.id + '">' +
         '<div class="exq-h">' + avatarOf(r.m, 'av-sm') + '<b>' + esc(memberName(r.m)) + '</b><span class="exq-d">' + exReqSpan(r) + '</span></div>' +
         '<p class="exq-r"><b>' + esc(r.reason) + '</b>' + (r.note ? '：' + esc(r.note) : '') + '<small>申し込み ' + mdw(String(r.at).slice(0, 10)) + '</small></p>' +
-        '<label class="exq-a">認めないときの理由<span class="opt">任意・本人に届きます</span><input type="text" maxlength="60" name="ans_' + r.id + '"></label>' +
+        '<div class="form exq-f"><label>認めないときの理由<span class="opt">任意・本人に届きます</span><input type="text" maxlength="60" name="ans_' + r.id + '" autocomplete="off"></label></div>' +
         '<div class="actions"><button class="btn" data-act="exreq-no" data-id="' + r.id + '">認めない</button><button class="btn primary" data-act="exreq-ok" data-id="' + r.id + '">認める</button></div></li>').join('') + '</ul>'
         : '<p class="empty small">申し込みはありません。</p>') +
       '<div class="actions"><button class="btn" data-act="sheet-close">閉じる</button></div>');
   }
+  /** 押すとすぐ本人に通知が行くので、2回押しで決める（2.33.0） */
   async function exReqDecide(el, ok) {
     const id = el.dataset.id, li = el.closest('li'), inp = li && li.querySelector('input[name="ans_' + id + '"]');
-    await busy(el, async () => {
-      try {
-        await api('exemptDecide', { id: id, ok: ok, answer: inp ? inp.value : '' });
-        S.hist = {}; await loadState(); render();
-        if (exReqsOthers().length) openExReqs(); else closeSheet();
-        toast(ok ? '認めました（免除になりました）' : '認めませんでした（本人に知らせました）');
-      } catch (e) { toast(e.message, 'err'); }
+    if (!armTwice(el, ok ? 'もう一度押すと認める' : 'もう一度押すと認めない', ok ? '認める' : '認めない')) return;
+    await armedRun(el, ok ? '認める' : '認めない', async () => {
+      await api('exemptDecide', { id: id, ok: ok, answer: inp ? inp.value : '' });
+      S.hist = {}; await loadState(); render();
+      if (exReqsOthers().length) openExReqs(); else closeSheet();
+      toast(ok ? '認めました（免除になりました）' : '認めませんでした（本人に知らせました）');
     });
   }
 

@@ -12,7 +12,7 @@
     const ranked = rk.filter((r) => r.rank !== null);
     const prevWord = (S.kind === 'week' ? '前の週' : '前の月') + (pvTo !== pv.to ? 'の同じ時点' : '');
     const t = cur.team;
-    let h = rosterDownBanner() + promoBanner() + backupErrBanner() + rateTripBanner() + pinReqBanner() + newRegBanner() + exReqBanner() + canceledBanner() + selfCard() + homeClips() + homeWkPR() + periodBar();
+    let h = rosterDownBanner() + promoBanner() + backupErrBanner() + rateTripBanner() + pinReqBanner() + newRegBanner() + exReqBanner() + canceledBanner() + wkWaitBanner() + selfCard() + homeClips() + homeWkPR() + periodBar();
     h += '<section class="board" aria-label="部全体の状況"><svg class="board-streaks" viewBox="25 40 85 66" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href="#jk-streaks"/></svg>' +
       '<div class="board-main"><div class="board-k">部全体の実施回数</div>' +
       '<div class="board-v"><span class="num" data-count="' + t.done + '">' + t.done + '</span><span class="unit">回</span></div>' +
@@ -117,17 +117,21 @@
   function todayCard() {
     const d = S.data, today = d.today;
     const ds = L.dayStatus(d, S.idx, today);
-    const menus = S.idx.menusByDate[today] || [];
+    const menus = menuOrder(S.idx.menusByDate[today] || []);
     if (!menus.length && !can('mark')) return '';
     let h = '<section class="todaycard"><div class="today-h"><h2><span>今日</span>' + mdw(today) + '</h2>' +
       (can('mark') ? '<a class="btn small primary" href="#record">' + icon('check') + '記録する</a>' : '') + '</div>';
     if (menus.length) {
-      h += '<ul class="today-menus">' + menus.map((w) => '<li><button data-act="menu-open" data-id="' + w.id + '">' + targetChip(w) + '<b>' + esc(w.title) + '</b><span>対象' + w.targets.length + '人</span></button></li>').join('') + '</ul>';
+      h += '<ul class="today-menus">' + menus.map((w) => '<li><button data-act="menu-open" data-id="' + w.id + '">' + targetChip(w) + '<b>' + esc(w.title) + '</b>' + menuMeTag(w) + '<span>対象' + w.targets.length + '人</span></button></li>').join('') + '</ul>';
       h += '<p class="today-s">メニュー対象者のうち <b>' + ds.targetDone + '/' + ds.targets + '人</b> が実施' + (ds.targets > ds.targetDone ? (loginAll() ? '。動画を出していない人は明日から「実施していない」になります' : '。記録のない人は明日から「実施していない」になります') : '') + '</p>';
     } else h += '<p class="today-s">今日のメニューはありません。</p>';
     if (ds.othersDone) h += '<p class="today-s">メニュー対象以外で実施 <b>' + ds.othersDone + '人</b></p>';
     return h + '</section>';
   }
+  /** 自分が対象のメニューか・自分の分を先に（同じ日の中で。2.33.0：FWの人にも、いつもBKが先に出ていた） */
+  const menuMine = (w) => { const id = selfId(); return !!id && (w.targets || []).indexOf(id) >= 0; };
+  const menuOrder = (list) => list.map((w, i) => [w, i]).sort((a, b) => (menuMine(b[0]) - menuMine(a[0])) || (a[1] - b[1])).map((x) => x[0]);
+  const menuMeTag = (w) => (menuMine(w) ? '<i class="me-tag">自分が対象</i>' : '');
   function targetChip(w) {
     if (w.positions && w.positions.length) return '<span class="chip g-' + w.group + '">' + w.positions.map(esc).join('・') + '</span>';
     return '<span class="chip g-' + w.group + '">' + MGROUP[w.group] + '</span>';
@@ -150,10 +154,12 @@
       '<span class="pod-val">' + (r.podVal || '<span class="num">' + r.done + '</span>回' + (r.rate !== null ? '<small>' + Math.round(r.rate * 100) + '%</small>' : '')) + '</span>' +
       '</a></li>').join('') + '</ol>';
   }
+  const meTag = '<i class="me-tag" aria-hidden="true">自分</i><span class="sr">（自分）</span>';
   function rankRow(r) {
-    return '<li class="rrank' + (r.rank && r.rank <= 3 ? ' is-top' : '') + '"><a href="#member/' + r.id + '">' +
+    const mine = r.id === selfId(); // 自分の行に色と「自分」（2.33.0）
+    return '<li class="rrank' + (r.rank && r.rank <= 3 ? ' is-top' : '') + (mine ? ' is-me' : '') + '"><a href="#member/' + r.id + '">' +
       '<span class="rk">' + (r.rank === null ? '－' : r.rank + '<small>位</small>') + '</span>' +
-      (iconsOn() ? '<span class="rname has-av">' + avatarOf(r.id, 'av-sm') + '<span>' : '<span class="rname">') + '<b>' + esc(r.name) + '</b><small><span class="pos-tag g-' + (r.group || 'X') + '">' + posLabel(r) + '</span>' + titleTag(r.id) + '</small></span>' + (iconsOn() ? '</span>' : '') +
+      (iconsOn() ? '<span class="rname has-av">' + avatarOf(r.id, 'av-sm') + '<span>' : '<span class="rname">') + '<b>' + esc(r.name) + (mine ? meTag : '') + '</b><small><span class="pos-tag g-' + (r.group || 'X') + '">' + posLabel(r) + '</span>' + titleTag(r.id) + '</small></span>' + (iconsOn() ? '</span>' : '') +
       '<span class="rcount"><span class="num">' + r.done + '</span>回</span>' +
       '<span class="rrate">' + (r.rate === null ? '<span class="dash">－</span>' : '<span class="num">' + Math.round(r.rate * 100) + '</span>%') + '</span>' +
       '</a></li>';

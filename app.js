@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.32.0-t20';
+  const VERSION = '2.33.0-t1';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -431,12 +431,14 @@
   const posOf = (code) => positions().find((p) => p.code === code) || null;
   const memberById = (id) => (S.data.members || []).find((m) => m.id === id) || null;
   const nameOf = (id) => { const m = memberById(id); return m ? m.name : ''; };
+  /** 「自分」の部員ID：全員ログイン版はログインした本人（見るだけの人を除く）、前の版は設定で選んだ名前。いなければ空 */
+  const selfId = () => { if (!S.data || !S.data.members) return ''; const m = me(), id = loginAll() ? (m && m.perm !== 'guest' ? m.id : '') : PREF.self; return id && memberById(id) ? id : ''; };
   const posLabel = (m) => (m.position ? m.position + (m.subs && m.subs.length ? '<small>/' + m.subs.map(esc).join('/') + '</small>' : '') : (m.group || '－'));
   const posText = (m) => (m.position ? m.position + (m.subs && m.subs.length ? '/' + m.subs.join('/') : '') : (m.group || '未設定'));
 
   // ---------- 通信 ----------
   // 待つ時間の上限（電波が弱くて返事が来ないとき、ずっと待たない）。読むだけは15秒、保存などは30秒
-  const READ_OPS = { workouts: 1, wkPRs: 1, state: 1, memberHistory: 1, logs: 1, feedbackList: 1, sessions: 1, trash: 1, menuArchive: 1, clips: 1, clipVideo: 1, aiChats: 1, aiUsage: 1, aiProgress: 1 };
+  const READ_OPS = { workouts: 1, wkPRs: 1, state: 1, memberHistory: 1, logs: 1, feedbackList: 1, feedbackMine: 1, sessions: 1, trash: 1, menuArchive: 1, clips: 1, clipVideo: 1, aiChats: 1, aiUsage: 1, aiProgress: 1 };
   const RESEND_OK = { saveRecords: 1, saveRecordsWeek: 1, saveWorkout: 1 }; // 送り直しても二重にならない
   // 押し直しても二重にできない操作（作るもの：A-012）。同じ中身で送り直すときは同じ印（rid）を付け、サーバーは2回目に1回目の結果を返す。
   // 返事が来たら（うまくいった・中身のまちがい）印を捨てる。時間切れ・通信のエラー・混雑のときだけ残す（押し直しのため）。サーバーの ONCE_OPS と同じ
@@ -499,7 +501,7 @@
   // スマホでアプリを裏から戻した直後などは、前のつながりが切れたままで返事が来ないことがある。新しく送り直すと、たいてい数秒で返る。
   // Google 側で、受け取った通信が動かないまま返事が来ないことがある（2026-12-01 の実測で4回に1回。実行数に「失敗・0秒」と出るもの）。
   // ふだんは4秒以内に返るので、8秒待って返事がなければ止まったとみなして送り直す。やり直しは2回まで（8秒→10秒→12秒）
-  const TIMEOUT_RETRY = { workouts: 1, wkPRs: 1, state: 1, memberHistory: 1, logs: 1, feedbackList: 1, sessions: 1, trash: 1, menuArchive: 1, clips: 1, ping: 1 };
+  const TIMEOUT_RETRY = { workouts: 1, wkPRs: 1, state: 1, memberHistory: 1, logs: 1, feedbackList: 1, feedbackMine: 1, sessions: 1, trash: 1, menuArchive: 1, clips: 1, ping: 1 };
   const TRY_MS = [8000, 10000, 12000];
   // 書く操作（印つき・送り直しても二重にならないもの）の待ち時間と、やり直しの回数（2.28.1：対策③）。
   // 書く操作は読むより時間がかかる（登録は6〜8秒、ほかの人の保存を待つこともある）ので長めに待つ。
@@ -694,7 +696,8 @@
       S.clipCache = {}; S.clipErr = {}; S.clipThumb = {}; S.clipWait = {};
     }
     aiReset(); // AIの会話・付けたファイル・入れかけの質問も
-    S.wk = {}; S.wkErr = {}; S.wkPR = null; S.wkNames = null; S.hist = {}; S.logs = null; S.archive = null; S.fb = null;
+    formForget(); // 入れかけの入力（2.33.0）
+    S.wk = {}; S.wkErr = {}; S.wkPR = null; S.wkNames = null; S.hist = {}; S.logs = null; S.archive = null; S.fb = null; S.fbMine = null;
   }
   /** その日の記録を入れ替え、通算（life）もそろえる（「通算○回」のおめでとうがずれないように） */
   function replaceDay(date, recs) {
@@ -794,6 +797,7 @@
   function openSheet(title, html, opt) {
     opt = opt || {};
     const replacing = !!$('#sheet-root .sheet') || (sheetGhost && performance.now() - ghostAt < 120);
+    formStash(); // 入れかけの画面の上に別のシートを開くとき（2.33.0）
     dropGhost();
     sheetLocked = !!opt.locked;
     $('#sheet-root').innerHTML =
@@ -823,6 +827,7 @@
       setTimeout(() => { if (sheetGhost === g) dropGhost(); else g.remove(); }, 320);
     }
     root.innerHTML = '';
+    FORM = null;
     document.body.classList.remove('sheet-open');
   }
   // 下に引いて閉じる（スマホの縦長シートだけ。必ず入力してもらうシートは閉じない）
@@ -848,7 +853,7 @@
       const s = st; st = null;
       const v = s.dy / Math.max(1, performance.now() - s.t);
       s.sh.classList.remove('dragging');
-      if (s.dy > Math.min(140, s.sh.offsetHeight * .3) || (s.dy > 24 && v > .5)) { tick(6); closeSheet(s.dy); return; }
+      if (s.dy > Math.min(140, s.sh.offsetHeight * .3) || (s.dy > 24 && v > .5)) { tick(6); sheetDismiss(s.dy); return; }
       s.sh.style.transform = ''; if (s.bg) s.bg.style.opacity = '';
     };
     document.addEventListener('pointerup', end);
@@ -926,12 +931,14 @@
   })();
 
   function sheetErrorIn(f, msg) {
+    if (msg) formNg = true; // 送ったものが、うまくいかなかった（入れかけを消さない：46-form.js）
     const el = f && $('.form-err', f);
-    if (el) { el.textContent = msg; el.hidden = !msg; } else if (msg) toast(msg, 'err');
+    if (el) { el.textContent = msg; el.hidden = !msg; if (msg) formSeen(); } else if (msg) toast(msg, 'err');
   }
   function sheetError(msg) {
+    if (msg) formNg = true;
     const el = $('#sheet-root .form-err');
-    if (el) { el.textContent = msg; el.hidden = !msg; } else if (msg) toast(msg, 'err');
+    if (el) { el.textContent = msg; el.hidden = !msg; if (msg) formSeen(); } else if (msg) toast(msg, 'err');
   }
   async function busy(btn, fn) {
     if (btn && btn.disabled) return;
@@ -997,7 +1004,7 @@
     const ranked = rk.filter((r) => r.rank !== null);
     const prevWord = (S.kind === 'week' ? '前の週' : '前の月') + (pvTo !== pv.to ? 'の同じ時点' : '');
     const t = cur.team;
-    let h = rosterDownBanner() + promoBanner() + backupErrBanner() + rateTripBanner() + pinReqBanner() + newRegBanner() + exReqBanner() + canceledBanner() + selfCard() + homeClips() + homeWkPR() + periodBar();
+    let h = rosterDownBanner() + promoBanner() + backupErrBanner() + rateTripBanner() + pinReqBanner() + newRegBanner() + exReqBanner() + canceledBanner() + wkWaitBanner() + selfCard() + homeClips() + homeWkPR() + periodBar();
     h += '<section class="board" aria-label="部全体の状況"><svg class="board-streaks" viewBox="25 40 85 66" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href="#jk-streaks"/></svg>' +
       '<div class="board-main"><div class="board-k">部全体の実施回数</div>' +
       '<div class="board-v"><span class="num" data-count="' + t.done + '">' + t.done + '</span><span class="unit">回</span></div>' +
@@ -1102,17 +1109,21 @@
   function todayCard() {
     const d = S.data, today = d.today;
     const ds = L.dayStatus(d, S.idx, today);
-    const menus = S.idx.menusByDate[today] || [];
+    const menus = menuOrder(S.idx.menusByDate[today] || []);
     if (!menus.length && !can('mark')) return '';
     let h = '<section class="todaycard"><div class="today-h"><h2><span>今日</span>' + mdw(today) + '</h2>' +
       (can('mark') ? '<a class="btn small primary" href="#record">' + icon('check') + '記録する</a>' : '') + '</div>';
     if (menus.length) {
-      h += '<ul class="today-menus">' + menus.map((w) => '<li><button data-act="menu-open" data-id="' + w.id + '">' + targetChip(w) + '<b>' + esc(w.title) + '</b><span>対象' + w.targets.length + '人</span></button></li>').join('') + '</ul>';
+      h += '<ul class="today-menus">' + menus.map((w) => '<li><button data-act="menu-open" data-id="' + w.id + '">' + targetChip(w) + '<b>' + esc(w.title) + '</b>' + menuMeTag(w) + '<span>対象' + w.targets.length + '人</span></button></li>').join('') + '</ul>';
       h += '<p class="today-s">メニュー対象者のうち <b>' + ds.targetDone + '/' + ds.targets + '人</b> が実施' + (ds.targets > ds.targetDone ? (loginAll() ? '。動画を出していない人は明日から「実施していない」になります' : '。記録のない人は明日から「実施していない」になります') : '') + '</p>';
     } else h += '<p class="today-s">今日のメニューはありません。</p>';
     if (ds.othersDone) h += '<p class="today-s">メニュー対象以外で実施 <b>' + ds.othersDone + '人</b></p>';
     return h + '</section>';
   }
+  /** 自分が対象のメニューか・自分の分を先に（同じ日の中で。2.33.0：FWの人にも、いつもBKが先に出ていた） */
+  const menuMine = (w) => { const id = selfId(); return !!id && (w.targets || []).indexOf(id) >= 0; };
+  const menuOrder = (list) => list.map((w, i) => [w, i]).sort((a, b) => (menuMine(b[0]) - menuMine(a[0])) || (a[1] - b[1])).map((x) => x[0]);
+  const menuMeTag = (w) => (menuMine(w) ? '<i class="me-tag">自分が対象</i>' : '');
   function targetChip(w) {
     if (w.positions && w.positions.length) return '<span class="chip g-' + w.group + '">' + w.positions.map(esc).join('・') + '</span>';
     return '<span class="chip g-' + w.group + '">' + MGROUP[w.group] + '</span>';
@@ -1135,10 +1146,12 @@
       '<span class="pod-val">' + (r.podVal || '<span class="num">' + r.done + '</span>回' + (r.rate !== null ? '<small>' + Math.round(r.rate * 100) + '%</small>' : '')) + '</span>' +
       '</a></li>').join('') + '</ol>';
   }
+  const meTag = '<i class="me-tag" aria-hidden="true">自分</i><span class="sr">（自分）</span>';
   function rankRow(r) {
-    return '<li class="rrank' + (r.rank && r.rank <= 3 ? ' is-top' : '') + '"><a href="#member/' + r.id + '">' +
+    const mine = r.id === selfId(); // 自分の行に色と「自分」（2.33.0）
+    return '<li class="rrank' + (r.rank && r.rank <= 3 ? ' is-top' : '') + (mine ? ' is-me' : '') + '"><a href="#member/' + r.id + '">' +
       '<span class="rk">' + (r.rank === null ? '－' : r.rank + '<small>位</small>') + '</span>' +
-      (iconsOn() ? '<span class="rname has-av">' + avatarOf(r.id, 'av-sm') + '<span>' : '<span class="rname">') + '<b>' + esc(r.name) + '</b><small><span class="pos-tag g-' + (r.group || 'X') + '">' + posLabel(r) + '</span>' + titleTag(r.id) + '</small></span>' + (iconsOn() ? '</span>' : '') +
+      (iconsOn() ? '<span class="rname has-av">' + avatarOf(r.id, 'av-sm') + '<span>' : '<span class="rname">') + '<b>' + esc(r.name) + (mine ? meTag : '') + '</b><small><span class="pos-tag g-' + (r.group || 'X') + '">' + posLabel(r) + '</span>' + titleTag(r.id) + '</small></span>' + (iconsOn() ? '</span>' : '') +
       '<span class="rcount"><span class="num">' + r.done + '</span>回</span>' +
       '<span class="rrate">' + (r.rate === null ? '<span class="dash">－</span>' : '<span class="num">' + Math.round(r.rate * 100) + '</span>%') + '</span>' +
       '</a></li>';
@@ -1526,7 +1539,7 @@
     h += '<th class="msum">回</th></tr></thead><tbody>';
     members.forEach((m) => {
       let n = 0;
-      h += '<tr><th class="mname"><a href="#member/' + m.id + '"><span class="pos-tag g-' + (m.group || 'X') + '">' + esc(m.position || m.group || '－') + '</span>' + esc(m.name) + '</a></th>';
+      h += '<tr' + (m.id === selfId() ? ' class="is-me"' : '') + '><th class="mname"><a href="#member/' + m.id + '"><span class="pos-tag g-' + (m.group || 'X') + '">' + esc(m.position || m.group || '－') + '</span>' + esc(m.name) + (m.id === selfId() ? '<span class="sr">（自分）</span>' : '') + '</a></th>';
       dates.forEach((dt) => {
         const st = L.cellState(S.idx, m, dt, today);
         if (st === 'done') n++;
@@ -1555,11 +1568,13 @@
         (m.player ? '<span class="mrow-c">今月<span class="num">' + (r ? r.done : 0) + '</span>回</span>' : '<span class="mrow-c"></span>') + '</a></li>';
     };
     let h = '';
+    const bodyBtn = can('body') ? '<button class="btn" data-act="body-bulk">' + icon('scale') + '体重をまとめて入れる</button>' : ''; // 2.33.0：いちばん下から上に移した
+    if (bodyBtn && !can('admin')) h += '<div class="toolbar">' + bodyBtn + '</div>';
     if (can('admin')) {
       h += '<div class="toolbar"><button class="btn primary" data-act="bulk-open">まとめて編集</button>' +
         '<button class="btn" data-act="member-new">' + icon('plus') + '部員を追加</button>' +
         '<button class="btn" data-act="member-import">一覧を貼り付け</button>' +
-        '<button class="btn" data-act="promote-open">進級（学年を上げる）</button></div>' +
+        '<button class="btn" data-act="promote-open">進級（学年を上げる）</button>' + bodyBtn + '</div>' +
         '<p class="note is-top">名簿は会計アプリと共通です。学年・在籍・ポジションはどちらで変えても両方に反映されます。名前の変更と「財務」は会計アプリで行ってください。</p>';
     }
     // 自分をいちばん上に（2.32.0）
@@ -1600,7 +1615,9 @@
       (m.perm !== 'member' && (m.player || m.clubRole !== permLabel(m)) ? '<span class="chip role">' + permLabel(m) + '</span>' : '') + ((m.clubRole === '主将' || m.clubRole === '副主将') && m.clubRole !== permLabel(m) ? '<span class="chip">' + esc(m.clubRole) + '</span>' : '') + (!m.active ? '<span class="chip">在籍なし</span>' : '') + '</div></div>' +
       (can('admin') ? '<button class="btn small" data-act="member-edit" data-id="' + m.id + '">編集</button>' : '') + '</div>';
     if (iconsOn() && me() && me().perm !== 'guest') {
-      if (me().id === m.id) h += '<div class="toolbar icon-bar"><button class="btn small" data-act="icon-edit">' + avatar(m, 'av-xs') + (m.ic ? 'アイコンを変える' : 'アイコンを決める') + '</button></div>';
+      // 免除は、いちばん下の「免除」にもあるが、休む人がすぐ見つけられるように上にも出す（2.33.0）
+      if (me().id === m.id) h += '<div class="toolbar icon-bar"><button class="btn small" data-act="icon-edit">' + avatar(m, 'av-xs') + (m.ic ? 'アイコンを変える' : 'アイコンを決める') + '</button>' +
+        (loginAll() && m.player && !m.extra ? (can('record') ? '<button class="btn small ex-top" data-act="exempt-new" data-id="' + m.id + '">' + icon('plus') + '免除を追加</button>' : '<button class="btn small ex-top" data-act="exreq-new">' + icon('plus') + '免除を申し込む</button>') : '') + '</div>';
       else if (m.ic && (can('admin') || me().perm === 'manager')) h += '<div class="toolbar icon-bar"><button class="btn small" data-act="icon-reset" data-id="' + m.id + '">アイコンを元に戻す</button></div>';
     }
     if (!m.player) return h + '<p class="empty">選手ではないため、筋トレの記録はありません。</p>';
@@ -1890,13 +1907,23 @@
   function openBodyBulk() {
     const list = sortMembers(S.data.members.filter((m) => m.active && m.player));
     openSheet('体重をまとめて入れる',
-      '<form data-form="bodybulk" class="form"><label>測定日<input type="date" name="date" value="' + S.data.today + '" max="' + S.data.today + '" required></label>' +
-      '<p class="hint">測った人だけ入れてください（空の人は保存しません）。同じ日にもう一度入れると、入れた項目だけ書きかえます。数値は部員みんなが見られます。</p>' +
+      '<form data-form="bodybulk" class="form"><label>測定日<input type="date" name="date" value="' + S.data.today + '" max="' + S.data.today + '" required data-act-change="bodybulk-date"></label>' +
+      '<p class="hint">測った人だけ入れてください（空の人は保存しません）。<b>うすい数字は、その日にもう入れてある体重</b>です（直すときは上から入れてください）。数値は部員みんなが見られます。</p><p class="hint strong bb-n" hidden></p>' +
       '<div class="bulk bodyb"><div class="bulk-h"><span>名前</span><span>体重kg</span></div>' +
       list.map((m) => '<div class="bulk-r" data-id="' + m.id + '"><span class="bulk-n"><b>' + esc(m.name) + '</b><small>' + esc(m.position || m.group || '') + '</small></span>' +
         BODY_K.map((k) => '<input type="text" inputmode="decimal" name="' + k[0] + '_' + m.id + '" aria-label="' + esc(m.name) + 'の' + k[1] + '" autocomplete="off">').join('') + '</div>').join('') +
       '</div>' +
       '<div class="actions sticky"><p class="form-err" hidden role="alert"></p><button type="button" class="btn" data-act="sheet-close">やめる</button><button class="btn primary" type="submit">保存</button></div></form>', { wide: true });
+    bodyBulkFill($('#sheet-root form[data-form="bodybulk"]'));
+  }
+  /** その日にもう入れてある体重を、うすく出す（だれまで入れたかがわかるように。2.33.0） */
+  function bodyBulkFill(f) {
+    const on = {}, d = f.date.value;
+    (S.data.body || []).forEach((b) => { if (b[2] === d && b[3] !== null) on[b[1]] = b[3]; });
+    let n = 0;
+    $$('.bulk-r', f).forEach((el) => { const id = el.dataset.id, v = on[id], inp = f['weight_' + id]; if (v !== undefined) n++; inp.placeholder = v === undefined ? '' : v; el.classList.toggle('has', v !== undefined); });
+    const p = $('.bb-n', f), all = $$('.bulk-r', f).length;
+    p.hidden = !n; p.textContent = n ? mdw(d) + 'は、もう ' + n + '人分入っています（あと ' + (all - n) + '人）' : '';
   }
   /** 部員一覧の下：体重の最新（みんなが見られる） */
   function bodyOverview() {
@@ -1904,8 +1931,7 @@
     (S.data.body || []).forEach((b) => { if (b[3] !== null && (!latest[b[1]] || latest[b[1]][2] < b[2])) latest[b[1]] = b; });
     const list = sortMembers(S.data.members.filter((m) => m.active && m.player && latest[m.id]));
     if (!list.length && !can('body')) return '';
-    let h = can('body') ? '<div class="toolbar"><button class="btn" data-act="body-bulk">' + icon('scale') + '体重をまとめて入れる</button></div>' : '';
-    h += '<details class="block gone-box"' + (list.length ? '' : ' open') + '><summary><h2>体重（最新）</h2><span class="count">' + list.length + '人</span></summary>';
+    let h = '<details class="block gone-box"' + (list.length ? '' : ' open') + '><summary><h2>体重（最新）</h2><span class="count">' + list.length + '人</span></summary>';
     if (!list.length) return h + '<p class="empty small">まだ記録がありません。</p></details>';
     h += '<table class="btable"><thead><tr><th>名前</th><th>体重</th><th>測定日</th></tr></thead><tbody>' + list.map((m) => {
       const b = latest[m.id];
@@ -1926,7 +1952,7 @@
     const own = loginAll() && me() && me().id === m.id && m.player;
     const reqs = own ? (d.exReqs || []).filter((r) => r.m === m.id && (r.st === 'pending' || r.st === 'no' || r.st === 'revoked')).sort((a, b) => (a.at < b.at ? 1 : -1)) : []; // revoked：認めたあとに幹部が取り消した（A-008）
     if (!mine.length && !staff && !own) return '';
-    let h = '<section class="block"><div class="block-h"><h2>免除</h2>' + (staff ? '<button class="btn small" data-act="exempt-new" data-id="' + m.id + '">' + icon('plus') + '免除を追加</button>'
+    let h = '<section class="block exempt-sec"><div class="block-h"><h2>免除</h2>' + (staff ? '<button class="btn small" data-act="exempt-new" data-id="' + m.id + '">' + icon('plus') + '免除を追加</button>'
       : own ? '<button class="btn small" data-act="exreq-new">' + icon('plus') + '免除を申し込む</button>' : '') + '</div>';
     if (reqs.length) h += '<ul class="exlist exreq-mine">' + reqs.map(exReqMineRow).join('') + '</ul>';
     if (!mine.length) h += reqs.length ? '' : '<p class="empty small">' + (own && !staff ? 'けが・病気・試験などで筋トレできない期間は「免除を申し込む」から。主将・副主将（または管理者）が認めると、その期間は週' + goal() + '回の判定とメニューの対象から外れます。'
@@ -2001,20 +2027,20 @@
       (list.length ? '<ul class="exreqs">' + list.map((r) => '<li data-id="' + r.id + '">' +
         '<div class="exq-h">' + avatarOf(r.m, 'av-sm') + '<b>' + esc(memberName(r.m)) + '</b><span class="exq-d">' + exReqSpan(r) + '</span></div>' +
         '<p class="exq-r"><b>' + esc(r.reason) + '</b>' + (r.note ? '：' + esc(r.note) : '') + '<small>申し込み ' + mdw(String(r.at).slice(0, 10)) + '</small></p>' +
-        '<label class="exq-a">認めないときの理由<span class="opt">任意・本人に届きます</span><input type="text" maxlength="60" name="ans_' + r.id + '"></label>' +
+        '<div class="form exq-f"><label>認めないときの理由<span class="opt">任意・本人に届きます</span><input type="text" maxlength="60" name="ans_' + r.id + '" autocomplete="off"></label></div>' +
         '<div class="actions"><button class="btn" data-act="exreq-no" data-id="' + r.id + '">認めない</button><button class="btn primary" data-act="exreq-ok" data-id="' + r.id + '">認める</button></div></li>').join('') + '</ul>'
         : '<p class="empty small">申し込みはありません。</p>') +
       '<div class="actions"><button class="btn" data-act="sheet-close">閉じる</button></div>');
   }
+  /** 押すとすぐ本人に通知が行くので、2回押しで決める（2.33.0） */
   async function exReqDecide(el, ok) {
     const id = el.dataset.id, li = el.closest('li'), inp = li && li.querySelector('input[name="ans_' + id + '"]');
-    await busy(el, async () => {
-      try {
-        await api('exemptDecide', { id: id, ok: ok, answer: inp ? inp.value : '' });
-        S.hist = {}; await loadState(); render();
-        if (exReqsOthers().length) openExReqs(); else closeSheet();
-        toast(ok ? '認めました（免除になりました）' : '認めませんでした（本人に知らせました）');
-      } catch (e) { toast(e.message, 'err'); }
+    if (!armTwice(el, ok ? 'もう一度押すと認める' : 'もう一度押すと認めない', ok ? '認める' : '認めない')) return;
+    await armedRun(el, ok ? '認める' : '認めない', async () => {
+      await api('exemptDecide', { id: id, ok: ok, answer: inp ? inp.value : '' });
+      S.hist = {}; await loadState(); render();
+      if (exReqsOthers().length) openExReqs(); else closeSheet();
+      toast(ok ? '認めました（免除になりました）' : '認めませんでした（本人に知らせました）');
     });
   }
 
@@ -2034,7 +2060,7 @@
     if (S.menuTab === 'templates') return h + vTemplates();
     const all = d.menus.filter((w) => S.menuGroup === 'ALL' || w.group === S.menuGroup || w.group === 'ALL');
     const list = all.filter((w) => (S.menuTab === 'upcoming' ? w.date >= today : w.date < today));
-    list.sort((a, b) => (S.menuTab === 'upcoming' ? (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) : (a.date > b.date ? -1 : a.date < b.date ? 1 : 0)) || (a.group < b.group ? -1 : 1));
+    list.sort((a, b) => (S.menuTab === 'upcoming' ? (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) : (a.date > b.date ? -1 : a.date < b.date ? 1 : 0)) || (menuMine(b) - menuMine(a)) || (a.group < b.group ? -1 : a.group > b.group ? 1 : 0)); // 同じ日の中では、自分が対象のものを先に（2.33.0）
     if (can('menu') || can('archive')) h += '<div class="toolbar">' + (can('menu') ? '<button class="btn primary" data-act="menu-new">' + icon('plus') + 'メニューを作成</button>' : '') +
       (can('archive') ? '<a class="btn" href="#archive">これまでのメニュー一覧（引き継ぎ）</a>' : '') + '</div>';
     if (S.menuTab === 'upcoming') h += selfRecBlock();
@@ -2063,7 +2089,7 @@
         last = w.date;
       }
       h += '<li><button class="menu-card g-' + w.group + '" data-act="menu-open" data-id="' + w.id + '">' +
-        '<span class="menu-top">' + targetChip(w) + '<b>' + esc(w.title) + '</b>' + vtagHtml(w) + '</span>' +
+        '<span class="menu-top">' + targetChip(w) + '<b>' + esc(w.title) + '</b>' + menuMeTag(w) + vtagHtml(w) + '</span>' +
         '<span class="menu-body">' + esc(w.content.split('\n').slice(0, 3).join(' / ')) + '</span>' +
         '<span class="menu-foot">対象 ' + w.targets.length + '人' + (w.templateId ? '<small>繰り返し</small>' : '') + '</span></button></li>';
     });
@@ -2699,36 +2725,15 @@
           '<span class="pr-a"><button class="btn small primary" data-act="pin-reset" data-id="' + x.id + '">発行</button><button class="textbtn" data-act="pinreq-close" data-id="' + x.id + '">閉じる</button></span></li>').join('') + '</ul>' +
         '<p class="note">「発行」で新しい暗証番号が出ます。本人に直接伝えてください。心当たりのない依頼は「閉じる」。</p></section>';
     }
-    const players = sortMembers(S.data.members.filter((x) => x.active && x.player));
-    // 1. 自分の名前・見やすさ（この端末だけ）
-    h += '<section class="block"><div class="block-h"><h2>' + (loginAll() ? '見やすさ' : '自分の名前・見やすさ') + '</h2><span class="count">この端末だけ</span></div>' +
-      (loginAll() ? '' : '<label class="prefrow form"><span>自分の名前<small>ホームに「わたし」（今週あと何回・届いた応援）が出ます。応援を送るときの名前・通知にも使います</small></span>' +
-      '<select data-act-change="pref-self"><option value="">選ばない</option>' + players.map((x) => '<option value="' + x.id + '"' + (PREF.self === x.id ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select></label>') +
-      '<div class="prefrow stack"><span>画面の明るさ</span><div class="seg small" role="group" aria-label="画面の明るさ">' +
-      [['light', 'ライト'], ['dark', 'ダーク'], ['auto', 'スマホに<wbr>合わせる']].map((x) => '<button data-act="pref-theme" data-v="' + x[0] + '" aria-pressed="' + (PREF.theme === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div>' +
-      '<div class="prefrow stack"><span>文字の大きさ</span><div class="seg small" role="group" aria-label="文字の大きさ">' +
-      SIZES.map((x) => '<button data-act="pref-size" data-v="' + x[0] + '" aria-pressed="' + (PREF.size === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div></section>';
-    // （テスト環境だけ）送った時間の内訳
-    h += timesBlock();
-    // 2. 通知・ホーム画面のアプリ
-    h += pushBlock() + (isStandalone() ? '' : installBlock());
-    // 3. ログイン（幹部。全員ログインのときは全員）
-    h += '<section class="block"><div class="block-h"><h2>ログイン</h2><span class="count">' + (loginAll() ? 'ログイン中' : '管理者・マネージャー・主将・副主将') + '</span></div>';
-    if (m) h += '<p class="acct"><b>' + esc(m.name) + '</b><span class="chip role">' + permLabel(memberById(m.id) || m) + '</span></p>' +
-      '<div class="toolbar"><button class="btn" data-act="pin-change">暗証番号を変更</button>' + (STAFF_P[m.perm] || loginAll() ? '<button class="btn" data-act="sessions-open">ログインしている端末</button>' : '') + '<button class="btn" data-act="logout">ログアウト</button></div>' +
-      (loginAll() ? '<p class="note">アプリを開くたびに、ログインの期限が半年のびます。iPhone はホーム画面に追加したアプリで使ってください（Safari とは別のログインです）。</p>' : '');
-    else h += '<p class="lead-line small">見るだけならログインは不要です。記録やメニューを入力する人だけログインしてください。</p>' +
-      '<div class="toolbar"><button class="btn primary" data-act="login">ログイン</button></div>';
-    h += '</section>';
-    // 4. 管理者メニュー（2つに分ける）
+    // 1. 管理者メニュー（2つに分ける）。2.33.0：下のほうにあったので、管理者にはいちばん上に出す。届いた要望・不具合を先頭に
     if (can('admin')) {
       h += '<section class="block"><div class="block-h"><h2>管理者メニュー</h2></div><h3 class="sub3">部員と記録</h3><ul class="links">' +
+        '<li><a href="#feedback">要望・不具合' + (S.data.feedbackOpen ? '<span class="badge-n">' + S.data.feedbackOpen + '</span>' : '') + '<small>部員から届いたもの。対応したら「対応済み」に</small></a></li>' +
         '<li><a href="#members">部員の追加・編集・権限<small>ポジション・取り組み方の設定は「まとめて編集」が便利です</small></a></li>' +
         '<li><button data-act="perms-open">役職をまとめて付け替え<small>' + (loginAll() ? '管理者の付け替え（主将・副主将・マネージャーは会計アプリの名簿の役割で決まります）。新しく管理者にした人だけ、最初の暗証番号を発行します' : '新年度の主将・副主将・マネージャーの交代。新しい人の暗証番号もまとめて発行します') + '</small></button></li>' +
         '<li><button data-act="trash-open">取り消した記録<small>まちがえて取り消した「実施した」を戻せます</small></button></li>' +
         (loginAll() ? '<li><button data-act="regs-open">部員の登録<small>だれが登録したか。本人ではない登録は消せます</small></button></li>' +
           '<li><button data-act="guests-open">見るだけの人<small>監督・コーチ・OB など。' + (S.data.guests || []).length + '人</small></button></li>' : '') +
-        '<li><a href="#feedback">要望・不具合' + (S.data.feedbackOpen ? '<span class="badge-n">' + S.data.feedbackOpen + '</span>' : '') + '<small>部員から届いたもの。対応したら「対応済み」に</small></a></li>' +
         '<li><a href="#logs">操作履歴<small>だれが・いつ・何を変えたか。画面のエラーも自動で残ります。1年より前の分はスプレッドシートの別のシートへ移します</small></a></li>' +
         backupItem() +
         '</ul><h3 class="sub3">部のルール</h3><ul class="links">' +
@@ -2740,6 +2745,27 @@
 (loginAll() ? '' :         '<li><button data-act="viewlock">閲覧の合言葉<small>' + (S.data.viewLock ? '設定中：合言葉を知っている人だけ見られます' : '未設定：URLを知っていればだれでも見られます') + '</small></button></li>') +
         '</ul></section>';
     }
+    const players = sortMembers(S.data.members.filter((x) => x.active && x.player));
+    // 2. 自分の名前・見やすさ（この端末だけ）
+    h += '<section class="block"><div class="block-h"><h2>' + (loginAll() ? '見やすさ' : '自分の名前・見やすさ') + '</h2><span class="count">この端末だけ</span></div>' +
+      (loginAll() ? '' : '<label class="prefrow form"><span>自分の名前<small>ホームに「わたし」（今週あと何回・届いた応援）が出ます。応援を送るときの名前・通知にも使います</small></span>' +
+      '<select data-act-change="pref-self"><option value="">選ばない</option>' + players.map((x) => '<option value="' + x.id + '"' + (PREF.self === x.id ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select></label>') +
+      '<div class="prefrow stack"><span>画面の明るさ</span><div class="seg small" role="group" aria-label="画面の明るさ">' +
+      [['light', 'ライト'], ['dark', 'ダーク'], ['auto', 'スマホに<wbr>合わせる']].map((x) => '<button data-act="pref-theme" data-v="' + x[0] + '" aria-pressed="' + (PREF.theme === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div>' +
+      '<div class="prefrow stack"><span>文字の大きさ</span><div class="seg small" role="group" aria-label="文字の大きさ">' +
+      SIZES.map((x) => '<button data-act="pref-size" data-v="' + x[0] + '" aria-pressed="' + (PREF.size === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div></section>';
+    // （テスト環境だけ）送った時間の内訳
+    h += timesBlock();
+    // 3. 通知・ホーム画面のアプリ
+    h += pushBlock() + (isStandalone() ? '' : installBlock());
+    // 4. ログイン（幹部。全員ログインのときは全員）
+    h += '<section class="block"><div class="block-h"><h2>ログイン</h2><span class="count">' + (loginAll() ? 'ログイン中' : '管理者・マネージャー・主将・副主将') + '</span></div>';
+    if (m) h += '<p class="acct"><b>' + esc(m.name) + '</b><span class="chip role">' + permLabel(memberById(m.id) || m) + '</span></p>' +
+      '<div class="toolbar"><button class="btn" data-act="pin-change">暗証番号を変更</button>' + (STAFF_P[m.perm] || loginAll() ? '<button class="btn" data-act="sessions-open">ログインしている端末</button>' : '') + '<button class="btn" data-act="logout">ログアウト</button></div>' +
+      (loginAll() ? '<p class="note">アプリを開くたびに、ログインの期限が半年のびます。iPhone はホーム画面に追加したアプリで使ってください（Safari とは別のログインです）。</p>' : '');
+    else h += '<p class="lead-line small">見るだけならログインは不要です。記録やメニューを入力する人だけログインしてください。</p>' +
+      '<div class="toolbar"><button class="btn primary" data-act="login">ログイン</button></div>';
+    h += '</section>';
     // 5. サポート
     h += '<section class="block" id="feedback"><div class="block-h"><h2>サポート</h2></div><ul class="links">' +
       '<li><a href="#help">' + icon('help') + '使い方ガイド<small>' + howtoLen() + 'の動画と、立場ごとの使い方</small></a></li>' +
@@ -3013,8 +3039,9 @@
   function wkDraftGet(d) { const x = wkDraftAll()[wkDraftKey(d)]; return x && (Array.isArray(x.ex) || Array.isArray(x.items)) && Date.now() - (+x.t || 0) < 14 * 864e5 ? x : null; }
   function wkDraftSave() {
     if (!WK || !me()) return;
-    const o = wkDraftAll();
-    o[wkDraftKey(WK.d)] = Object.assign({ ex: WK.ex, note: WK.note || '', t: Date.now() }, WK.aiKey ? { ai: WK.aiKey } : {}); // ai：どのAIの下書きから開いたか（2.32.0-t17）
+    const o = wkDraftAll(), old = o[wkDraftKey(WK.d)];
+    o[wkDraftKey(WK.d)] = Object.assign({ ex: WK.ex, note: WK.note || '', t: Date.now() }, WK.aiKey ? { ai: WK.aiKey } : {}, // ai：どのAIの下書きから開いたか（2.32.0-t17）
+      old && old.q ? { q: 2, msg: '', base: old.base || '' } : {}); // 保存できなかった分を、あとで直している途中：自動では保存しない（ホームのお知らせは残す。2.33.0）
     Object.keys(o).sort((a, b) => (+o[b].t || 0) - (+o[a].t || 0)).slice(8).forEach((k) => delete o[k]);
     store.set('wkDraft', o);
   }
@@ -3026,8 +3053,82 @@
     if (!WK || !ev.target || !ev.target.closest || !ev.target.closest('form[data-form="workout"]')) return;
     wkLive(); // セットごとの推定1RMと、その日の合計をすぐ直す
     clearTimeout(wkDraftTimer);
-    wkDraftTimer = setTimeout(() => { if (WK && $('#sheet-root form[data-form="workout"]')) { wkRead(); wkDraftSave(); } }, 300);
+    wkDraftTimer = setTimeout(() => { wkDraftTimer = 0; if (WK && $('#sheet-root form[data-form="workout"]')) { wkRead(); wkDraftSave(); } }, 300);
   });
+  /** 閉じるとき：打った直後の分まで下書きに入れる。保存していない入れかけがあれば true（閉じたときに知らせる。2.33.0） */
+  function wkKeep() {
+    if (!WK || !$('#sheet-root form[data-form="workout"]')) return false;
+    if (wkDraftTimer) { clearTimeout(wkDraftTimer); wkDraftTimer = 0; wkRead(); wkDraftSave(); }
+    const dr = wkDraftGet(WK.d), cur = wkOf(me().id, WK.d);
+    if (!dr || dr.q || !Array.isArray(dr.ex)) return false;
+    const has = wkFromEx(dr.ex).length > 0 || !!String(dr.note || '').trim();
+    return has && wkSig(dr.ex, dr.note) !== wkSig(cur ? wkToEx(cur.items) : [], cur ? cur.note : '');
+  }
+
+  // ---- 保存できなかった分（電波がない・サーバーが混んでいる・ログインが切れた）：下書きに「保存待ち」の印（q）を付けておき、つながったら自動で保存する（2.33.0） ----
+  // q：1＝保存待ち（自動で保存する）・2＝自分で確かめてもらう（その間にほかの端末で同じ日が変わった・中身のまちがい。msg にわけ）。base：保存を押したときの、サーバーの記録の時刻（at。なければ空）
+  const wkWaitErr = (e) => !!e && (e.busy || /^(network|timeout|auth)$/.test(e.code || ''));
+  function wkDraftMark(d, x) { const o = wkDraftAll(), k = wkDraftKey(d); if (o[k]) { o[k] = Object.assign({}, o[k], x); store.set('wkDraft', o); } }
+  /** 今ログインしている人の、保存できていない日 [{ d, q, msg }]（新しい順） */
+  function wkWaits() {
+    const m = me(), o = m ? wkDraftAll() : {};
+    return Object.keys(o).filter((k) => o[k] && o[k].q && k.indexOf(m.id + '|') === 0 && Date.now() - (+o[k].t || 0) < 14 * 864e5).map((k) => ({ d: k.slice(m.id.length + 1), q: o[k].q, msg: o[k].msg || '' })).sort((a, b) => (a.d < b.d ? 1 : -1));
+  }
+  const wkOpenOn = (d) => !!(WK && WK.d === d && $('#sheet-root form[data-form="workout"]'));
+  let wkFlushing = false, wkFlushT = 0, wkFlushN = 0;
+  /** 保存待ちの分を保存する（開いたとき・表示に戻ったとき・電波がもどったとき・ホームの「保存する」）。上書きなので、2回送っても二重にはならない */
+  async function wkFlush(byHand) {
+    const m = me();
+    if (wkFlushing || !m || !S.data || !S.data.loginAll) return;
+    let days = wkWaits().filter((x) => x.q === 1 && !wkOpenOn(x.d)).map((x) => x.d);
+    if (!days.length) return;
+    if (!navigator.onLine) { if (byHand) toast('電波がありません。つながったら自動で保存します', 'err'); return; }
+    clearTimeout(wkFlushT); wkFlushing = true;
+    const ln = loginN, ok = [];
+    let again = null;
+    if (S.route.name === 'home') render();
+    try {
+      // 先に今の記録を読む：前の「保存」が実は届いていた・ほかの端末で同じ日を直していた、を見分ける
+      const now = (await api('workouts', { memberId: m.id })).workouts || [];
+      if (loginN !== ln) return;
+      S.wk[m.id] = now; delete S.wkErr[m.id];
+      for (const d of days) {
+        const dr = wkDraftAll()[wkDraftKey(d)], cur = wkOf(m.id, d);
+        if (!dr || dr.q !== 1 || wkOpenOn(d)) continue;
+        const items = wkFromEx(dr.ex), note = String(dr.note || '').trim();
+        if (cur && wkSig(wkToEx(cur.items), cur.note) === wkSig(dr.ex, note)) { wkDraftDrop(d); ok.push(d); continue; }
+        if ((cur ? cur.at || '' : '') !== (dr.base || '')) { wkDraftMark(d, { q: 2, msg: 'そのあいだに、同じ日の記録がほかの端末で変わっています。' }); continue; }
+        try {
+          const r = await api('saveWorkout', { date: d, items: items.map((it) => ({ n: it.n, w: it.w, r: it.r, s: it.s })), note: note });
+          if (loginN !== ln) return;
+          const list = wkList(m.id).filter((x) => x.d !== d);
+          if (r.workout) list.push(r.workout);
+          S.wk[m.id] = list.sort((a, b) => (a.d < b.d ? 1 : -1)); S.wkPR = null;
+          wkDraftDrop(d); ok.push(d);
+        } catch (e) {
+          if (loginN !== ln) return;
+          if (wkWaitErr(e)) throw e;
+          wkDraftMark(d, { q: 2, msg: e.message || '' });
+        }
+      }
+      wkFlushN = 0;
+    } catch (e) { again = e; } finally {
+      wkFlushing = false;
+      if (loginN === ln && S.data && !gated()) {
+        if (!$('#cam-root .cam')) render();
+        if (ok.length) toast(ok.map(mdw).join('・') + ' のやったメニューを保存しました');
+        else if (again && byHand) toast('まだ保存できませんでした。つながったら自動で保存します', 'err');
+        if (again && again.code !== 'auth' && navigator.onLine && wkFlushN < 6) wkFlushT = setTimeout(() => { wkFlushN++; wkFlush(); }, 30000 * (wkFlushN + 1)); // 電波はあるのに返事がなかった：間をあけて6回まで
+      }
+    }
+  }
+  /** ホームのお知らせ：まだ保存できていないやったメニュー */
+  function wkWaitBanner() {
+    if (!loginAll() || !mePlayer()) return '';
+    return wkWaits().map((x) => '<div class="banner warn draft clipnote wk-wait" role="status">' + (wkFlushing && x.q === 1 ? '<span class="spin"></span>' : icon('alert')) + '<span>' + mdw(x.d) + (wkFlushing && x.q === 1 ? 'のやったメニューを保存しています…' : 'のやったメニューが未保存です') +
+      '<small>' + (x.q === 1 ? '電波がもどったら、自動で保存します。' : esc(x.msg) + '開いて確かめてから、「保存」を押してください。') + '</small></span>' +
+      (x.q === 1 ? '<button class="btn small primary" data-act="wk-flush"' + (wkFlushing ? ' disabled' : '') + '>保存する</button>' : '') + '<button class="btn small' + (x.q === 1 ? '' : ' primary') + '" data-act="wk-open" data-d="' + x.d + '">開く</button></div>').join('');
+  }
 
   // ---- 入力（シート）。2.29.0：種目ごとのカードに、セットを1行ずつ（↑↓で並べ替え）。2.30.0：空のセット3つから・＋は空のセットを足す ----
   let WK = null; // { d, ex:[{ n, sets:[{w, r}] }], note, had, moreEx, restored }
@@ -3075,7 +3176,7 @@
     if (!$('#sheet-root .sheet')) return;
     if (!list) { $('#sheet-root .sheet-b').innerHTML = '<p class="form-err">読み込めませんでした。' + esc(S.wkErr[m.id] || '') + '</p><div class="actions"><button type="button" class="btn" data-act="sheet-close">閉じる</button><button type="button" class="btn primary" data-act="wk-open" data-d="' + d + '">もう一度</button></div>'; return; }
     const cur = wkOf(m.id, d);
-    WK = { d: d, ex: cur ? wkToEx(cur.items) : [], note: cur ? cur.note : '', had: !!cur, moreEx: false, restored: false, ai: !!pre, aiKey: pre && pre.key ? pre.key + ':' + (pre.mode || 'new') : '', merged: '' };
+    WK = { d: d, ex: cur ? wkToEx(cur.items) : [], note: cur ? cur.note : '', had: !!cur, base: cur ? cur.at || '' : '', undo: null, wait: 0, moreEx: false, restored: false, ai: !!pre, aiKey: pre && pre.key ? pre.key + ':' + (pre.mode || 'new') : '', merged: '' };
     // 入れかけの下書き（まだ保存していないもの）：保存した中身と違えば dex に（2.28.1 の下書き＝行の形も読める）
     const dr = wkDraftGet(d);
     let dex = null;
@@ -3092,7 +3193,7 @@
       WK.ex = from.ex.concat(wkToEx(pre.items || []));
       WK.note = pre.note ? (from.join && from.note ? from.note + ' / ' + pre.note : pre.note) : from.note;
       WK.merged = dex ? (pre.mode === 'replace' ? 'drop' : 'add') : '';
-    } else if (dex) { WK.ex = dex; WK.note = dr.note || ''; WK.restored = true; WK.aiKey = dr.ai || ''; }
+    } else if (dex) { WK.ex = dex; WK.note = dr.note || ''; WK.restored = true; WK.wait = dr.q || 0; WK.aiKey = dr.ai || ''; }
     if (!WK.ex.length) WK.ex.push(wkBlank());
     wkRender();
   }
@@ -3127,7 +3228,7 @@
       '<div class="exs" hidden></div>' + wkFreeHtml(c) +
       wkPrevHtml(c, ci, p) +
       '<div class="wk-sh" aria-hidden="true"><span>セット</span><span>重さ（kg）</span><span>回数</span><span>推定1RM</span><span></span></div>' +
-      '<ol class="wk-sets">' + c.sets.map((x, si) => wkSetHtml(x, ci, si, ps)).join('') + '</ol>' + wkCmpHtml(c, p) +
+      '<ol class="wk-sets">' + c.sets.map((x, si) => wkSetHtml(x, ci, si, ps)).join('') + '</ol>' + (WK.undo && WK.undo.set && WK.undo.ci === ci ? wkUndoHtml(WK.undo) : '') + wkCmpHtml(c, p) +
       '<button type="button" class="wk-sadd" data-act="wk-set-add" data-c="' + ci + '">' + icon('plus') + 'セットを足す</button></li>';
   }
   function wkTotHtml() {
@@ -3155,17 +3256,19 @@
       (WK.ai ? aiBackHtml() : '') + // AIの下書きから開いた（2.32.0-t10）：AIの会話にもどれる
       '<form data-form="workout" class="form wk-form">' +
       (WK.ai ? aiDraftNote('', { add: '保存していなかった入れかけの内容に、足してあります。', drop: '保存していなかった入れかけの内容は、入れていません。', again: '前に開いて直していた続きです。' }[WK.merged] || '') : '<p class="lead-line small">やった種目を残しておくと、部員のページの「やった種目」に重さの推移と自己ベストが出ます。入れるかどうかは自由です（「実施した」は動画で付きます）。</p>') +
-      (WK.restored ? '<p class="wk-restored" role="status">' + icon('alert') + '<span>前に入れかけた内容を戻しました（まだ保存していません）</span><button type="button" class="textbtn" data-act="wk-draft-drop">捨てる</button></p>' : '') +
+      (WK.restored ? '<p class="wk-restored" role="status">' + icon('alert') + '<span>' + (WK.wait ? '前に保存できなかった内容です（まだ保存していません）' : '前に入れかけた内容を戻しました（まだ保存していません）') + '</span><button type="button" class="textbtn" data-act="wk-draft-drop">捨てる</button></p>' : '') +
       (src.length ? '<div class="wk-src"><p class="wk-src-t">ワンタップで入れる</p>' +
         grp('day', '日ごと', '前にやった日の種目をまるごと') + grp('ex', '種目ごと', '前回の重さ・回数で1種目') + grp('menu', '部のメニュー') + '</div>' : '') +
       '<div class="wk-tot" aria-live="polite" aria-label="この日の合計">' + wkTotHtml() + '</div>' +
-      '<ul class="wk-exs">' + WK.ex.map((c, ci) => wkCardHtml(c, ci, WK.ex.length)).join('') + '</ul>' +
+      '<ul class="wk-exs">' + WK.ex.map((c, ci) => (WK.undo && WK.undo.card && WK.undo.ci === ci ? '<li>' + wkUndoHtml(WK.undo) + '</li>' : '') + wkCardHtml(c, ci, WK.ex.length)).join('') +
+      (WK.undo && WK.undo.card && WK.undo.ci >= WK.ex.length ? '<li>' + wkUndoHtml(WK.undo) + '</li>' : '') + '</ul>' +
       '<button type="button" class="btn small wk-add" data-act="wk-add"' + (WK.ex.length >= WK_MAX_EX || sc >= WK_MAX ? ' disabled' : '') + '>' + icon('plus') + '種目を足す</button>' +
       '<label>メモ（任意）<textarea name="note" rows="2" maxlength="300" placeholder="例：ベンチが軽く感じた／肩に違和感">' + esc(WK.note || '') + '</textarea></label>' +
       '<p class="hint">重さ・回数は、わかるところだけで大丈夫です。空いているセットは保存しません（3つのうち2セットだけ入れれば2セット）。空いているセットのうすい数字は前回の分です（そのまま入れるときは「前回と同じを入れる」）。推定1RM は「重さ×(1＋回数÷40)」です。見られるのは自分と幹部（管理者・マネージャー・主将・副主将）だけです。</p>' +
       '<p class="form-err" role="alert" hidden></p>' +
       '<div class="actions">' + (WK.had ? '<button type="button" class="btn danger" data-act="wk-clear">この日の分を消す</button>' : '<button type="button" class="btn" data-act="sheet-close">やめる</button>') +
       '<button class="btn primary" type="submit">保存</button></div></form>';
+    stickActions(); // 「保存」をいつも下に（46-form.js）
   }
   /** 画面の入力を WK に写す（足す・消す・並べ替え・ワンタップの前に、打ちかけの分を消さないように） */
   function wkRead() {
@@ -3226,10 +3329,33 @@
     wkRead();
     const c = WK.ex[ci];
     if (!c) return;
-    if (c.sets.length > 1) c.sets.splice(si, 1); else c.sets = [{ w: null, r: null }];
+    const x = c.sets[si], last = c.sets.length === 1;
+    if (last) c.sets = [{ w: null, r: null }]; else c.sets.splice(si, 1);
     c.auto = false;
+    wkUndoSet(x && wkFilledSet(x) ? { ci: ci, si: si, set: x, last: last, t: (c.n || '種目') + 'の' + (si + 1) + 'セット目' } : null);
     wkAfter();
   }
+  // 消したものを、すぐ戻せるように（2.33.0）：消した所に「○○を消しました［元に戻す］」を10秒出す。中身のないカード・セットのときは出さない
+  let wkUndoT = 0;
+  function wkUndoSet(u) {
+    clearTimeout(wkUndoT); WK.undo = u;
+    if (u) wkUndoT = setTimeout(() => { if (WK && WK.undo === u) { WK.undo = null; const el = $('#sheet-root .wk-undo'); if (el) el.remove(); } }, 10000);
+  }
+  function wkUndo() {
+    const u = WK && WK.undo;
+    if (!u) return;
+    wkRead();
+    if (u.card) {
+      if (WK.ex.length === 1 && !WK.ex[0].n && !WK.ex[0].sets.some(wkFilledSet)) WK.ex = []; // 全部消したときに出る、空のカード
+      WK.ex.splice(Math.min(u.ci, WK.ex.length), 0, u.card);
+    } else {
+      const c = WK.ex[u.ci];
+      if (c) { if (u.last && c.sets.length === 1 && !wkFilledSet(c.sets[0])) c.sets = [u.set]; else c.sets.splice(Math.min(u.si, c.sets.length), 0, u.set); }
+    }
+    wkUndoSet(null);
+    wkAfter(); toast('元に戻しました');
+  }
+  const wkUndoHtml = (u) => '<div class="wk-undo" role="status"><span>' + esc(u.t) + 'を消しました</span><button type="button" class="btn small" data-act="wk-undo">元に戻す</button></div>';
   /** 「前回と同じを入れる」：空いているセットに前回の数を入れ、前回のほうが多ければセットを足す（入れてあるセットはそのまま） */
   function wkPrevUse(ci) {
     wkRead();
@@ -3246,12 +3372,19 @@
     wkAfter();
     toast(same ? '前回の分は、もう入っています' : '前回（' + mdw(p.d) + '）と同じ数を入れました。違うところは直してください');
   }
-  function wkExDel(ci) { wkRead(); WK.ex.splice(ci, 1); if (!WK.ex.length) WK.ex.push(wkBlank()); wkAfter(); }
+  function wkExDel(ci) {
+    wkRead();
+    const c = WK.ex.splice(ci, 1)[0], n = c ? c.sets.filter(wkFilledSet).length : 0;
+    if (!WK.ex.length) WK.ex.push(wkBlank());
+    wkUndoSet(c && (c.n || n) ? { ci: ci, card: c, t: (c.n || '種目') + (n ? '（' + n + 'セット）' : '') } : null);
+    wkAfter();
+  }
   function wkExMove(ci, dir) {
     wkRead();
     const j = ci + dir;
     if (j < 0 || j >= WK.ex.length) return;
     const t = WK.ex[ci]; WK.ex[ci] = WK.ex[j]; WK.ex[j] = t;
+    wkUndoSet(null); // 並びが変わると、戻す場所がわからなくなる
     wkAfter();
     const b = $('#sheet-root .wk-ex[data-c="' + j + '"] .wk-mv.' + (dir < 0 ? 'up' : 'dn'));
     if (b && !b.disabled) b.focus(); // 続けて押せるように
@@ -3261,7 +3394,7 @@
     wkDraftDrop(WK.d);
     const cur = wkOf(me().id, WK.d);
     WK.ex = cur ? wkToEx(cur.items) : [wkBlank()];
-    WK.note = cur ? cur.note : ''; WK.restored = false; WK.aiKey = '';
+    WK.note = cur ? cur.note : ''; WK.restored = false; WK.wait = 0; WK.aiKey = ''; wkUndoSet(null);
     wkRender(); toast('入れかけの内容を捨てました');
   }
   /** ワンタップ：中身の種目をカードで足す（空のカードは置きかえる）。もう入っている種目は足さない（数のないカードなら数を入れる） */
@@ -3289,7 +3422,9 @@
     const note = clear ? '' : (WK.note || '').trim();
     if (!clear && !items.length && !note) { sheetError(WK.had ? '空にするときは「この日の分を消す」を押してください。' : '種目を1つ以上入れてください（ワンタップでも入れられます）。'); return; }
     const m = me(), d = WK.d;
+    clearTimeout(wkDraftTimer); wkDraftTimer = 0;
     if (!clear) wkDraftSave(); // 送れなかったときのために、送る前に下書きにしておく
+    const sent = wkSig(WK.ex, note), base = WK.base || '';
     await busy(btn, async () => {
       try {
         const prs = clear ? [] : wkPRsFor(wkList(m.id), d, items);
@@ -3302,7 +3437,16 @@
         WK = null; closeSheet(); render();
         if (prs.length) wkCelebrate(prs);
         else toast(clear ? mdw(d) + 'のやったメニューを消しました' : 'やったメニューを残しました（' + wkTotText(wkTotals(items)) + '）');
-      } catch (e) { sheetError(e.message + (clear ? '' : '（入れた内容はこのスマホに残してあります）')); }
+      } catch (e) {
+        if (clear || !wkWaitErr(e)) { sheetError(e.message + (clear ? '' : '（入れた内容はこのスマホに残してあります）')); return; }
+        // つながらない・混んでいる・ログインが切れた：保存待ちにする（2.33.0）。このあと直したら、直した分をもう一度「保存」してもらう（下書きを書き直すと印が消える）
+        const dr = wkDraftAll()[wkDraftKey(d)];
+        wkDraftMark(d, { q: dr && wkSig(dr.ex, dr.note) === sent ? 1 : 2, msg: '', base: base }); // 送っている間に直していたら、直した分は自動では保存しない
+        const why = e.code === 'auth' ? 'ログインが切れていて、まだ保存できていません。ログインし直すと、自動で保存します。' : (e.code === 'timeout' || e.busy ? 'サーバーから返事がなく、まだ保存できていません。' : '電波が弱くて、まだ保存できていません。') + 'つながったら自動で保存します。';
+        if (S.route.name === 'home') render(); // うしろのホームに「まだ保存できていません」を出しておく
+        if (wkOpenOn(d)) sheetError(why + '入れた内容は残してあるので、このまま閉じても大丈夫です。'); else toast(why, 'err');
+        if (e.code !== 'auth' && navigator.onLine) { clearTimeout(wkFlushT); wkFlushT = setTimeout(wkFlush, 30000); }
+      }
     });
   }
   /** 自己ベストを更新したお祝い（2.28.1） */
@@ -3328,6 +3472,9 @@
       const t = wkTotals(cur.items);
       body = '<p><b>今日のトレーニング</b>やったメニュー：' + wkExCount(cur.items) + '種目・' + t.sets + 'セット</p>' +
         '<div class="wk-ask-b"><button type="button" class="btn small" data-act="wk-open" data-d="' + today + '">見る・直す</button></div>';
+    } else if (wkWaits().some((x) => x.d === today)) { // 入れたのに、まだ保存できていない：もう一度入れるように聞かない（2.33.0）
+      body = '<p><b>今日のトレーニング</b>やったメニューは入れてあります（未保存）</p>' +
+        '<div class="wk-ask-b"><button type="button" class="btn small" data-act="wk-open" data-d="' + today + '">開く</button></div>';
     } else {
       body = '<p><b>今日のトレーニング</b>今日の1本、おつかれさまでした！今日やったメニューも記録しますか？<small>種目・重さ・回数を残すと、自己ベストと重さの推移が見られます（任意）</small></p>' +
         '<div class="wk-ask-b"><button type="button" class="btn small" data-act="wk-skip">今日はしない</button><button type="button" class="btn primary small" data-act="wk-open" data-d="' + today + '">' + icon('plus') + '記録する</button></div>';
@@ -4150,7 +4297,7 @@
     }
     const x = S.exl, back = x.from && x.from !== '#exlist' ? x.from : '#home';
     if (x.sort === 'mine' && !exlMineOn()) x.sort = 'name';
-    let h = '<div class="sub-h"><a class="ibtn" href="' + esc(back) + '" aria-label="戻る">' + icon('back') + '</a><h1>種目一覧</h1></div>';
+    let h = '<div class="sub-h"><a class="ibtn" href="' + esc(back) + '" data-act="go-back" aria-label="戻る">' + icon('back') + '</a><h1>種目一覧</h1></div>';
     h += exAdminBar(); // 幹部：種目を登録・動画から選ぶ（前はメニューの「種目の動画」にあった：F-009）
     if (!DICT) return h + (DICT_ERR && !dictLoading ? dictWait() : emptyState('menu', '種目辞典を読み込んでいます', ''));
     const all0 = exEntries(), nReg = all0.filter((e) => e.reg).length;
@@ -4278,9 +4425,9 @@
     h += '<section class="block maxrk">';
     if (top.length) h += podium(top);
     h += '<div class="rhead"><span>順位</span><span>名前</span><span>' + MAX_EV.find((x) => x[0] === ev)[2] + '</span><span>測定日</span></div><ol class="rlist full">' + rk.map((r) =>
-      '<li class="rrank' + (r.rank <= 3 ? ' is-top' : '') + '"><a href="#member/' + r.id + '">' +
+      '<li class="rrank' + (r.rank <= 3 ? ' is-top' : '') + (r.id === selfId() ? ' is-me' : '') + '"><a href="#member/' + r.id + '">' +
       '<span class="rk">' + r.rank + '<small>位</small></span>' +
-      (iconsOn() ? '<span class="rname has-av">' + avatarOf(r.id, 'av-sm') + '<span>' : '<span class="rname">') + '<b>' + esc(r.name) + '</b><small><span class="pos-tag g-' + (r.group || 'X') + '">' + posLabel(r) + '</span>' + titleTag(r.id) + '</small></span>' + (iconsOn() ? '</span>' : '') +
+      (iconsOn() ? '<span class="rname has-av">' + avatarOf(r.id, 'av-sm') + '<span>' : '<span class="rname">') + '<b>' + esc(r.name) + (r.id === selfId() ? meTag : '') + '</b><small><span class="pos-tag g-' + (r.group || 'X') + '">' + posLabel(r) + '</span>' + titleTag(r.id) + '</small></span>' + (iconsOn() ? '</span>' : '') +
       '<span class="rcount"><span class="num">' + maxKg(r.v) + '</span>kg</span><span class="rrate"><small>' + md(r.d) + '</small></span></a></li>').join('') + '</ol>' +
       '<p class="note">一人一人のいちばん重い記録で並べます（同じ重さは同じ順位）。合計は3種目のベストを足した数で、3種目そろった人だけ出ます。在籍中の選手だけです。</p></section>';
     return h;
@@ -4391,7 +4538,7 @@
         '<dt>最近の達成</dt><dd>この10日間に週' + g + '回を達成した人・通算○回になった人。「＋応援」から<b>応援スタンプ</b>を送ると、その人に応援が届きます' + (loginAll() ? '' : '（ログイン不要。設定で自分の名前を選ぶと、だれからかも伝わります）') + '</dd>' +
         '<dt>くわしい分析</dt><dd>FW対BK・ポジション別・達成率の分布は、ランキングの<b>「分析」</b>にあります</dd></dl>'],
       ['rank', 'all', 'ランキング・カレンダー', '並べ替え・FW／BKで絞る・○×の意味',
-        '<ul class="dots"><li>上の <b>全体／FW／BK</b> で絞れます</li>' +
+        '<ul class="dots"><li>上の <b>全体／FW／BK</b> で絞れます。自分の行には色が付きます</li>' +
         '<li>表の見出しの<b>「実施回数」「実施率」を押す</b>と並べ替え。<b>実施率</b>はメニュー参加の人だけ（自主トレの人は「－」）</li>' +
         '<li>上の<b>「分析」</b>で、FW対BK・ポジション別（ジャージが濃いほど1人あたりの回数が多い）・達成率の分布・集計のルール</li></ul>' +
         '<div class="legend-h">' + ['done', 'not', 'today', 'planned', 'ex', 'none'].map((k) => '<span>' + cellHtml(k) + cellOf(k)[1] + '</span>').join('') + '</div>' +
@@ -4426,6 +4573,12 @@
       ['view', 'all', '見やすくする', '文字の大きさ・ダークモード',
         '<p>「設定」→「' + (loginAll() ? '' : '自分の名前・') + '見やすさ」で変えられます（この端末だけ）。</p><ul class="dots"><li><b>文字の大きさ</b>：小・標準・大・特大</li><li><b>画面の明るさ</b>：ライト（はじめはこれ）・ダーク・スマホに合わせる</li></ul>' +
         '<div class="toolbar">' + goBtn('#settings', '設定を開く') + '</div>'],
+      loginAll() ? ['ops', 'all', '戻る・入れかけ・電波がないとき', '開いた画面の閉じ方・続きから入れる・動画を続けて見る',
+        '<ul class="dots"><li><b>スマホの「戻る」</b>：開いている入力画面や動画だけが閉じます。一覧に戻ると、見ていた場所のままです</li>' +
+        '<li><b>入れかけ</b>：保存しないで閉じても、<b>15分</b>は同じ画面を開くと続きから入れられます（やったメニューは2週間）。いらないときは「捨てる」</li>' +
+        '<li><b>動画を続けて見る</b>：開いた動画を<b>左に払う</b>と次の人、右に払うと前の人</li>' +
+        '<li><b>電波がないとき</b>：やったメニューは「保存」を押しておくと、つながったときに自動で保存します（それまではホームに「未保存」と出ます）</li>' +
+        '<li><b>消しまちがえたとき</b>：やったメニューの種目・セットは、消したすぐあとに「元に戻す」が出ます</li></ul>'] : null,
       // AIに聞く（2.32.0-t17）。この文はAIにも「アプリの使い方」として送るので、AI自身の使い方（熟考・履歴・ファイルなど）を聞かれても答えられる
       aiOn() ? ['ai', 'all', 'AIに聞く', '聞き方・記録の下書き・熟考・履歴',
         steps(['どの画面からでも、上のバーの<b>「AI」</b>を押す', '聞きたいことを書いて送る（<b>「たとえば」「次に聞くなら」</b>のボタンでも聞けます）', 'わからないところは AI が聞き返すので、ボタンか文で答える']) +
@@ -4440,7 +4593,7 @@
         '<li><b>「Google 側が混んでいる」</b>と出ても、自分が使った回数とは関係ありません。別の AI に切りかえて答えます。<b>「今日の上限」</b>は部全体で使い切ったときで、夕方5時ごろ（夏は4時ごろ）戻ります</li></ul>' +
         tip('質問と一緒に、自分の記録と部のメニューを Google の Gemini に送ります。名前は「部員A」などにかえ、免除は期間だけ送ります（理由は送りません）。アプリで会話を見られるのは自分だけですが、部のスプレッドシートを開ける人は記録を見られます。')] : null,
       loginAll() ? ['exempt', 'all', 'けが・病気・試験で休むとき', '免除を申し込む',
-        steps(['自分のページ（上のバーの<b>自分のアイコン</b>）の<b>「免除」</b>で<b>「免除を申し込む」</b>', '期間・理由（けが・病気・試験など）・メモを入れて<b>「申し込む」</b>', '<b>主将・副主将</b>が認めると「免除」になります（通知が届きます）']) +
+        steps(['自分のページ（上のバーの<b>自分のアイコン</b>）の上にある<b>「免除を申し込む」</b>', '期間・理由（けが・病気・試験など）・メモを入れて<b>「申し込む」</b>', '<b>主将・副主将</b>が認めると「免除」になります（通知が届きます）']) +
         '<p>免除の日数に合わせて、その週に必要な回数が減ります' + '（例：3日免除なら週' + Math.ceil(g * 4 / 7) + '回、7日とも免除ならその週は数えません）' + '。免除の日はメニューの×にもなりません。</p>' +
         '<ul class="dots"><li>2週間前の分まで申し込めます。それより前や、幹部に直接頼みたいときは、マネージャーに伝えてください</li>' +
         '<li>申し込み中なら<b>「取り消す」</b>で取り消せます。認められなかったときは、理由が届きます</li></ul>' +
@@ -4449,7 +4602,7 @@
         '<p>けが・病気・就活などで筋トレできない期間は、<b>マネージャーに伝えてください</b>。「免除」に登録されると、免除の日数に合わせてその週に必要な回数が減ります' + '（例：3日免除なら週' + Math.ceil(g * 4 / 7) + '回、7日とも免除ならその週は数えません）' + '。免除の日はメニューの×にもなりません。</p>' +
         tip('免除の理由やメモは、幹部にしか見えません（みんなの画面には「免除」とだけ出ます）。')],
       loginAll() ? ['exjudge', 'all', '免除の申し込みを認める（主将・副主将）', '主将・副主将と管理者',
-        steps(['申し込みが届くと、ホームに<b>「免除の申し込みが○件」</b>が出ます（通知の「免除の申し込み」をオンにすると、通知も届きます）', '期間・理由・メモを見て<b>「認める」</b>か<b>「認めない」</b>', '認めないときは理由を書くと、本人に届きます']) +
+        steps(['申し込みが届くと、ホームに<b>「免除の申し込みが○件」</b>が出ます（通知の「免除の申し込み」をオンにすると、通知も届きます。押すと、申し込みの画面がそのまま開きます）', '期間・理由・メモを見て<b>「認める」</b>か<b>「認めない」</b>（まちがい防止で、2回押すと決まります）', '認めないときは理由を書くと、本人に届きます']) +
         '<ul class="dots"><li>主将・副主将は、会計アプリの名簿の<b>役割</b>が「主将」「副主将」の人です（交代は、名簿の役割を変えるとそのまま反映されます）</li>' +
         '<li>自分の申し込みは、ほかの主将・副主将（または管理者）が認めます</li>' +
         '<li>認めた免除を外すときは、マネージャーか管理者に頼んでください（その人のページの免除の「取り消す」）</li></ul>'] : null,
@@ -4457,7 +4610,8 @@
         '<dl class="defs"><dt>自分の記録がちがう</dt><dd>管理者に伝えてください（「実施した」の追加・取り消しは管理者ができます）</dd>' +
         (loginAll() ? '<dt>動画を送ったのに「実施した」にならない</dt><dd>画面の上に「送れていない動画」が出ていれば<b>「送る」</b>。取り消された日に撮り直した動画は、幹部が確認するまで<b>確認待ち</b>です</dd>' +
           '<dt>動画が取り消された</dt><dd>通知かホームに理由が出ます。その日のうちなら撮り直せます（確認待ちになります）</dd>' +
-          '<dt>暗証番号を忘れた</dt><dd>選手は管理者に「登録を消して」と伝えると、もう一度登録できます</dd>' : '') +
+          '<dt>暗証番号を忘れた</dt><dd>選手は管理者に「登録を消して」と伝えると、もう一度登録できます</dd>' +
+          '<dt>要望や不具合を伝えたい</dt><dd>「設定」→ <b>「要望・不具合を送る」</b>。同じ画面の下で、前に送ったものが「対応済み」になったか見られます</dd>' : '') +
         '<dt>週' + g + '回の「週」はいつから？</dt><dd>月曜〜日曜です。月曜にその週の回数が0に戻ります</dd>' +
         '<dt>自主トレの人の実施率が「－」</dt><dd>実施率は主将・副主将のメニューに参加している人だけ。自主トレの人は回数で見ます</dd>' +
         '<dt>情報が古いまま</dt><dd>画面を<b>いちばん上で下に引っぱる</b>と最新になります。ホーム画面のアプリで「アプリの新しいバージョンがあります」が出たら「更新する」</dd>' +
@@ -4474,7 +4628,7 @@
         '<ul class="dots"><li>忘れたとき：ログイン画面の<b>「暗証番号を忘れたとき」</b>→ 名前を選んで依頼 → 管理者が新しい番号を出してくれます</li>' +
         '<li>5回まちがえると15分ログインできません（続けてまちがえると、1時間・1日と長くなります）</li><li>なくしたスマホは「設定」→「ログインしている端末」からログアウトできます</li></ul>'],
       loginAll() ? ['clipcheck', 'manager', '動画を確認する', '確認待ち・審議・取り消す',
-        steps(['ホームの<b>「確認が要る動画」</b>を押す（または「今日の動画」→「すべて見る」→上の<b>「確認」</b>。数字は確認が要る本数）', '<b>確認待ち</b>（取り消された日に撮り直した動画）は、見て<b>「確認して『実施した』に」</b>', '部員が<b>「審議」</b>を押した動画は、見て<b>「問題なし」</b>か<b>「取り消す」</b>（理由は本人に届きます）。だれが押したかと、書いてあれば審議の理由が、動画を開いた画面に出ます']) +
+        steps(['ホームの<b>「確認が要る動画」</b>を押す（または「今日の動画」→「すべて見る」→上の<b>「確認」</b>。数字は確認が要る本数）', '<b>確認待ち</b>（取り消された日に撮り直した動画）は、見て<b>「確認して『実施した』に」</b>', '部員が<b>「審議」</b>を押した動画は、見て<b>「問題なし」</b>か<b>「取り消す」</b>（理由は本人に届きます）。だれが押したかと、書いてあれば審議の理由が、動画を開いた画面に出ます', '1本終わると、<b>次の動画</b>がそのまま開きます']) +
         '<ul class="dots"><li>取り消すと、その日の「実施した」が外れます</li><li>動画が24時間届かなかった日は、自動で取り消されます</li></ul>'] : null,
       ['record', loginAll() ? 'admin' : 'manager', '実施記録をつける', '押すだけ・まとめて・確認して保存',
         steps(['下の <b>「記録」</b> を開く（日付は今日。' + kbd('‹') + ' で前の日にもつけられます）', 'やった人の <b>「実施した」</b> を押す（もう一度押すと戻る）', '<b>「保存する」</b>→ 内容を確かめて <b>「この内容で保存」</b>']) +
@@ -4491,7 +4645,7 @@
         (loginAll() ? '<ul class="dots"><li>選手は自分で免除を申し込めます。<b>主将・副主将</b>（または管理者）が認めると、ここに「本人の申し込み」と出ます</li><li>申し込みから決まった免除は、マネージャーも「取り消す」で外せます</li></ul>' : '') +
         tip('部全体のオフ（試験期間・合宿など）は管理者が「設定」から登録します。')],
       ['body', 'staff', '体重を入れる', 'まとめて／1人ずつ',
-        steps(['「部員」→ <b>「体重をまとめて入れる」</b>（1人だけなら部員ページの「入れる」）', '測定日を選び、測った人だけ体重を入れる → <b>「保存」</b>']) + tip('同じ日にもう一度入れると、入れた項目だけ書きかえます（空の項目は前のまま）。数値は部員みんなが見られます（メモは幹部だけ）。')],
+        steps(['「部員」のいちばん上の <b>「体重をまとめて入れる」</b>（1人だけなら部員ページの「入れる」）', '測定日を選び、測った人だけ体重を入れる → <b>「保存」</b>']) + tip('うすい数字は、その日にもう入れてある体重です。同じ日にもう一度入れると、入れた項目だけ書きかえます（空の項目は前のまま）。数値は部員みんなが見られます（メモは幹部だけ）。')],
       ['line', 'manager', 'LINEで「まだの人」を送る', '文章を自動で作る',
         steps(['ホーム（週間・今週）の「週' + g + '回（マスト）まだの人」の下', '<b>「LINE用の文章をコピー」</b>→ LINEに貼る、または <b>「LINEで送る」</b>']) + tip('月間のホームでは、MVP・皆勤などの<b>表彰の文章</b>もコピーできます。')],
       ['menu', 'leader', 'メニューを作る', '対象・よく使う種目・動画',
@@ -4587,12 +4741,11 @@
     document.body.appendChild(el);
     document.body.classList.add('sheet-open');
     const v = el.querySelector('video');
-    v.addEventListener('ended', () => { setTimeout(closeVideo, 600); });
-    try { history.pushState({ video: 1 }, ''); } catch (e) { /* なし */ }
+    v.addEventListener('ended', () => { setTimeout(() => { if (el.isConnected) closeVideo(); }, 600); });
     const p = v.play(); if (p && p.catch) p.catch(() => { if (ai && !v.muted) { v.muted = true; const q = v.play(); if (q && q.catch) q.catch(() => {}); } }); // 音つきで始められないときは、音なしで始める（消音ボタンで音を出せる）
   }
-  function closeVideo(fromPop) {
-    const el = $('.vplayer');
+  function closeVideo() {
+    const el = $('.vplayer:not(.out)');
     if (!el) return;
     const v = el.querySelector('video'); if (v) v.pause();
     const fr = el.querySelector('iframe'); if (fr) fr.src = 'about:blank';
@@ -4600,9 +4753,8 @@
     setTimeout(() => el.remove(), reduceMotion() ? 0 : 200);
     // うしろの画面を動かさない印は、ほかの画面（シート・「新しくなったところ」）が出ていれば残す（2.32.0-t17：お知らせから動画を開いて閉じると、うしろが動いていた）
     if (!$('#sheet-root').innerHTML && !$('#guide-root').innerHTML) document.body.classList.remove('sheet-open');
-    if (!fromPop && history.state && history.state.video) history.back();
+    naviWatch(); // 「戻る」でも閉じる：45-back.js（2.33.0 から、ほかのシートなどと同じ仕組み）
   }
-  window.addEventListener('popstate', () => { if ($('.vplayer')) closeVideo(true); });
   /** アプリの中で再生できる形（埋め込み）に直す。Instagram と YouTube。ほかは null（外で開く） */
   function embedUrl(url) {
     const s = String(url || '');
@@ -4628,7 +4780,6 @@
     document.body.appendChild(el);
     if (e.kind === 'ig') fitInsta(el);
     document.body.classList.add('sheet-open');
-    try { history.pushState({ video: 1 }, ''); } catch (x) { /* なし */ }
     return true;
   }
   /** Instagram の埋め込みから「動画だけ」を切り抜いて見せる。
@@ -4742,7 +4893,7 @@
       { r: 'home', sel: '.selfcard', t: 'わたし', p: '自分の今週の回数と、<b>あと何回で達成</b>かが出ます。届いた応援もここ。押すと自分のページ（自己ベスト・称号・体重の変化）。上のバーの<b>自分のアイコン</b>からも、どの画面からでも開けます。' },
       { r: 'home', sel: '.home-clips', login: 1, t: '今日の1本を撮る', p: () => (mePlayer() ? '筋トレをしたら' : '選手は筋トレをしたら') + '<b>「今日の1本を撮る」</b>（または下の<b>「撮る」</b>）で<b>2秒の動画</b>を送ります。日時と今日の数字は自動で入り、送るとその日は<b>「実施した」</b>になります。みんなの動画もここで見られます。' },
       { r: 'clips', login: 1, sel: () => $('.view-clips .clip-grid') || $('.view-clips .clip-unit') || $('.view-clips .toolbar'), t: 'みんなの動画・審議',
-        p: () => 'ここが<b>みんなの動画</b>です（ホームの「今日の動画」→「すべて見る」で来られます）。部員みんなのその日の動画が見られます（日・週で切り替え）。押すと大きく見られて、応援スタンプも送れます。' +
+        p: () => 'ここが<b>みんなの動画</b>です（ホームの「今日の動画」→「すべて見る」で来られます）。部員みんなのその日の動画が見られます（日・週で切り替え）。押すと大きく見られて（左右に払うと次の人）、応援スタンプも送れます。' +
           (me() && me().perm !== 'guest' ? '<br>筋トレしているように見えない動画があったら、<b>動画を押して開いた画面の下</b>の<b>「審議」</b>を押してください。幹部が動画を見て判断します。理由も書けます（任意）。<b>押した人の名前と理由は幹部にだけ見えます</b>（本人には伝わりません）。' +
             ($('.view-clips .clip-grid .clip-card') ? '' : '（この日はまだ動画がありません。動画が出たら、押して開くと下に「審議」があります）') : '') },
       { r: 'home', sel: '.todaycard', t: '今日のメニュー', p: '主将・副主将が出した今日のメニューです。押すと内容と、種目ごとの<b>フォームの動画</b>が見られます。' },
@@ -4756,7 +4907,7 @@
       { r: 'home', sel: '.top-help', t: '使い方ガイド', p: () => 'わからないときはここ。<b>' + howtoLen() + 'の動画</b>と、立場ごとの使い方があります。この案内ももう一度見られます。「こうしてほしい」「ここがおかしい」は、<b>「設定」→「要望・不具合を送る」</b>から管理者に送れます。' }
     ] },
     manager: { name: 'マネージャー', perm: 'record', steps: [
-      { r: 'clips', arg: () => 'queue', login: 1, sel: '.view-clips .seg', t: '動画の確認', p: '取り消された日に撮り直した<b>確認待ち</b>と、部員が<b>「審議」</b>を押した動画はここ。見て「問題なし」か「取り消す」を押します。動画を開くと、審議を押した人と理由（書いてあれば）も見られます。' },
+      { r: 'clips', arg: () => 'queue', login: 1, sel: '.view-clips .seg', t: '動画の確認', p: '取り消された日に撮り直した<b>確認待ち</b>と、部員が<b>「審議」</b>を押した動画はここ。見て「問題なし」か「取り消す」を押すと、次の動画に進みます。動画を開くと、審議を押した人と理由（書いてあれば）も見られます。' },
       { r: 'home', need: 'mark', sel: ['.nav a.rec', '.nav a[href="#record"]'], t: '記録をつける', p: () => '記録はここから。' + (loginAll() ? '手で記録できるのは管理者だけです。' : 'マネージャーと管理者にだけ出ます。') + (loginAll() ? '動画を送った人は自動で「実施した」なので、ここは<b>動画を送れなかった人の分</b>などです。' : '') },
       { r: 'record', need: 'mark', sel: '.rec-date', t: '記録する日', p: 'ふだんは<b>今日</b>。矢印や日付を押すと、前の日の分もつけられます。' },
       { r: 'record', need: 'mark', sel: '.rec-menus', t: 'その日のメニュー', p: 'その日のメニューです。対象の人が上にまとまって出ます。' },
@@ -4775,7 +4926,7 @@
       { r: 'exlist', sel: '.view-exlist [data-act="sv-open"][data-v="savas"]', t: 'SAVASの動画から選ぶ', p: '自重・ダンベルなど<b>365本</b>から、まとめて選んで登録できます。やり方・ポイントも一緒に入ります。' },
       { r: 'exlist', sel: '.view-exlist [data-act="sv-open"][data-v="lifefit"]', t: 'マシンの動画から選ぶ', p: 'ジムのマシン<b>37台</b>の使い方の動画から選べます。' },
       { r: 'exlist', sel: '.view-exlist .exmiss', t: '動画がない種目', p: 'メニューに出てくるのに動画がない種目が、候補として出ます。押すと、名前が入った登録の画面が開きます。' },
-      { r: 'home', login: 1, sel: '[data-act="exreqs-open"]', t: '免除の申し込み', p: '選手から免除の申し込みが届くと、ホームのいちばん上に出ます。押して、期間と理由を見て<b>「認める」</b>か<b>「認めない」</b>。' },
+      { r: 'home', login: 1, sel: '[data-act="exreqs-open"]', t: '免除の申し込み', p: '選手から免除の申し込みが届くと、ホームのいちばん上に出ます。押して、期間と理由を見て<b>「認める」</b>か<b>「認めない」</b>（2回押すと決まります）。' },
       { r: 'home', sel: '.share-row', t: 'LINEで知らせる', p: '「まだの人」の一覧を、<b>LINE用の文章</b>にしてコピー・送信できます。' }
     ] },
     admin: { name: '管理者', perm: 'admin', steps: [
@@ -4826,7 +4977,7 @@
     const hash = '#' + st.r + (st.arg ? '/' + st.arg() : '');
     TOUR.hash = hash === '#home' ? '' : hash;
     const moved = location.hash !== hash && !(hash === '#home' && (location.hash === '' || location.hash === '#'));
-    if (moved) { $('#tour-root').classList.add('wait'); location.hash = hash; } // 別の画面へ：中身がそろうまで、全体を暗くして待つ（途中の画面を見せない）
+    if (moved) { $('#tour-root').classList.add('wait'); goHash(hash); } // 別の画面へ：中身がそろうまで、全体を暗くして待つ（途中の画面を見せない）
     else render();
     // 画面が描かれるのを待って探す（ないときは飛ばす）
     let el = null;
@@ -4953,13 +5104,14 @@
     document.removeEventListener('touchmove', tourBlock, { passive: false }); document.removeEventListener('wheel', tourBlock, { passive: false });
     window.removeEventListener('resize', tourPlace); window.removeEventListener('scroll', tourPlace);
     store.set('tour:' + t.key, 1);
-    if (location.hash !== t.from) location.hash = t.from; else render();
+    if (location.hash !== t.from) goHash(t.from); else render();
     if (t.then) setTimeout(t.then, 350);
     else if (done) toast('案内は「使い方ガイド」からいつでも見られます');
   }
   /** はじめてその役割でログインしたとき：画面で案内するかを聞く（1回だけ） */
   /** ログインした直後：初めてなら紹介（30秒）、見たことがあれば役職の案内 */
   function afterLogin() {
+    openDeep(); // 通知から開いて、ログインが切れていたとき：ログインしたら、その画面を開く（2.33.0）
     setTimeout(() => {
       if (gated() || TOUR || $('#guide-root').innerHTML || $('#sheet-root').innerHTML) return;
       if (guideDue()) openGuide(0); else if (!maybeNews() && !maybeIconAsk()) maybeRoleTour();
@@ -5050,8 +5202,16 @@
   // ---------- アップデート情報（2.28.1。2.31.0 で「新しくなったこと」から名前を変えた）：本番に新しい機能を出したとき、前から使っている人に1回だけ知らせる ----------
   // 新しい機能を出すたびに NEWS の先頭に1つ足して NEWS_REV を上げる。はじめて使う人（紹介を見る人）には出さない
   // who：'player'＝選手だけ・'staff'＝幹部だけ・'all'＝全員（見るだけの人を除く）
-  const NEWS_REV = 7;
+  const NEWS_REV = 8;
   const NEWS = [
+    { rev: 8, ver: '2.33.0', date: '2026-12', title: '操作しやすくなりました', items: [
+      { who: 'all', i: 'back', t: '「戻る」で閉じられます', p: '開いた画面だけが閉じます。一覧に戻ると、<b>見ていた場所のまま</b>です。' },
+      { who: 'all', i: 'check', t: '入れかけが残ります', p: '保存しないで閉じても、<b>15分</b>は続きから入れられます。' },
+      { who: 'all', i: 'cam', t: '動画を続けて見られます', p: '開いた動画を<b>左右に払う</b>と、次の人に移ります。' },
+      { who: 'player', i: 'plus', t: '電波がなくても大丈夫', p: 'やったメニューは「保存」を押しておくと、<b>つながったときに自動で保存</b>します。' },
+      { who: 'staff', i: 'users', t: '確認が早くなりました', p: '動画の確認は、<b>次の動画へ自動で</b>進みます。免除の申し込みは、通知を押すと認める画面が開きます。' },
+      { who: 'all', i: 'send', t: '要望の「対応済み」が見られます', p: '「要望・不具合を送る」の下に、<b>自分が送ったもの</b>が出ます。' }
+    ] },
     { rev: 7, ver: '2.32.0', date: '2026-12', title: 'AIに聞く・称号が43種類に・自分のページへの入口', items: [
       { who: 'all', i: 'spark', on: 'ai', t: 'AIに聞く', p: '上のバーの<b>「AI」</b>から、筋トレ・食事・アプリの使い方など<b>何でも</b>聞けます。写真や動画も付けられます。「今日ベンチ80kgを5回3セット」と送ると、<b>記録の下書き</b>も作ります。自分の記録も Google に送って答えます（名前は送りません）。<button type="button" class="linkbtn inline news-vid" data-act="video-open" data-v="ai">▶ 2分の動画で見る</button>' },
       { who: 'staff', i: 'users', on: 'ai', t: 'AIに部全体の相談', p: '「今週、声をかけたほうがいい人は？」のように、<b>部全体の記録</b>を見て答えます。名前は「部員A」などにかえて送ります。' },
@@ -5190,7 +5350,22 @@
       '<label>内容<textarea name="text" rows="5" maxlength="1000" required autofocus placeholder="例：ランキングで、FWだけの順位も見たい／記録の画面で名前が2行になる"></textarea></label>' +
       '<p class="hint">' + (me() ? esc(me().name) + ' さんとして送ります。' : self ? esc(self.name) + ' さんとして送ります（設定で選んだ名前）。' : '名前なしで送ります（設定で自分の名前を選ぶと、名前つきになります）。') +
       '管理者に届きます。不具合は「どの画面で・何をしたら・どうなったか」があると早く直せます。</p><p class="form-err" hidden></p>' +
-      '<div class="actions"><button type="button" class="btn" data-act="sheet-close">やめる</button><button class="btn primary" type="submit">' + icon('send') + '送る</button></div></form>');
+      '<div class="actions"><button type="button" class="btn" data-act="sheet-close">やめる</button><button class="btn primary" type="submit">' + icon('send') + '送る</button></div></form>' +
+      (loginAll() && me() ? '<div class="fb-mine" id="fb-mine">' + fbMineHtml() + '</div>' : ''));
+    loadFbMine();
+  }
+  // ---- 自分が送ったもの（2.33.0）：前は、送ったあとどうなったかを本人が見られなかった ----
+  function fbMineHtml() {
+    const x = S.fbMine;
+    if (!x || !x.list || !x.list.length) return '';
+    return '<h3>前に送ったもの</h3><ul class="fb-list">' + x.list.map((f) => '<li class="fb-i' + (f.done ? ' done' : '') + '"><div class="fb-h"><span class="chip fb-' + f.kind + '">' + (FB_KINDS.find((k) => k[0] === f.kind) || ['', 'その他'])[1] + '</span>' +
+      '<time>' + mdw(f.at.slice(0, 10)) + '</time><span class="fb-st' + (f.done ? ' ok' : '') + '">' + (f.done ? icon('check') + '対応済み' + (f.doneAt ? '（' + md(f.doneAt.slice(0, 10)) + '）' : '') : 'まだ') + '</span></div><p class="pre">' + nl2br(f.text) + '</p></li>').join('') + '</ul>' +
+      '<p class="note">管理者が「対応済み」にすると、ここに出ます。見られるのは自分だけです（送った中身は管理者も見られます）。</p>';
+  }
+  async function loadFbMine() {
+    if (!loginAll() || !me() || (S.fbMine && Date.now() - S.fbMine.at < 60000)) return;
+    try { const r = await api('feedbackMine', {}); S.fbMine = { at: Date.now(), list: r.items || [] }; } catch (e) { return; } // 読めなくても、送ることはできる
+    const el = $('#fb-mine'); if (el) el.innerHTML = fbMineHtml();
   }
   function vFeedback() {
     if (!can('admin')) return '<p class="empty">要望・不具合の一覧を見られるのは管理者だけです。</p>';
@@ -6090,7 +6265,7 @@
     const f = $('#sheet-root form[data-form="bodybulk"]');
     if (!f) return;
     const mt = aiBodyMatch(r);
-    f.date.value = aiBodyDate(r);
+    f.date.value = aiBodyDate(r); bodyBulkFill(f);
     mt.hit.forEach((x) => { const inp = f['weight_' + x.id]; if (inp) inp.value = x.w; });
     aiDraftMark(f, '保存', mt.miss.length ? '名簿に見つからず入れていない名前：' + mt.miss.map((x) => esc(x.n) + ' ' + x.w + 'kg').join('、') : '');
   }
@@ -6137,7 +6312,7 @@
     if (p.prep) p.prep();
     if (p.tab) S.memberTab = p.tab;
     const hash = '#' + p.r + (p.arg ? '/' + p.arg() : '');
-    if (location.hash !== hash && !(hash === '#home' && (location.hash === '' || location.hash === '#'))) location.hash = hash; else render();
+    if (location.hash !== hash && !(hash === '#home' && (location.hash === '' || location.hash === '#'))) goHash(hash); else render();
     toast('上の「AI」で、さっきの会話にもどれます');
     if (!p.sel) return;
     const wait = () => new Promise((ok) => setTimeout(ok, 100));
@@ -6322,6 +6497,7 @@
     if (cur) { const t = $('.ai-edit textarea', w); if (t) { t.focus({ preventScroll: true }); try { t.setSelectionRange(cur[0], cur[1]); } catch (e) { /* noop */ } } }
     aiCompSync();
     aiDownSync();
+    naviWatch(); // 「これまでの会話」と会話は「戻る」で行き来できる（45-back.js）
   }
   /** 「いちばん下へ」：会話の上のほうを見ているときだけ出す */
   function aiDownSync() {
@@ -7045,7 +7221,7 @@
     const r = S.route.name, m = me(), hint = m ? null : navHint(); // 確かめている間は、前回の並びのまま（B-011）
     const navOn = r === 'member' ? 'members' : (r === 'logs' || r === 'help' || r === 'feedback') ? 'settings' : r === 'archive' ? 'menus' : r === 'exlist' ? (/^#menus/.test(S.exl.from || '') ? 'menus' : 'home') : r;
     // 自分のページへの入口（2.32.0）：上のバーの自分のアイコン。全員ログイン版はログインした本人（見るだけの人を除く）、前の版は設定で選んだ名前
-    const selfId = S.data && S.data.members ? (loginAll() ? (m && m.perm !== 'guest' && memberById(m.id) ? m.id : '') : (PREF.self && memberById(PREF.self) ? PREF.self : '')) : '';
+    const self = selfId();
     const shoot = loginAll() && (m ? !!mePlayer() : !!(hint && hint.player));
     const canRec = m ? can('mark') : !!(hint && (hint.perm === 'admin' || (hint.perm === 'manager' && !loginAll())));
     // 選手は真ん中が「撮る」。記録もつける人（選手でもある管理者・マネージャー）は「記録」も残す（「撮る」を真ん中に）
@@ -7055,7 +7231,7 @@
       '<span class="top-title">' + (TITLE_WRAP[r] ? '<span class="two">' + TITLE_WRAP[r] + '</span>' : '<span>' + (TITLE[r] || '') + '</span>') + '</span>' +
       '<a class="top-help' + (r === 'help' ? ' on' : '') + '" href="#help" aria-label="使い方ガイド">' + icon('help') + '</a>' +
       (aiOn() ? '<button class="top-ai" data-act="ai-open" aria-label="AIに聞く">' + icon('spark') + '<span>AI</span></button>' : '') +
-      (selfId ? '<a class="top-me' + (r === 'member' && S.route.arg === selfId ? ' on' : '') + '" href="#member/' + selfId + '" aria-label="自分のページ"' + (r === 'member' && S.route.arg === selfId ? ' aria-current="page"' : '') + '>' + (avatar(memberById(selfId), 'av-sm') || icon('users')) + '</a>' : '') +
+      (self ? '<a class="top-me' + (r === 'member' && S.route.arg === self ? ' on' : '') + '" href="#member/' + self + '" aria-label="自分のページ"' + (r === 'member' && S.route.arg === self ? ' aria-current="page"' : '') + '>' + (avatar(memberById(self), 'av-sm') || icon('users')) + '</a>' : '') +
       '<a class="top-acct' + (navOn === 'settings' ? ' on' : '') + '" href="#settings" aria-label="設定">' + (m && (STAFF_P[m.perm] || !loginAll()) ? whoChip(permLabel(memberById(m.id) || m)) : hint && hint.who && (STAFF_P[hint.perm] || !loginAll()) ? whoChip(hint.who) : '') + icon('gear') + '</a></header>' +
       '<div class="hoops" aria-hidden="true"></div>' +
       '<nav class="nav n' + items.length + '" aria-label="画面の切り替え">' + items.map((n) =>
@@ -7719,8 +7895,8 @@
     qSet(qList().filter((x) => ats.indexOf(x.at) < 0));
     for (const at of ats) await CLIPQ.del(at);
   }
-  /** しまってある動画を、一覧とそろえてから送る（開いたとき・表示に戻ったとき・ログインしたとき） */
-  function clipsResume() { if (S.data && S.data.loginAll) syncQueueList().then(() => retryClips()); }
+  /** しまってある動画を、一覧とそろえてから送る（開いたとき・表示に戻ったとき・ログインしたとき）。保存できていないやったメニューも保存する（2.33.0） */
+  function clipsResume() { if (S.data && S.data.loginAll) { syncQueueList().then(() => retryClips()); wkFlush(); } }
   /** 「送る」：端末にしまってすぐ閉じる。送るのは裏でやる（待たなくていい） */
   async function camSend() {
     if (!CAM.blob || CAM.sending) return;
@@ -8366,6 +8542,11 @@
         : '<p class="empty">' + (day === today ? 'まだだれも出していません。' + (mePlayer() ? '「撮る」から今日の1本を出そう。' : '') : 'この日の動画はありません。') + '</p>') + '</section>';
     return h;
   }
+  /** ホームの「今日の動画」に並べるもの（送っている途中の自分の動画＝仮の行も先頭に） */
+  function homeStrip() {
+    const today = S.data.today, l = clipsNow('d:' + today, today, today), lst = Array.isArray(l) ? l : [];
+    return (S.data.clips || []).filter((c) => c.local && c.d === today && !lst.some((x) => x.id === c.id)).concat(lst);
+  }
   /** ホームの「今日の動画」 */
   function homeClips() {
     if (!loginAll()) return '';
@@ -8374,9 +8555,7 @@
     const own = me() ? (S.data.clips || []).filter((c) => c.m === me().id && c.d === today && c.st !== 'canceled') : [];
     const mine = own.some((c) => c.st === 'ok'), wait = !mine && own.length > 0;
     const held = !mine && !wait && qMine().some((x) => L.dayOfAt(x.at) === today);
-    // 送っている途中の自分の動画（仮の行）も先頭に出す
-    const lst = Array.isArray(list) ? list : [];
-    const strip = (S.data.clips || []).filter((c) => c.local && c.d === today && !lst.some((x) => x.id === c.id)).concat(lst);
+    const strip = homeStrip();
     const q = can('anyStaff') && S.data.clipQueue ? '<a class="banner warn" href="#clips/queue">' + icon('alert') + '<span>確認が要る動画が' + S.data.clipQueue + '本あります</span></a>' : '';
     return q + '<section class="block home-clips"><div class="block-h"><h2>今日の動画</h2><a class="more" href="#clips">すべて見る</a></div>' +
       (mePlayer() ? (mine ? '<p class="clip-done">' + icon('check') + '今日の1本は出しました' + (qMine().some((x) => L.dayOfAt(x.at) === today) ? '<small>' + (S.clipSending ? '<span class="spin"></span>動画を送っています…' : '動画はまだ送れていません') + '</small>' : '') + '</p>' : wait ? '<p class="clip-done wait">確認待ちです。幹部が確認すると「実施した」になります</p>' : held ? '<p class="clip-done wait">' + (S.clipSending ? '<span class="spin"></span>今日の1本を送っています…' : '今日の1本はまだ送れていません。電波のよい所で「送る」を押してください') + '</p>' : '<button class="btn primary wide cam-cta" data-act="cam-open">' + icon('cam') + '今日の1本を撮る（' + CLIP_SEC + '秒）</button>') : '') +
@@ -8409,8 +8588,71 @@
   }
   function findClip(id) {
     for (const k of Object.keys(S.clipCache)) { const l = S.clipCache[k]; if (Array.isArray(l)) { const c = l.find((x) => x.id === id); if (c) return c; } }
-    return (S.data.clips || []).find((x) => x.id === id) || null;
+    return (S.data.clips || []).find((x) => x.id === id) || (CLIPSEQ && CLIPSEQ.list.find((x) => x.id === id)) || null;
   }
+  // ---------- 続けて見る（2.33.0）：一覧から開いた動画は、横に払う・「＜」「＞」・←→キーで、一覧の並びのまま前後へ ----------
+  // CLIPSEQ：いま見ている並び { list（動画）, id（いま出しているもの）, queue（「確認」の一覧か）, moved（1回でも次へ進んだか） }。1本だけ開いたとき（カレンダー・履歴）は null
+  let CLIPSEQ = null;
+  /** 押したカードから、その一覧の並びを作る。ホームは今日の全部（画面に出ている12本より後ろも）、動画の画面は出ている全部（週は日をまたいで続く） */
+  function clipSeqOf(el) {
+    if (!el || !el.closest) return null;
+    let list = [];
+    if (el.closest('.clip-strip')) list = homeStrip();
+    else if (el.closest('.clip-grid')) list = $$('#main .clip-grid .clip-card[data-id]').map((x) => findClip(x.dataset.id));
+    const seen = {}; list = list.filter((c) => c && !seen[c.id] && (seen[c.id] = 1));
+    return list.length > 1 || (S.route.name === 'clips' && S.route.arg === 'queue') ? { list: list, id: '', queue: S.route.name === 'clips' && S.route.arg === 'queue', moved: false } : null;
+  }
+  const clipAt = (id) => (CLIPSEQ ? CLIPSEQ.list.findIndex((c) => c.id === id) : -1);
+  /** d：1＝次・-1＝前。端なら、行き止まりとわかる小さな動きだけ */
+  function clipMove(d) {
+    if (!CLIPSEQ || !$('#sheet-root .clip-player')) return;
+    const c = CLIPSEQ.list[clipAt(CLIPSEQ.id) + d];
+    if (!c) { const p = $('#sheet-root .clip-player'); p.classList.remove('nudge'); void p.offsetWidth; p.classList.add('nudge'); return; }
+    CLIPSEQ.moved = true; tick(5);
+    openClip(c.id, CLIPSEQ, d);
+  }
+  /** 次の1本を裏で取っておく：確認のときと、続けて見ているとき。はじめの1本のときは Wi‑Fi だけ（1本しか見ない人の通信を増やさない）。データセーバーではしない */
+  function clipAhead() {
+    const n = CLIPSEQ && CLIPSEQ.list[clipAt(CLIPSEQ.id) + 1], net = navigator.connection;
+    if (!n || n.nv || n.gone || n.local || S.clipUrl[n.id] || S.clipLoad[n.id] || (net && net.saveData) || !(CLIPSEQ.queue || CLIPSEQ.moved || onWifi())) return;
+    clipVideoUrl(n, true).catch(() => { /* 開いたときにもう一度 */ });
+  }
+  /** 「確認」の一覧で1本終わったら、次の動画へ。なければ閉じる。戻り値：次があれば true（自分の動画は判断できないので飛ばす） */
+  function clipQueueNext(id) {
+    const i = clipAt(id), my = (me() || {}).id;
+    if (!CLIPSEQ || !CLIPSEQ.queue || i < 0) { closeSheet(); return false; }
+    const n = CLIPSEQ.list.slice(i + 1).find((c) => c.m !== my);
+    CLIPSEQ.list.splice(i, 1);
+    if (!n) { closeSheet(); return false; }
+    openClip(n.id, CLIPSEQ, 1);
+    return true;
+  }
+  (function clipSwipe() { // 指で横に払う（動画の上で）。動画は指についてくる
+    let st = null;
+    const player = (t) => (CLIPSEQ && CLIPSEQ.list.length > 1 && t.closest ? t.closest('#sheet-root .clip-player') : null);
+    document.addEventListener('touchstart', (ev) => {
+      const p = ev.touches.length === 1 && player(ev.target);
+      st = p ? { p: p, x: ev.touches[0].clientX, y: ev.touches[0].clientY, t: performance.now(), dx: 0, on: false } : null;
+    }, { passive: true });
+    document.addEventListener('touchmove', (ev) => {
+      if (!st) return;
+      const dx = ev.touches[0].clientX - st.x, dy = ev.touches[0].clientY - st.y;
+      if (!st.on) { if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { st = null; return; } if (Math.abs(dx) < 10) return; st.on = true; st.p.classList.add('dragging'); }
+      const end = !CLIPSEQ.list[clipAt(CLIPSEQ.id) + (dx < 0 ? 1 : -1)];
+      st.dx = dx; st.p.style.transform = 'translateX(' + (end ? dx / 5 : dx) + 'px)';
+    }, { passive: true });
+    const end = (ev) => {
+      const s = st; st = null;
+      if (!s || !s.on) return;
+      s.p.classList.remove('dragging'); s.p.style.transform = '';
+      if (ev.type === 'touchend' && (Math.abs(s.dx) > 70 || (Math.abs(s.dx) > 24 && Math.abs(s.dx) / Math.max(1, performance.now() - s.t) > .4))) clipMove(s.dx < 0 ? 1 : -1);
+    };
+    document.addEventListener('touchend', end); document.addEventListener('touchcancel', end);
+    document.addEventListener('keydown', (ev) => {
+      if ((ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') || !CLIPSEQ || !$('#sheet-root .clip-player') || $('.vplayer') || /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName)) return;
+      ev.preventDefault(); clipMove(ev.key === 'ArrowRight' ? 1 : -1);
+    });
+  })();
   /** 審議を押す・外す。押したらすぐ画面に出す（サーバーには裏で送る。送れなかったら元に戻す）。reason：審議の理由（任意。2.31.6） */
   async function flagSend(c, el, reason) {
     const want = !c.mine;
@@ -8423,7 +8665,7 @@
       clipUpdated({ id: c.id, mine: !want });
       toast('審議を送れませんでした：' + e.message, 'err');
       if (e.code === 'canceled' || e.code === 'gone') { closeSheet(); S.clipCache = {}; await loadState(); render(); } // ほかの幹部が先に取り消した・消えた：一覧を読み直す（A-022）
-      else if ($('.sheet [data-act="clip-flag"]')) openClip(c.id);
+      else if ($('.sheet [data-act="clip-flag"][data-id="' + c.id + '"]')) openClip(c.id, CLIPSEQ);
     } finally { S.flagBusy = false; }
   }
   /** 幹部に見せる「審議を押した人」（2.31.3）。理由を書いた人は、名前のあとに理由も出す（2.31.6） */
@@ -8434,9 +8676,13 @@
     return '<div class="clip-flag-by"><p>審議を押した人<small>（名前と理由は幹部にだけ見えます）</small></p><ul class="clip-flag-why">' +
       c.fb.map((id) => '<li><b>' + nm(id) + '</b>' + (fw[id] ? '<span>' + esc(fw[id]) + '</span>' : '<span class="none">理由なし</span>') + '</li>').join('') + '</ul></div>';
   }
-  async function openClip(id) {
+  /** seq：続けて見る並び（clipSeqOf）。dir：次へ（1）・前へ（-1）で開いたとき */
+  async function openClip(id, seq, dir) {
     const c = findClip(id);
     if (!c) return;
+    CLIPSEQ = seq || null;
+    if (CLIPSEQ) CLIPSEQ.id = c.id;
+    const at = clipAt(c.id), many = CLIPSEQ && CLIPSEQ.list.length > 1;
     const m = me(), staff = can('anyStaff'), own = m && m.id === c.m;
     const name = memberName(c.m);
     const acts = [], live = c.st !== 'canceled' && !c.gone; // 3か月たって消えた動画には、審議・確認・取り消しをしない（A-003）
@@ -8448,7 +8694,9 @@
       acts.push('<button class="btn danger" data-act="clip-cancel-open" data-id="' + esc(c.id) + '">取り消す</button>');
     }
     openSheet(name + '・' + mdw(c.d) + ' ' + (c.at || '').slice(11, 16),
-      '<div class="clip-player"><video id="clip-v" playsinline muted loop autoplay' + (b64ok(S.clipThumb[c.id]) ? ' poster="data:image/jpeg;base64,' + S.clipThumb[c.id] + '"' : '') + '></video><p class="clip-load" id="clip-load"><span class="spin"></span>読み込んでいます…</p></div>' +
+      '<div class="clip-player' + (dir && !reduceMotion() ? (dir > 0 ? ' in-next' : ' in-prev') : '') + '"><video id="clip-v" data-id="' + esc(c.id) + '" playsinline muted loop autoplay' + (b64ok(S.clipThumb[c.id]) ? ' poster="data:image/jpeg;base64,' + S.clipThumb[c.id] + '"' : '') + '></video><p class="clip-load" id="clip-load"><span class="spin"></span>読み込んでいます…</p>' +
+      (many ? '<button type="button" class="clip-nav prev" data-act="clip-prev" aria-label="前の動画"' + (at <= 0 ? ' disabled' : '') + '>' + icon('back') + '</button><button type="button" class="clip-nav next" data-act="clip-next" aria-label="次の動画"' + (at >= CLIPSEQ.list.length - 1 ? ' disabled' : '') + '>' + icon('next') + '</button>' +
+        '<span class="clip-pos num" aria-label="' + CLIPSEQ.list.length + '本のうち' + (at + 1) + '本目">' + (at + 1) + ' / ' + CLIPSEQ.list.length + '</span>' : '') + '</div>' +
       (c.st === 'pending' ? '<p class="note">取り消された日に撮り直した動画です。幹部が確認すると「実施した」になります。</p>' : '') +
       (c.st === 'canceled' ? '<p class="note err">取り消されました' + (c.why ? '（' + esc(c.why) + '）' : '') + '。</p>' : '') +
       (c.gone && c.st !== 'canceled' ? '<p class="note">3か月たったので、動画は消えました。</p>' : '') +
@@ -8474,19 +8722,21 @@
       }
       if (!url) url = await clipVideoUrl(c);
       const v = $('#clip-v');
-      if (v) {
+      if (v && v.dataset.id === c.id) { // 待っている間に、ほかの動画へ移っていたら入れない（2.33.0）
         v.src = url;
         v.play().catch(() => {});
         v.onerror = () => { const l = $('#clip-load'); if (l) { l.hidden = false; l.textContent = 'このスマホでは再生できない形式でした（' + esc(c.id) + '）。'; } };
         const l = $('#clip-load'); if (l) l.hidden = true;
+        clipAhead();
       }
-    } catch (e) { const l = $('#clip-load'); if (l) l.textContent = e.message; }
+    } catch (e) { const v = $('#clip-v'), l = $('#clip-load'); if (l && v && v.dataset.id === c.id) l.textContent = e.message; }
   }
   function clipUpdated(c) {
     Object.keys(S.clipCache).forEach((k) => { const l = S.clipCache[k]; if (Array.isArray(l)) { const i = l.findIndex((x) => x.id === c.id); if (i >= 0) l[i] = Object.assign({}, l[i], c); } });
     const l2 = S.data.clips || [];
     const j = l2.findIndex((x) => x.id === c.id);
     if (j >= 0) l2[j] = Object.assign({}, l2[j], c);
+    const k = clipAt(c.id); if (k >= 0) CLIPSEQ.list[k] = Object.assign({}, CLIPSEQ.list[k], c); // 続けて見ている並びの控えも
   }
 
   // ---- 管理者：部員の登録・見るだけの人 ----
@@ -8536,36 +8786,305 @@
     if (SETUP) renderSetup(); else if ($('#guide-root').innerHTML && !$('#guide-root .icon-ask')) openGuide(guideStep);
   }
 
+  // ===== src/app/45-back.js：スマホの「戻る」・見ていた場所に戻す・通知から直接開く（2.33.0） =====
+  // ---------- 「戻る」は、開いているものだけを閉じる ----------
+  // 入力画面・カメラ・紹介・全画面の動画は、開いてもアドレス（#home など）が変わらない。前は「戻る」を押すと、それを閉じずにアプリが終わったり、うしろの画面だけが変わったりしていた。
+  // 開いている数だけ、履歴に「仮の1歩」を足しておく。「戻る」でその1歩が減ったら、いちばん上のものだけを閉じる。×などで閉じたときは、足した1歩をこちらで戻しておく。
+  // 履歴の1つ1つに印（history.state）を付ける：i＝何番目の画面か・ov＝その上に開いているものの数（仮の1歩）
+  const NAVI = { i: 0, ov: 0, busy: 0, timer: 0, y: {}, tapY: 0, tapAt: -1e9, next: '' };
+  try { history.scrollRestoration = 'manual'; } catch (e) { /* 古いブラウザ */ }
+  const naviState = () => { const s = history.state; return s && s.kt ? s : null; };
+  /** 履歴に印を付ける。push：1歩足す・そうでなければ今の1つを書きかえる */
+  function naviPut(i, ov, push, url) {
+    try {
+      const st = { kt: 1, i: i, ov: ov || 0 };
+      if (push) history.pushState(st, ''); else if (url) history.replaceState(st, '', url); else history.replaceState(st, '');
+      NAVI.i = i; NAVI.ov = ov || 0;
+      return true;
+    } catch (e) { return false; } // 短い時間に何十回も足すと断るブラウザがある：そのときは前と同じ動きになるだけ
+  }
+  /** いま開いているもの（上にあるものから） */
+  function naviLayers() {
+    const l = [];
+    if ($('.vplayer:not(.out)')) l.push('video');
+    if ($('#guide-root .guide')) l.push('guide');
+    if ($('#cam-root .cam')) l.push('cam');
+    if ($('#sheet-root .sheet')) { if (AI.view === 'hist' && $('#sheet-root .sheet.chat')) l.push('aihist'); l.push('sheet'); }
+    return l;
+  }
+  /** 開いているものの数と、履歴に足した数をそろえる */
+  function naviSync() {
+    clearTimeout(NAVI.timer); NAVI.timer = 0;
+    if (NAVI.busy) return; // 戻している途中：終わったら、もう一度ここに来る
+    const want = naviLayers().length;
+    if (want > NAVI.ov) { while (NAVI.ov < want && naviPut(NAVI.i, NAVI.ov + 1, true)); return; }
+    if (want < NAVI.ov) {
+      NAVI.busy = setTimeout(naviDone, 1000); // 戻った知らせが来ないときも、止まったままにしない
+      history.go(want - NAVI.ov);
+    }
+  }
+  /** 開いた・閉じたあとに呼ぶ。開いたらすぐ足す。閉じたときは少し待つ（すぐ次のものを開く・ほかの画面へ移ることがあるので） */
+  function naviWatch() {
+    const want = naviLayers().length;
+    if (want > NAVI.ov) naviSync();
+    else if (want < NAVI.ov) { clearTimeout(NAVI.timer); NAVI.timer = setTimeout(naviSync, 80); }
+  }
+  /** こちらから戻し終わった */
+  function naviDone() {
+    clearTimeout(NAVI.busy); NAVI.busy = 0;
+    const s = naviState(), h = NAVI.next;
+    if (s) { NAVI.i = s.i; NAVI.ov = s.ov; }
+    NAVI.next = '';
+    if (h) location.hash = h; else naviSync();
+  }
+  /** ほかの画面へ移る。履歴を戻している途中なら、終わってから移る（途中で移ると、戻す動きで移る前の画面に引き戻される） */
+  function goHash(h) { if (NAVI.busy) NAVI.next = h; else location.hash = h; }
+  /** 「戻る」で、いちばん上のものを1つ閉じる（×や「閉じる」を押したときと同じ）。閉じてはいけないものは、そのまま残る */
+  function naviClose(k) {
+    if (k === 'video') closeVideo();
+    else if (k === 'guide') {
+      if (SETUP) { if (SETUP.i) setupGo(-1); return; } // はじめの設定：前の1枚へ（1枚目では閉じない）
+      const a = ['guide-prev', 'news-close', 'icon-ask-later', 'tour-later', 'guide-close'].find((x) => $('#guide-root [data-act="' + x + '"]'));
+      if (a) acts[a](); else closeGuide();
+    } else if (k === 'cam') acts['cam-close'](); // 撮った動画があれば「送らずに閉じますか？」と聞く
+    else if (k === 'aihist') acts['ai-back'](); // AIの「これまでの会話」→ 会話へ
+    else if (EXS) exsClose(); // 種目の候補が出ているときは、候補だけ閉じる
+    else if (!sheetLocked) sheetDismiss();
+  }
+  window.addEventListener('popstate', () => {
+    const s = naviState(), same = location.hash === prevHash;
+    if (NAVI.busy) { if (same) naviDone(); return; }
+    if (!same) return; // 画面が変わった：hashchange のほうで片づける
+    if (!s) { naviPut(NAVI.i, NAVI.ov); naviWatch(); return; } // 印のない1つに来た（ほかの仕組みで書きかわった）：付け直す
+    NAVI.i = s.i; NAVI.ov = s.ov;
+    const l = naviLayers();
+    for (let k = 0; k < l.length - s.ov; k++) naviClose(l[k]);
+    naviWatch();
+  });
+  // 開く・閉じるところは何十か所もあるので、入れ物の中身が変わったのを見て数をそろえる
+  (function naviEyes() {
+    const eye = new MutationObserver(naviWatch);
+    ['#guide-root', '#cam-root'].forEach((q) => eye.observe($(q), { childList: true }));
+    eye.observe(document.body, { childList: true }); // 全画面の動画
+    new MutationObserver(() => { formOpened(); naviWatch(); }).observe($('#sheet-root'), { childList: true });
+  })();
+
+  // ---------- 一覧に戻ったら、見ていた場所に戻す ----------
+  // 画面ごとに、離れるときの位置を覚えておく（ブラウザの自動の復元は、画面を作り直すと効かないので使わない）
+  document.addEventListener('click', (ev) => {
+    NAVI.tapY = window.scrollY; NAVI.tapAt = performance.now(); // リンクを押すとブラウザが先に動かすことがあるので、押したときの位置を使う
+    const a = ev.target.closest && ev.target.closest('a[href^="#"]');
+    if (!a || a.dataset.act || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+    const h = a.getAttribute('href');
+    if (h === (location.hash || '#home')) { // 今の画面へのリンク：開いているものを閉じる。下のタブ・上の校章なら、いちばん上へ
+      ev.preventDefault();
+      if ($('#sheet-root .sheet')) { if (!sheetLocked) sheetDismiss(); } else if (a.closest('.nav, .top')) window.scrollTo({ top: 0, behavior: reduceMotion() ? 'auto' : 'smooth' });
+    } else if (NAVI.busy) { ev.preventDefault(); NAVI.next = h; }
+  }, true);
+  /** 画面（アドレス）が変わったときに、いちばん先に呼ぶ。「戻る」で来たときは { y: 前に見ていた場所 }、進んだときは null */
+  function naviEnter() {
+    const s = naviState();
+    NAVI.y[NAVI.i] = !s && performance.now() - NAVI.tapAt < 1500 ? NAVI.tapY : window.scrollY;
+    if (s) { NAVI.i = s.i; NAVI.ov = s.ov; return { y: NAVI.y[s.i] || 0 }; }
+    Object.keys(NAVI.y).forEach((k) => { if (+k > NAVI.i) delete NAVI.y[k]; });
+    naviPut(NAVI.i + 1, 0);
+    return null;
+  }
+  let naviYTimer = 0;
+  /** 前に見ていた場所へ。中身があとから届いて、まだそこまで長くないときは、届くのを待ってもう一度（自分で動かしたらやめる） */
+  function naviScroll(y) {
+    clearInterval(naviYTimer);
+    window.scrollTo(0, y);
+    if (!(y > 0) || window.scrollY >= y - 2) return;
+    const at = NAVI.i, t0 = Date.now(), evs = ['touchstart', 'wheel', 'keydown', 'mousedown'];
+    const stop = () => { clearInterval(naviYTimer); evs.forEach((e) => window.removeEventListener(e, stop)); };
+    evs.forEach((e) => window.addEventListener(e, stop, { passive: true }));
+    naviYTimer = setInterval(() => {
+      if (NAVI.i !== at || Date.now() - t0 > 3000) { stop(); return; }
+      window.scrollTo(0, y);
+      if (window.scrollY >= y - 2) stop();
+    }, 120);
+  }
+  /** 起動したとき。開き直し（再読み込み）なら、前の印の続きから */
+  function naviBoot() {
+    const s = naviState();
+    if (s) { NAVI.i = s.i; NAVI.ov = s.ov; } else naviPut(0, 0);
+    naviWatch();
+  }
+
+  // ---------- 通知から直接開く先（2.33.0） ----------
+  // #home/exreq＝免除の申し込み（認める画面）・#member/部員ID/exempt＝その人の免除。開いたらアドレスはふつうの画面に戻す（同じ通知をもう一度押しても開くように）
+  let deepBusy = false;
+  async function openDeep() {
+    const r = S.route, ex = r.name === 'home' && r.arg === 'exreq', own = r.name === 'member' && r.sub === 'exempt';
+    if ((!ex && !own) || deepBusy || !S.data || gated() || !me()) return;
+    const h = ex ? '#home' : '#member/' + r.arg;
+    naviPut(NAVI.i, NAVI.ov, false, h); prevHash = h;
+    if (ex) r.arg = ''; else r.sub = '';
+    if (ex && !S.data.exJudge) return;
+    deepBusy = true;
+    try {
+      if (ex) openSheet('免除の申し込み', '<p class="empty small loading">読み込んでいます…</p>');
+      else S.memberTab = 'rec';
+      if (Date.now() - S.lastLoad > 5000) { await loadState(); render(); } else if (own) render(); // 前に読んだ情報のままだと、いま届いた分が入っていない
+      if (ex) { if ($('#sheet-root .sheet')) openExReqs(); return; }
+      const sel = () => $('#app .exempt-sec'), el = S.route.name === 'member' && sel();
+      if (el) aiSpotOn({ r: 'member', sel: sel }, el);
+    } finally { deepBusy = false; }
+  }
+  // ===== src/app/46-form.js：入力のしやすさ（入れかけを15分残す・保存ボタンをいつも下に・Enter で次の欄・数字は押したら打ち直せる）（2.33.0） =====
+  // ---------- 入れかけを15分残す ----------
+  // 外側を押した・下に引いた・「戻る」・×・やめる、のどれで閉じても、15分のあいだは同じ画面を開くと続きから入れられる。
+  // 残すのはこのタブの中だけ（sessionStorage。アプリを閉じると消える）で、部員ごとに分ける。保存できたら消す。ログアウトでも消す（forgetSeen）。
+  // 残すのは下の画面だけ。暗証番号・合言葉・APIキーを入れる画面は、入れない。やったメニューは、前からある自分の下書き（16-workout.js。14日）を使う
+  const FORM_KEEP = { menu: 1, template: 1, copy: 1, exercise: 1, exempt: 1, exreq: 1, feedback: 1, max1: 1, maxbulk: 1, body1: 1, bodybulk: 1, bodygoal: 1, lifts: 1, member: 1, bulk: 1, import: 1, perms: 1, promote: 1 };
+  const FORM_KEEP_MS = 15 * 60000, FORM_KEEP_MAX = 6;
+  let FORM = null; // いま開いている入力画面 { f, sig, init（開いたときの中身） }
+  let formNg = false; // いま送っているものが、うまくいかなかった（sheetError が立てる）
+  const formEls = (f) => Array.from(f.elements).filter((el) => el.name && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && !/^(password|file|submit|button)$/.test(el.type));
+  const formVals = (f) => formEls(f).map((el) => (el.type === 'checkbox' || el.type === 'radio' ? (el.checked ? 1 : 0) : el.value));
+  function formAll() { try { const o = JSON.parse(sessionStorage.getItem(SP + 'formKeep') || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (e) { return {}; } }
+  function formPut(o) {
+    const ks = Object.keys(o).filter((k) => o[k] && Date.now() - o[k].t < FORM_KEEP_MS).sort((a, b) => o[b].t - o[a].t).slice(0, FORM_KEEP_MAX), out = {};
+    ks.forEach((k) => { out[k] = o[k]; });
+    try { if (ks.length) sessionStorage.setItem(SP + 'formKeep', JSON.stringify(out)); else sessionStorage.removeItem(SP + 'formKeep'); } catch (e) { /* 残せなくても動く */ }
+  }
+  const formForget = () => formPut({});
+  function formDrop(sig) { const o = formAll(); if (o[sig]) { delete o[sig]; formPut(o); } }
+  /** 同じ画面かどうかの目印：だれが・どの画面を・どんな中身で開いたか。ほかの人が先に直した・型から作った、などで開いたときの中身が違えば、別のものとして扱う（古い入れかけで上書きしない） */
+  function formSig(f, init) {
+    const s = ((me() || {}).id || '') + '|' + f.dataset.form + '|' + formEls(f).map((el) => el.name).join(',') + '|' + JSON.stringify(init);
+    let a = 5381, b = 52711;
+    for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = (a * 33) ^ c; b = (b * 31) ^ c; a |= 0; b |= 0; }
+    return f.dataset.form + ':' + (a >>> 0).toString(36) + (b >>> 0).toString(36);
+  }
+  function formFill(f, vals) {
+    const els = formEls(f);
+    // 日付を先に：マックス・体重は、日付を変えるとその日の値が入る
+    els.forEach((el, i) => { if (el.type === 'date' && el.value !== vals[i]) { el.value = vals[i]; el.dispatchEvent(new Event('change', { bubbles: true })); } });
+    els.forEach((el, i) => { if (el.type === 'checkbox' || el.type === 'radio') el.checked = !!vals[i]; else el.value = vals[i]; });
+    if (f.dataset.form === 'menu' || f.dataset.form === 'template') { updateTargetHint(); updateExHint(); }
+  }
+  /** シートの中身が変わったとき（45-back.js から）：保存ボタンを下に固定し、15分以内の入れかけがあれば戻す */
+  function formOpened() {
+    FORM = null;
+    stickActions();
+    const f = $('#sheet-root .sheet-b > form[data-form]');
+    if (!f || !FORM_KEEP[f.dataset.form]) return;
+    const init = formVals(f);
+    FORM = { f: f, sig: formSig(f, init), init: init };
+    const k = formAll()[FORM.sig];
+    if (!k || Date.now() - k.t >= FORM_KEEP_MS || !Array.isArray(k.v) || k.v.length !== init.length) return;
+    formFill(f, k.v);
+    f.insertAdjacentHTML('afterbegin', '<p class="wk-restored" role="status">' + icon('alert') + '<span>前に入れかけた内容を戻しました（まだ保存していません）</span><button type="button" class="textbtn" data-act="form-reset">捨てる</button></p>');
+  }
+  /** 入れかけ（開いたときから変えた所）があれば残す。残したら true */
+  function formStash() {
+    if (!FORM || !$('#sheet-root').contains(FORM.f)) return false;
+    const v = formVals(FORM.f), o = formAll();
+    if (JSON.stringify(v) === JSON.stringify(FORM.init)) { if (o[FORM.sig]) { delete o[FORM.sig]; formPut(o); } return false; }
+    o[FORM.sig] = { t: Date.now(), v: v };
+    formPut(o);
+    return true;
+  }
+  /** 「捨てる」：開いたときの中身に戻す */
+  function formReset() {
+    if (!FORM) return;
+    formDrop(FORM.sig);
+    formFill(FORM.f, FORM.init);
+    const n = $('.wk-restored', FORM.f); if (n) n.remove();
+    sheetError('');
+    toast('入れかけの内容を捨てました');
+  }
+  /** 保存しないで閉じる（×・やめる・外側・下に引く・「戻る」・Esc・ほかの画面へ移ったとき）。入れかけがあれば残して知らせる */
+  function sheetDismiss(drag) {
+    const b = $('#sheet-root form button[type="submit"]'), busyNow = !!(b && b.disabled); // 保存している途中で閉じた：入れかけは（失敗したときのために）残すが、知らせない
+    const wkForm = !!$('#sheet-root form[data-form="workout"]'), wk = wkKeep(), kept = formStash();
+    closeSheet(drag);
+    if (wkForm && S.route.name === 'home' && wkWaits().length) render(); // うしろのホームの「まだ保存できていません」を、今の状態にする
+    if (busyNow) return;
+    if (kept) toast('入れかけの内容は、15分残しておきます');
+    else if (wk) toast('入れかけのやったメニューは、このスマホに残してあります');
+  }
+  // アプリが裏に回ったときも残しておく（長く裏にあると、スマホがアプリを止めて、開き直しになることがある）
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') formStash(); });
+
+  // ---------- 保存ボタンをいつも下に ----------
+  /** 入力画面の決定ボタンを、いつもシートの下に見えるようにする。うまくいかなかったときの文も同じ帯に入れる（下まで動かさなくても見えるように） */
+  function stickActions() {
+    $$('#sheet-root .sheet-b > form').forEach((f) => {
+      if (f.dataset.form === 'guest') return; // 「見るだけの人」：上に一覧、下に追加の欄
+      const a = Array.from(f.children).filter((x) => x.classList.contains('actions')).pop();
+      if (!a || !a.querySelector('button[type="submit"]')) return;
+      f.parentElement.classList.add('has-bar'); // 次の欄へ移ったときに、欄がこの帯の下に隠れないようにする
+      if (a.classList.contains('sticky')) return; // もともと固定してあるもの（まとめて入れる画面）
+      const err = a.previousElementSibling;
+      if (err && err.classList.contains('form-err')) a.insertBefore(err, a.firstChild);
+      a.classList.add('sticky');
+    });
+  }
+
+  /** いま入れている欄が下の帯に隠れていたら、見える所まで動かす（Enter・Tab・キーボードの「次へ」で移ったとき、うまくいかなかった理由が出て帯が高くなったとき） */
+  function formSeen() {
+    const t = document.activeElement, sb = t && t.form && t.closest('.sheet-b.has-bar'), bar = sb && $('.actions.sticky', t.form);
+    if (!bar || bar.contains(t)) return;
+    const r = t.getBoundingClientRect();
+    if (r.bottom > bar.getBoundingClientRect().top && r.top < sb.getBoundingClientRect().bottom) t.scrollIntoView({ block: 'nearest' });
+  }
+  document.addEventListener('focusin', () => { setTimeout(formSeen, 0); });
+
+  // ---------- 数字の欄は、押したら今の数字が選ばれる（消さずに打ち直せる）。もう一度押すと、その場所から直せる ----------
+  document.addEventListener('focusin', (ev) => {
+    const t = ev.target;
+    if (!t || t.tagName !== 'INPUT' || !t.value || !/^(decimal|numeric)$/.test(t.inputMode || '') || !t.closest('#sheet-root form')) return;
+    setTimeout(() => { if (document.activeElement === t) { try { t.select(); } catch (e) { /* 選べない欄 */ } } }, 0);
+  });
+
+  // ---------- Enter は次の欄へ（入力の途中で保存されて閉じないように）。最後の欄ではそのまま送る。Ctrl（⌘）＋Enter はどこからでも送る ----------
+  document.addEventListener('keydown', (ev) => {
+    const t = ev.target, f = t && t.form;
+    if (ev.key !== 'Enter' || ev.defaultPrevented || ev.isComposing || ev.keyCode === 229 || ev.shiftKey || ev.altKey) return;
+    if (!f || !f.matches('#sheet-root form[data-form]') || /^ai(-|$)/.test(f.dataset.form)) return;
+    if (ev.ctrlKey || ev.metaKey) { ev.preventDefault(); if (f.requestSubmit) f.requestSubmit(); return; }
+    if (t.tagName !== 'INPUT' || /^(checkbox|radio|button|submit|file|range)$/.test(t.type)) return;
+    const els = Array.from(f.elements).filter((el) => /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && !el.disabled && !el.readOnly && !/^(hidden|checkbox|radio|file)$/.test(el.type) && el.getClientRects().length);
+    const n = els[els.indexOf(t) + 1];
+    if (!n) return;
+    ev.preventDefault();
+    n.focus();
+  });
   // ===== src/app/50-actions.js：ルーティング・操作（ボタン・フォーム） =====
   // ---------- ルーティング ----------
   let prevHash = '';
   function parseHash() {
     const h = (location.hash || '#home').slice(1).split('/');
-    return { name: h[0] || 'home', arg: h[1] ? decodeURIComponent(h[1]) : '' };
+    return { name: h[0] || 'home', arg: h[1] ? decodeURIComponent(h[1]) : '', sub: h[2] || '' }; // sub：通知から直接開く場所（openDeep）
   }
   // 詳細の画面（一覧から進む先）。深さで「進む・戻る」の動きを決める
   const DEPTH = { member: 1, logs: 1, archive: 1, help: 1, feedback: 1, exlist: 1 };
-  function onHash() {
+  /** back：「戻る」で来たとき { y: 前に見ていた場所 }。進んだときは null（45-back.js の naviEnter） */
+  function onHash(back) {
     // 案内の途中にスマホの「戻る」などで画面が変わったら、「閉じる」と同じにする
     if (TOUR && TOUR.hash != null && (location.hash.replace(/^#?$/, '#home') !== (TOUR.hash || '#home'))) { const t = TOUR; t.from = location.hash || '#home'; endTour(false); return; }
     const next = parseHash(), prev = S.route;
-    if (S.route.name === 'record' && next.name !== 'record' && !recLeaveOk()) { history.replaceState(null, '', '#record'); return; }
+    if (S.route.name === 'record' && next.name !== 'record' && !recLeaveOk()) { naviPut(NAVI.i, 0, false, '#record'); return; }
     if (next.name === 'record' && next.arg && L.isDate(next.arg)) { S.rec.date = next.arg; S.rec.edits = {}; }
     if (next.name === 'member' && S.route.arg !== next.arg) S.memberMonth = null;
     if (next.name !== 'logs') S.logs = null;
     if (next.name !== 'archive') S.archive = null;
     if (next.name !== 'feedback') S.fb = null;
-    if (next.name === 'exlist' && prev.name !== 'exlist') { S.exl.from = prevHash || '#home'; S.exl.n = 100; } // 種目一覧の「戻る」は開いた画面へ
+    if (next.name === 'exlist' && prev.name !== 'exlist' && !back) { S.exl.from = prevHash || '#home'; S.exl.n = 100; } // 種目一覧の「戻る」は開いた画面へ
     const newSection = prevHash.split('/')[0] !== location.hash.split('/')[0];
     const da = DEPTH[prev.name] || 0, db = DEPTH[next.name] || 0;
     const kind = prev.name === next.name ? 'swap' : db > da ? 'push' : db < da ? 'pop' : 'tab';
     S.route = next;
-    if (prev.name !== next.name) S.enter = true;
+    if (prev.name !== next.name) S.enter = !back; // 戻ったときは、見ていたところをそのまま出す（出てくる動きを付けない）
     prevHash = location.hash;
-    closeSheet();
+    if ($('#sheet-root .sheet')) sheetDismiss();
     vt(() => {
       render();
-      if (newSection) window.scrollTo(0, 0);
+      if (back) naviScroll(back.y); else if (newSection) window.scrollTo(0, 0);
+      openDeep();
     }, kind);
   }
 
@@ -8591,7 +9110,8 @@
     vt(render, 'swap');
   };
   const acts = {
-    'sheet-close': () => { if (!sheetLocked) closeSheet(); },
+    'sheet-close': () => { if (!sheetLocked) sheetDismiss(); },
+    'form-reset': () => formReset(),
     // AIに聞く（2.32.0）
     'ai-open': () => openAi(),
     'ai-eg': (el) => aiSend(null, el.dataset.v), // 「たとえば」を押すと、そのまま送る
@@ -8642,8 +9162,8 @@
     'ai-copy': (el) => aiCopy(+el.dataset.i),
     'ai-ex': (el) => aiFromEx(el.dataset.k),
     'ai-settings-open': () => aiSettingsOpen(),
-    'sheet-bg': () => { if (!sheetLocked) closeSheet(); },
-    'go-back': (el, ev) => { if (history.length > 1 && prevHash) { ev.preventDefault(); history.back(); } },
+    'sheet-bg': () => { if (!sheetLocked) sheetDismiss(); },
+    'go-back': (el, ev) => { if (NAVI.i > 0) { ev.preventDefault(); history.back(); } }, // 前の画面がないとき（通知から開いたときなど）は、リンク先へ進む
     kind: (el) => { if (S.kind === el.dataset.v) return; S.kind = el.dataset.v; store.set('kind', S.kind); vt(render, 'swap'); },
     period: (el) => {
       const p = curPeriod();
@@ -8681,7 +9201,7 @@
       const m = memberById(el.dataset.id);
       if (!m || !confirm(m.name + ' さんの在籍を外しますか？\n会計アプリの名簿でも在籍なしになります。これまでの記録は残り、あとで戻せます。')) return;
       await busy(el, async () => {
-        try { await api('setMemberActive', { id: m.id, active: false }); closeSheet(); await loadState(); location.hash = '#members'; render(); toast('在籍を外しました'); }
+        try { await api('setMemberActive', { id: m.id, active: false }); closeSheet(); await loadState(); goHash('#members'); render(); toast('在籍を外しました'); }
         catch (e) { sheetError(e.message); }
       });
     },
@@ -8747,8 +9267,10 @@
     'wk-prev-use': (el) => wkPrevUse(+el.dataset.c),
     'wk-more-ex': () => wkMoreEx(),
     'wk-draft-drop': () => wkDraftThrow(),
+    'wk-undo': () => wkUndo(),
+    'wk-flush': () => wkFlush(true),
     'wk-skip': () => { store.set('wkSkip', S.data.today); render(); toast('今日はやめておきます。あとで入れたくなったら、ホームの「やったメニューを残す」から入れられます'); },
-    'wk-goto': (el) => { S.memberTab = 'wk'; S.wkEx = el.dataset.k || ''; location.hash = '#member/' + el.dataset.id; },
+    'wk-goto': (el) => { S.memberTab = 'wk'; S.wkEx = el.dataset.k || ''; goHash('#member/' + el.dataset.id); },
     'pin-change': () => openPinChange(false),
     'goal-open': () => openGoal(),
     'countfrom-open': () => openCountFrom(),
@@ -8818,15 +9340,15 @@
       startTour(g.tour, { then: () => { if (back < guideList().length) openGuide(back); else closeGuide(); }, home: true });
     },
     'guide-prev': () => openGuide(guideStep - 1),
-    'guide-push': () => { closeGuide(); location.hash = '#settings/push'; },
-    'guide-help': (el) => { closeGuide(); location.hash = '#help' + (el.dataset.v ? '/' + el.dataset.v : ''); },
+    'guide-push': () => { closeGuide(); goHash('#settings/push'); },
+    'guide-help': (el) => { closeGuide(); goHash('#help' + (el.dataset.v ? '/' + el.dataset.v : '')); },
     'help-role': (el) => { S.helpRole = el.dataset.v; render(); },
     'guide-close': () => closeGuide(),
     'setup-next': () => setupGo(1),
     'setup-prev': () => setupGo(-1),
     'icon-ask-later': () => clearGuideRoot(),
     'news-open': () => openNews(),
-    'news-go': (el) => { clearGuideRoot(); location.hash = el.dataset.v; }, // 「アップデート情報」から、その画面へ（2.31.0）
+    'news-go': (el) => { clearGuideRoot(); goHash(el.dataset.v); }, // 「アップデート情報」から、その画面へ（2.31.0）
     'news-close': () => { clearGuideRoot(); setTimeout(() => { if (!maybeIconAsk()) maybeRoleTour(); }, 400); },
     'icon-ask-go': () => { clearGuideRoot(); openIconEditor(); },
     'tour-next': () => { if (TOUR) tourGo(TOUR.i + 1, 1); },
@@ -9095,11 +9617,13 @@
     'clip-retry': (el) => busy(el, () => retryClips(true)),
     'clip-drop': async () => { if (!confirm('送れていない動画を捨てますか？（その日の「実施した」は付きません）')) return; const id = me() ? me().id : ''; qSet(qOther()); render(); await CLIPQ.dropOf(id); },
     'clip-drop-other': async () => { if (!confirm('前にログインしていた人の、送れていない動画を捨てますか？（その人の「実施した」は付きません）')) return; await dropQueued(qOther().map((x) => x.at)); render(); },
-    'clips-tab': (el) => { location.hash = el.dataset.v === 'queue' ? '#clips/queue' : '#clips'; },
+    'clips-tab': (el) => { goHash(el.dataset.v === 'queue' ? '#clips/queue' : '#clips'); },
     'clip-unit': (el) => { S.clipUnit = el.dataset.v; store.set('clipUnit', el.dataset.v); render(); },
     'clip-week': (el) => { const d = L.addDays(L.weekStart(S.clipDay || S.data.today), 7 * +el.dataset.v); if (d > S.data.today) return; S.clipDay = d === L.weekStart(S.data.today) ? S.data.today : d; vt(render, +el.dataset.v < 0 ? 'prev' : 'next'); },
     'clip-day': (el) => { const d = L.addDays(S.clipDay || S.data.today, +el.dataset.v); if (d > S.data.today) return; S.clipDay = d; vt(render, +el.dataset.v < 0 ? 'prev' : 'next'); },
-    'clip-open': (el) => openClip(el.dataset.id),
+    'clip-open': (el) => openClip(el.dataset.id, clipSeqOf(el)),
+    'clip-prev': () => clipMove(-1),
+    'clip-next': () => clipMove(1),
     'my-day': (el) => openMyDay(el.dataset.d),
     'clip-flag': async (el) => {
       // 押したらすぐ画面に出す（サーバーには裏で送る。送れなかったら元に戻す）
@@ -9121,10 +9645,11 @@
           const r = await api('clipApprove', { id: el.dataset.id });
           clipUpdated(r.clip); if (r.records) { replaceDay(r.clip.d, r.records); setData(S.data); }
           S.hist = {}; S.clipCache.queue = undefined; S.data.clipQueue = Math.max(0, (S.data.clipQueue || 1) - 1);
-          closeSheet(); render(); toast(r.recorded ? '「実施した」にしました' : '問題なしにしました');
+          const more = clipQueueNext(el.dataset.id); // 「確認」の一覧からなら、続けて次の動画へ（2.33.0）
+          render(); toast((r.recorded ? '「実施した」にしました' : '問題なしにしました') + (more ? '。次の動画です' : ''));
         } catch (e) {
           toast(e.message, 'err');
-          if (e.code === 'canceled' || e.code === 'gone') { closeSheet(); S.clipCache = {}; await loadState(); render(); } // ほかの幹部が先に取り消した：一覧を読み直す（A-022）
+          if (e.code === 'canceled' || e.code === 'gone') { clipQueueNext(el.dataset.id); S.clipCache = {}; await loadState(); render(); } // ほかの幹部が先に取り消した：一覧を読み直す（A-022）
         }
       });
     },
@@ -9169,7 +9694,7 @@
       if (!d) { render(); return; }
       if (d.date > S.data.today || d.date < S.data.range.from) { store.del('recDraft'); toast('この下書きの日付は記録できません', 'err'); render(); return; }
       S.rec.date = d.date; S.rec.edits = Object.assign({}, d.edits);
-      if (S.route.name !== 'record') location.hash = '#record'; else render();
+      if (S.route.name !== 'record') goHash('#record'); else render();
       toast('保存していない記録を戻しました。確かめて「保存」を押してください');
     },
     'draft-drop': () => { if (!confirm('保存していない記録を捨てますか？')) return; store.del('recDraft'); if (S.route.name === 'record') S.rec.edits = {}; render(); toast('捨てました'); },
@@ -9246,7 +9771,10 @@
         try {
           const r = await api('clipCancel', { id: f.id.value, reason: f.reason.value });
           clipUpdated(r.clip); if (r.records) { replaceDay(r.date, r.records); setData(S.data); }
-          S.hist = {}; S.clipCache = {}; closeSheet(); await loadState(); render(); toast('取り消しました。本人に知らせました' + (r.kept ? '（記録画面で付けた「実施した」は残っています）' : ''));
+          S.hist = {}; S.clipCache = {};
+          const more = clipQueueNext(f.id.value);
+          toast('取り消しました。本人に知らせました' + (r.kept ? '（記録画面で付けた「実施した」は残っています）' : '') + (more ? '。次の動画です' : ''));
+          await loadState(); render();
         } catch (e) { sheetErrorIn(f, e.message); }
       });
     },
@@ -9382,7 +9910,7 @@
       await busy(btn, async () => {
         try {
           const r = await api('saveTemplate', { template: t });
-          closeSheet(); await loadState(); S.menuTab = 'templates'; if (S.route.name !== 'menus') location.hash = '#menus'; render();
+          closeSheet(); await loadState(); S.menuTab = 'templates'; if (S.route.name !== 'menus') goHash('#menus'); render();
           toast((t.id ? '型を変更しました' : '型を保存しました') + (r.created ? '（メニューを ' + r.created + '件作成）' : '') + (r.updated ? '（' + r.updated + '件をそろえました）' : '') + (r.removed ? '（' + r.removed + '件を消しました）' : ''));
         } catch (e) { sheetError(e.message); }
       });
@@ -9421,7 +9949,7 @@
       await busy(btn, async () => {
         try {
           await api('feedback', { kind: kind, text: f.text.value, from: (loginAll() && me() ? me().id : PREF.self) || '', page: (prevHash || '#home').split('/')[0], version: VERSION });
-          closeSheet(); toast('送りました。ありがとうございます');
+          S.fbMine = null; closeSheet(); toast('送りました。ありがとうございます');
         } catch (e) { sheetError(e.message); }
       });
     },
@@ -9579,8 +10107,10 @@
     if (!f) return;
     ev.preventDefault();
     sheetError('');
-    const fn = forms[f.dataset.form];
-    if (fn) fn(f, f.querySelector('button[type="submit"]'));
+    const fn = forms[f.dataset.form], sig = FORM && FORM.f === f ? FORM.sig : '';
+    if (!fn) return;
+    formNg = false;
+    Promise.resolve(fn(f, f.querySelector('button[type="submit"]'))).then(() => { if (sig && !formNg) formDrop(sig); }); // 保存できたら、残してある入れかけも消す（保存の途中で閉じたとき）
   });
   document.addEventListener('change', (ev) => {
     const t = ev.target;
@@ -9632,6 +10162,7 @@
     if (t.dataset && t.dataset.actChange === 'arch-by') { S.archive.by = t.value; render(); return; }
     if (t.dataset && t.dataset.actChange === 'max-date') { const f = t.form; if (f && t.value) { const keep = f.aiRec ? aiMaxKeep(f) : null; maxFill(f, f.memberId.value, t.value); if (keep) keep(); } return; } // 日付を変えたら、その日の値に（A-004）。AIの下書きから開いたときは、下書きの数は残す（2.32.0-t17）
     if (t.dataset && t.dataset.actChange === 'maxbulk-date') { const f = t.form; if (f && t.value) maxBulkFill(f); return; }
+    if (t.dataset && t.dataset.actChange === 'bodybulk-date') { if (t.form && t.value) bodyBulkFill(t.form); return; }
     if (t.dataset && t.dataset.actChange === 'tpl-fill') {
       const tp = (S.data.templates || []).find((x) => x.id === t.value), f = t.form;
       if (!tp) return;
@@ -9664,7 +10195,7 @@
     }
   });
   document.addEventListener('keydown', (ev) => {
-    if (ev.key === 'Escape' && $('.vplayer')) { closeVideo(); return; }
+    if (ev.key === 'Escape' && $('.vplayer:not(.out)')) { closeVideo(); return; }
     if (TOUR) {
       const inTip = !!(document.activeElement && document.activeElement.closest && document.activeElement.closest('.tour-tip'));
       if (ev.key === 'Tab') { // 吹き出しのボタンの中だけを回る
@@ -9678,9 +10209,9 @@
       if (ev.key === 'ArrowLeft' && TOUR.i > 0) { tourGo(TOUR.i - 1, -1); return; }
     }
     if (ev.key === 'Escape' && $('#guide-root').innerHTML) { closeGuide(); return; }
-    if (ev.key === 'Escape' && !sheetLocked && $('#sheet-root').innerHTML) closeSheet();
+    if (ev.key === 'Escape' && !sheetLocked && $('#sheet-root').innerHTML) sheetDismiss();
   });
-  window.addEventListener('hashchange', onHash);
+  window.addEventListener('hashchange', () => { onHash(naviEnter()); naviWatch(); });
   window.addEventListener('beforeunload', (ev) => {
     if (S.route.name === 'record' && S.idx && can('mark') && recDirty()) { ev.preventDefault(); ev.returnValue = ''; }
   });
@@ -9726,6 +10257,7 @@
   (async function boot() {
     S.route = parseHash();
     prevHash = location.hash;
+    naviBoot();
     store.del('state');
     registerSW();
     // 起動の演出（校章 → 段柄。1秒以内。1回の起動で1度だけ・動きを減らす設定では出さない）
@@ -9761,9 +10293,10 @@
     }
     S.stale = false;
     render();
+    openDeep(); // 通知から開いたとき
     if (S.data && !gated()) setTimeout(() => { if (document.visibilityState === 'visible') loadDict(); }, 2500); // 種目辞典（メニューの「フォーム」・種目一覧）
     if (S.data && !gated() && guideDue()) openGuide(0);
     else if (S.data && !gated()) setTimeout(() => { if (!maybeNews() && !maybeIconAsk()) maybeRoleTour(); }, 1200);
-    if (S.data && S.data.loginAll) { clipsResume(); window.addEventListener('online', () => retryClips()); }
+    if (S.data && S.data.loginAll) { clipsResume(); window.addEventListener('online', () => { retryClips(); wkFlush(); }); }
   })();
 })();

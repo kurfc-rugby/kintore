@@ -15,7 +15,7 @@
     const r = S.route.name, m = me(), hint = m ? null : navHint(); // 確かめている間は、前回の並びのまま（B-011）
     const navOn = r === 'member' ? 'members' : (r === 'logs' || r === 'help' || r === 'feedback') ? 'settings' : r === 'archive' ? 'menus' : r === 'exlist' ? (/^#menus/.test(S.exl.from || '') ? 'menus' : 'home') : r;
     // 自分のページへの入口（2.32.0）：上のバーの自分のアイコン。全員ログイン版はログインした本人（見るだけの人を除く）、前の版は設定で選んだ名前
-    const selfId = S.data && S.data.members ? (loginAll() ? (m && m.perm !== 'guest' && memberById(m.id) ? m.id : '') : (PREF.self && memberById(PREF.self) ? PREF.self : '')) : '';
+    const self = selfId();
     const shoot = loginAll() && (m ? !!mePlayer() : !!(hint && hint.player));
     const canRec = m ? can('mark') : !!(hint && (hint.perm === 'admin' || (hint.perm === 'manager' && !loginAll())));
     // 選手は真ん中が「撮る」。記録もつける人（選手でもある管理者・マネージャー）は「記録」も残す（「撮る」を真ん中に）
@@ -25,7 +25,7 @@
       '<span class="top-title">' + (TITLE_WRAP[r] ? '<span class="two">' + TITLE_WRAP[r] + '</span>' : '<span>' + (TITLE[r] || '') + '</span>') + '</span>' +
       '<a class="top-help' + (r === 'help' ? ' on' : '') + '" href="#help" aria-label="使い方ガイド">' + icon('help') + '</a>' +
       (aiOn() ? '<button class="top-ai" data-act="ai-open" aria-label="AIに聞く">' + icon('spark') + '<span>AI</span></button>' : '') +
-      (selfId ? '<a class="top-me' + (r === 'member' && S.route.arg === selfId ? ' on' : '') + '" href="#member/' + selfId + '" aria-label="自分のページ"' + (r === 'member' && S.route.arg === selfId ? ' aria-current="page"' : '') + '>' + (avatar(memberById(selfId), 'av-sm') || icon('users')) + '</a>' : '') +
+      (self ? '<a class="top-me' + (r === 'member' && S.route.arg === self ? ' on' : '') + '" href="#member/' + self + '" aria-label="自分のページ"' + (r === 'member' && S.route.arg === self ? ' aria-current="page"' : '') + '>' + (avatar(memberById(self), 'av-sm') || icon('users')) + '</a>' : '') +
       '<a class="top-acct' + (navOn === 'settings' ? ' on' : '') + '" href="#settings" aria-label="設定">' + (m && (STAFF_P[m.perm] || !loginAll()) ? whoChip(permLabel(memberById(m.id) || m)) : hint && hint.who && (STAFF_P[hint.perm] || !loginAll()) ? whoChip(hint.who) : '') + icon('gear') + '</a></header>' +
       '<div class="hoops" aria-hidden="true"></div>' +
       '<nav class="nav n' + items.length + '" aria-label="画面の切り替え">' + items.map((n) =>

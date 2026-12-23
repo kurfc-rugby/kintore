@@ -328,7 +328,7 @@ const wait = (ms) => new Promise((k) => setTimeout(k, ms));
     await y.waitForSelector('.news-vid', { timeout: 8000 }).catch(() => {});
     const lock = () => y.evaluate(() => document.body.classList.contains('sheet-open') && !!document.querySelector('#guide-root').innerHTML);
     const nl = await y.locator('#guide-root .news-l li').allInnerTexts();
-    ok(nl.length >= 3 && /自分の記録も Google に送って答えます（名前は送りません）/.test(nl[0]) && nl.slice(0, 3).every((t) => flat(t).length <= 170), 'アップデート情報：2.32.0 の項目は短い（' + nl.slice(0, 3).map((t) => flat(t).length).join('・') + '字）');
+    ok(nl.some((t) => /自分の記録も Google に送って答えます（名前は送りません）/.test(t)) && nl.every((t) => flat(t).length <= 170), 'アップデート情報：1つ1つの項目は短い（' + nl.map((t) => flat(t).length).join('・') + '字）');
     await shot(y, 'a8-news');
     await y.locator('.news-vid').first().scrollIntoViewIfNeeded(); const l0 = await lock(); await y.locator('.news-vid').first().click(); await y.waitForSelector('.vplayer video', { timeout: 5000 }); await y.click('.vplayer .vp-x'); await y.waitForTimeout(600);
     ok(l0 && await lock() && await y.locator('.vplayer').count() === 0, 'お知らせから動画を開いて閉じても、うしろの画面は動かないまま');

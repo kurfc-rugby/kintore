@@ -3,31 +3,33 @@
   let prevHash = '';
   function parseHash() {
     const h = (location.hash || '#home').slice(1).split('/');
-    return { name: h[0] || 'home', arg: h[1] ? decodeURIComponent(h[1]) : '' };
+    return { name: h[0] || 'home', arg: h[1] ? decodeURIComponent(h[1]) : '', sub: h[2] || '' }; // sub：通知から直接開く場所（openDeep）
   }
   // 詳細の画面（一覧から進む先）。深さで「進む・戻る」の動きを決める
   const DEPTH = { member: 1, logs: 1, archive: 1, help: 1, feedback: 1, exlist: 1 };
-  function onHash() {
+  /** back：「戻る」で来たとき { y: 前に見ていた場所 }。進んだときは null（45-back.js の naviEnter） */
+  function onHash(back) {
     // 案内の途中にスマホの「戻る」などで画面が変わったら、「閉じる」と同じにする
     if (TOUR && TOUR.hash != null && (location.hash.replace(/^#?$/, '#home') !== (TOUR.hash || '#home'))) { const t = TOUR; t.from = location.hash || '#home'; endTour(false); return; }
     const next = parseHash(), prev = S.route;
-    if (S.route.name === 'record' && next.name !== 'record' && !recLeaveOk()) { history.replaceState(null, '', '#record'); return; }
+    if (S.route.name === 'record' && next.name !== 'record' && !recLeaveOk()) { naviPut(NAVI.i, 0, false, '#record'); return; }
     if (next.name === 'record' && next.arg && L.isDate(next.arg)) { S.rec.date = next.arg; S.rec.edits = {}; }
     if (next.name === 'member' && S.route.arg !== next.arg) S.memberMonth = null;
     if (next.name !== 'logs') S.logs = null;
     if (next.name !== 'archive') S.archive = null;
     if (next.name !== 'feedback') S.fb = null;
-    if (next.name === 'exlist' && prev.name !== 'exlist') { S.exl.from = prevHash || '#home'; S.exl.n = 100; } // 種目一覧の「戻る」は開いた画面へ
+    if (next.name === 'exlist' && prev.name !== 'exlist' && !back) { S.exl.from = prevHash || '#home'; S.exl.n = 100; } // 種目一覧の「戻る」は開いた画面へ
     const newSection = prevHash.split('/')[0] !== location.hash.split('/')[0];
     const da = DEPTH[prev.name] || 0, db = DEPTH[next.name] || 0;
     const kind = prev.name === next.name ? 'swap' : db > da ? 'push' : db < da ? 'pop' : 'tab';
     S.route = next;
-    if (prev.name !== next.name) S.enter = true;
+    if (prev.name !== next.name) S.enter = !back; // 戻ったときは、見ていたところをそのまま出す（出てくる動きを付けない）
     prevHash = location.hash;
-    closeSheet();
+    if ($('#sheet-root .sheet')) sheetDismiss();
     vt(() => {
       render();
-      if (newSection) window.scrollTo(0, 0);
+      if (back) naviScroll(back.y); else if (newSection) window.scrollTo(0, 0);
+      openDeep();
     }, kind);
   }
 
@@ -53,7 +55,8 @@
     vt(render, 'swap');
   };
   const acts = {
-    'sheet-close': () => { if (!sheetLocked) closeSheet(); },
+    'sheet-close': () => { if (!sheetLocked) sheetDismiss(); },
+    'form-reset': () => formReset(),
     // AIに聞く（2.32.0）
     'ai-open': () => openAi(),
     'ai-eg': (el) => aiSend(null, el.dataset.v), // 「たとえば」を押すと、そのまま送る
@@ -104,8 +107,8 @@
     'ai-copy': (el) => aiCopy(+el.dataset.i),
     'ai-ex': (el) => aiFromEx(el.dataset.k),
     'ai-settings-open': () => aiSettingsOpen(),
-    'sheet-bg': () => { if (!sheetLocked) closeSheet(); },
-    'go-back': (el, ev) => { if (history.length > 1 && prevHash) { ev.preventDefault(); history.back(); } },
+    'sheet-bg': () => { if (!sheetLocked) sheetDismiss(); },
+    'go-back': (el, ev) => { if (NAVI.i > 0) { ev.preventDefault(); history.back(); } }, // 前の画面がないとき（通知から開いたときなど）は、リンク先へ進む
     kind: (el) => { if (S.kind === el.dataset.v) return; S.kind = el.dataset.v; store.set('kind', S.kind); vt(render, 'swap'); },
     period: (el) => {
       const p = curPeriod();
@@ -143,7 +146,7 @@
       const m = memberById(el.dataset.id);
       if (!m || !confirm(m.name + ' さんの在籍を外しますか？\n会計アプリの名簿でも在籍なしになります。これまでの記録は残り、あとで戻せます。')) return;
       await busy(el, async () => {
-        try { await api('setMemberActive', { id: m.id, active: false }); closeSheet(); await loadState(); location.hash = '#members'; render(); toast('在籍を外しました'); }
+        try { await api('setMemberActive', { id: m.id, active: false }); closeSheet(); await loadState(); goHash('#members'); render(); toast('在籍を外しました'); }
         catch (e) { sheetError(e.message); }
       });
     },
@@ -209,8 +212,10 @@
     'wk-prev-use': (el) => wkPrevUse(+el.dataset.c),
     'wk-more-ex': () => wkMoreEx(),
     'wk-draft-drop': () => wkDraftThrow(),
+    'wk-undo': () => wkUndo(),
+    'wk-flush': () => wkFlush(true),
     'wk-skip': () => { store.set('wkSkip', S.data.today); render(); toast('今日はやめておきます。あとで入れたくなったら、ホームの「やったメニューを残す」から入れられます'); },
-    'wk-goto': (el) => { S.memberTab = 'wk'; S.wkEx = el.dataset.k || ''; location.hash = '#member/' + el.dataset.id; },
+    'wk-goto': (el) => { S.memberTab = 'wk'; S.wkEx = el.dataset.k || ''; goHash('#member/' + el.dataset.id); },
     'pin-change': () => openPinChange(false),
     'goal-open': () => openGoal(),
     'countfrom-open': () => openCountFrom(),
@@ -280,15 +285,15 @@
       startTour(g.tour, { then: () => { if (back < guideList().length) openGuide(back); else closeGuide(); }, home: true });
     },
     'guide-prev': () => openGuide(guideStep - 1),
-    'guide-push': () => { closeGuide(); location.hash = '#settings/push'; },
-    'guide-help': (el) => { closeGuide(); location.hash = '#help' + (el.dataset.v ? '/' + el.dataset.v : ''); },
+    'guide-push': () => { closeGuide(); goHash('#settings/push'); },
+    'guide-help': (el) => { closeGuide(); goHash('#help' + (el.dataset.v ? '/' + el.dataset.v : '')); },
     'help-role': (el) => { S.helpRole = el.dataset.v; render(); },
     'guide-close': () => closeGuide(),
     'setup-next': () => setupGo(1),
     'setup-prev': () => setupGo(-1),
     'icon-ask-later': () => clearGuideRoot(),
     'news-open': () => openNews(),
-    'news-go': (el) => { clearGuideRoot(); location.hash = el.dataset.v; }, // 「アップデート情報」から、その画面へ（2.31.0）
+    'news-go': (el) => { clearGuideRoot(); goHash(el.dataset.v); }, // 「アップデート情報」から、その画面へ（2.31.0）
     'news-close': () => { clearGuideRoot(); setTimeout(() => { if (!maybeIconAsk()) maybeRoleTour(); }, 400); },
     'icon-ask-go': () => { clearGuideRoot(); openIconEditor(); },
     'tour-next': () => { if (TOUR) tourGo(TOUR.i + 1, 1); },
@@ -557,11 +562,13 @@
     'clip-retry': (el) => busy(el, () => retryClips(true)),
     'clip-drop': async () => { if (!confirm('送れていない動画を捨てますか？（その日の「実施した」は付きません）')) return; const id = me() ? me().id : ''; qSet(qOther()); render(); await CLIPQ.dropOf(id); },
     'clip-drop-other': async () => { if (!confirm('前にログインしていた人の、送れていない動画を捨てますか？（その人の「実施した」は付きません）')) return; await dropQueued(qOther().map((x) => x.at)); render(); },
-    'clips-tab': (el) => { location.hash = el.dataset.v === 'queue' ? '#clips/queue' : '#clips'; },
+    'clips-tab': (el) => { goHash(el.dataset.v === 'queue' ? '#clips/queue' : '#clips'); },
     'clip-unit': (el) => { S.clipUnit = el.dataset.v; store.set('clipUnit', el.dataset.v); render(); },
     'clip-week': (el) => { const d = L.addDays(L.weekStart(S.clipDay || S.data.today), 7 * +el.dataset.v); if (d > S.data.today) return; S.clipDay = d === L.weekStart(S.data.today) ? S.data.today : d; vt(render, +el.dataset.v < 0 ? 'prev' : 'next'); },
     'clip-day': (el) => { const d = L.addDays(S.clipDay || S.data.today, +el.dataset.v); if (d > S.data.today) return; S.clipDay = d; vt(render, +el.dataset.v < 0 ? 'prev' : 'next'); },
-    'clip-open': (el) => openClip(el.dataset.id),
+    'clip-open': (el) => openClip(el.dataset.id, clipSeqOf(el)),
+    'clip-prev': () => clipMove(-1),
+    'clip-next': () => clipMove(1),
     'my-day': (el) => openMyDay(el.dataset.d),
     'clip-flag': async (el) => {
       // 押したらすぐ画面に出す（サーバーには裏で送る。送れなかったら元に戻す）
@@ -583,10 +590,11 @@
           const r = await api('clipApprove', { id: el.dataset.id });
           clipUpdated(r.clip); if (r.records) { replaceDay(r.clip.d, r.records); setData(S.data); }
           S.hist = {}; S.clipCache.queue = undefined; S.data.clipQueue = Math.max(0, (S.data.clipQueue || 1) - 1);
-          closeSheet(); render(); toast(r.recorded ? '「実施した」にしました' : '問題なしにしました');
+          const more = clipQueueNext(el.dataset.id); // 「確認」の一覧からなら、続けて次の動画へ（2.33.0）
+          render(); toast((r.recorded ? '「実施した」にしました' : '問題なしにしました') + (more ? '。次の動画です' : ''));
         } catch (e) {
           toast(e.message, 'err');
-          if (e.code === 'canceled' || e.code === 'gone') { closeSheet(); S.clipCache = {}; await loadState(); render(); } // ほかの幹部が先に取り消した：一覧を読み直す（A-022）
+          if (e.code === 'canceled' || e.code === 'gone') { clipQueueNext(el.dataset.id); S.clipCache = {}; await loadState(); render(); } // ほかの幹部が先に取り消した：一覧を読み直す（A-022）
         }
       });
     },
@@ -631,7 +639,7 @@
       if (!d) { render(); return; }
       if (d.date > S.data.today || d.date < S.data.range.from) { store.del('recDraft'); toast('この下書きの日付は記録できません', 'err'); render(); return; }
       S.rec.date = d.date; S.rec.edits = Object.assign({}, d.edits);
-      if (S.route.name !== 'record') location.hash = '#record'; else render();
+      if (S.route.name !== 'record') goHash('#record'); else render();
       toast('保存していない記録を戻しました。確かめて「保存」を押してください');
     },
     'draft-drop': () => { if (!confirm('保存していない記録を捨てますか？')) return; store.del('recDraft'); if (S.route.name === 'record') S.rec.edits = {}; render(); toast('捨てました'); },
@@ -708,7 +716,10 @@
         try {
           const r = await api('clipCancel', { id: f.id.value, reason: f.reason.value });
           clipUpdated(r.clip); if (r.records) { replaceDay(r.date, r.records); setData(S.data); }
-          S.hist = {}; S.clipCache = {}; closeSheet(); await loadState(); render(); toast('取り消しました。本人に知らせました' + (r.kept ? '（記録画面で付けた「実施した」は残っています）' : ''));
+          S.hist = {}; S.clipCache = {};
+          const more = clipQueueNext(f.id.value);
+          toast('取り消しました。本人に知らせました' + (r.kept ? '（記録画面で付けた「実施した」は残っています）' : '') + (more ? '。次の動画です' : ''));
+          await loadState(); render();
         } catch (e) { sheetErrorIn(f, e.message); }
       });
     },
@@ -844,7 +855,7 @@
       await busy(btn, async () => {
         try {
           const r = await api('saveTemplate', { template: t });
-          closeSheet(); await loadState(); S.menuTab = 'templates'; if (S.route.name !== 'menus') location.hash = '#menus'; render();
+          closeSheet(); await loadState(); S.menuTab = 'templates'; if (S.route.name !== 'menus') goHash('#menus'); render();
           toast((t.id ? '型を変更しました' : '型を保存しました') + (r.created ? '（メニューを ' + r.created + '件作成）' : '') + (r.updated ? '（' + r.updated + '件をそろえました）' : '') + (r.removed ? '（' + r.removed + '件を消しました）' : ''));
         } catch (e) { sheetError(e.message); }
       });
@@ -883,7 +894,7 @@
       await busy(btn, async () => {
         try {
           await api('feedback', { kind: kind, text: f.text.value, from: (loginAll() && me() ? me().id : PREF.self) || '', page: (prevHash || '#home').split('/')[0], version: VERSION });
-          closeSheet(); toast('送りました。ありがとうございます');
+          S.fbMine = null; closeSheet(); toast('送りました。ありがとうございます');
         } catch (e) { sheetError(e.message); }
       });
     },
@@ -1041,8 +1052,10 @@
     if (!f) return;
     ev.preventDefault();
     sheetError('');
-    const fn = forms[f.dataset.form];
-    if (fn) fn(f, f.querySelector('button[type="submit"]'));
+    const fn = forms[f.dataset.form], sig = FORM && FORM.f === f ? FORM.sig : '';
+    if (!fn) return;
+    formNg = false;
+    Promise.resolve(fn(f, f.querySelector('button[type="submit"]'))).then(() => { if (sig && !formNg) formDrop(sig); }); // 保存できたら、残してある入れかけも消す（保存の途中で閉じたとき）
   });
   document.addEventListener('change', (ev) => {
     const t = ev.target;
@@ -1094,6 +1107,7 @@
     if (t.dataset && t.dataset.actChange === 'arch-by') { S.archive.by = t.value; render(); return; }
     if (t.dataset && t.dataset.actChange === 'max-date') { const f = t.form; if (f && t.value) { const keep = f.aiRec ? aiMaxKeep(f) : null; maxFill(f, f.memberId.value, t.value); if (keep) keep(); } return; } // 日付を変えたら、その日の値に（A-004）。AIの下書きから開いたときは、下書きの数は残す（2.32.0-t17）
     if (t.dataset && t.dataset.actChange === 'maxbulk-date') { const f = t.form; if (f && t.value) maxBulkFill(f); return; }
+    if (t.dataset && t.dataset.actChange === 'bodybulk-date') { if (t.form && t.value) bodyBulkFill(t.form); return; }
     if (t.dataset && t.dataset.actChange === 'tpl-fill') {
       const tp = (S.data.templates || []).find((x) => x.id === t.value), f = t.form;
       if (!tp) return;
@@ -1126,7 +1140,7 @@
     }
   });
   document.addEventListener('keydown', (ev) => {
-    if (ev.key === 'Escape' && $('.vplayer')) { closeVideo(); return; }
+    if (ev.key === 'Escape' && $('.vplayer:not(.out)')) { closeVideo(); return; }
     if (TOUR) {
       const inTip = !!(document.activeElement && document.activeElement.closest && document.activeElement.closest('.tour-tip'));
       if (ev.key === 'Tab') { // 吹き出しのボタンの中だけを回る
@@ -1140,9 +1154,9 @@
       if (ev.key === 'ArrowLeft' && TOUR.i > 0) { tourGo(TOUR.i - 1, -1); return; }
     }
     if (ev.key === 'Escape' && $('#guide-root').innerHTML) { closeGuide(); return; }
-    if (ev.key === 'Escape' && !sheetLocked && $('#sheet-root').innerHTML) closeSheet();
+    if (ev.key === 'Escape' && !sheetLocked && $('#sheet-root').innerHTML) sheetDismiss();
   });
-  window.addEventListener('hashchange', onHash);
+  window.addEventListener('hashchange', () => { onHash(naviEnter()); naviWatch(); });
   window.addEventListener('beforeunload', (ev) => {
     if (S.route.name === 'record' && S.idx && can('mark') && recDirty()) { ev.preventDefault(); ev.returnValue = ''; }
   });

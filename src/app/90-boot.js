@@ -3,6 +3,7 @@
   (async function boot() {
     S.route = parseHash();
     prevHash = location.hash;
+    naviBoot();
     store.del('state');
     registerSW();
     // 起動の演出（校章 → 段柄。1秒以内。1回の起動で1度だけ・動きを減らす設定では出さない）
@@ -38,9 +39,10 @@
     }
     S.stale = false;
     render();
+    openDeep(); // 通知から開いたとき
     if (S.data && !gated()) setTimeout(() => { if (document.visibilityState === 'visible') loadDict(); }, 2500); // 種目辞典（メニューの「フォーム」・種目一覧）
     if (S.data && !gated() && guideDue()) openGuide(0);
     else if (S.data && !gated()) setTimeout(() => { if (!maybeNews() && !maybeIconAsk()) maybeRoleTour(); }, 1200);
-    if (S.data && S.data.loginAll) { clipsResume(); window.addEventListener('online', () => retryClips()); }
+    if (S.data && S.data.loginAll) { clipsResume(); window.addEventListener('online', () => { retryClips(); wkFlush(); }); }
   })();
 })();

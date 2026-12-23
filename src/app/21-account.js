@@ -9,7 +9,22 @@
       '<label>内容<textarea name="text" rows="5" maxlength="1000" required autofocus placeholder="例：ランキングで、FWだけの順位も見たい／記録の画面で名前が2行になる"></textarea></label>' +
       '<p class="hint">' + (me() ? esc(me().name) + ' さんとして送ります。' : self ? esc(self.name) + ' さんとして送ります（設定で選んだ名前）。' : '名前なしで送ります（設定で自分の名前を選ぶと、名前つきになります）。') +
       '管理者に届きます。不具合は「どの画面で・何をしたら・どうなったか」があると早く直せます。</p><p class="form-err" hidden></p>' +
-      '<div class="actions"><button type="button" class="btn" data-act="sheet-close">やめる</button><button class="btn primary" type="submit">' + icon('send') + '送る</button></div></form>');
+      '<div class="actions"><button type="button" class="btn" data-act="sheet-close">やめる</button><button class="btn primary" type="submit">' + icon('send') + '送る</button></div></form>' +
+      (loginAll() && me() ? '<div class="fb-mine" id="fb-mine">' + fbMineHtml() + '</div>' : ''));
+    loadFbMine();
+  }
+  // ---- 自分が送ったもの（2.33.0）：前は、送ったあとどうなったかを本人が見られなかった ----
+  function fbMineHtml() {
+    const x = S.fbMine;
+    if (!x || !x.list || !x.list.length) return '';
+    return '<h3>前に送ったもの</h3><ul class="fb-list">' + x.list.map((f) => '<li class="fb-i' + (f.done ? ' done' : '') + '"><div class="fb-h"><span class="chip fb-' + f.kind + '">' + (FB_KINDS.find((k) => k[0] === f.kind) || ['', 'その他'])[1] + '</span>' +
+      '<time>' + mdw(f.at.slice(0, 10)) + '</time><span class="fb-st' + (f.done ? ' ok' : '') + '">' + (f.done ? icon('check') + '対応済み' + (f.doneAt ? '（' + md(f.doneAt.slice(0, 10)) + '）' : '') : 'まだ') + '</span></div><p class="pre">' + nl2br(f.text) + '</p></li>').join('') + '</ul>' +
+      '<p class="note">管理者が「対応済み」にすると、ここに出ます。見られるのは自分だけです（送った中身は管理者も見られます）。</p>';
+  }
+  async function loadFbMine() {
+    if (!loginAll() || !me() || (S.fbMine && Date.now() - S.fbMine.at < 60000)) return;
+    try { const r = await api('feedbackMine', {}); S.fbMine = { at: Date.now(), list: r.items || [] }; } catch (e) { return; } // 読めなくても、送ることはできる
+    const el = $('#fb-mine'); if (el) el.innerHTML = fbMineHtml();
   }
   function vFeedback() {
     if (!can('admin')) return '<p class="empty">要望・不具合の一覧を見られるのは管理者だけです。</p>';
