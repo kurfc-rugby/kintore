@@ -1539,6 +1539,7 @@ body.cam-open { overflow: hidden; }
 .cam-shoot span { width: 58px; height: 58px; border-radius: 50%; background: #e5484d; transition: transform .2s ease, border-radius .2s ease; }
 .cam-shoot.on span { transform: scale(.55); border-radius: 10px; }
 .cam-shoot:disabled:not(.on) { opacity: .4; }
+.toast .spin { display: inline-block; vertical-align: -2px; margin-right: 8px; }
 @media (prefers-reduced-motion: no-preference) {
   .cam.rec .cam-stage canvas { animation: cam-pulse 1s ease-in-out infinite; }
 }

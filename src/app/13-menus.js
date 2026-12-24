@@ -85,7 +85,7 @@
           const m = new Map();
           ds.forEach((x) => { if (x[0]) x[0].items.forEach((o) => { if (o.t) m.set(o.v, { t: o.t, src: x[1] }); }); });
           CAT = m;
-          if (S.route && S.route.name === 'exlist' && !$('#sheet-root').innerHTML) render();
+          if (S.route && S.route.name === 'exlist' && !$('#sheet-root').innerHTML) renderBg();
           return m;
         });
     }
@@ -407,14 +407,19 @@
     if (!can('archive')) return h + '<p class="empty">これまでのメニューは、管理者・マネージャー・主将・副主将だけが見られます。</p>';
     if (!S.archive) { loadArchive(); return h + '<p class="empty">読み込み中…</p>'; }
     if (S.archive.err) return h + '<p class="empty">' + esc(S.archive.err) + '</p>';
-    const a = S.archive, list = archiveFiltered();
+    const a = S.archive;
     const authors = []; a.list.forEach((w) => { if (w.createdBy && authors.indexOf(w.createdBy) < 0) authors.push(w.createdBy); });
     h += '<p class="note is-top">主将・副主将の交代のときの引き継ぎ用です。これまでに作られたメニュー（' + a.list.length + '件）を全部見られます。いいメニューは「型にする」で次の人も使えます。</p>' +
       '<div class="fbar arch-f"><input type="search" class="search" data-act-input="arch-q" value="' + esc(a.q) + '" placeholder="メニュー名・種目で探す" aria-label="探す">' +
       '<select data-act-change="arch-by" aria-label="作った人"><option value="">作った人：全員</option>' + authors.map((id) => '<option value="' + id + '"' + (a.by === id ? ' selected' : '') + '>' + esc(nameOf(id) || id) + '</option>').join('') + '</select>' +
       '<button class="btn small" data-act="arch-csv">' + icon('copy') + '表（CSV）で保存</button></div>';
-    if (!list.length) return h + '<p class="empty">見つかりません。</p>';
-    let last = '';
+    return h + '<div id="arch-list">' + archiveList() + '</div>';
+  }
+  /** 絞りこんだ一覧だけ（文字を打つたびに画面全部を作り直すと、変換が途中で決まってしまう：2.34.0） */
+  function archiveList() {
+    const list = archiveFiltered();
+    if (!list.length) return '<p class="empty">見つかりません。</p>';
+    let last = '', h = '';
     list.slice(0, 300).forEach((w) => {
       const mo = w.date.slice(0, 7);
       if (mo !== last) { if (last) h += '</ul>'; h += '<h2 class="dayhead">' + ymLabel(w.date) + '</h2><ul class="arch">'; last = mo; }

@@ -299,7 +299,7 @@
     camWaiting = true; draw();
     try {
       while (S.loading) await new Promise((k) => setTimeout(k, 250));
-      if (S.data && !S.data.clipCode && $('#cam-root .cam')) { await loadState(); render(); }
+      if (S.data && !S.data.clipCode && $('#cam-root .cam')) { await loadState(); renderBg(); }
     } finally { camWaiting = false; }
     draw();
   }
@@ -592,11 +592,11 @@
   async function syncQueueList() {
     if (!qList().length) return;
     const late = S.stale ? [] : qOther().filter((x) => clipAgeH(x.at) > 24).map((x) => x.at); // 前の人の動画で、もう受け付けないもの（サーバーの CLIP_LATE_HOURS）は消す。サーバーの時計に合わせてから
-    if (late.length) { await dropQueued(late); render(); }
+    if (late.length) { await dropQueued(late); renderBg(); }
     let keys;
     try { keys = await CLIPQ.keys(); } catch (e) { return; } // 読めないときは消さない
     const l = qList().filter((x) => keys.indexOf(x.at) >= 0);
-    if (l.length !== qList().length) { qSet(l); render(); }
+    if (l.length !== qList().length) { qSet(l); renderBg(); }
   }
   const qList = () => store.get('clipQueue', []).filter((x) => x && x.at);
   const qSet = (l) => { if (l.length) store.set('clipQueue', l); else store.del('clipQueue'); };
@@ -762,6 +762,7 @@
       const day = S.data.records.filter((x) => x[1] === d);
       if (!day.some((x) => x[0] === m.id && +x[2] === 1)) { replaceDay(d, day.filter((x) => x[0] !== m.id).concat([[m.id, d, 1, 0, m.id, m.id]])); setData(S.data); }
     }
+    stateKeep();
     return pend;
   }
   /** 送れない動画だった：画面の仮の「実施した」をやめて、サーバーの内容で読み直す */
@@ -827,6 +828,7 @@
       clipUpdated(r.clip);
     }
     if (r.clip && item.thumb) { S.clipThumb = S.clipThumb || {}; S.clipThumb[r.clip.id] = item.thumb; }
+    stateKeep();
     const day = L.dayOfAt(item.at) === S.data.today ? '今日' : mdw(L.dayOfAt(item.at));
     if (stage === 'video') { if (!(CAM.meter && CAM.meter.at === item.at)) toast('動画も送り終わりました'); return; }
     // 「実施した」は押したときに画面で出してあるので、ここでは言わない（前に開いたときの動画を送り直したときだけ言う）
@@ -966,7 +968,7 @@
           qSet(qList().filter((x) => x.at !== q.at));
         }
       });
-    } finally { clipRetrying = false; S.clipSending = false; render(); }
+    } finally { clipRetrying = false; S.clipSending = false; renderBg(); }
     if (loginN !== ln) { clipsResume(); return; } // 送っている間にログインが変わった：新しい人の分があれば、それを送る
     if (left && !CAM.meter) toast((CLIP_WHY[leftWhy] || CLIP_WHY.other)[2], 'err');
     // 送れなかった動画は、電波があれば少しあとで自動で送り直す（サーバーが混んでいたときも）（F-007）。30秒・1分・…と間をあけて6回まで
@@ -1150,7 +1152,7 @@
       if (ahead && S.clipWait[key]) { const pl = S.clipWait[key]; delete S.clipWait[key]; return loadClips(key, pl); }
     }
     const waited = !!S.clipWait[key]; delete S.clipWait[key];
-    if (!ahead || waited) render();
+    if (!ahead || waited) renderBg();
     return S.clipCache[key];
   }
   /** 動画を取ってきて、再生できる形（Blob の URL）にする。同じ動画を2回取りに行かない */

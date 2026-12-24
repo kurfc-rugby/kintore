@@ -138,7 +138,7 @@
     try {
       if (ex) openSheet('免除の申し込み', '<p class="empty small loading">読み込んでいます…</p>');
       else S.memberTab = 'rec';
-      if (Date.now() - S.lastLoad > 5000) { await loadState(); render(); } else if (own) render(); // 前に読んだ情報のままだと、いま届いた分が入っていない
+      if (Date.now() - S.lastLoad > 5000) { await loadState(); renderBg(); } else if (own) render(); // 前に読んだ情報のままだと、いま届いた分が入っていない
       if (ex) { if ($('#sheet-root .sheet')) openExReqs(); return; }
       const sel = () => $('#app .exempt-sec'), el = S.route.name === 'member' && sel();
       if (el) aiSpotOn({ r: 'member', sel: sel }, el);

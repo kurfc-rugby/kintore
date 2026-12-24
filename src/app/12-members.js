@@ -104,7 +104,7 @@
     const hist = [], cmap = clipDayMap(m.id, mo);
     // 2.30.0：自分のページ（選手）は、日を押すとその日のこと（動画・やったメニューを入れる）。やったメニューを入れた日には印
     const myCal = loginAll() && !!me() && me().id === m.id && !!mePlayer();
-    if (myCal && S.wk[m.id] === undefined && !S.wkErr[m.id]) loadWk(m.id).then(() => { if (S.route.name === 'member') render(); });
+    if (myCal && S.wk[m.id] === undefined && !S.wkErr[m.id]) loadWk(m.id).then(() => { if (S.route.name === 'member') renderBg(); });
     L.dateList(mo.from, mo.to).forEach((dt) => {
       const st = L.cellState(S.idx, m, dt, today);
       const menus = (S.idx.menusByDate[dt] || []).filter((w) => w.targets.indexOf(m.id) >= 0);
@@ -136,7 +136,7 @@
       const r = await api('memberHistory', { memberId: id });
       S.hist[id] = { at: Date.now(), records: r.records, exempts: r.exempts, xb: r.xb || null };
     } catch (e) { if (e && e.code === 'relogin') { delete S.hist[id]; return; } S.hist[id] = { at: Date.now(), err: e.message }; } // relogin：待っている間にログインが変わった（2.32.0-t20）
-    if (S.route.name === 'member' && S.route.arg === id) render();
+    if (S.route.name === 'member' && S.route.arg === id) renderBg();
   }
   function personalOf(m) {
     const h = S.hist[m.id];

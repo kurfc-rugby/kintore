@@ -64,7 +64,28 @@
     const r = S.route.name.replace(/[^a-z]/g, '');
     $$('.seg').forEach((s, i) => { const on = $('[aria-pressed="true"]', s); if (on) on.style.viewTransitionName = 'seg-' + r + '-' + i; });
   }
+  // ---- 裏で届いた情報での描き直し（2.34.0） ----
+  // 画面を作り直すと、文字を打っている欄も作り直される（続きの文字が入らない・変換が途中で決まる・入れかけの暗証番号が消える）。
+  // 押した操作の結果は render()。頼んでいないのに届いた情報（読み込みの返事・通知・電波の回復など）は renderBg() で、打ち終わるまで待つ
+  let bgDraw = 0, typedAt = 0, shownKind = '';
+  /** 画面の種類。ログイン切れなどで変わるときは、打っている途中でも待たない */
+  const screenKind = () => (installGateOn() ? 'install' : !S.data ? 'boot' : S.data.locked ? 'locked' : S.data.needLogin ? 'login' : S.data.pinGate ? 'pin' : 'app');
+  const isField = (el) => !!(el && el.matches && el.matches('input, textarea, select') && !/^(checkbox|radio|button|submit)$/.test(el.type));
+  /** 画面の欄に入れている途中か（最後に打ってから30秒まで。暗証番号は、入れかけがある間ずっと） */
+  function typing() {
+    const app = $('#app'), a = document.activeElement;
+    return (isField(a) && app.contains(a) && Date.now() - typedAt < 30000) || $$('input[type="password"]', app).some((x) => x.value);
+  }
+  function renderBg() {
+    clearTimeout(bgDraw); bgDraw = 0;
+    if (shownKind !== screenKind() || !typing()) { render(); return; }
+    bgDraw = setTimeout(renderBg, 3000);
+  }
+  ['focusin', 'input', 'compositionupdate'].forEach((k) => document.addEventListener(k, (e) => { if (isField(e.target)) typedAt = Date.now(); }));
+  // 欄から離れた：少し待ってから（すぐ作り直すと、いま押したボタンが消えて効かない）
+  document.addEventListener('focusout', () => { if (bgDraw) { clearTimeout(bgDraw); bgDraw = setTimeout(renderBg, 400); } });
   function render() {
+    clearTimeout(bgDraw); bgDraw = 0; shownKind = screenKind();
     const app = $('#app');
     if (installGateOn()) { app.innerHTML = installGateView(); document.title = 'ホーム画面に追加｜KURFC 筋トレ'; return; }
     if (!S.data) {

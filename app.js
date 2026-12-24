@@ -56,7 +56,7 @@
   // 端末の保存場所（localStorage・約5MB）は、同じ github.io の本番・テスト環境・会計アプリで分け合っている。
   // いっぱいで書けないときは、また取ってこられるもの（前に読み込んだ情報・アイコンの写真など）から消して書き直す（F-017）。
   // ログイン（token）・送れていない動画の一覧（clipQueue）・記録の下書きなどは消さない。会計アプリのものにはさわらない
-  const SPARE = ['state2', 'icons', 'clipTimes'];
+  const SPARE = ['state2', 'icons', 'clipTimes', 'homeSeen'];
   const OTHER_SP = SP === 'kintore.' ? 'kintoreTest.' : 'kintore.'; // 同じ場所を使う、もう一方の環境（本番⇔テスト）
   const store = {
     get(k, d) { try { const v = localStorage.getItem(SP + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -178,7 +178,7 @@
     if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && !store.get('swdev', 0)) return;
     navigator.serviceWorker.register('sw.js').then((reg) => {
       PWA.reg = reg;
-      if (S.data && !gated()) loadPush().then(() => { if (S.route.name === 'settings') render(); });
+      if (S.data && !gated()) loadPush().then(() => { if (S.route.name === 'settings') renderBg(); });
       const watch = (w) => { if (!w) return; w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) { PWA.waiting = w; showUpdate(); } }); };
       if (reg.waiting && navigator.serviceWorker.controller) { PWA.waiting = reg.waiting; showUpdate(); }
       watch(reg.installing);
@@ -450,6 +450,14 @@
   // 下のメニューの並び（「撮る」「記録」があるか）と見出しの役割の表示だけに使う覚え書き（B-011）。
   // 開き直した直後（前の情報を出して、サーバーに確かめている間）も並びが変わらないように。権限はいつもサーバーで確かめる
   const tokTail = () => String(S.token || '').slice(-8);
+  // 前に開いたときのホームの内容（2.34.0）：あとから届くカード（自分の今日のやったメニュー・幹部の「自己ベストを更新した人」）を、開いたときから出しておく。
+  // 前は2〜8秒後に出て、下の物がずれていた。だれのログインで読んだか（tk）を付け、ログアウト・ログイン切れで消す（forgetSeen）
+  function homeSeen(k) { const o = store.get('homeSeen', null); return o && o.tk === tokTail() ? o[k] : undefined; }
+  function homeKeep(k, v) {
+    const o = store.get('homeSeen', null), n = o && o.tk === tokTail() ? o : { tk: tokTail() };
+    if (JSON.stringify(n[k]) === JSON.stringify(v)) return;
+    n[k] = v; store.set('homeSeen', n);
+  }
   function navHint() { const h = S.token ? store.get('navHint', null) : null; return h && h.tk === tokTail() ? h : null; }
   function saveNavHint(d) {
     const m = d && d.me;
@@ -724,18 +732,27 @@
     saveNavHint(d);
     if (!gate) { d.savedAt = Date.now(); d.savedBy = tokTail(); store.set('state2', d); } // savedBy：どのログインの印で読んだか（次に開いたとき、同じ印なら「わたし」も使う）
   }
+  /** 今の情報を端末にしまい直す（2.34.0）：自分の操作で変わった分（出した動画・つけた記録など）も、次に開いたときすぐ出るように。
+   *  前は、サーバーから読んだときの分だけだったので、動画を出したあとに開き直すと、数秒のあいだ「まだ出していない」に見えることがあった。
+   *  しまうのは、同じログインで、この起動でサーバーから読めている情報だけ */
+  function stateKeep() {
+    if (!S.data || !S.data.members || !S.lastLoad || S.data.savedBy !== tokTail() || gated() || S.data.pinGate) return;
+    store.set('state2', S.data);
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') stateKeep(); });
+  window.addEventListener('pagehide', stateKeep);
   /** 画面と端末が覚えている中身を忘れる（ログアウトしたとき・ログインが切れたとき）。all：全員ログイン版（端末にしまった前の情報も消す：E-011）。
    *  2.32.0-t20：ログアウトとログイン切れで別々に書いてあったものを、ここ1つにまとめた。画面が新しく何かを覚えるようにしたら、ここにも足す。
    *  送り残しの動画と入れかけのやったメニューは、ここでは消さない（ログインが切れただけの人が、ログインし直して続けられるように。どちらも部員ごとに分けてある） */
   function forgetSeen(all) {
-    S.token = ''; store.del('token'); store.del('navHint'); pendingOldPin = ''; S.after = null; S.clipSending = false; loginN++;
+    S.token = ''; store.del('token'); store.del('navHint'); store.del('homeSeen'); wkPressed.clear(); pendingOldPin = ''; S.after = null; S.clipSending = false; loginN++;
     if (all) { // 動画の絵・再生した動画も端末に残さない（F-004・F-005）
       store.del('state2'); store.del('thumbPrune'); THUMB.clear(); clipUrlsDrop();
       S.clipCache = {}; S.clipErr = {}; S.clipThumb = {}; S.clipWait = {};
     }
     aiReset(); // AIの会話・付けたファイル・入れかけの質問も
     formForget(); // 入れかけの入力（2.33.0）
-    S.wk = {}; S.wkErr = {}; S.wkPR = null; S.wkNames = null; S.hist = {}; S.logs = null; S.archive = null; S.fb = null; S.fbMine = null;
+    Object.keys(WKP).forEach((k) => delete WKP[k]); S.wk = {}; S.wkErr = {}; S.wkPR = null; S.wkNames = null; S.hist = {}; S.logs = null; S.archive = null; S.fb = null; S.fbMine = null;
   }
   /** その日の記録を入れ替え、通算（life）もそろえる（「通算○回」のおめでとうがずれないように） */
   function replaceDay(date, recs) {
@@ -775,7 +792,7 @@
     if (!r || S.loading) return;
     if (from >= r.from && to <= r.to) return;
     await loadState({ from: from < r.from ? L.addDays(from, -14) : r.from, to: to > r.to ? L.addDays(to, 14) : r.to });
-    render();
+    renderBg();
   }
 
   // ---------- トースト・シート ----------
@@ -827,6 +844,19 @@
     el.textContent = msg;
     $('#toast-root').appendChild(el);
     el._t = setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 300); }, kind === 'err' ? 5000 : 2600);
+  }
+  /** 待っている間の知らせ（2.34.0）：回る印と文を出し、終わったら同じ場所で結果の文にかえる。返り値＝終わったときに呼ぶ（文なしなら消すだけ）。6秒たったら先に消す（結果は新しい知らせで出す） */
+  function toastWait(msg) {
+    const el = document.createElement('div');
+    el.className = 'toast wait'; el.innerHTML = '<span class="spin"></span>' + esc(msg);
+    $('#toast-root').appendChild(el);
+    const out = (ms) => { clearTimeout(el._t); el._t = setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 300); }, ms); };
+    out(6000);
+    return (text, kind) => {
+      if (!text) { out(0); return; }
+      if (!el.isConnected || el.classList.contains('out')) { toast(text, kind); return; }
+      el.className = 'toast' + (kind ? ' ' + kind : ''); el.textContent = text; out(kind === 'err' ? 5000 : 2600);
+    };
   }
   let sheetLocked = false;
   // 閉じるときの動きは「抜け殻」（操作できない複製）で見せる。中身はすぐ消すので、閉じた直後に次のシートを開いても混ざらない
@@ -1695,7 +1725,7 @@
     const hist = [], cmap = clipDayMap(m.id, mo);
     // 2.30.0：自分のページ（選手）は、日を押すとその日のこと（動画・やったメニューを入れる）。やったメニューを入れた日には印
     const myCal = loginAll() && !!me() && me().id === m.id && !!mePlayer();
-    if (myCal && S.wk[m.id] === undefined && !S.wkErr[m.id]) loadWk(m.id).then(() => { if (S.route.name === 'member') render(); });
+    if (myCal && S.wk[m.id] === undefined && !S.wkErr[m.id]) loadWk(m.id).then(() => { if (S.route.name === 'member') renderBg(); });
     L.dateList(mo.from, mo.to).forEach((dt) => {
       const st = L.cellState(S.idx, m, dt, today);
       const menus = (S.idx.menusByDate[dt] || []).filter((w) => w.targets.indexOf(m.id) >= 0);
@@ -1727,7 +1757,7 @@
       const r = await api('memberHistory', { memberId: id });
       S.hist[id] = { at: Date.now(), records: r.records, exempts: r.exempts, xb: r.xb || null };
     } catch (e) { if (e && e.code === 'relogin') { delete S.hist[id]; return; } S.hist[id] = { at: Date.now(), err: e.message }; } // relogin：待っている間にログインが変わった（2.32.0-t20）
-    if (S.route.name === 'member' && S.route.arg === id) render();
+    if (S.route.name === 'member' && S.route.arg === id) renderBg();
   }
   function personalOf(m) {
     const h = S.hist[m.id];
@@ -2169,7 +2199,7 @@
           const m = new Map();
           ds.forEach((x) => { if (x[0]) x[0].items.forEach((o) => { if (o.t) m.set(o.v, { t: o.t, src: x[1] }); }); });
           CAT = m;
-          if (S.route && S.route.name === 'exlist' && !$('#sheet-root').innerHTML) render();
+          if (S.route && S.route.name === 'exlist' && !$('#sheet-root').innerHTML) renderBg();
           return m;
         });
     }
@@ -2491,14 +2521,19 @@
     if (!can('archive')) return h + '<p class="empty">これまでのメニューは、管理者・マネージャー・主将・副主将だけが見られます。</p>';
     if (!S.archive) { loadArchive(); return h + '<p class="empty">読み込み中…</p>'; }
     if (S.archive.err) return h + '<p class="empty">' + esc(S.archive.err) + '</p>';
-    const a = S.archive, list = archiveFiltered();
+    const a = S.archive;
     const authors = []; a.list.forEach((w) => { if (w.createdBy && authors.indexOf(w.createdBy) < 0) authors.push(w.createdBy); });
     h += '<p class="note is-top">主将・副主将の交代のときの引き継ぎ用です。これまでに作られたメニュー（' + a.list.length + '件）を全部見られます。いいメニューは「型にする」で次の人も使えます。</p>' +
       '<div class="fbar arch-f"><input type="search" class="search" data-act-input="arch-q" value="' + esc(a.q) + '" placeholder="メニュー名・種目で探す" aria-label="探す">' +
       '<select data-act-change="arch-by" aria-label="作った人"><option value="">作った人：全員</option>' + authors.map((id) => '<option value="' + id + '"' + (a.by === id ? ' selected' : '') + '>' + esc(nameOf(id) || id) + '</option>').join('') + '</select>' +
       '<button class="btn small" data-act="arch-csv">' + icon('copy') + '表（CSV）で保存</button></div>';
-    if (!list.length) return h + '<p class="empty">見つかりません。</p>';
-    let last = '';
+    return h + '<div id="arch-list">' + archiveList() + '</div>';
+  }
+  /** 絞りこんだ一覧だけ（文字を打つたびに画面全部を作り直すと、変換が途中で決まってしまう：2.34.0） */
+  function archiveList() {
+    const list = archiveFiltered();
+    if (!list.length) return '<p class="empty">見つかりません。</p>';
+    let last = '', h = '';
     list.slice(0, 300).forEach((w) => {
       const mo = w.date.slice(0, 7);
       if (mo !== last) { if (last) h += '</ul>'; h += '<h2 class="dayhead">' + ymLabel(w.date) + '</h2><ul class="arch">'; last = mo; }
@@ -2884,13 +2919,44 @@
   S.wkVolMode = 'day'; // 総負荷量のグラフ：day（日ごと）／week（週ごと）
   const WK_PAST = 60, WK_MAX = 100, WK_MAX_EX = 30, WK_SPLIT_MAX = 20; // 行（セット）は100まで・種目は30まで（サーバーと同じ）
   const wkCanSee = (mid) => { const m = me(); return !!m && m.perm !== 'guest' && (m.id === mid || can('anyStaff')); };
-  async function loadWk(mid, force) {
-    if (!force && Array.isArray(S.wk[mid])) return S.wk[mid];
-    if (S.wk[mid] === 'loading') return null;
+  const WKP = {}; // 部員ID → 読み込み中の分。もう一度頼まれたら、終わるのを一緒に待つ（2.34.0。前は「読み込めませんでした」になった）
+  function loadWk(mid, force) {
+    if (WKP[mid]) return force ? WKP[mid].then(() => loadWk(mid, true)) : WKP[mid];
+    if (!force && Array.isArray(S.wk[mid])) return Promise.resolve(S.wk[mid]);
+    const p = loadWk1(mid).finally(() => { if (WKP[mid] === p) delete WKP[mid]; });
+    WKP[mid] = p;
+    return p;
+  }
+  async function loadWk1(mid) {
     S.wk[mid] = 'loading'; delete S.wkErr[mid];
-    try { const r = await api('workouts', { memberId: mid }); S.wk[mid] = r.workouts || []; }
-    catch (e) { delete S.wk[mid]; if (e && e.code === 'relogin') return null; S.wkErr[mid] = e.message || 'error'; } // relogin：待っている間にログインが変わった（2.32.0-t20）
+    try {
+      let n, r;
+      do { n = wkWrote; r = await api('workouts', { memberId: mid }); } while (wkWrote !== n); // 読んでいる間に自分の分を保存していたら、読み直す（保存した分が入っていない一覧を使わない）
+      S.wk[mid] = r.workouts || []; wkNoteToday();
+    } catch (e) {
+      if (e && e.code === 'relogin') return null; // 待っている間にログインが変わった（2.32.0-t20）：前の人の分は、もう片づけてある（forgetSeen）
+      delete S.wk[mid]; S.wkErr[mid] = e.message || 'error';
+    }
     return Array.isArray(S.wk[mid]) ? S.wk[mid] : null;
+  }
+  /** 自分の分を保存した回数（読み込みと行きちがったのを見分ける） */
+  let wkWrote = 0;
+  const wkSum = (items) => ({ ex: wkExCount(items), sets: wkTotals(items).sets });
+  /** 今日の自分の分を覚えておく（次に開いたとき、ホームのカードをすぐ出す：2.34.0） */
+  function wkNoteToday() {
+    const m = me();
+    if (!m || !Array.isArray(S.wk[m.id])) return;
+    const cur = wkOf(m.id, S.data.today);
+    homeKeep('wk', { d: S.data.today, v: cur ? wkSum(cur.items) : null });
+  }
+  /** 今日の自分のやったメニュー（ホームのカード用）：{ ex, sets }＝ある・null＝ない・undefined＝まだわからない。
+   *  「保存」を押して裏で送っている間は入れた中身で、読み込む前は前に開いたときの内容で（2.34.0） */
+  function wkToday() {
+    const m = me(), d = S.data.today, dr = wkPressed.has(d) ? wkDraftAll()[wkDraftKey(d)] : null;
+    if (dr && dr.q === 1) return wkSum(wkFromEx(dr.ex));
+    if (Array.isArray(S.wk[m.id])) { const cur = wkOf(m.id, d); return cur ? wkSum(cur.items) : null; }
+    const h = homeSeen('wk');
+    return h && h.d === d ? h.v : undefined;
   }
   const wkList = (mid) => (Array.isArray(S.wk[mid]) ? S.wk[mid] : []);
   const wkOf = (mid, d) => wkList(mid).find((x) => x.d === d) || null;
@@ -3075,13 +3141,14 @@
   const wkDraftKey = (d) => (me() ? me().id : '') + '|' + d;
   const wkDraftAll = () => { const o = store.get('wkDraft', {}); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; };
   function wkDraftGet(d) { const x = wkDraftAll()[wkDraftKey(d)]; return x && (Array.isArray(x.ex) || Array.isArray(x.items)) && Date.now() - (+x.t || 0) < 14 * 864e5 ? x : null; }
+  /** 今の入力を下書きにしまう。しまえたら true */
   function wkDraftSave() {
-    if (!WK || !me()) return;
+    if (!WK || !me()) return false;
     const o = wkDraftAll(), old = o[wkDraftKey(WK.d)];
     o[wkDraftKey(WK.d)] = Object.assign({ ex: WK.ex, note: WK.note || '', t: Date.now() }, WK.aiKey ? { ai: WK.aiKey } : {}, // ai：どのAIの下書きから開いたか（2.32.0-t17）
-      old && old.q ? { q: 2, msg: '', base: old.base || '' } : {}); // 保存できなかった分を、あとで直している途中：自動では保存しない（ホームのお知らせは残す。2.33.0）
-    Object.keys(o).sort((a, b) => (+o[b].t || 0) - (+o[a].t || 0)).slice(8).forEach((k) => delete o[k]);
-    store.set('wkDraft', o);
+      old && old.q ? { q: 2, msg: '', base: old.base || '', was: old.was || [] } : {}); // 保存できなかった分を、あとで直している途中：自動では保存しない（ホームのお知らせは残す。2.33.0）
+    Object.keys(o).filter((k) => !o[k].q).sort((a, b) => (+o[b].t || 0) - (+o[a].t || 0)).slice(8).forEach((k) => delete o[k]); // 保存待ちの分は、数えずに残す
+    return store.set('wkDraft', o);
   }
   function wkDraftDrop(d) { const o = wkDraftAll(), k = wkDraftKey(d); if (o[k]) { delete o[k]; store.set('wkDraft', o); } }
   const wkSig = (ex, note) => JSON.stringify([wkFromEx(ex).map((it) => [it.n || '', wkNum(it.w), wkNum(it.r), wkNum(it.s)]), String(note || '').trim()]);
@@ -3091,17 +3158,29 @@
     const m = me(), ln = loginN;
     const r = await api('saveWorkout', { date: d, items: items.map((it) => ({ n: it.n, w: it.w, r: it.r, s: it.s })), note: note, base: base || '' });
     if (loginN !== ln) return null;
-    const list = wkList(m.id).filter((x) => x.d !== d);
-    if (r.workout) list.push(r.workout);
-    S.wk[m.id] = list.sort((a, b) => (a.d < b.d ? 1 : -1));
-    S.wkPR = null; // 幹部の「ベストを更新した人」を読み直す
+    wkWrote++;
+    if (Array.isArray(S.wk[m.id])) { // まだ読んでいない（読んでいる途中）なら、入れない：この1日分だけの一覧を、全部だと思わないように
+      const list = wkList(m.id).filter((x) => x.d !== d);
+      if (r.workout) list.push(r.workout);
+      S.wk[m.id] = list.sort((a, b) => (a.d < b.d ? 1 : -1));
+      wkNoteToday();
+    } else if (d === S.data.today) homeKeep('wk', { d: d, v: r.workout ? wkSum(items) : null });
+    if (S.wkPR) S.wkPR.at = 0; // 幹部の「ベストを更新した人」を読み直す（読み終わるまでは、今の一覧を出しておく：2.34.0）
     return r.workout ? r.workout.at || '' : '';
   }
-  /** 保存できたあとの下書き：送っている間に直していたら（送った中身 sent とちがえば）残し、そうでなければ片づける */
+  /** 保存できたあとの下書き：送っている間に直していたら（送った中身 sent とちがえば）残し、そうでなければ片づける。
+   *  直してもう一度「保存」を押してあれば（q：1）、今の記録を元にして、続けて送る */
   function wkSaved(d, sent, at) {
-    const dr = wkDraftAll()[wkDraftKey(d)];
-    if (dr && wkSig(dr.ex, dr.note) !== sent) wkDraftMark(d, { q: 2, msg: '', base: at }); else wkDraftDrop(d);
-    if (WK && WK.d === d) { WK.base = at; WK.had = true; }
+    const dr = wkDraftAll()[wkDraftKey(d)], left = !!dr && wkSig(dr.ex, dr.note) !== sent;
+    if (left) wkDraftMark(d, { q: dr.q === 1 ? 1 : 2, msg: '', base: at, was: [] }); else wkDraftDrop(d);
+    if (WK && WK.d === d) { WK.base = at; WK.had = true; wkNotice(d, left ? '前の内容は保存しました。直した分は、もう一度「保存」を押してください' : ''); }
+  }
+  /** 保存している途中の日を開いているとき：上の「いま保存しています」を、結果にあわせてかえる（空なら消す） */
+  function wkNotice(d, text) {
+    const n = wkOpenOn(d) && WK.restored && $('#sheet-root .wk-restored');
+    if (!n || (text && !WK.sending)) return;
+    WK.sending = false;
+    if (text) $('span', n).textContent = text; else { WK.restored = false; n.remove(); }
   }
   let wkDraftTimer = 0;
   // 2.30.0：1セット目に入れた数を下のセットに写すのはやめた（セットごとに自分で入れる）
@@ -3122,9 +3201,13 @@
   }
 
   // ---- 保存できなかった分（電波がない・サーバーが混んでいる・ログインが切れた）：下書きに「保存待ち」の印（q）を付けておき、つながったら自動で保存する（2.33.0） ----
+  // 2.34.0：「保存」は、押したらこの保存待ちにしてすぐ閉じ、裏で送る（前は返事を待っていた。まん中で約3秒・1割は7秒以上）。送っている途中でアプリを閉じても、次に開いたときに送る
   // q：1＝保存待ち（自動で保存する）・2＝自分で確かめてもらう（その間にほかの端末で同じ日が変わった・中身のまちがい。msg にわけ）。base：保存を押したときの、サーバーの記録の時刻（at。なければ空）
+  // was：送ったが、届いたかわからない中身（前の分も。断られたとき、サーバーにあるのが自分の分かを見分ける）
   const wkWaitErr = (e) => !!e && (e.busy || /^(network|timeout|auth)$/.test(e.code || ''));
-  function wkDraftMark(d, x) { const o = wkDraftAll(), k = wkDraftKey(d); if (o[k]) { o[k] = Object.assign({}, o[k], x); store.set('wkDraft', o); } }
+  function wkDraftMark(d, x) { const o = wkDraftAll(), k = wkDraftKey(d); if (!o[k]) return false; o[k] = Object.assign({}, o[k], x); return store.set('wkDraft', o); }
+  /** 「保存」を押して、送っている日 → 保存できたときの知らせの文。1回目の結果が出るまでは、ホームに「未保存」と出さない */
+  const wkPressed = new Map();
   /** 今ログインしている人の、保存できていない日 [{ d, q, msg }]（新しい順） */
   function wkWaits() {
     const m = me(), o = m ? wkDraftAll() : {};
@@ -3132,54 +3215,73 @@
   }
   const WK_CHANGED = 'そのあいだに、同じ日の記録がほかの端末で変わっています。';
   const wkOpenOn = (d) => !!(WK && WK.d === d && $('#sheet-root form[data-form="workout"]'));
-  let wkFlushing = false, wkFlushT = 0, wkFlushN = 0;
-  /** 保存待ちの分を保存する（開いたとき・表示に戻ったとき・電波がもどったとき・ホームの「保存する」）。上書きなので、2回送っても二重にはならない */
-  async function wkFlush(byHand) {
-    const m = me();
-    if (wkFlushing || !m || !S.data || !S.data.loginAll) return;
-    let days = wkWaits().filter((x) => x.q === 1 && !wkOpenOn(x.d)).map((x) => x.d);
-    if (!days.length) return;
-    if (!navigator.onLine) { if (byHand) toast('電波がありません。つながったら自動で保存します', 'err'); return; }
-    clearTimeout(wkFlushT); wkFlushing = true;
-    const ln = loginN, ok = [];
-    let again = null;
-    if (S.route.name === 'home') render();
-    try {
-      // 先に今の記録を読む：前の「保存」が実は届いていた・ほかの端末で同じ日を直していた、を見分ける
-      const now = (await api('workouts', { memberId: m.id })).workouts || [];
-      if (loginN !== ln) return;
-      S.wk[m.id] = now; delete S.wkErr[m.id];
-      for (const d of days) {
-        const dr = wkDraftAll()[wkDraftKey(d)], cur = wkOf(m.id, d);
-        if (!dr || dr.q !== 1 || wkOpenOn(d)) continue;
-        const items = wkFromEx(dr.ex), note = String(dr.note || '').trim();
-        if (cur && wkSig(wkToEx(cur.items), cur.note) === wkSig(dr.ex, note)) { wkDraftDrop(d); ok.push(d); continue; }
-        if ((cur ? cur.at || '' : '') !== (dr.base || '')) { wkDraftMark(d, { q: 2, msg: WK_CHANGED }); continue; }
-        try {
-          const at = await wkSend(d, items, note, dr.base);
-          if (loginN !== ln) return;
-          wkSaved(d, wkSig(dr.ex, note), at); ok.push(d);
-        } catch (e) {
-          if (loginN !== ln) return;
-          if (wkWaitErr(e)) throw e;
-          wkDraftMark(d, { q: 2, msg: e.code === 'conflict' ? WK_CHANGED : e.message || '' });
-        }
-      }
-      wkFlushN = 0;
-    } catch (e) { again = e; } finally {
-      wkFlushing = false;
-      if (loginN === ln && S.data && !gated()) {
-        if (!$('#cam-root .cam')) render();
-        if (ok.length) toast(ok.map(mdw).join('・') + ' のやったメニューを保存しました');
-        else if (again && byHand) toast('まだ保存できませんでした。つながったら自動で保存します', 'err');
-        if (again && again.code !== 'auth' && navigator.onLine && wkFlushN < 6) wkFlushT = setTimeout(() => { wkFlushN++; wkFlush(); }, 30000 * (wkFlushN + 1)); // 電波はあるのに返事がなかった：間をあけて6回まで
-      }
+  /** 下書きを1つ送る。だれかが（ほかの端末で）変えていたら conflict で断られる。ただし、今サーバーにあるのが自分の前に送った中身なら（返事だけ届かなかった分）、それを元にして送り直す */
+  async function wkSendDraft(d, dr) {
+    const note = String(dr.note || '').trim(), items = wkFromEx(dr.ex), sent = wkSig(dr.ex, note), was = Array.isArray(dr.was) ? dr.was : [];
+    wkDraftMark(d, { was: [sent].concat(was.filter((x) => x !== sent)).slice(0, 3) });
+    let at;
+    try { at = await wkSend(d, items, note, dr.base); } catch (e) {
+      if (!e || e.code !== 'conflict' || !was.length) throw e;
+      const cur = ((await api('workouts', { memberId: me().id })).workouts || []).find((x) => x.d === d);
+      if (!cur || was.indexOf(wkSig(wkToEx(cur.items), cur.note)) < 0) throw e;
+      at = await wkSend(d, items, note, cur.at || '');
     }
+    if (at !== null) wkSaved(d, sent, at);
+  }
+  const wkWhy = (e) => (e.code === 'auth' ? 'ログインが切れていて、まだ保存できていません。ログインし直すと、自動で保存します。'
+    : (e.code === 'timeout' || e.busy ? 'サーバーから返事がなく、まだ保存できていません。' : '電波が弱くて、まだ保存できていません。') + 'つながったら自動で保存します。');
+  let wkFlushing = false, wkMore = false, wkFlushT = 0, wkFlushN = 0;
+  /** 保存待ちの分を保存する（「保存」を押したとき・開いたとき・表示に戻ったとき・電波がもどったとき・ホームの「保存する」）。上書きなので、2回送っても二重にはならない */
+  async function wkFlush(byHand) {
+    if (!me() || !S.data || !S.data.loginAll) return;
+    if (wkFlushing) { wkMore = true; return; } // 送っている間に押した分は、終わったら続けて送る
+    const days = wkWaits().filter((x) => x.q === 1 && !wkOpenOn(x.d)).map((x) => x.d);
+    if (!days.length) return;
+    if (!navigator.onLine) {
+      if (byHand) toast('電波がありません。つながったら自動で保存します', 'err');
+      else if (wkPressed.size) toast('電波がないので、まだ保存できていません。つながったら自動で保存します。', 'err');
+      wkPressed.clear(); renderBg(); return;
+    }
+    clearTimeout(wkFlushT); wkFlushing = true; wkMore = false;
+    const ln = loginN, ok = [], live = wkPressed.size ? toastWait('やったメニューを保存しています…') : null;
+    let again = null, bad = '';
+    if (S.route.name === 'home') renderBg();
+    for (const d of days) {
+      const dr = wkDraftAll()[wkDraftKey(d)];
+      if (!dr || dr.q !== 1 || wkOpenOn(d)) continue;
+      const text = wkPressed.get(d);
+      try {
+        await wkSendDraft(d, dr);
+        if (loginN !== ln) break;
+        ok.push([d, text]);
+      } catch (e) {
+        if (loginN !== ln) break;
+        wkNotice(d, '前に保存できなかった内容です（まだ保存していません）');
+        if (wkWaitErr(e)) { again = e; break; }
+        const msg = e.code === 'conflict' ? WK_CHANGED : e.message || '';
+        if (e.code === 'conflict') { await loadWk(me().id, true); if (loginN !== ln) break; } // 今の記録を読んでおく：開いてもう一度「保存」を押したら、それを元にして置きかえる
+        wkDraftMark(d, { q: 2, msg: msg }); if (text) bad = mdw(d) + 'のやったメニューは、まだ保存していません。' + msg + 'ホームの「開く」から確かめてください。';
+      }
+      const now = wkDraftAll()[wkDraftKey(d)]; if (!(now && now.q === 1)) wkPressed.delete(d); // もう一度押してあれば、続けて送る
+    }
+    wkFlushing = false;
+    if (loginN !== ln) { if (live) live(); return; }
+    if (!again) wkFlushN = 0;
+    const press = ok.filter((x) => x[1] && !wkPressed.has(x[0])), old = ok.filter((x) => !x[1]).map((x) => mdw(x[0]));
+    if (again && wkPressed.size) { if (live) live(wkWhy(again), 'err'); wkPressed.clear(); }
+    else if (bad) { if (live) live(bad, 'err'); else toast(bad, 'err'); }
+    else if (press.length) { if (live) live(press[press.length - 1][1]); else toast(press[press.length - 1][1]); }
+    else if (live) live();
+    if (old.length) toast(old.join('・') + ' のやったメニューを保存しました'); else if (again && byHand) toast('まだ保存できませんでした。つながったら自動で保存します', 'err');
+    if (!S.data || gated()) return;
+    if (!$('#cam-root .cam')) renderBg();
+    if (wkMore) { wkFlush(); return; }
+    if (again && again.code !== 'auth' && navigator.onLine && wkFlushN < 6) wkFlushT = setTimeout(() => { wkFlushN++; wkFlush(); }, 30000 * (wkFlushN + 1)); // 電波はあるのに返事がなかった：間をあけて6回まで
   }
   /** ホームのお知らせ：まだ保存できていないやったメニュー */
   function wkWaitBanner() {
     if (!loginAll() || !mePlayer()) return '';
-    return wkWaits().map((x) => '<div class="banner warn draft clipnote wk-wait" role="status">' + (wkFlushing && x.q === 1 ? '<span class="spin"></span>' : icon('alert')) + '<span>' + mdw(x.d) + (wkFlushing && x.q === 1 ? 'のやったメニューを保存しています…' : 'のやったメニューが未保存です') +
+    return wkWaits().filter((x) => !(x.q === 1 && wkPressed.has(x.d))).map((x) => '<div class="banner warn draft clipnote wk-wait" role="status">' + (wkFlushing && x.q === 1 ? '<span class="spin"></span>' : icon('alert')) + '<span>' + mdw(x.d) + (wkFlushing && x.q === 1 ? 'のやったメニューを保存しています…' : 'のやったメニューが未保存です') +
       '<small>' + (x.q === 1 ? '電波がもどったら、自動で保存します。' : esc(x.msg) + '開いて確かめてから、「保存」を押してください。') + '</small></span>' +
       (x.q === 1 ? '<button class="btn small primary" data-act="wk-flush"' + (wkFlushing ? ' disabled' : '') + '>保存する</button>' : '') + '<button class="btn small' + (x.q === 1 ? '' : ' primary') + '" data-act="wk-open" data-d="' + x.d + '">開く</button></div>').join('');
   }
@@ -3247,7 +3349,7 @@
       WK.ex = from.ex.concat(wkToEx(pre.items || []));
       WK.note = pre.note ? (from.join && from.note ? from.note + ' / ' + pre.note : pre.note) : from.note;
       WK.merged = dex ? (pre.mode === 'replace' ? 'drop' : 'add') : '';
-    } else if (dex) { WK.ex = dex; WK.note = dr.note || ''; WK.restored = true; WK.wait = dr.q || 0; WK.aiKey = dr.ai || ''; }
+    } else if (dex) { WK.ex = dex; WK.note = dr.note || ''; WK.restored = true; WK.wait = dr.q || 0; WK.sending = dr.q === 1 && wkPressed.has(d); WK.aiKey = dr.ai || ''; }
     if (!WK.ex.length) WK.ex.push(wkBlank());
     wkRender();
   }
@@ -3310,7 +3412,7 @@
       (WK.ai ? aiBackHtml() : '') + // AIの下書きから開いた（2.32.0-t10）：AIの会話にもどれる
       '<form data-form="workout" class="form wk-form">' +
       (WK.ai ? aiDraftNote('', { add: '保存していなかった入れかけの内容に、足してあります。', drop: '保存していなかった入れかけの内容は、入れていません。', again: '前に開いて直していた続きです。' }[WK.merged] || '') : '<p class="lead-line small">やった種目を残しておくと、部員のページの「やった種目」に重さの推移と自己ベストが出ます。入れるかどうかは自由です（「実施した」は動画で付きます）。</p>') +
-      (WK.restored ? '<p class="wk-restored" role="status">' + icon('alert') + '<span>' + (WK.wait ? '前に保存できなかった内容です（まだ保存していません）' : '前に入れかけた内容を戻しました（まだ保存していません）') + '</span><button type="button" class="textbtn" data-act="wk-draft-drop">捨てる</button></p>' : '') +
+      (WK.restored ? '<p class="wk-restored" role="status">' + icon('alert') + '<span>' + (WK.sending ? 'いま保存しています。直したら、もう一度「保存」を押してください' : WK.wait ? '前に保存できなかった内容です（まだ保存していません）' : '前に入れかけた内容を戻しました（まだ保存していません）') + '</span>' + (WK.sending ? '' : '<button type="button" class="textbtn" data-act="wk-draft-drop">捨てる</button>') + '</p>' : '') +
       (src.length ? '<div class="wk-src"><p class="wk-src-t">ワンタップで入れる</p>' +
         grp('day', '日ごと', '前にやった日の種目をまるごと') + grp('ex', '種目ごと', '前回の重さ・回数で1種目') + grp('menu', '部のメニュー') + '</div>' : '') +
       '<div class="wk-tot" aria-live="polite" aria-label="この日の合計">' + wkTotHtml() + '</div>' +
@@ -3477,7 +3579,15 @@
     if (!clear && !items.length && !note) { sheetError(WK.had ? '空にするときは「この日の分を消す」を押してください。' : '種目を1つ以上入れてください（ワンタップでも入れられます）。'); return; }
     const m = me(), d = WK.d;
     clearTimeout(wkDraftTimer); wkDraftTimer = 0;
-    if (!clear) wkDraftSave(); // 送れなかったときのために、送る前に下書きにしておく
+    // 先にこのスマホへしまえたら、待たずに閉じて、裏で送る（2.34.0）。しまえないとき（空きがない など）と「この日の分を消す」は、返事を待つ
+    if (!clear && wkDraftSave() && wkDraftMark(d, { q: 1, msg: '', base: WK.base || '' })) {
+      const prs = wkPRsFor(wkList(m.id), d, items);
+      wkPressed.set(d, 'やったメニューを残しました（' + wkTotText(wkTotals(items)) + '）');
+      WK = null; closeSheet(); render();
+      if (prs.length) wkCelebrate(prs);
+      wkFlush();
+      return;
+    }
     const sent = wkSig(WK.ex, note), base = WK.base || '', wk0 = WK;
     const here = () => WK === wk0 && wkOpenOn(d); // 待っている間に閉じたり、ほかの画面を開いたりしていないか
     const say = (t) => { if (here()) sheetError(t); else toast(t, 'err'); };
@@ -3510,7 +3620,7 @@
         // つながらない・混んでいる・ログインが切れた：保存待ちにする（2.33.0）。このあと直したら、直した分をもう一度「保存」してもらう（下書きを書き直すと印が消える）
         const dr = wkDraftAll()[wkDraftKey(d)];
         wkDraftMark(d, { q: dr && wkSig(dr.ex, dr.note) === sent ? 1 : 2, msg: '', base: base }); // 送っている間に直していたら、直した分は自動では保存しない
-        const why = e.code === 'auth' ? 'ログインが切れていて、まだ保存できていません。ログインし直すと、自動で保存します。' : (e.code === 'timeout' || e.busy ? 'サーバーから返事がなく、まだ保存できていません。' : '電波が弱くて、まだ保存できていません。') + 'つながったら自動で保存します。';
+        const why = wkWhy(e);
         if (S.route.name === 'home') render(); // うしろのホームに「まだ保存できていません」を出しておく
         if (here()) sheetError(why + '入れた内容は残してあるので、このまま閉じても大丈夫です。'); else toast(why, 'err');
         if (e.code !== 'auth' && navigator.onLine) { clearTimeout(wkFlushT); wkFlushT = setTimeout(wkFlush, 30000); }
@@ -3521,7 +3631,7 @@
   function wkCelebrate(prs) {
     openSheet('自己ベスト更新！', '<div class="wk-cele"><p class="wk-cele-i" aria-hidden="true">🎉</p><ul class="wk-cele-l">' + prs.slice(0, 6).map((x) =>
       '<li><b>' + esc(x.n) + '</b><span class="num">' + esc(wkPRText(x)) + '</span></li>').join('') + '</ul>' +
-      '<p class="lead-line small">やったメニューを残しました。部員のページの「やった種目」で推移を見られます。</p>' +
+      '<p class="lead-line small">部員のページの「やった種目」で推移を見られます。</p>' +
       '<div class="actions"><button type="button" class="btn primary" data-act="sheet-close">閉じる</button></div></div>');
   }
 
@@ -3529,17 +3639,16 @@
   function homeWkCta(posted) {
     const m = me();
     if (!m || !mePlayer() || !loginAll() || !posted) return '';
-    const today = S.data.today, st = S.wk[m.id];
-    if (st === undefined && $('#cam-root .cam')) return ''; // カメラの裏では読まない（2.34.0）：「送る」と重なって遅くなる。閉じて描き直したときに読む
-    if (st === undefined && !S.wkErr[m.id]) { loadWk(m.id).then(() => { if (S.route.name === 'home') render(); }); return ''; }
-    if (st === 'loading') return '';
-    const cur = wkOf(m.id, today), skip = !cur && store.get('wkSkip', '') === today;
+    const today = S.data.today;
+    // カメラの裏では読まない（2.34.0）：「送る」と重なって遅くなる。閉じて描き直したときに読む
+    if (S.wk[m.id] === undefined && !S.wkErr[m.id] && !$('#cam-root .cam')) loadWk(m.id).then(() => { if (S.route.name === 'home') renderBg(); });
+    // 読み込む前でも、カードは出しておく（2.34.0）：前に開いたときの内容で。わからなければ「まだない」として出す（動画を出した直後は、ふつうまだない）。届いてちがっていたら、そこで直る
+    const cur = wkToday(), skip = !cur && store.get('wkSkip', '') === today;
     const maxBtn = '<button type="button" class="textbtn wk-max" data-act="max-new" data-id="' + m.id + '">' + icon('plus') + 'マックスを入れる</button>';
     if (skip) return '<div class="wk-cta-row"><button type="button" class="textbtn wk-cta" data-act="wk-open" data-d="' + today + '">' + icon('plus') + 'やったメニューを残す（任意）</button>' + maxBtn + '</div>';
     let body;
     if (cur) {
-      const t = wkTotals(cur.items);
-      body = '<p><b>今日のトレーニング</b>やったメニュー：' + wkExCount(cur.items) + '種目・' + t.sets + 'セット</p>' +
+      body = '<p><b>今日のトレーニング</b>やったメニュー：' + cur.ex + '種目・' + cur.sets + 'セット</p>' +
         '<div class="wk-ask-b"><button type="button" class="btn small" data-act="wk-open" data-d="' + today + '">見る・直す</button></div>';
     } else if (wkWaits().some((x) => x.d === today)) { // 入れたのに、まだ保存できていない：もう一度入れるように聞かない（2.33.0）
       body = '<p><b>今日のトレーニング</b>やったメニューは入れてあります（未保存）</p>' +
@@ -3579,21 +3688,23 @@
     S.sheetDay = d;
   }
   // ---- ホーム（幹部）：この7日で自己ベストを更新した人（2.28.1） ----
-  S.wkPR = null; // { at, list, err } か 'loading'
+  S.wkPR = null; // { at, list, goals, err }
+  let wkPRBusy = false;
   function loadWkPR() {
-    if (S.wkPR === 'loading') return;
-    const old = S.wkPR;
-    S.wkPR = 'loading';
-    api('wkPRs', { days: 7 }, { bg: true }).then((r) => { S.wkPR = { at: Date.now(), list: r.prs || [], goals: r.goals || [] }; })
-      .catch((e) => { S.wkPR = { at: Date.now(), list: old && old.list ? old.list : [], goals: old && old.goals ? old.goals : [], err: e.message || 'error' }; })
-      .then(() => { if (S.route.name === 'home') render(); });
+    if (wkPRBusy) return;
+    wkPRBusy = true;
+    const old = S.wkPR; // 読んでいる間も、今の一覧を出しておく（2.34.0。前は消えて、下の物がずれていた）
+    api('wkPRs', { days: 7 }, { bg: true }).then((r) => { S.wkPR = { at: Date.now(), list: r.prs || [], goals: r.goals || [] }; homeKeep('pr', { list: S.wkPR.list, goals: S.wkPR.goals }); })
+      .catch((e) => { if (e && e.code === 'relogin') return; S.wkPR = { at: Date.now(), list: old && old.list ? old.list : [], goals: old && old.goals ? old.goals : [], err: e.message || 'error' }; })
+      .then(() => { wkPRBusy = false; if (S.route.name === 'home') renderBg(); });
   }
   function homeWkPR() {
     const m = me();
     if (!m || !loginAll() || m.perm === 'guest' || !can('anyStaff')) return '';
-    if (!S.wkPR || (S.wkPR !== 'loading' && Date.now() - S.wkPR.at > 300000)) loadWkPR();
+    if (!S.wkPR) { const h = homeSeen('pr'); if (h) S.wkPR = { at: 0, list: h.list || [], goals: h.goals || [] }; } // 前に開いたときの一覧（2.34.0）
+    if (!S.wkPR || Date.now() - S.wkPR.at > 300000) loadWkPR();
     const st = S.wkPR;
-    if (!st || st === 'loading') return '';
+    if (!st) return '';
     return homeWkGoals(st) + homeWkPRList(st);
   }
   /** 目安に届いた人（2.29.0 案2）：重さの目安（ExRx の3種目は 基本・目標・上級、ほかは部で決めた体重×倍率）に、推定1RM がこの7日ではじめて届いた人（サーバーの wkPRs の goals） */
@@ -3671,7 +3782,7 @@
     if (!wkCanSee(m.id)) return '';
     dictNeed(); // 種目の同じさ・部位・重さの目安に使う
     const st = S.wk[m.id], mine = me().id === m.id;
-    if (st === undefined && !S.wkErr[m.id]) loadWk(m.id).then(() => { if (S.route.name === 'member') render(); });
+    if (st === undefined && !S.wkErr[m.id]) loadWk(m.id).then(() => { if (S.route.name === 'member') renderBg(); });
     const head = '<section class="block wk-block"><div class="block-h"><h2>やった種目</h2>' + (mine && mePlayer() ? '<span class="bh-a"><button class="btn small" data-act="wk-open" data-d="' + S.data.today + '">' + icon('plus') + '今日の分</button><button class="btn small" data-act="wk-pick">日付を選ぶ</button></span>' : '') + '</div>';
     if (S.wkErr[m.id]) return head + '<p class="empty small clip-err" role="alert">読み込めませんでした。<button type="button" class="btn small" data-act="wk-retry" data-id="' + m.id + '">もう一度</button></p></section>';
     if (!Array.isArray(st)) return head + '<p class="empty small loading">読み込んでいます…</p></section>';
@@ -3901,7 +4012,7 @@
   function exdAfterLoad() {
     if (EXS) exsRender();
     if (WK && $('#sheet-root form[data-form="workout"]')) wkLive();
-    if (!$('#sheet-root').innerHTML && S.data && ['menus', 'member', 'exlist'].indexOf(S.route.name) >= 0) render();
+    if (!$('#sheet-root').innerHTML && S.data && ['menus', 'member', 'exlist'].indexOf(S.route.name) >= 0) renderBg();
   }
 
   // ---- 同じ種目かどうか ----
@@ -4153,7 +4264,7 @@
     S.wkNames = 'loading';
     api('wkNames', {}, { bg: true }).then((r) => { S.wkNames = { at: Date.now(), list: r.names || [] }; })
       .catch((e) => { S.wkNames = e && e.code === 'relogin' ? null : { at: Date.now(), list: [], err: true }; })
-      .then(() => { if (S.route.name === 'exlist' && !$('#sheet-root').innerHTML) render(); }); // 2.31.1：幹部の道具は種目一覧に（F-009）
+      .then(() => { if (S.route.name === 'exlist' && !$('#sheet-root').innerHTML) renderBg(); }); // 2.31.1：幹部の道具は種目一覧に（F-009）
   }
   function exUnknownHtml() {
     if (!can('menu') || !loginAll()) return '';
@@ -7340,7 +7451,28 @@
     const r = S.route.name.replace(/[^a-z]/g, '');
     $$('.seg').forEach((s, i) => { const on = $('[aria-pressed="true"]', s); if (on) on.style.viewTransitionName = 'seg-' + r + '-' + i; });
   }
+  // ---- 裏で届いた情報での描き直し（2.34.0） ----
+  // 画面を作り直すと、文字を打っている欄も作り直される（続きの文字が入らない・変換が途中で決まる・入れかけの暗証番号が消える）。
+  // 押した操作の結果は render()。頼んでいないのに届いた情報（読み込みの返事・通知・電波の回復など）は renderBg() で、打ち終わるまで待つ
+  let bgDraw = 0, typedAt = 0, shownKind = '';
+  /** 画面の種類。ログイン切れなどで変わるときは、打っている途中でも待たない */
+  const screenKind = () => (installGateOn() ? 'install' : !S.data ? 'boot' : S.data.locked ? 'locked' : S.data.needLogin ? 'login' : S.data.pinGate ? 'pin' : 'app');
+  const isField = (el) => !!(el && el.matches && el.matches('input, textarea, select') && !/^(checkbox|radio|button|submit)$/.test(el.type));
+  /** 画面の欄に入れている途中か（最後に打ってから30秒まで。暗証番号は、入れかけがある間ずっと） */
+  function typing() {
+    const app = $('#app'), a = document.activeElement;
+    return (isField(a) && app.contains(a) && Date.now() - typedAt < 30000) || $$('input[type="password"]', app).some((x) => x.value);
+  }
+  function renderBg() {
+    clearTimeout(bgDraw); bgDraw = 0;
+    if (shownKind !== screenKind() || !typing()) { render(); return; }
+    bgDraw = setTimeout(renderBg, 3000);
+  }
+  ['focusin', 'input', 'compositionupdate'].forEach((k) => document.addEventListener(k, (e) => { if (isField(e.target)) typedAt = Date.now(); }));
+  // 欄から離れた：少し待ってから（すぐ作り直すと、いま押したボタンが消えて効かない）
+  document.addEventListener('focusout', () => { if (bgDraw) { clearTimeout(bgDraw); bgDraw = setTimeout(renderBg, 400); } });
   function render() {
+    clearTimeout(bgDraw); bgDraw = 0; shownKind = screenKind();
     const app = $('#app');
     if (installGateOn()) { app.innerHTML = installGateView(); document.title = 'ホーム画面に追加｜KURFC 筋トレ'; return; }
     if (!S.data) {
@@ -7692,7 +7824,7 @@
     camWaiting = true; draw();
     try {
       while (S.loading) await new Promise((k) => setTimeout(k, 250));
-      if (S.data && !S.data.clipCode && $('#cam-root .cam')) { await loadState(); render(); }
+      if (S.data && !S.data.clipCode && $('#cam-root .cam')) { await loadState(); renderBg(); }
     } finally { camWaiting = false; }
     draw();
   }
@@ -7985,11 +8117,11 @@
   async function syncQueueList() {
     if (!qList().length) return;
     const late = S.stale ? [] : qOther().filter((x) => clipAgeH(x.at) > 24).map((x) => x.at); // 前の人の動画で、もう受け付けないもの（サーバーの CLIP_LATE_HOURS）は消す。サーバーの時計に合わせてから
-    if (late.length) { await dropQueued(late); render(); }
+    if (late.length) { await dropQueued(late); renderBg(); }
     let keys;
     try { keys = await CLIPQ.keys(); } catch (e) { return; } // 読めないときは消さない
     const l = qList().filter((x) => keys.indexOf(x.at) >= 0);
-    if (l.length !== qList().length) { qSet(l); render(); }
+    if (l.length !== qList().length) { qSet(l); renderBg(); }
   }
   const qList = () => store.get('clipQueue', []).filter((x) => x && x.at);
   const qSet = (l) => { if (l.length) store.set('clipQueue', l); else store.del('clipQueue'); };
@@ -8155,6 +8287,7 @@
       const day = S.data.records.filter((x) => x[1] === d);
       if (!day.some((x) => x[0] === m.id && +x[2] === 1)) { replaceDay(d, day.filter((x) => x[0] !== m.id).concat([[m.id, d, 1, 0, m.id, m.id]])); setData(S.data); }
     }
+    stateKeep();
     return pend;
   }
   /** 送れない動画だった：画面の仮の「実施した」をやめて、サーバーの内容で読み直す */
@@ -8220,6 +8353,7 @@
       clipUpdated(r.clip);
     }
     if (r.clip && item.thumb) { S.clipThumb = S.clipThumb || {}; S.clipThumb[r.clip.id] = item.thumb; }
+    stateKeep();
     const day = L.dayOfAt(item.at) === S.data.today ? '今日' : mdw(L.dayOfAt(item.at));
     if (stage === 'video') { if (!(CAM.meter && CAM.meter.at === item.at)) toast('動画も送り終わりました'); return; }
     // 「実施した」は押したときに画面で出してあるので、ここでは言わない（前に開いたときの動画を送り直したときだけ言う）
@@ -8359,7 +8493,7 @@
           qSet(qList().filter((x) => x.at !== q.at));
         }
       });
-    } finally { clipRetrying = false; S.clipSending = false; render(); }
+    } finally { clipRetrying = false; S.clipSending = false; renderBg(); }
     if (loginN !== ln) { clipsResume(); return; } // 送っている間にログインが変わった：新しい人の分があれば、それを送る
     if (left && !CAM.meter) toast((CLIP_WHY[leftWhy] || CLIP_WHY.other)[2], 'err');
     // 送れなかった動画は、電波があれば少しあとで自動で送り直す（サーバーが混んでいたときも）（F-007）。30秒・1分・…と間をあけて6回まで
@@ -8543,7 +8677,7 @@
       if (ahead && S.clipWait[key]) { const pl = S.clipWait[key]; delete S.clipWait[key]; return loadClips(key, pl); }
     }
     const waited = !!S.clipWait[key]; delete S.clipWait[key];
-    if (!ahead || waited) render();
+    if (!ahead || waited) renderBg();
     return S.clipCache[key];
   }
   /** 動画を取ってきて、再生できる形（Blob の URL）にする。同じ動画を2回取りに行かない */
@@ -9040,7 +9174,7 @@
     try {
       if (ex) openSheet('免除の申し込み', '<p class="empty small loading">読み込んでいます…</p>');
       else S.memberTab = 'rec';
-      if (Date.now() - S.lastLoad > 5000) { await loadState(); render(); } else if (own) render(); // 前に読んだ情報のままだと、いま届いた分が入っていない
+      if (Date.now() - S.lastLoad > 5000) { await loadState(); renderBg(); } else if (own) render(); // 前に読んだ情報のままだと、いま届いた分が入っていない
       if (ex) { if ($('#sheet-root .sheet')) openExReqs(); return; }
       const sel = () => $('#app .exempt-sec'), el = S.route.name === 'member' && sel();
       if (el) aiSpotOn({ r: 'member', sel: sel }, el);
@@ -9116,6 +9250,7 @@
     const wkForm = !!$('#sheet-root form[data-form="workout"]'), wk = wkKeep(), kept = formStash();
     closeSheet(drag);
     if (wkForm && S.route.name === 'home' && wkWaits().length) render(); // うしろのホームの「まだ保存できていません」を、今の状態にする
+    if (wkForm) wkFlush(); // 開いていたので送らずにいた分（直していなければ、保存待ちのまま）
     if (busyNow) return;
     if (kept) toast('入れかけの内容は、15分残しておきます');
     else if (wk) toast('入れかけのやったメニューは、このスマホに残してあります');
@@ -10307,7 +10442,7 @@
     if (t.dataset && t.dataset.actInput === 'exl2-q') { clearTimeout(exl2Timer); exl2Timer = setTimeout(() => { S.exl.q = t.value; S.exl.n = 100; exl2Render(); }, 120); }
     if (t.dataset && t.dataset.actInput === 'arch-q') {
       clearTimeout(archTimer);
-      archTimer = setTimeout(() => { if (!S.archive || S.route.name !== 'archive') return; S.archive.q = t.value; render(); const el = $('.search'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 250);
+      archTimer = setTimeout(() => { const l = $('#arch-list'); if (!S.archive || !l) return; S.archive.q = t.value; l.innerHTML = archiveList(); }, 250);
     }
   });
   document.addEventListener('keydown', (ev) => {
@@ -10332,7 +10467,7 @@
     if (S.route.name === 'record' && S.idx && can('mark') && recDirty()) { ev.preventDefault(); ev.returnValue = ''; }
   });
   // 電波がないときに開いた・ログアウトした（画面の中身が無い）：つながったら、自分で読み込む（2.32.0-t20）
-  window.addEventListener('online', async () => { if (S.data || S.loading || installGateOn() || document.visibilityState !== 'visible') return; await loadState(); render(); });
+  window.addEventListener('online', async () => { if (S.data || S.loading || installGateOn() || document.visibilityState !== 'visible') return; await loadState(); renderBg(); });
   // 表示に戻ったとき：本当に画面に出ているときだけ通信する（通知でロック画面が点いただけのときは何もしない：2.28.1）
   document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && await onScreen()) clipsResume(); });
   // 開いたまま日付の切り替え（2.31.0 から朝4時）をまたいだら読み直す（前の日が「今日」のままにならないように：B-007）。
@@ -10342,7 +10477,7 @@
     if (!(await onScreen())) return false; // 画面に出ていない（止められる直前など）：戻ったときに読み直す
     if ($('#cam-root .cam')) return false; // カメラを開いている：撮った動画の日付と数字がずれないよう読み直さない（閉じたら読み直す：A-002）
     if ($('#sheet-root').innerHTML || (S.route.name === 'record' && S.idx && can('mark') && recDirty())) { toast('日付が変わりました。入力が終わったら、画面を下に引っぱって読み直してください'); return false; }
-    await loadState(); render(); return true;
+    await loadState(); renderBg(); return true;
   }
   (function armMidnight() {
     const jst = nowSrv() + (9 - L.DAY_START_H) * 3600000; // 朝4時の切り替えに合わせる（2.31.0）
@@ -10358,12 +10493,12 @@
     if (S.loading || installGateOn()) return;
     if (S.data && Date.now() - S.lastLoad < 60000) return; // 中身が無い（電波がないときに開いた・ログアウトした）ときは、すぐ読み込む（2.32.0-t20）
     if ($('#sheet-root').innerHTML || (S.route.name === 'record' && S.idx && can('mark') && recDirty())) return;
-    await loadState(); render();
+    await loadState(); renderBg();
     // 戻った直後に読めなかったときは、15秒後に1回だけ自分で読み直す（「再読み込み」を押さなくても直るように）
     if (S.loadError && /^(timeout|network|busy)$/.test(S.loadCode || '')) {
       setTimeout(async () => {
         if (document.visibilityState !== 'visible' || S.loading || !S.loadError || $('#sheet-root').innerHTML) return;
-        await loadState(); render();
+        await loadState(); renderBg();
       }, 15000);
     }
   });
@@ -10459,7 +10594,7 @@
       S.loadError = (S.loadCode === 'timeout' ? '読み込みに時間がかかったため、' : S.loadCode === 'busy' ? 'サーバーが混み合っているため、' : 'つながらないため、') + (t ? t + ' に' : '前に') + '読み込んだ情報を表示しています。';
     }
     S.stale = false;
-    render();
+    renderBg();
     perfFresh();
     openDeep(); // 通知から開いたとき
     if (S.data && !gated()) setTimeout(() => { if (document.visibilityState === 'visible') loadDict(); }, 2500); // 種目辞典（メニューの「フォーム」・種目一覧）

@@ -1,6 +1,6 @@
 // 開いてすぐ使える・待たせない（2.34.0）の画面テスト
 //   TODAY=2026-11-19 SETLOG=1 node dev/server.js 8773 を動かしてから:
-//   NODE_PATH=... CHROME=... [ONLY=perf,start,cam,net,tap,sw] node dev/ui-test-speed.js [写真を出すフォルダ]
+//   NODE_PATH=... CHROME=... [ONLY=perf,start,cam,home,type,net,tap,sw] node dev/ui-test-speed.js [写真を出すフォルダ]
 //   （まとめて動かすなら node dev/test-all.js speed）
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -70,6 +70,7 @@ const wait = (ms) => new Promise((k) => setTimeout(k, ms));
   const act = (p, a, d) => p.evaluate(([x, y]) => { const e = document.createElement('button'); e.dataset.act = x; Object.assign(e.dataset, y || {}); e.hidden = true; document.body.appendChild(e); e.click(); e.remove(); }, [a, d]);
   const text = (p, s) => p.evaluate((q) => { const e = document.querySelector(q); return e ? e.innerText : ''; }, s).then(flat);
   const names = (ph) => ph.ops.map((o) => o.op);
+  const p0 = async (n) => new Date(Date.parse(today + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10); // 今日から n 日
 
   if (want('perf')) {
     console.log('■ 速さの記録：1日1回・だれの記録かわからない形で送る');
@@ -149,6 +150,52 @@ const wait = (ms) => new Promise((k) => setTimeout(k, ms));
     v = await p.evaluate(() => ({ cam: !!document.querySelector('#cam-root .cam'), t: document.body.innerText.slice(0, 400), q: JSON.parse(localStorage.getItem('kintoreTest.clipQueue') || '[]') })); ok(!v.cam && /自分の名前を選んでください/.test(v.t) && v.q.length === 1 && v.q[0].m === id['坂本 大和'], '撮ったあとでログインが切れていたとわかったら、動画は撮った人の分として端末に残し、ログインの画面になる', v); await p.close();
   }
 
+  /** ホームの見出し・カードの位置（あとから中身が届いて、下の物がずれないか） */
+  const places = (p) => p.evaluate(() => { const o = {}; document.querySelectorAll('#main h2, #main .wk-ask, #main .clip-strip, #main .board, #main .banner').forEach((e) => { const r = e.getBoundingClientRect(); if (r.height) o[(e.tagName === 'H2' ? e.innerText.replace(/\s+/g, ' ').slice(0, 14) : '.' + String(e.className).split(' ')[0])] = Math.round(r.top + scrollY); }); return o; });
+  const moved = (x, y) => Object.keys(Object.assign({}, x, y)).filter((k) => x[k] !== y[k]).map((k) => k + ' ' + x[k] + '→' + y[k]);
+
+  if (want('home')) {
+    console.log('■ ホーム：あとからカードが出て、下の物がずれない');
+    const hold = (ph, ms) => ['state', 'workouts', 'wkPRs', 'clips', 'clipThumbs'].forEach((o) => { ph.hook[o] = slow(ms); });
+    let ph = await phone('西村 陸'), p = await ph.open('', 2500);
+    // 1本目を出した直後
+    await p.tap('.nav .shoot'); await p.waitForTimeout(600); ph.hook.workouts = slow(3000); await shootIt(p); await p.tap('[data-act="cam-send"]'); await p.waitForFunction(() => !document.querySelector('#cam-root .cam'), null, { timeout: 20000 }); await p.waitForTimeout(400);
+    ok(/記録しますか/.test(await text(p, '.wk-ask')), '動画を出した直後：「今日のトレーニング」のカードが、読み込みを待たずに出る', await text(p, '.wk-ask')); let y0 = await places(p); await p.tap('.wk-ask [data-act="wk-open"]'); await p.waitForTimeout(400); ok(/読み込んでいます/.test(await text(p, '#sheet-root .sheet-b')), '読み込みの途中で「記録する」を押しても、エラーにならずに待つ', await text(p, '#sheet-root .sheet-b'));
+    await p.waitForSelector('#sheet-root .wk-ex', { timeout: 8000 }); ok(names(ph).filter((x) => x === 'workouts').length === 1, '読み込みは1回だけ', names(ph)); delete ph.hook.workouts;
+    await p.fill('#sheet-root .wk-n', 'スクワット'); await p.keyboard.press('Enter'); await p.locator('#sheet-root input[name="w"]').nth(0).fill('80'); await p.locator('#sheet-root input[name="r"]').nth(0).fill('5'); await p.waitForTimeout(400); ph.hook.saveWorkout = slow(2500); await p.evaluate(() => document.querySelector('#sheet-root form').requestSubmit()); await p.waitForTimeout(500);
+    ok(/やったメニュー：1種目・1セット/.test(await text(p, '.wk-ask')), '「保存」を押したら、カードもすぐ入れた中身になる', await text(p, '.wk-ask')); const y1 = await places(p); await p.waitForTimeout(3200); ok(!moved(y1, await places(p)).length, '裏で保存できたとき、画面がずれない', moved(y1, await places(p))); delete ph.hook.saveWorkout; await p.close();
+    // 次に開いたとき
+    hold(ph, 3000); p = await ph.open('', 700); ok(/やったメニュー：1種目・1セット/.test(await text(p, '.wk-ask')), '次に開いたとき：返事が来る前から、今日のやったメニューが出ている', await text(p, '.wk-ask')); y0 = await places(p); await p.waitForTimeout(7500); ok(!moved(y0, await places(p)).length, '全部届いても、下の物がずれない（選手）', moved(y0, await places(p))); await shot(p, 'home');
+    // 失敗したとき（保存できていないことが、カードと上のお知らせでわかる）
+    ph.hook = {}; await p.evaluate(() => { localStorage.setItem('kintoreTest.wkSkip', '""'); }); ph.hook.saveWorkout = async (route) => { await route.abort('internetdisconnected'); return true; }; await act(p, 'wk-open', {}); await p.waitForSelector('#sheet-root .wk-ex'); await p.locator('#sheet-root input[name="r"]').nth(0).fill('6'); await p.waitForTimeout(400); await p.evaluate(() => document.querySelector('#sheet-root form').requestSubmit()); await p.waitForTimeout(5000); ok(/未保存/.test(await text(p, '.wk-wait')), '保存できなかったら、ホームに「未保存」と出る', await text(p, '.wk-wait')); ph.hook = {}; await p.close();
+    // 幹部：「自己ベストを更新した人」
+    await must({ op: 'saveWorkout', token: T['森 健太'], date: await p0(-3), items: [{ n: 'ベンチプレス', w: 70, r: 5, s: 1 }], note: '' }); await must({ op: 'saveWorkout', token: T['森 健太'], date: await p0(-1), items: [{ n: 'ベンチプレス', w: 75, r: 5, s: 1 }], note: '' });
+    ph = await phone('前田 剛'); p = await ph.open('', 4000); ok(/自己ベストを更新した人/.test(await text(p, '#main')), '（幹部のホームに「自己ベストを更新した人」が出ている）'); await p.close(); hold(ph, 3000); p = await ph.open('', 700); ok(/自己ベストを更新した人/.test(await text(p, '#main')), '幹部：次に開いたとき、返事が来る前から出ている'); y0 = await places(p); await p.waitForTimeout(7500); ok(!moved(y0, await places(p)).length, '全部届いても、下の物がずれない（幹部）', moved(y0, await places(p)));
+    ok(await p.evaluate(() => !!localStorage.getItem('kintoreTest.homeSeen')), '（端末に、前の内容がある）'); ph.hook = {}; await p.goto(BASE + '#settings'); await p.waitForTimeout(700); await act(p, 'logout', {}); await p.waitForTimeout(1500); ok(await p.evaluate(() => !localStorage.getItem('kintoreTest.homeSeen') && !localStorage.getItem('kintoreTest.state2')), 'ログアウトすると、端末から消える', p.asked); await p.close(); T['前田 剛'] = (await must({ op: 'login', memberId: id['前田 剛'], pin: PIN['前田 剛'] })).token; // ログアウトしたので、ログインし直しておく
+    // ほかの人のログインの分は使わない
+    ph = await phone('中野 悠'); p = await ph.open('', 2500); await p.close(); hold(ph, 4000); p = await ph.open('', 700, () => { localStorage.setItem('kintoreTest.homeSeen', JSON.stringify({ tk: 'xxxxxxxx', wk: { d: '2026-11-19', v: { ex: 9, sets: 9 } } })); }); ok(!/9種目/.test(await text(p, '#main')), 'ほかの人のログインで読んだ分は使わない'); await p.close();
+  }
+  if (want('type')) {
+    console.log('■ 文字を打っている途中に、画面を作り直さない');
+    let ph = await phone('前田 剛'), p = await ph.open('', 2500); await p.close(); ph.hook.state = slow(2500); p = await ph.open('#exlist', 900); const Q = '[data-act-input="exl2-q"]', cd = await ph.c.newCDPSession(p);
+    await p.waitForSelector(Q); await p.tap(Q); await p.evaluate((q) => { window.__el = document.querySelector(q); }, Q); await p.keyboard.type('スク'); await p.waitForTimeout(3200); let v = await p.evaluate((q) => ({ same: document.querySelector(q) === window.__el, on: document.activeElement === window.__el, v: document.querySelector(q).value }), Q);
+    ok(names(ph).includes('state') && v.same && v.on && v.v === 'スク', '検索の文字を打っている途中に最新の情報が届いても、欄がそのまま', v); await p.keyboard.type('ワット'); ok(await p.inputValue(Q) === 'スクワット', '続けて打てる', await p.inputValue(Q));
+    await p.evaluate(() => document.activeElement.blur()); await p.waitForTimeout(900); v = await p.evaluate((q) => ({ same: document.querySelector(q) === window.__el, v: document.querySelector(q).value }), Q); ok(!v.same && v.v === 'スクワット', '欄から離れたら、待たせていた描き直しをする（打った文字はそのまま）', v); delete ph.hook.state;
+    // 欄から離れるきっかけになったボタンが効く
+    await p.tap(Q); await p.keyboard.type('x'); await p.evaluate(() => window.__lastLoadAgo(61000)); await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await p.waitForTimeout(1500); await p.tap('.nav a[href="#home"]'); await p.waitForTimeout(900); ok(await p.evaluate(() => location.hash) === '#home' && await p.evaluate(() => !!document.querySelector('.view-home')), '描き直しを待たせているときに押したボタンも、ふつうに効く');
+    // 過去のメニュー：日本語の変換
+    await must({ op: 'saveMenu', token: A, menu: { date: today, group: 'ALL', title: '胸の日', content: 'ベンチプレス', detail: '', note: '' } }); await must({ op: 'saveMenu', token: A, menu: { date: today, group: 'ALL', title: '脚の日', content: 'スクワット', detail: '', note: '' } });
+    await p.evaluate(() => { location.hash = '#archive'; }); await p.waitForSelector('.search', { timeout: 9000 }); await p.waitForTimeout(500); await p.tap('.search'); await p.evaluate(() => { window.__el = document.querySelector('.search'); });
+    await cd.send('Input.imeSetComposition', { text: 'む', selectionStart: 1, selectionEnd: 1 }); await p.waitForTimeout(500); v = await p.evaluate(() => document.querySelector('.search') === window.__el); await cd.send('Input.imeSetComposition', { text: 'むね', selectionStart: 2, selectionEnd: 2 }); await p.waitForTimeout(100); await cd.send('Input.insertText', { text: '胸' }); await p.waitForTimeout(600);
+    ok(v && await p.inputValue('.search') === '胸' && await p.locator('#arch-list .arch li').count() === 1 && /胸の日/.test(await text(p, '#arch-list')), '過去のメニューの検索：変換の途中で切れない（前は「む胸」になった）。一覧も絞られる', [v, await p.inputValue('.search'), await text(p, '#arch-list')]);
+    await p.fill('.search', 'ないもの'); await p.waitForTimeout(500); ok(/見つかりません/.test(await text(p, '#arch-list')), '見つからないとき'); await p.fill('.search', ''); await p.waitForTimeout(500); ok(await p.locator('#arch-list .arch li').count() >= 2, '消すと全部に戻る'); await p.close();
+    // ログインの画面：入れかけの暗証番号
+    ph = await phone(''); p = await ph.open('', 2000); await p.selectOption('.login-name select', id['森 健太']); await p.waitForTimeout(400); await p.fill('input[name="pin"]', 'abc'); await p.evaluate(() => { document.activeElement.blur(); window.__lastLoadAgo(61000); document.dispatchEvent(new Event('visibilitychange')); }); await p.waitForTimeout(1800);
+    ok(names(ph).filter((x) => x === 'state').length === 2 && await p.inputValue('input[name="pin"]') === 'abc', 'ログインの画面：ほかのアプリを見て戻っても、入れかけの暗証番号が消えない', [names(ph), await p.inputValue('input[name="pin"]')]); await p.close();
+    // ログインが切れたときは、打っている途中でも待たない
+    ph = await phone('前田 剛'); p = await ph.open('#exlist', 2500); await p.tap(Q); await p.keyboard.type('ベ'); ph.hook.state = async (route) => { await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, needLogin: true, loginAll: true, people: st0.people, today, version: st0.version, gasVersion: st0.gasVersion }) }); return true; }; await p.evaluate(() => { window.__lastLoadAgo(61000); document.dispatchEvent(new Event('visibilitychange')); }); await p.waitForTimeout(1500);
+    ok(/自分の名前を選んでください/.test(await text(p, 'body')), 'ログインが切れていたら、打っている途中でもログインの画面にする'); await p.close();
+  }
   if (want('net')) {
     console.log('■ 同じものを2回読まない・「送る」を待たせない');
     const cnt = (ph, op) => names(ph).filter((x) => x === op).length;

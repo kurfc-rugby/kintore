@@ -68,6 +68,7 @@
     const wkForm = !!$('#sheet-root form[data-form="workout"]'), wk = wkKeep(), kept = formStash();
     closeSheet(drag);
     if (wkForm && S.route.name === 'home' && wkWaits().length) render(); // うしろのホームの「まだ保存できていません」を、今の状態にする
+    if (wkForm) wkFlush(); // 開いていたので送らずにいた分（直していなければ、保存待ちのまま）
     if (busyNow) return;
     if (kept) toast('入れかけの内容は、15分残しておきます');
     else if (wk) toast('入れかけのやったメニューは、このスマホに残してあります');

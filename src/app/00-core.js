@@ -56,7 +56,7 @@
   // 端末の保存場所（localStorage・約5MB）は、同じ github.io の本番・テスト環境・会計アプリで分け合っている。
   // いっぱいで書けないときは、また取ってこられるもの（前に読み込んだ情報・アイコンの写真など）から消して書き直す（F-017）。
   // ログイン（token）・送れていない動画の一覧（clipQueue）・記録の下書きなどは消さない。会計アプリのものにはさわらない
-  const SPARE = ['state2', 'icons', 'clipTimes'];
+  const SPARE = ['state2', 'icons', 'clipTimes', 'homeSeen'];
   const OTHER_SP = SP === 'kintore.' ? 'kintoreTest.' : 'kintore.'; // 同じ場所を使う、もう一方の環境（本番⇔テスト）
   const store = {
     get(k, d) { try { const v = localStorage.getItem(SP + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -178,7 +178,7 @@
     if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && !store.get('swdev', 0)) return;
     navigator.serviceWorker.register('sw.js').then((reg) => {
       PWA.reg = reg;
-      if (S.data && !gated()) loadPush().then(() => { if (S.route.name === 'settings') render(); });
+      if (S.data && !gated()) loadPush().then(() => { if (S.route.name === 'settings') renderBg(); });
       const watch = (w) => { if (!w) return; w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) { PWA.waiting = w; showUpdate(); } }); };
       if (reg.waiting && navigator.serviceWorker.controller) { PWA.waiting = reg.waiting; showUpdate(); }
       watch(reg.installing);
@@ -450,6 +450,14 @@
   // 下のメニューの並び（「撮る」「記録」があるか）と見出しの役割の表示だけに使う覚え書き（B-011）。
   // 開き直した直後（前の情報を出して、サーバーに確かめている間）も並びが変わらないように。権限はいつもサーバーで確かめる
   const tokTail = () => String(S.token || '').slice(-8);
+  // 前に開いたときのホームの内容（2.34.0）：あとから届くカード（自分の今日のやったメニュー・幹部の「自己ベストを更新した人」）を、開いたときから出しておく。
+  // 前は2〜8秒後に出て、下の物がずれていた。だれのログインで読んだか（tk）を付け、ログアウト・ログイン切れで消す（forgetSeen）
+  function homeSeen(k) { const o = store.get('homeSeen', null); return o && o.tk === tokTail() ? o[k] : undefined; }
+  function homeKeep(k, v) {
+    const o = store.get('homeSeen', null), n = o && o.tk === tokTail() ? o : { tk: tokTail() };
+    if (JSON.stringify(n[k]) === JSON.stringify(v)) return;
+    n[k] = v; store.set('homeSeen', n);
+  }
   function navHint() { const h = S.token ? store.get('navHint', null) : null; return h && h.tk === tokTail() ? h : null; }
   function saveNavHint(d) {
     const m = d && d.me;
@@ -724,18 +732,27 @@
     saveNavHint(d);
     if (!gate) { d.savedAt = Date.now(); d.savedBy = tokTail(); store.set('state2', d); } // savedBy：どのログインの印で読んだか（次に開いたとき、同じ印なら「わたし」も使う）
   }
+  /** 今の情報を端末にしまい直す（2.34.0）：自分の操作で変わった分（出した動画・つけた記録など）も、次に開いたときすぐ出るように。
+   *  前は、サーバーから読んだときの分だけだったので、動画を出したあとに開き直すと、数秒のあいだ「まだ出していない」に見えることがあった。
+   *  しまうのは、同じログインで、この起動でサーバーから読めている情報だけ */
+  function stateKeep() {
+    if (!S.data || !S.data.members || !S.lastLoad || S.data.savedBy !== tokTail() || gated() || S.data.pinGate) return;
+    store.set('state2', S.data);
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') stateKeep(); });
+  window.addEventListener('pagehide', stateKeep);
   /** 画面と端末が覚えている中身を忘れる（ログアウトしたとき・ログインが切れたとき）。all：全員ログイン版（端末にしまった前の情報も消す：E-011）。
    *  2.32.0-t20：ログアウトとログイン切れで別々に書いてあったものを、ここ1つにまとめた。画面が新しく何かを覚えるようにしたら、ここにも足す。
    *  送り残しの動画と入れかけのやったメニューは、ここでは消さない（ログインが切れただけの人が、ログインし直して続けられるように。どちらも部員ごとに分けてある） */
   function forgetSeen(all) {
-    S.token = ''; store.del('token'); store.del('navHint'); pendingOldPin = ''; S.after = null; S.clipSending = false; loginN++;
+    S.token = ''; store.del('token'); store.del('navHint'); store.del('homeSeen'); wkPressed.clear(); pendingOldPin = ''; S.after = null; S.clipSending = false; loginN++;
     if (all) { // 動画の絵・再生した動画も端末に残さない（F-004・F-005）
       store.del('state2'); store.del('thumbPrune'); THUMB.clear(); clipUrlsDrop();
       S.clipCache = {}; S.clipErr = {}; S.clipThumb = {}; S.clipWait = {};
     }
     aiReset(); // AIの会話・付けたファイル・入れかけの質問も
     formForget(); // 入れかけの入力（2.33.0）
-    S.wk = {}; S.wkErr = {}; S.wkPR = null; S.wkNames = null; S.hist = {}; S.logs = null; S.archive = null; S.fb = null; S.fbMine = null;
+    Object.keys(WKP).forEach((k) => delete WKP[k]); S.wk = {}; S.wkErr = {}; S.wkPR = null; S.wkNames = null; S.hist = {}; S.logs = null; S.archive = null; S.fb = null; S.fbMine = null;
   }
   /** その日の記録を入れ替え、通算（life）もそろえる（「通算○回」のおめでとうがずれないように） */
   function replaceDay(date, recs) {
@@ -775,7 +792,7 @@
     if (!r || S.loading) return;
     if (from >= r.from && to <= r.to) return;
     await loadState({ from: from < r.from ? L.addDays(from, -14) : r.from, to: to > r.to ? L.addDays(to, 14) : r.to });
-    render();
+    renderBg();
   }
 
   // ---------- トースト・シート ----------
@@ -827,6 +844,19 @@
     el.textContent = msg;
     $('#toast-root').appendChild(el);
     el._t = setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 300); }, kind === 'err' ? 5000 : 2600);
+  }
+  /** 待っている間の知らせ（2.34.0）：回る印と文を出し、終わったら同じ場所で結果の文にかえる。返り値＝終わったときに呼ぶ（文なしなら消すだけ）。6秒たったら先に消す（結果は新しい知らせで出す） */
+  function toastWait(msg) {
+    const el = document.createElement('div');
+    el.className = 'toast wait'; el.innerHTML = '<span class="spin"></span>' + esc(msg);
+    $('#toast-root').appendChild(el);
+    const out = (ms) => { clearTimeout(el._t); el._t = setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 300); }, ms); };
+    out(6000);
+    return (text, kind) => {
+      if (!text) { out(0); return; }
+      if (!el.isConnected || el.classList.contains('out')) { toast(text, kind); return; }
+      el.className = 'toast' + (kind ? ' ' + kind : ''); el.textContent = text; out(kind === 'err' ? 5000 : 2600);
+    };
   }
   let sheetLocked = false;
   // 閉じるときの動きは「抜け殻」（操作できない複製）で見せる。中身はすぐ消すので、閉じた直後に次のシートを開いても混ざらない
