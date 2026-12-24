@@ -160,7 +160,8 @@
   let touched = false;
   ['pointerdown', 'keydown'].forEach((t) => window.addEventListener(t, () => { touched = true; }, { once: true, capture: true }));
   function showUpdate() {
-    if (PWA.waiting && !touched && Date.now() - BOOT_AT < 8000 && !(store.get('clipQueue', []) || []).length) { PWA.waiting.postMessage('skipWaiting'); return; }
+    const q = me() ? qMine() : qList(); // 送っている途中の動画（前にこの端末を使っていた人の分は、送らずに残してあるだけなので数えない：2.34.0）
+    if (PWA.waiting && !touched && Date.now() - BOOT_AT < 8000 && !q.length) { PWA.waiting.postMessage('skipWaiting'); return; }
     if ($('#update-bar')) return;
     const el = document.createElement('div');
     el.id = 'update-bar'; el.className = 'update-bar'; el.setAttribute('role', 'status');
@@ -668,10 +669,12 @@
   });
 
   function setData(d) {
+    const was = (me() || {}).id || '';
     S.data = d;
     checkServerVersion(d);
     const gate = d.locked || d.needLogin || d.pinGate; // pinGate：最初の暗証番号のまま（変更するまで中身は来ない：D-002）
     S.idx = gate ? null : L.buildIndex(d);
+    if (gate || (d.loginAll && !d.me)) camGate(was); else if (d.loginAll) camReady(); // カメラを開いている間に届いた（2.34.0。40-clips.js）
     if (!gate && d.loginAll) clipCacheSync(); // 読み込み済みの動画の一覧を、新しい state にそろえる
     // 全員ログイン（setlog）：「わたし」はログインした本人だけ。選手なら自分の名前を自動で選び、選手でない人（幹部・見るだけ）は、
     // 前の版でこの端末に選んでいた名前を消す（名前を選ぶ画面はもう無いので、残ると別の人が「わたし」になる）
@@ -684,7 +687,7 @@
     (d.stamps || []).forEach((x) => { S.stampMap[x.t + '|' + x.e] = x; });
     if (S.token && !d.me) forgetSeen(!!(d.loginAll || d.needLogin)); // ログインが切れた（期限切れ・登録を消された）
     saveNavHint(d);
-    if (!gate) { d.savedAt = Date.now(); store.set('state2', d); }
+    if (!gate) { d.savedAt = Date.now(); d.savedBy = tokTail(); store.set('state2', d); } // savedBy：どのログインの印で読んだか（次に開いたとき、同じ印なら「わたし」も使う）
   }
   /** 画面と端末が覚えている中身を忘れる（ログアウトしたとき・ログインが切れたとき）。all：全員ログイン版（端末にしまった前の情報も消す：E-011）。
    *  2.32.0-t20：ログアウトとログイン切れで別々に書いてあったものを、ここ1つにまとめた。画面が新しく何かを覚えるようにしたら、ここにも足す。

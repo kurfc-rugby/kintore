@@ -1,5 +1,6 @@
 /* KURFC 筋トレ — Service Worker（ホーム画面に置いたときの起動を速くし、電波が弱くても画面を出す）
- *  画面（index.html）… ネット優先。つながらなければしまっておいた画面
+ *  画面（index.html）… しまっておいたもの優先（2.34.0。前はネット優先で、電波が弱いと何秒も何も出なかった）。新しい版は、ブラウザがこのファイル（sw.js）の変化に気づくと、
+ *    裏で全部取ってそろえてから切りかわる（開いた直後ならすぐ・使っている途中なら「更新する」か、次に開いたとき）
  *  css・js・画像（?v=版 付き）… しまっておいたもの優先。無ければ取りに行ってしまう
  *  フォント … しまっておいたもの優先
  *  サーバー（script.google.com）への通信 … 触らない（いつもネット）
@@ -14,8 +15,22 @@ const CACHE = CPREFIX + VERSION;
 const SHELL = ['./', 'style.css?v=' + VERSION, 'app.js?v=' + VERSION, 'logic.js?v=' + VERSION, 'config.js?v=' + VERSION,
   'crest.webp?v=1', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 
+// 新しい版をそろえる。どれも、ブラウザの控え（GitHub Pages は10分）を使わずに取り直す。
+// ページは版の番号を付けて取り、中身の版も確かめる：配信網に前のページが残っていると、新しい版の中に古いページをしまってしまい、次の版まで古い画面のままになる。
+// ちがっていたら今回はやめる（前の版のまま動く）。次に開いたとき・表示に戻ったときに、ブラウザがもう一度ためす
+async function fetchShell() {
+  const c = await caches.open(CACHE), fresh = (u) => fetch(new Request(u, { cache: 'reload' })).then((r) => { if (!r.ok) throw new Error(u + ' ' + r.status); return r; });
+  const html = await (await fresh('./?v=' + VERSION)).text();
+  if (html.indexOf('app.js?v=' + VERSION) < 0) throw new Error('ページがまだ前の版');
+  await Promise.all(SHELL.filter((u) => u !== './').map(async (u) => {
+    const r = await fresh(u);
+    if (u.indexOf('app.js') === 0 && (await r.clone().text()).indexOf(VERSION) < 0) throw new Error('app.js がまだ前の版');
+    await c.put(u, r);
+  }));
+  await c.put('./', new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })); // ページは最後に
+}
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)));
+  e.waitUntil(fetchShell());
   // すぐには切り替えない（画面の「更新する」で切り替える）。初めての登録のときだけはすぐ使う
   if (!self.registration.active) self.skipWaiting();
 });
@@ -37,7 +52,7 @@ function fromCacheFirst(req) {
     return res;
   }));
 }
-// ページはネットから。3秒たっても返ってこない（電波が弱い）ときは、保存してあるページを先に出す（ネットの分は裏で保存し直す）
+// しまったページがないとき（ブラウザが消した など）だけ、ネットから取る
 function networkFirst(req, e) {
   const fromCache = () => caches.match('./').then((hit) => hit || caches.match(req));
   const net = fetch(req).then((res) => {
@@ -59,7 +74,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (/^fonts\.(googleapis|gstatic)\.com$/.test(url.hostname)) { e.respondWith(fromCacheFirst(req)); return; }
   if (url.origin !== self.location.origin) return;
-  if (req.mode === 'navigate') { e.respondWith(networkFirst(req, e)); return; }
+  if (req.mode === 'navigate') { e.respondWith(caches.open(CACHE).then((c) => c.match('./')).catch(() => null).then((hit) => hit || networkFirst(req, e))); return; }
   if (/\/sw\.js$/.test(url.pathname)) return;
   if (/\/media\//.test(url.pathname) && !/\.json$/.test(url.pathname)) return; // 動画は分割して読むので、Service Worker を通さない（種目の一覧・辞典の .json はしまっておく）
   e.respondWith(fromCacheFirst(req));

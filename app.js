@@ -160,7 +160,8 @@
   let touched = false;
   ['pointerdown', 'keydown'].forEach((t) => window.addEventListener(t, () => { touched = true; }, { once: true, capture: true }));
   function showUpdate() {
-    if (PWA.waiting && !touched && Date.now() - BOOT_AT < 8000 && !(store.get('clipQueue', []) || []).length) { PWA.waiting.postMessage('skipWaiting'); return; }
+    const q = me() ? qMine() : qList(); // 送っている途中の動画（前にこの端末を使っていた人の分は、送らずに残してあるだけなので数えない：2.34.0）
+    if (PWA.waiting && !touched && Date.now() - BOOT_AT < 8000 && !q.length) { PWA.waiting.postMessage('skipWaiting'); return; }
     if ($('#update-bar')) return;
     const el = document.createElement('div');
     el.id = 'update-bar'; el.className = 'update-bar'; el.setAttribute('role', 'status');
@@ -668,10 +669,12 @@
   });
 
   function setData(d) {
+    const was = (me() || {}).id || '';
     S.data = d;
     checkServerVersion(d);
     const gate = d.locked || d.needLogin || d.pinGate; // pinGate：最初の暗証番号のまま（変更するまで中身は来ない：D-002）
     S.idx = gate ? null : L.buildIndex(d);
+    if (gate || (d.loginAll && !d.me)) camGate(was); else if (d.loginAll) camReady(); // カメラを開いている間に届いた（2.34.0。40-clips.js）
     if (!gate && d.loginAll) clipCacheSync(); // 読み込み済みの動画の一覧を、新しい state にそろえる
     // 全員ログイン（setlog）：「わたし」はログインした本人だけ。選手なら自分の名前を自動で選び、選手でない人（幹部・見るだけ）は、
     // 前の版でこの端末に選んでいた名前を消す（名前を選ぶ画面はもう無いので、残ると別の人が「わたし」になる）
@@ -684,7 +687,7 @@
     (d.stamps || []).forEach((x) => { S.stampMap[x.t + '|' + x.e] = x; });
     if (S.token && !d.me) forgetSeen(!!(d.loginAll || d.needLogin)); // ログインが切れた（期限切れ・登録を消された）
     saveNavHint(d);
-    if (!gate) { d.savedAt = Date.now(); store.set('state2', d); }
+    if (!gate) { d.savedAt = Date.now(); d.savedBy = tokTail(); store.set('state2', d); } // savedBy：どのログインの印で読んだか（次に開いたとき、同じ印なら「わたし」も使う）
   }
   /** 画面と端末が覚えている中身を忘れる（ログアウトしたとき・ログインが切れたとき）。all：全員ログイン版（端末にしまった前の情報も消す：E-011）。
    *  2.32.0-t20：ログアウトとログイン切れで別々に書いてあったものを、ここ1つにまとめた。画面が新しく何かを覚えるようにしたら、ここにも足す。
@@ -7611,6 +7614,9 @@
   }
   const jstStamp = () => new Date(nowSrv() + 9 * 3600 * 1000).toISOString().replace('T', ' ').slice(0, 19); // サーバーの時計で（D-013）
   async function openCamera() {
+    if (!me() && (navHint() || {}).player) { // だれかを、まだ確かめていない（前の版から切りかわった直後など。ふだんは前回の「わたし」で開ける）
+      toast(S.loading ? '読み込んでいます。少し待ってから、もう一度押してください' : 'つながらないため、まだ撮れません。電波のよい所で「再読み込み」を押してください', S.loading ? '' : 'err'); return;
+    }
     if (!mePlayer()) { toast('動画を出せるのは選手だけです', 'err'); return; }
     if (dayTaken(S.data.today)) { toast(clipDayLabel(S.data.today) + 'の1本はもう出しました。動画は1日1本です'); return; } // 正しい状態なので、エラーの赤ではなくふつうの知らせ（B-008） // 2.31.0
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !pickMime()) {
@@ -7631,7 +7637,40 @@
     }, 20000);
     $('#cam-root').innerHTML = camHtml();
     document.body.classList.add('cam-open');
+    camWait();
     await camStart();
+  }
+  // ---------- 開いてすぐカメラを開いたとき（2.34.0）：サーバーの返事が、あとから届く ----------
+  /** 新しい情報が届いた：今日の数字を待っていたら、撮れるようにする。ほかの端末でもう今日の1本を出していたら、知らせて閉じる */
+  function camReady() {
+    if (!$('#cam-root .cam') || CAM.busy || CAM.blob || CAM.meter) return;
+    if (dayTaken(S.data.today)) { camClose(); toast(clipDayLabel(S.data.today) + 'の1本はもう出しました。動画は1日1本です'); return; }
+    if (S.data.clipCode && $('#cam-bottom [data-wait]')) $('#cam-bottom').innerHTML = camButtons('ready');
+  }
+  /** 今日の数字がまだない（日付が変わって最初の起動・電波がない所で開いた）：読みに行く。届けば camReady が撮れるようにする。だめなら「もう一度」を出す。
+   *  前の日の数字のまま撮ると、サーバーに断られて動画が消えるので、届くまで撮らせない */
+  let camWaiting = false;
+  async function camWait() {
+    if (camWaiting || !S.data || S.data.clipCode || !$('#cam-root .cam')) return;
+    const draw = () => { if ($('#cam-bottom [data-wait]') && !(S.data && S.data.clipCode)) $('#cam-bottom').innerHTML = camButtons('ready'); };
+    camWaiting = true; draw();
+    try {
+      while (S.loading) await new Promise((k) => setTimeout(k, 250));
+      if (S.data && !S.data.clipCode && $('#cam-root .cam')) { await loadState(); render(); }
+    } finally { camWaiting = false; }
+    draw();
+  }
+  window.addEventListener('online', () => camWait());
+  /** ログインが切れていた：カメラを閉じる。もう撮ってあれば、撮った人（id）の分として端末に残す（その人がログインし直すと送る） */
+  async function camGate(id) {
+    if (!$('#cam-root .cam')) return;
+    const keep = CAM.blob && !CAM.meter && id;
+    if (keep) {
+      const it = { at: CAM.at, m: id, mime: CAM.mime, buf: await CAM.blob.arrayBuffer(), thumb: CAM.thumb, code: CAM.code, token: '', device: DEVICE };
+      if (await CLIPQ.put(it)) qSet(qList().filter((x) => x.at !== it.at).concat([{ at: it.at, m: id }]).slice(-3));
+    }
+    camMeterStop(); camClose();
+    toast(keep ? 'ログインが切れていました。ログインし直すと、撮った動画を送ります' : 'ログインが切れていました。ログインしてから撮ってください', 'err');
   }
   /** 2.31.0：動画は1日1本。その日（4時区切り）に自分の動画（取り消されていないもの・送っている途中のもの）があるか */
   function dayTaken(day) {
@@ -7652,6 +7691,10 @@
       '<video id="cam-v" playsinline muted autoplay hidden></video></div>';
   }
   function camButtons(stage) {
+    if (stage === 'ready' && !S.data.clipCode) { // 今日の数字が届くまで撮れない（2.34.0）
+      if (!camWaiting && !S.loading) return '<p class="cam-hint" data-wait="1">今日の数字を受け取れませんでした。電波のよい所で、もう一度押してください。</p><button class="btn primary" data-act="cam-wait">もう一度</button>';
+      return '<p class="cam-hint" data-wait="1">' + (navigator.onLine === false ? '電波がつながると撮れます（今日の数字を受け取るため）' : '今日の数字を受け取っています…') + '</p><button class="cam-shoot" disabled aria-label="撮る（準備中）"><span></span></button>';
+    }
     if (stage === 'ready') return '<p class="cam-hint">' + (L.dayOfAt(jstStamp()) !== jstStamp().slice(0, 10) ? '夜中の4時までに撮った動画は、前の日（' + mdw(S.data.today) + '）の分になります。' : '') + '押すと' + CLIP_SEC + '秒撮ります。日時と今日の数字は自動で入ります</p><button class="cam-shoot" data-act="cam-shoot" aria-label="撮る"><span></span></button>';
     if (stage === 'rec') return '<p class="cam-hint">撮っています…</p><button class="cam-shoot on" disabled aria-label="撮っています"><span></span></button>';
     if (stage === 'paused') return '<button class="btn primary cam-resume" data-act="cam-resume">' + icon('cam') + 'カメラをつける</button>';
@@ -7685,9 +7728,9 @@
     const c = $('#cam-canvas'), v = $('#cam-v');
     if (!c || !v) return;
     const g = c.getContext('2d');
-    const code = S.data.clipCode;
     const step = () => {
       if (!c.isConnected) return;
+      const code = CAM.busy ? CAM.code : (S.data && S.data.clipCode) || '…'; // 開いたあとに届くことがあるので、毎コマ見る。撮っている間は、撮り始めの数字のまま
       const vw = v.videoWidth, vh = v.videoHeight;
       g.fillStyle = '#000'; g.fillRect(0, 0, CW, CH);
       if (vw && vh) {
@@ -7749,7 +7792,7 @@
   }
   function camShoot() {
     const c = $('#cam-canvas');
-    if (!c || !CAM.stream || CAM.busy) return;
+    if (!c || !CAM.stream || CAM.busy || !S.data.clipCode) return;
     clearTimeout(CAM.idle); CAM.keepUntil = Date.now() + CAM_KEEP_MS; // 撮った：止めない・送るまでサーバーを起こしておく
     if (S.data.today !== todaySrv()) { // カメラを開いている間に日付が変わった（朝4時）：読み直してから撮ってもらう（A-002・A-006）
       camClose(); toast('日付が変わりました（朝4時）。読み直したので、もう一度撮ってください', 'err');
@@ -9644,6 +9687,7 @@
     'cam-resume': () => camResume(),
     'cam-flip': () => { CAM.facing = CAM.facing === 'user' ? 'environment' : 'user'; camStart(); },
     'cam-shoot': () => camShoot(),
+    'cam-wait': () => camWait(),
     'cam-retake': () => { dropDraft(CAM.at); CAM.blob = null; const pv = $('#cam-preview'); if (pv) { pv.pause(); pv.hidden = true; } $('#cam-canvas').hidden = false; $('#cam-bottom').innerHTML = camButtons('ready'); camStart(); },
     'cam-send': (el) => busy(el, camSend),
     'clip-retry': (el) => busy(el, () => retryClips(true)),
@@ -10336,9 +10380,24 @@
     naviBoot();
     store.del('state');
     registerSW();
-    // 起動の演出（校章 → 段柄。1秒以内。1回の起動で1度だけ・動きを減らす設定では出さない）
+    // 前に読み込んだ情報があれば、すぐ出す（日付が変わっていても、今日の日付に合わせて出す）。新しい情報が来たら入れかえる
+    const cached = store.get('state2', null);
+    const today0 = todaySrv(); // 起動したときはまだずれを知らないのでスマホの時計（読み込むとサーバーの時計にそろう）
+    // 前回の「わたし」も使う（2.34.0。同じログインの印で読んだ情報のときだけ）：開いてすぐ「撮る」が使え、あとから出るカードで画面がずれない。
+    // 保存も幹部の操作も、これまでどおりサーバーがログインと権限を確かめる。ログインが切れていれば、返事が来たところでログインの画面になる
+    const keepMe = (d) => { if (!(d.loginAll && d.me && !d.me.mustChange && S.token && d.savedBy === tokTail())) d.me = null; };
+    if (cached && cached.members && !(cached.loginAll && !S.token)) {
+      keepMe(cached);
+      if (cached.range && cached.range.from <= today0 && today0 <= cached.range.to) {
+        if (cached.today !== today0) { cached.today = today0; cached.clipCode = 0; S.stale = true; } // 今日の数字は毎日かわる：新しい数字が届くまで「なし」（カメラは開けるが、撮るのは届いてから）
+        else if (!cached.savedAt || Date.now() - cached.savedAt > 60000) S.stale = true;
+        S.data = cached; S.idx = L.buildIndex(cached); S.loading = true;
+      }
+    }
+    // 起動の演出（校章 → 段柄。1秒以内。1回の起動で1度だけ・動きを減らす設定では出さない）。
+    // すぐ出せる中身があるときは出さない（2.34.0）：中身は0.5秒ほどでできているのに、演出が終わる1.4秒まで隠していた
     try {
-      if (!reduceMotion() && !sessionStorage.getItem('kt.intro')) {
+      if (!S.data && !reduceMotion() && !sessionStorage.getItem('kt.intro')) {
         sessionStorage.setItem('kt.intro', '1');
         PERF.intro = performance.now();
         const it = document.createElement('div');
@@ -10348,24 +10407,13 @@
         setTimeout(() => it.remove(), 1300);
       }
     } catch (e) { /* sessionStorage が使えない端末は演出なし */ }
-    // 前に読み込んだ情報があれば、すぐ出す（日付が変わっていても、今日の日付に合わせて出す）。新しい情報が来たら入れかえる
-    const cached = store.get('state2', null);
-    const today0 = todaySrv(); // 起動したときはまだずれを知らないのでスマホの時計（読み込むとサーバーの時計にそろう）
-    if (cached && cached.members && !(cached.loginAll && !S.token)) {
-      cached.me = null; // 権限は必ずサーバーに確かめる
-      if (cached.range && cached.range.from <= today0 && today0 <= cached.range.to) {
-        if (cached.today !== today0) { cached.today = today0; S.stale = true; }
-        else if (!cached.savedAt || Date.now() - cached.savedAt > 60000) S.stale = true;
-        S.data = cached; S.idx = L.buildIndex(cached); S.loading = true;
-      }
-    }
     perfStart();
     render();
     perfSeen();
     await loadState({});
     // つながらないときは、前に読み込んだ情報を出す（日付が古くても）。全員ログイン版では、ログインしているときだけ（E-011）
     if (S.loadError && cached && cached.members && !(cached.loginAll && !S.token) && (!S.data || S.data === cached)) {
-      cached.me = null; // 権限は、つながったときにサーバーに確かめる
+      if (cached.today === todaySrv()) keepMe(cached); else cached.me = null; // 今日の分として出しているときだけ「わたし」も使う（電波がなくても、その日に一度開いていれば撮れる）。古い日付のまま出すときは使わない
       S.data = cached; S.idx = L.buildIndex(cached);
       const t = cached.savedAt ? new Date(cached.savedAt + 9 * 3600 * 1000).toISOString().slice(5, 16).replace('-', '/').replace('T', ' ') : '';
       S.loadError = (S.loadCode === 'timeout' ? '読み込みに時間がかかったため、' : S.loadCode === 'busy' ? 'サーバーが混み合っているため、' : 'つながらないため、') + (t ? t + ' に' : '前に') + '読み込んだ情報を表示しています。';

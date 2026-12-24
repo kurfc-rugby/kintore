@@ -257,6 +257,9 @@
   }
   const jstStamp = () => new Date(nowSrv() + 9 * 3600 * 1000).toISOString().replace('T', ' ').slice(0, 19); // サーバーの時計で（D-013）
   async function openCamera() {
+    if (!me() && (navHint() || {}).player) { // だれかを、まだ確かめていない（前の版から切りかわった直後など。ふだんは前回の「わたし」で開ける）
+      toast(S.loading ? '読み込んでいます。少し待ってから、もう一度押してください' : 'つながらないため、まだ撮れません。電波のよい所で「再読み込み」を押してください', S.loading ? '' : 'err'); return;
+    }
     if (!mePlayer()) { toast('動画を出せるのは選手だけです', 'err'); return; }
     if (dayTaken(S.data.today)) { toast(clipDayLabel(S.data.today) + 'の1本はもう出しました。動画は1日1本です'); return; } // 正しい状態なので、エラーの赤ではなくふつうの知らせ（B-008） // 2.31.0
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !pickMime()) {
@@ -277,7 +280,40 @@
     }, 20000);
     $('#cam-root').innerHTML = camHtml();
     document.body.classList.add('cam-open');
+    camWait();
     await camStart();
+  }
+  // ---------- 開いてすぐカメラを開いたとき（2.34.0）：サーバーの返事が、あとから届く ----------
+  /** 新しい情報が届いた：今日の数字を待っていたら、撮れるようにする。ほかの端末でもう今日の1本を出していたら、知らせて閉じる */
+  function camReady() {
+    if (!$('#cam-root .cam') || CAM.busy || CAM.blob || CAM.meter) return;
+    if (dayTaken(S.data.today)) { camClose(); toast(clipDayLabel(S.data.today) + 'の1本はもう出しました。動画は1日1本です'); return; }
+    if (S.data.clipCode && $('#cam-bottom [data-wait]')) $('#cam-bottom').innerHTML = camButtons('ready');
+  }
+  /** 今日の数字がまだない（日付が変わって最初の起動・電波がない所で開いた）：読みに行く。届けば camReady が撮れるようにする。だめなら「もう一度」を出す。
+   *  前の日の数字のまま撮ると、サーバーに断られて動画が消えるので、届くまで撮らせない */
+  let camWaiting = false;
+  async function camWait() {
+    if (camWaiting || !S.data || S.data.clipCode || !$('#cam-root .cam')) return;
+    const draw = () => { if ($('#cam-bottom [data-wait]') && !(S.data && S.data.clipCode)) $('#cam-bottom').innerHTML = camButtons('ready'); };
+    camWaiting = true; draw();
+    try {
+      while (S.loading) await new Promise((k) => setTimeout(k, 250));
+      if (S.data && !S.data.clipCode && $('#cam-root .cam')) { await loadState(); render(); }
+    } finally { camWaiting = false; }
+    draw();
+  }
+  window.addEventListener('online', () => camWait());
+  /** ログインが切れていた：カメラを閉じる。もう撮ってあれば、撮った人（id）の分として端末に残す（その人がログインし直すと送る） */
+  async function camGate(id) {
+    if (!$('#cam-root .cam')) return;
+    const keep = CAM.blob && !CAM.meter && id;
+    if (keep) {
+      const it = { at: CAM.at, m: id, mime: CAM.mime, buf: await CAM.blob.arrayBuffer(), thumb: CAM.thumb, code: CAM.code, token: '', device: DEVICE };
+      if (await CLIPQ.put(it)) qSet(qList().filter((x) => x.at !== it.at).concat([{ at: it.at, m: id }]).slice(-3));
+    }
+    camMeterStop(); camClose();
+    toast(keep ? 'ログインが切れていました。ログインし直すと、撮った動画を送ります' : 'ログインが切れていました。ログインしてから撮ってください', 'err');
   }
   /** 2.31.0：動画は1日1本。その日（4時区切り）に自分の動画（取り消されていないもの・送っている途中のもの）があるか */
   function dayTaken(day) {
@@ -298,6 +334,10 @@
       '<video id="cam-v" playsinline muted autoplay hidden></video></div>';
   }
   function camButtons(stage) {
+    if (stage === 'ready' && !S.data.clipCode) { // 今日の数字が届くまで撮れない（2.34.0）
+      if (!camWaiting && !S.loading) return '<p class="cam-hint" data-wait="1">今日の数字を受け取れませんでした。電波のよい所で、もう一度押してください。</p><button class="btn primary" data-act="cam-wait">もう一度</button>';
+      return '<p class="cam-hint" data-wait="1">' + (navigator.onLine === false ? '電波がつながると撮れます（今日の数字を受け取るため）' : '今日の数字を受け取っています…') + '</p><button class="cam-shoot" disabled aria-label="撮る（準備中）"><span></span></button>';
+    }
     if (stage === 'ready') return '<p class="cam-hint">' + (L.dayOfAt(jstStamp()) !== jstStamp().slice(0, 10) ? '夜中の4時までに撮った動画は、前の日（' + mdw(S.data.today) + '）の分になります。' : '') + '押すと' + CLIP_SEC + '秒撮ります。日時と今日の数字は自動で入ります</p><button class="cam-shoot" data-act="cam-shoot" aria-label="撮る"><span></span></button>';
     if (stage === 'rec') return '<p class="cam-hint">撮っています…</p><button class="cam-shoot on" disabled aria-label="撮っています"><span></span></button>';
     if (stage === 'paused') return '<button class="btn primary cam-resume" data-act="cam-resume">' + icon('cam') + 'カメラをつける</button>';
@@ -331,9 +371,9 @@
     const c = $('#cam-canvas'), v = $('#cam-v');
     if (!c || !v) return;
     const g = c.getContext('2d');
-    const code = S.data.clipCode;
     const step = () => {
       if (!c.isConnected) return;
+      const code = CAM.busy ? CAM.code : (S.data && S.data.clipCode) || '…'; // 開いたあとに届くことがあるので、毎コマ見る。撮っている間は、撮り始めの数字のまま
       const vw = v.videoWidth, vh = v.videoHeight;
       g.fillStyle = '#000'; g.fillRect(0, 0, CW, CH);
       if (vw && vh) {
@@ -395,7 +435,7 @@
   }
   function camShoot() {
     const c = $('#cam-canvas');
-    if (!c || !CAM.stream || CAM.busy) return;
+    if (!c || !CAM.stream || CAM.busy || !S.data.clipCode) return;
     clearTimeout(CAM.idle); CAM.keepUntil = Date.now() + CAM_KEEP_MS; // 撮った：止めない・送るまでサーバーを起こしておく
     if (S.data.today !== todaySrv()) { // カメラを開いている間に日付が変わった（朝4時）：読み直してから撮ってもらう（A-002・A-006）
       camClose(); toast('日付が変わりました（朝4時）。読み直したので、もう一度撮ってください', 'err');

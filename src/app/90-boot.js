@@ -50,9 +50,24 @@
     naviBoot();
     store.del('state');
     registerSW();
-    // 起動の演出（校章 → 段柄。1秒以内。1回の起動で1度だけ・動きを減らす設定では出さない）
+    // 前に読み込んだ情報があれば、すぐ出す（日付が変わっていても、今日の日付に合わせて出す）。新しい情報が来たら入れかえる
+    const cached = store.get('state2', null);
+    const today0 = todaySrv(); // 起動したときはまだずれを知らないのでスマホの時計（読み込むとサーバーの時計にそろう）
+    // 前回の「わたし」も使う（2.34.0。同じログインの印で読んだ情報のときだけ）：開いてすぐ「撮る」が使え、あとから出るカードで画面がずれない。
+    // 保存も幹部の操作も、これまでどおりサーバーがログインと権限を確かめる。ログインが切れていれば、返事が来たところでログインの画面になる
+    const keepMe = (d) => { if (!(d.loginAll && d.me && !d.me.mustChange && S.token && d.savedBy === tokTail())) d.me = null; };
+    if (cached && cached.members && !(cached.loginAll && !S.token)) {
+      keepMe(cached);
+      if (cached.range && cached.range.from <= today0 && today0 <= cached.range.to) {
+        if (cached.today !== today0) { cached.today = today0; cached.clipCode = 0; S.stale = true; } // 今日の数字は毎日かわる：新しい数字が届くまで「なし」（カメラは開けるが、撮るのは届いてから）
+        else if (!cached.savedAt || Date.now() - cached.savedAt > 60000) S.stale = true;
+        S.data = cached; S.idx = L.buildIndex(cached); S.loading = true;
+      }
+    }
+    // 起動の演出（校章 → 段柄。1秒以内。1回の起動で1度だけ・動きを減らす設定では出さない）。
+    // すぐ出せる中身があるときは出さない（2.34.0）：中身は0.5秒ほどでできているのに、演出が終わる1.4秒まで隠していた
     try {
-      if (!reduceMotion() && !sessionStorage.getItem('kt.intro')) {
+      if (!S.data && !reduceMotion() && !sessionStorage.getItem('kt.intro')) {
         sessionStorage.setItem('kt.intro', '1');
         PERF.intro = performance.now();
         const it = document.createElement('div');
@@ -62,24 +77,13 @@
         setTimeout(() => it.remove(), 1300);
       }
     } catch (e) { /* sessionStorage が使えない端末は演出なし */ }
-    // 前に読み込んだ情報があれば、すぐ出す（日付が変わっていても、今日の日付に合わせて出す）。新しい情報が来たら入れかえる
-    const cached = store.get('state2', null);
-    const today0 = todaySrv(); // 起動したときはまだずれを知らないのでスマホの時計（読み込むとサーバーの時計にそろう）
-    if (cached && cached.members && !(cached.loginAll && !S.token)) {
-      cached.me = null; // 権限は必ずサーバーに確かめる
-      if (cached.range && cached.range.from <= today0 && today0 <= cached.range.to) {
-        if (cached.today !== today0) { cached.today = today0; S.stale = true; }
-        else if (!cached.savedAt || Date.now() - cached.savedAt > 60000) S.stale = true;
-        S.data = cached; S.idx = L.buildIndex(cached); S.loading = true;
-      }
-    }
     perfStart();
     render();
     perfSeen();
     await loadState({});
     // つながらないときは、前に読み込んだ情報を出す（日付が古くても）。全員ログイン版では、ログインしているときだけ（E-011）
     if (S.loadError && cached && cached.members && !(cached.loginAll && !S.token) && (!S.data || S.data === cached)) {
-      cached.me = null; // 権限は、つながったときにサーバーに確かめる
+      if (cached.today === todaySrv()) keepMe(cached); else cached.me = null; // 今日の分として出しているときだけ「わたし」も使う（電波がなくても、その日に一度開いていれば撮れる）。古い日付のまま出すときは使わない
       S.data = cached; S.idx = L.buildIndex(cached);
       const t = cached.savedAt ? new Date(cached.savedAt + 9 * 3600 * 1000).toISOString().slice(5, 16).replace('-', '/').replace('T', ' ') : '';
       S.loadError = (S.loadCode === 'timeout' ? '読み込みに時間がかかったため、' : S.loadCode === 'busy' ? 'サーバーが混み合っているため、' : 'つながらないため、') + (t ? t + ' に' : '前に') + '読み込んだ情報を表示しています。';
