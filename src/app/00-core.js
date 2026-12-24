@@ -90,11 +90,43 @@
     const morph = (kind || 'swap') === 'swap';
     if (morph) nameMorphs();
     try {
-      const t = document.startViewTransition(() => { fn(); if (morph) nameMorphs(); });
-      t.finished.catch(() => {}).then(() => { clearMorphs(); if (root.dataset.vt === (kind || 'swap')) delete root.dataset.vt; });
+      const t = VTN = document.startViewTransition(() => { fn(); if (morph) nameMorphs(); });
+      t.finished.catch(() => {}).then(() => { if (VTN !== t) return; VTN = null; clearMorphs(); delete root.dataset.vt; }); // もう次の切りかわりが始まっていたら触らない
       t.ready.catch(() => {});
-    } catch (e) { delete root.dataset.vt; fn(); }
+    } catch (e) { VTN = null; delete root.dataset.vt; fn(); }
   }
+  // ---------- 切りかわりの途中のタップ（2.34.0） ----------
+  // 画面が切りかわる動き（約0.4秒）の間は、動きの絵が画面全体をおおっていて、押してもボタンに届かなかった（続けて押すと2つ目が効かない）。
+  // 触ったらすぐ動きを終わらせて、新しい画面のボタンに届くようにする。
+  // それでもクリックが届かない・動きの絵に当たったことになる端末のために、触った場所を覚えておき、代わりに押す（2回押したことにはしない）
+  let VTN = null, vtap = null, vmute = null;
+  const vtSkip = () => { try { VTN.skipTransition(); } catch (x) { /* もう終わった */ } };
+  const vtPress = (v) => {
+    const el = document.elementFromPoint(v.x, v.y), b = el && el.closest('[data-act], a[href], button, summary, label, input, select');
+    if (!b || b.disabled) return;
+    vmute = { x: v.x, y: v.y, until: Date.now() + 400 };
+    b.click();
+  };
+  window.addEventListener('pointerdown', (e) => { if (VTN && e.pointerType !== 'touch') vtSkip(); }, { capture: true, passive: true });
+  window.addEventListener('touchstart', (e) => {
+    vtap = null;
+    if (!VTN || e.touches.length > 1) return;
+    const t = e.touches[0]; vtap = { x: t.clientX, y: t.clientY, at: Date.now(), timer: 0 }; vtSkip();
+  }, { capture: true, passive: true });
+  window.addEventListener('touchmove', (e) => { const v = vtap, t = e.touches[0]; if (v && t && (Math.abs(t.clientX - v.x) > 10 || Math.abs(t.clientY - v.y) > 10)) vtap = null; }, { capture: true, passive: true });
+  window.addEventListener('touchcancel', () => { vtap = null; }, { capture: true, passive: true });
+  window.addEventListener('touchend', () => {
+    const v = vtap; if (!v) return;
+    if (Date.now() - v.at > 500) { vtap = null; return; } // 長押しは、押したことにしない
+    v.timer = setTimeout(() => { if (vtap === v) { vtap = null; vtPress(v); } }, 400);
+  }, { capture: true, passive: true });
+  window.addEventListener('click', (e) => {
+    if (!e.isTrusted) return;
+    if (vmute) { const m = vmute; vmute = null; if (Date.now() < m.until && Math.abs(e.clientX - m.x) < 30 && Math.abs(e.clientY - m.y) < 30) { e.stopImmediatePropagation(); e.preventDefault(); return; } } // 代わりに押したあとで、遅れて届いた分
+    const v = vtap; if (!v) return;
+    vtap = null; clearTimeout(v.timer);
+    if (e.target === document.documentElement) { e.stopImmediatePropagation(); vtPress(v); } // 動きの絵に当たった
+  }, true);
   /** 触ったときの小さな手ごたえ（対応する Android だけ） */
   const tick = (ms) => { try { if (navigator.vibrate && !reduceMotion()) navigator.vibrate(ms || 8); } catch (e) { /* なし */ } };
 

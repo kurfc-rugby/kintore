@@ -1,6 +1,6 @@
 // 開いてすぐ使える・待たせない（2.34.0）の画面テスト
 //   TODAY=2026-11-19 SETLOG=1 node dev/server.js 8773 を動かしてから:
-//   NODE_PATH=... CHROME=... [ONLY=perf,start,cam,sw] node dev/ui-test-speed.js [写真を出すフォルダ]
+//   NODE_PATH=... CHROME=... [ONLY=perf,start,cam,tap,sw] node dev/ui-test-speed.js [写真を出すフォルダ]
 //   （まとめて動かすなら node dev/test-all.js speed）
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -143,6 +143,34 @@ const wait = (ms) => new Promise((k) => setTimeout(k, ms));
     ph = await phone('坂本 大和'); p = await ph.open('', 2500); await p.close(); const gate = async (route) => { await wait(7000); await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, needLogin: true, loginAll: true, people: st0.people, today, version: st0.version, gasVersion: st0.gasVersion }) }); return true; };
     ph.hook.state = gate; ph.hook.clipDraft = async (route) => { await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'login', message: 'ログインしてください' }) }); return true; }; p = await ph.open('', 500); await p.tap('.nav .shoot'); await p.waitForTimeout(500); await shootIt(p); await p.waitForTimeout(6000);
     v = await p.evaluate(() => ({ cam: !!document.querySelector('#cam-root .cam'), t: document.body.innerText.slice(0, 400), q: JSON.parse(localStorage.getItem('kintoreTest.clipQueue') || '[]') })); ok(!v.cam && /自分の名前を選んでください/.test(v.t) && v.q.length === 1 && v.q[0].m === id['坂本 大和'], '撮ったあとでログインが切れていたとわかったら、動画は撮った人の分として端末に残し、ログインの画面になる', v); await p.close();
+  }
+
+  if (want('tap')) {
+    console.log('■ 画面が切りかわる動きの途中で押しても効く');
+    const run = async (label, init) => {
+      const ph = await phone('西村 陸'), p = await ph.open('', 2500, init), cd = await ph.c.newCDPSession(p);
+      const pos = (h) => p.locator('.nav a[href="' + h + '"]').boundingBox().then((r) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 }));
+      const tap = async (q) => { await cd.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [q] }); await cd.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); };
+      const A = await pos('#rank'), B = await pos('#members'), H = await pos('#home'); const got = {};
+      await p.evaluate(() => { window.__hash = []; window.addEventListener('hashchange', () => window.__hash.push(location.hash)); });
+      for (const gap of [60, 200, 330]) { let k = 0; for (let i = 0; i < 3; i++) { await tap(H); await p.waitForTimeout(1300); await tap(A); await p.waitForTimeout(gap); await tap(B); await p.waitForTimeout(1300); if (await p.evaluate(() => location.hash) === '#members') k++; } got[gap] = k; }
+      const n = await p.evaluate(() => window.__hash.length); // H・A・B で3回ずつ×9。代わりに押した分が二重になっていないか（はじめのHは、もうホームなので数えない）
+      ok(Object.values(got).every((x) => x === 3) && n === 26, label, [got, n]); await p.close();
+    };
+    await run('続けて押した2つ目が効く（0.06・0.2・0.33秒後）');
+    // iPhone のまね：動きの途中に触ったときの、クリックが届かない・動きの絵（html）に当たる
+    const mark = "window.addEventListener('touchstart', () => { window.__in = !!document.documentElement.dataset.vt; }, true);";
+    await run('クリックが届かない端末でも、2つ目が効く（1回だけ）', mark + "window.addEventListener('click', (e) => { if (e.isTrusted && window.__in) { window.__in = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);");
+    await run('動きの絵に当たる端末でも、2つ目が効く（1回だけ）', mark + "window.addEventListener('click', (e) => { if (e.isTrusted && window.__in) { window.__in = false; Object.defineProperty(e, 'target', { value: document.documentElement }); e.preventDefault(); } }, true);");
+{ // 代わりに押したあとで、本物のクリックが遅れて届いたとき
+      const ph = await phone('西村 陸'), p = await ph.open('', 2500, mark + "window.addEventListener('click', (e) => { if (e.isTrusted && window.__in) { window.__in = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);"), cd = await ph.c.newCDPSession(p);
+      const pos = (h) => p.locator('.nav a[href="' + h + '"]').boundingBox().then((r) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 })), A = await pos('#rank'), B = await pos('#members');
+      const tap = async (q) => { await cd.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [q] }); await cd.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); };
+      await p.evaluate(() => { window.__n = 0; document.addEventListener('click', () => { window.__n++; }); }); await tap(A); await p.waitForTimeout(150); const n0 = await p.evaluate(() => window.__n); await tap(B); await p.waitForTimeout(480);
+      const n1 = await p.evaluate(() => window.__n); for (const type of ['mousePressed', 'mouseReleased']) await cd.send('Input.dispatchMouseEvent', { type, x: B.x, y: B.y, button: 'left', clickCount: 1 }); await p.waitForTimeout(200); const n2 = await p.evaluate(() => window.__n);
+      ok(n0 === 1 && n1 === 2 && n2 === 2 && await p.evaluate(() => location.hash) === '#members', '代わりに押したあとで本物のクリックが遅れて届いても、二重に押したことにならない', [n0, n1, n2]); await p.waitForTimeout(500);
+      for (const type of ['mousePressed', 'mouseReleased']) await cd.send('Input.dispatchMouseEvent', { type, x: B.x, y: B.y, button: 'left', clickCount: 1 }); await p.waitForTimeout(100); ok(await p.evaluate(() => window.__n) === 3, 'そのあとの、ふつうのクリックは止めない'); await p.close();
+    }
   }
 
   if (want('sw')) {
