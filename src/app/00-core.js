@@ -105,6 +105,7 @@
     const el = document.elementFromPoint(v.x, v.y), b = el && el.closest('[data-act], a[href], button, summary, label, input, select');
     if (!b || b.disabled) return;
     vmute = { x: v.x, y: v.y, until: Date.now() + 400 };
+    if (isField(b)) b.focus();
     b.click();
   };
   window.addEventListener('pointerdown', (e) => { if (VTN && e.pointerType !== 'touch') vtSkip(); }, { capture: true, passive: true });
@@ -118,7 +119,7 @@
   window.addEventListener('touchend', () => {
     const v = vtap; if (!v) return;
     if (Date.now() - v.at > 500) { vtap = null; return; } // 長押しは、押したことにしない
-    v.timer = setTimeout(() => { if (vtap === v) { vtap = null; vtPress(v); } }, 400);
+    v.timer = setTimeout(() => { if (vtap === v) { vtap = null; vtPress(v); } }, 120); // ふつうは指を離してすぐ届く。iPhone は、触ったときと離したときで下にある物がちがうと、クリックを出さない
   }, { capture: true, passive: true });
   window.addEventListener('click', (e) => {
     if (!e.isTrusted) return;
@@ -193,7 +194,8 @@
   ['pointerdown', 'keydown'].forEach((t) => window.addEventListener(t, () => { touched = true; }, { once: true, capture: true }));
   function showUpdate() {
     const q = me() ? qMine() : qList(); // 送っている途中の動画（前にこの端末を使っていた人の分は、送らずに残してあるだけなので数えない：2.34.0）
-    if (PWA.waiting && !touched && Date.now() - BOOT_AT < 8000 && !q.length) { PWA.waiting.postMessage('skipWaiting'); return; }
+    // カメラを開いているとき（アイコンの長押しからなど）も、自分では切りかえない（2.34.0）
+    if (PWA.waiting && !touched && Date.now() - BOOT_AT < 8000 && !q.length && !$('#cam-root .cam')) { PWA.waiting.postMessage('skipWaiting'); return; }
     if ($('#update-bar')) return;
     const el = document.createElement('div');
     el.id = 'update-bar'; el.className = 'update-bar'; el.setAttribute('role', 'status');

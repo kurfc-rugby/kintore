@@ -105,6 +105,7 @@ const vtPress = (v) => {
 const el = document.elementFromPoint(v.x, v.y), b = el && el.closest('[data-act], a[href], button, summary, label, input, select');
 if (!b || b.disabled) return;
 vmute = { x: v.x, y: v.y, until: Date.now() + 400 };
+if (isField(b)) b.focus();
 b.click();
 };
 window.addEventListener('pointerdown', (e) => { if (VTN && e.pointerType !== 'touch') vtSkip(); }, { capture: true, passive: true });
@@ -118,7 +119,7 @@ window.addEventListener('touchcancel', () => { vtap = null; }, { capture: true, 
 window.addEventListener('touchend', () => {
 const v = vtap; if (!v) return;
 if (Date.now() - v.at > 500) { vtap = null; return; }
-v.timer = setTimeout(() => { if (vtap === v) { vtap = null; vtPress(v); } }, 400);
+v.timer = setTimeout(() => { if (vtap === v) { vtap = null; vtPress(v); } }, 120);
 }, { capture: true, passive: true });
 window.addEventListener('click', (e) => {
 if (!e.isTrusted) return;
@@ -193,7 +194,8 @@ let touched = false;
 ['pointerdown', 'keydown'].forEach((t) => window.addEventListener(t, () => { touched = true; }, { once: true, capture: true }));
 function showUpdate() {
 const q = me() ? qMine() : qList();
-if (PWA.waiting && !touched && Date.now() - BOOT_AT < 8000 && !q.length) { PWA.waiting.postMessage('skipWaiting'); return; }
+
+if (PWA.waiting && !touched && Date.now() - BOOT_AT < 8000 && !q.length && !$('#cam-root .cam')) { PWA.waiting.postMessage('skipWaiting'); return; }
 if ($('#update-bar')) return;
 const el = document.createElement('div');
 el.id = 'update-bar'; el.className = 'update-bar'; el.setAttribute('role', 'status');
@@ -3149,6 +3151,7 @@ if (!WK || !me()) return false;
 const o = wkDraftAll(), old = o[wkDraftKey(WK.d)];
 o[wkDraftKey(WK.d)] = Object.assign({ ex: WK.ex, note: WK.note || '', t: Date.now() }, WK.aiKey ? { ai: WK.aiKey } : {},
 old && old.q ? { q: 2, msg: '', base: old.base || '', was: old.was || [] } : {});
+Object.keys(o).forEach((k) => { if (Date.now() - (+o[k].t || 0) > 14 * 864e5) delete o[k]; });
 Object.keys(o).filter((k) => !o[k].q).sort((a, b) => (+o[b].t || 0) - (+o[a].t || 0)).slice(8).forEach((k) => delete o[k]);
 return store.set('wkDraft', o);
 }
@@ -3245,9 +3248,10 @@ else if (wkPressed.size) toast('電波がないので、まだ保存できてい
 wkPressed.clear(); renderBg(); return;
 }
 clearTimeout(wkFlushT); wkFlushing = true; wkMore = false;
-const ln = loginN, ok = [], live = wkPressed.size ? toastWait('やったメニューを保存しています…') : null;
+const ln = loginN, ok = [], live = wkPressed.size ? toastWait('保存しています…') : null;
 let again = null, bad = '';
-if (S.route.name === 'home') renderBg();
+if (S.route.name === 'home' && !wkPressed.size) renderBg();
+try {
 for (const d of days) {
 const dr = wkDraftAll()[wkDraftKey(d)];
 if (!dr || dr.q !== 1 || wkOpenOn(d)) continue;
@@ -3266,7 +3270,7 @@ wkDraftMark(d, { q: 2, msg: msg }); if (text) bad = mdw(d) + 'のやったメニ
 }
 const now = wkDraftAll()[wkDraftKey(d)]; if (!(now && now.q === 1)) wkPressed.delete(d);
 }
-wkFlushing = false;
+} finally { wkFlushing = false; }
 if (loginN !== ln) { if (live) live(); return; }
 if (!again) wkFlushN = 0;
 const press = ok.filter((x) => x[1] && !wkPressed.has(x[0])), old = ok.filter((x) => !x[1]).map((x) => mdw(x[0]));
@@ -3276,6 +3280,7 @@ else if (press.length) { if (live) live(press[press.length - 1][1]); else toast(
 else if (live) live();
 if (old.length) toast(old.join('・') + ' のやったメニューを保存しました'); else if (again && byHand) toast('まだ保存できませんでした。つながったら自動で保存します', 'err');
 if (!S.data || gated()) return;
+if (again && again.code === 'auth' && live) await loadState();
 if (!$('#cam-root .cam')) renderBg();
 if (wkMore) { wkFlush(); return; }
 if (again && again.code !== 'auth' && navigator.onLine && wkFlushN < 6) wkFlushT = setTimeout(() => { wkFlushN++; wkFlush(); }, 30000 * (wkFlushN + 1));

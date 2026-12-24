@@ -237,6 +237,7 @@
     const o = wkDraftAll(), old = o[wkDraftKey(WK.d)];
     o[wkDraftKey(WK.d)] = Object.assign({ ex: WK.ex, note: WK.note || '', t: Date.now() }, WK.aiKey ? { ai: WK.aiKey } : {}, // ai：どのAIの下書きから開いたか（2.32.0-t17）
       old && old.q ? { q: 2, msg: '', base: old.base || '', was: old.was || [] } : {}); // 保存できなかった分を、あとで直している途中：自動では保存しない（ホームのお知らせは残す。2.33.0）
+    Object.keys(o).forEach((k) => { if (Date.now() - (+o[k].t || 0) > 14 * 864e5) delete o[k]; });
     Object.keys(o).filter((k) => !o[k].q).sort((a, b) => (+o[b].t || 0) - (+o[a].t || 0)).slice(8).forEach((k) => delete o[k]); // 保存待ちの分は、数えずに残す
     return store.set('wkDraft', o);
   }
@@ -333,28 +334,29 @@
       wkPressed.clear(); renderBg(); return;
     }
     clearTimeout(wkFlushT); wkFlushing = true; wkMore = false;
-    const ln = loginN, ok = [], live = wkPressed.size ? toastWait('やったメニューを保存しています…') : null;
+    const ln = loginN, ok = [], live = wkPressed.size ? toastWait('保存しています…') : null;
     let again = null, bad = '';
-    if (S.route.name === 'home') renderBg();
-    for (const d of days) {
-      const dr = wkDraftAll()[wkDraftKey(d)];
-      if (!dr || dr.q !== 1 || wkOpenOn(d)) continue;
-      const text = wkPressed.get(d);
-      try {
-        await wkSendDraft(d, dr);
-        if (loginN !== ln) break;
-        ok.push([d, text]);
-      } catch (e) {
-        if (loginN !== ln) break;
-        wkNotice(d, '前に保存できなかった内容です（まだ保存していません）');
-        if (wkWaitErr(e)) { again = e; break; }
-        const msg = e.code === 'conflict' ? WK_CHANGED : e.message || '';
-        if (e.code === 'conflict') { await loadWk(me().id, true); if (loginN !== ln) break; } // 今の記録を読んでおく：開いてもう一度「保存」を押したら、それを元にして置きかえる
-        wkDraftMark(d, { q: 2, msg: msg }); if (text) bad = mdw(d) + 'のやったメニューは、まだ保存していません。' + msg + 'ホームの「開く」から確かめてください。';
+    if (S.route.name === 'home' && !wkPressed.size) renderBg(); // 「保存」を押したときは、もう描き直してある
+    try {
+      for (const d of days) {
+        const dr = wkDraftAll()[wkDraftKey(d)];
+        if (!dr || dr.q !== 1 || wkOpenOn(d)) continue;
+        const text = wkPressed.get(d);
+        try {
+          await wkSendDraft(d, dr);
+          if (loginN !== ln) break;
+          ok.push([d, text]);
+        } catch (e) {
+          if (loginN !== ln) break;
+          wkNotice(d, '前に保存できなかった内容です（まだ保存していません）');
+          if (wkWaitErr(e)) { again = e; break; }
+          const msg = e.code === 'conflict' ? WK_CHANGED : e.message || '';
+          if (e.code === 'conflict') { await loadWk(me().id, true); if (loginN !== ln) break; } // 今の記録を読んでおく：開いてもう一度「保存」を押したら、それを元にして置きかえる
+          wkDraftMark(d, { q: 2, msg: msg }); if (text) bad = mdw(d) + 'のやったメニューは、まだ保存していません。' + msg + 'ホームの「開く」から確かめてください。';
+        }
+        const now = wkDraftAll()[wkDraftKey(d)]; if (!(now && now.q === 1)) wkPressed.delete(d); // もう一度押してあれば、続けて送る
       }
-      const now = wkDraftAll()[wkDraftKey(d)]; if (!(now && now.q === 1)) wkPressed.delete(d); // もう一度押してあれば、続けて送る
-    }
-    wkFlushing = false;
+    } finally { wkFlushing = false; }
     if (loginN !== ln) { if (live) live(); return; }
     if (!again) wkFlushN = 0;
     const press = ok.filter((x) => x[1] && !wkPressed.has(x[0])), old = ok.filter((x) => !x[1]).map((x) => mdw(x[0]));
@@ -364,6 +366,7 @@
     else if (live) live();
     if (old.length) toast(old.join('・') + ' のやったメニューを保存しました'); else if (again && byHand) toast('まだ保存できませんでした。つながったら自動で保存します', 'err');
     if (!S.data || gated()) return;
+    if (again && again.code === 'auth' && live) await loadState(); // ログインが切れていた：ログインの画面にする（入れた中身は、その人の保存待ちとして残っている）
     if (!$('#cam-root .cam')) renderBg();
     if (wkMore) { wkFlush(); return; }
     if (again && again.code !== 'auth' && navigator.onLine && wkFlushN < 6) wkFlushT = setTimeout(() => { wkFlushN++; wkFlush(); }, 30000 * (wkFlushN + 1)); // 電波はあるのに返事がなかった：間をあけて6回まで

@@ -269,7 +269,7 @@ const wait = (ms) => new Promise((k) => setTimeout(k, ms));
       const ph = await phone('西村 陸'), p = await ph.open('', 2500, mark + "window.addEventListener('click', (e) => { if (e.isTrusted && window.__in) { window.__in = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);"), cd = await ph.c.newCDPSession(p);
       const pos = (h) => p.locator('.nav a[href="' + h + '"]').boundingBox().then((r) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 })), A = await pos('#rank'), B = await pos('#members');
       const tap = async (q) => { await cd.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [q] }); await cd.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); };
-      await p.evaluate(() => { window.__n = 0; document.addEventListener('click', () => { window.__n++; }); }); await tap(A); await p.waitForTimeout(150); const n0 = await p.evaluate(() => window.__n); await tap(B); await p.waitForTimeout(480);
+      await p.evaluate(() => { window.__n = 0; document.addEventListener('click', () => { window.__n++; }); }); await tap(A); await p.waitForTimeout(150); const n0 = await p.evaluate(() => window.__n); await tap(B); await p.waitForTimeout(300);
       const n1 = await p.evaluate(() => window.__n); for (const type of ['mousePressed', 'mouseReleased']) await cd.send('Input.dispatchMouseEvent', { type, x: B.x, y: B.y, button: 'left', clickCount: 1 }); await p.waitForTimeout(200); const n2 = await p.evaluate(() => window.__n);
       ok(n0 === 1 && n1 === 2 && n2 === 2 && await p.evaluate(() => location.hash) === '#members', '代わりに押したあとで本物のクリックが遅れて届いても、二重に押したことにならない', [n0, n1, n2]); await p.waitForTimeout(500);
       for (const type of ['mousePressed', 'mouseReleased']) await cd.send('Input.dispatchMouseEvent', { type, x: B.x, y: B.y, button: 'left', clickCount: 1 }); await p.waitForTimeout(100); ok(await p.evaluate(() => window.__n) === 3, 'そのあとの、ふつうのクリックは止めない'); await p.close();
@@ -335,6 +335,8 @@ const wait = (ms) => new Promise((k) => setTimeout(k, ms));
     u = await user('藤井 翔'); Object.assign(G, { ver: 'new', app: 'all', until: Date.now() + 6000 }); await u.open(3500); s = await u.see(); ok(s.page === '前' && !s.wait, 'app.js だけ前のものが残っているときも、混ざった版にしない', s); await u.c.close();
     // 使っている途中
     u = await user('中野 悠'); G.ver = 'new'; await u.open(100); await u.p.tap('.view-home h2, .home-clips h2'); await u.p.waitForTimeout(5000); s = await u.see(); ok(s.page === '前' && s.bar && s.wait, '触ったあとは、勝手に読み直さずに「更新する」を出す', s); await u.p.tap('[data-act="sw-update"]'); await u.p.waitForTimeout(3000); s = await u.see(); ok(s.page === '新' && s.app === '新', '「更新する」で切りかわる', s); await u.c.close();
+    // アイコンの長押しからカメラを開いているとき
+    u = await user('坂本 大和'); await u.c.grantPermissions(['camera'], { origin: 'http://localhost:' + VP }); G.ver = 'new'; if (u.p) await u.p.close(); u.p = await u.c.newPage(); await u.p.goto(URL2 + '#home/shoot'); await u.p.waitForTimeout(6500); s = await u.see(); ok(s.page === '前' && s.wait && await u.p.evaluate(() => !!document.querySelector('#cam-root .cam')), 'カメラを開いている間は、新しい版に切りかえない（切りかえると、カメラが閉じてしまう）', s); await u.c.close();
     // 電波がない
     u = await user('小川 陽向'); await u.c.setOffline(true); await u.open(800); ok(u.ms < 2500 && /今日の動画/.test(await text(u.p, '#main')), '電波がなくても、すぐ中身が出る', u.ms); await u.c.close();
     px.close();
