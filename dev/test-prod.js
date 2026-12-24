@@ -10,8 +10,8 @@ const { create, seedMaster } = require('./mock-gas');
 let pass = 0, fail = 0;
 const failed = [];
 function section(t) { console.log('\n■ ' + t); }
-function ok(cond, label) {
-  if (cond) { pass++; console.log('  ✓ ' + label); } else { fail++; failed.push(label); console.log('  ✗ ' + label); }
+function ok(cond, label, more) {
+  if (cond) { pass++; console.log('  ✓ ' + label); } else { fail++; failed.push(label); console.log('  ✗ ' + label + (more === undefined ? '' : '　→ ' + JSON.stringify(more))); }
 }
 
 const gas = create();
@@ -300,6 +300,19 @@ section('しばらくだれも使わなくても、次に開いた人が待た�
   wasTitles(); later(170); open(); ok(counted === 0, '1時間ごとの処理が2回休んでも、しまった分を使う'); later(20); open(); ok(counted === 1, '3時間より古ければ、その場で数え直す（1時間ごとの処理が止まっているとき）');
   Object.assign(lib, o);
   const hl = JSON.parse(gas.props.getProperty('HOURLY_LAST')); ok('roster' in hl.steps && 'titles' in hl.steps, '1時間ごとの処理の時間の記録に、名簿と称号も入る');
+}
+section('速さの記録（2.34.0）：時間の区切りごとの件数だけ。だれの・どの端末の記録かは残さない');
+{
+  const P = () => Object.keys(gas.props.getProperties()).filter((k) => /^PERF_/.test(k)), send = (o) => api(Object.assign({ op: 'perf', v: '2.34.0', k: 'i', s: 1, f: 4 }, o));
+  ok(send().saved && send({ s: 0 }).saved && send({ k: 'a', s: 3, f: 6 }).saved, 'ログインしなくても送れる（ログインの印は付けない）');
+  ok(P().length === 1 && gas.props.getProperty(P()[0]) === JSON.stringify({ [gas.run('today_').slice(5) + '|2.34.0|i']: '1,1,0,0,0,0,0,0/0,0,0,0,2,0,0,0', [gas.run('today_').slice(5) + '|2.34.0|a']: '0,0,0,1,0,0,0,0/0,0,0,0,0,0,1,0' }), '残るのは、日付・版・機種の種類・区切りごとの件数だけ', gas.props.getProperty(P()[0]));
+  const before = gas.props.getProperty(P()[0]); send({ token: PL, device: 'abcdef0123456789abcd', name: '小川' }); ok(!/abcdef|小川|M00/.test(JSON.stringify(gas.props.getProperty(P()[0]))) && !gas.sheet('操作履歴').data.some((x) => /perf|速さ/.test(x.join('|'))), '余分なものが付いてきても残さない・操作履歴にも書かない');
+  const b2 = gas.props.getProperty(P()[0]); [{ s: 8 }, { f: -1 }, { s: '1' }, { v: 'x' }, { k: 'z' }, { v: '2.34.0|a' }, { s: 1.5 }].forEach((o) => { ok(send(o).saved === false, '形のちがうものは数えない：' + JSON.stringify(o)); }); ok(b2 === gas.props.getProperty(P()[0]) && b2 !== before, '（数えていない）');
+  gas.cache.put('perf:' + gas.run('today_'), '300'); ok(send().saved === false, '1日300件まで（だれでも送れるので）'); gas.cache.remove('perf:' + gas.run('today_'));
+  ok(api({ op: 'perfStats', token: PL }).error === 'forbidden' && api({ op: 'perfStats', token: MG }).error === 'forbidden' && api({ op: 'perfStats' }).error === 'auth', '見られるのは管理者だけ');
+  gas.shiftDays(7); send({ v: '2.35.0' }); r = api({ op: 'perfStats', token: A }); const i34 = r.rows.find((x) => x.v === '2.34.0' && x.k === 'i');
+  ok(r.ok && r.rows.length === 3 && r.rows[0].v === '2.35.0' && i34.s[1] === 2 && i34.f[4] === 3 && i34.from === i34.to, '版と機種の種類ごとに足して返す（新しい版から）', r.rows);
+  gas.shiftDays(7 * 13); send({ v: '2.36.0' }); ok(P().length === 1, '12週間より前の分は消える', P()); gas.shiftDays(-7 * 14); P().forEach((k) => gas.props.deleteProperty(k));
 }
 section('サムネイルは要る行だけ読む（F-015）・保存のロックの中で全部の記録を読まない（F-016）');
 {

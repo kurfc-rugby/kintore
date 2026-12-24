@@ -492,6 +492,7 @@
 
     viewlock: () => openViewLock(),
     reload: async (el) => { await busy(el, async () => { clipsForget(); await loadState(); render(); if (!S.loadError) toast('最新の情報に更新しました'); }); },
+    'perf-open': () => openPerf(),
     'logs-more': (el) => busy(el, () => loadLogs(S.logs.list.length)),
     // 記録
     'rec-toggle': (el) => {

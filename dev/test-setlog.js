@@ -1263,7 +1263,7 @@ section('書く操作の印（rid）：時間切れで送り直しても二重�
   const kc = onceKeys(fsx.readFileSync(pathx.join(__dirname, '../src/app/00-core.js'), 'utf8')), ks = onceKeys(fsx.readFileSync(pathx.join(__dirname, '../gas/Code.gs'), 'utf8'));
   ok(kc && kc === ks && kc.split(',').length >= 40, '印を付ける操作の一覧が、画面とサーバーで同じ（' + kc.split(',').length + '個）');
   const allOps = fsx.readFileSync(pathx.join(__dirname, '../gas/Code.gs'), 'utf8').match(/case '([A-Za-z]+)': return op/g).map((x) => x.slice(6, x.indexOf("'", 6)));
-  const READS = 'ping,state,viewLogin,logout,clips,clipThumbs,clipVideo,icons,logs,memberHistory,menuArchive,trash,sessions,feedbackList,feedbackMine,workouts,wkPRs,wkNames,pushInbox,pushMove,pushRegister,pushUnregister,pushTest,clientError,clipStart,clipDraft,clipDraftDrop,clipUpload,saveRecords,saveRecordsWeek,saveWorkout,aiChats,aiUsage,aiAsk,aiProgress,aiStop,aiFileStart,aiFileChunk'.split(','); /* aiFile〜（2.32.0-t9）：送る位置（off）で二重を防ぐ。画面が自分で送り直す */ // aiAsk は自動で送り直さない（AIの回数を二重に使わない）
+  const READS = 'perfStats,ping,state,viewLogin,logout,clips,clipThumbs,clipVideo,icons,logs,memberHistory,menuArchive,trash,sessions,feedbackList,feedbackMine,workouts,wkPRs,wkNames,pushInbox,pushMove,pushRegister,pushUnregister,pushTest,clientError,clipStart,clipDraft,clipDraftDrop,clipUpload,saveRecords,saveRecordsWeek,saveWorkout,aiChats,aiUsage,aiAsk,aiProgress,aiStop,aiFileStart,aiFileChunk'.split(','); /* aiFile〜（2.32.0-t9）：送る位置（off）で二重を防ぐ。画面が自分で送り直す */ // aiAsk は自動で送り直さない（AIの回数を二重に使わない）
   const miss = allOps.filter((o) => kc.split(',').indexOf(o) < 0 && READS.indexOf(o) < 0);
   ok(!miss.length, '書く操作で印のないものがない（読むだけ・別の仕組みで二重を防ぐもの以外）' + (miss.length ? '：' + miss.join('、') : ''));
 }

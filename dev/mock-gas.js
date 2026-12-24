@@ -111,7 +111,7 @@ function create(opts) {
     const fits = (next) => { if (size(next) > (api._quota || 500 * 1024)) throw new Error('Exceeded maximum stored data'); };
     const api = { getProperty: (k) => (k in props ? props[k] : null),
       setProperty: (k, v) => { if (String(v).length > 9000) throw new Error('プロパティの値が大きすぎます'); fits(Object.assign({}, props, { [k]: String(v) })); props[k] = String(v); },
-      deleteProperty: (k) => { delete props[k]; }, getProperties: () => Object.assign({}, props),
+      deleteProperty: (k) => { delete props[k]; }, getKeys: () => Object.keys(props), getProperties: () => Object.assign({}, props),
       setProperties: (o, del) => {
         Object.keys(o).forEach((k) => { if (String(o[k]).length > 9000) throw new Error('プロパティの値が大きすぎます'); });
         fits(Object.assign(del ? {} : Object.assign({}, props), o));

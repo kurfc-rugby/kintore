@@ -203,6 +203,8 @@ function doPost(e) {
   if (req && req.op === 'aiProgress') { const p = aiProgressFast_(req); if (p) return out_(p); }
   const gate = rateGate_(req);
   if (gate) return out_(gate);
+  // 速さの記録（2.34.0）も、設定もシートも読まずにすぐ返す
+  if (req && req.op === 'perf') { try { return out_(opPerf_(req)); } catch (x) { console.error(x); return out_({ ok: true, saved: false }); } }
   const t0 = Date.now();
   LAST_T_ = null;
   const res = handle_(req);
@@ -424,6 +426,7 @@ function dispatch_(op, ctx) {
     case 'aiThread': return opAiThread_(ctx);
     case 'aiSettings': return opAiSettings_(ctx);
     case 'aiUsage': return opAiUsage_(ctx);
+    case 'perfStats': return opPerfStats_(ctx);
     case 'saveExercise': return opSaveExercise_(ctx);
     case 'deleteExercise': return opDeleteExercise_(ctx);
     case 'importExercises': return opImportExercises_(ctx);
@@ -431,7 +434,7 @@ function dispatch_(op, ctx) {
   }
 }
 /** 書いたあとの最新の情報を付けない操作（読むだけ・ログインまわり・動画を送るなど） */
-const NO_AFTER = { wkPRs: 1, wkNames: 1, workouts: 1, ping: 1, aiProgress: 1, state: 1, login: 1, logout: 1, register: 1, viewLogin: 1, changePin: 1, clipStart: 1, clipDraft: 1, clipDraftDrop: 1, clipUpload: 1, clipVideo: 1, clips: 1, clipThumbs: 1, icons: 1, logs: 1, sessions: 1, trash: 1, feedbackList: 1, feedbackMine: 1, memberHistory: 1, menuArchive: 1, pushInbox: 1, pushMove: 1, clientError: 1 };
+const NO_AFTER = { perf: 1, perfStats: 1, wkPRs: 1, wkNames: 1, workouts: 1, ping: 1, aiProgress: 1, state: 1, login: 1, logout: 1, register: 1, viewLogin: 1, changePin: 1, clipStart: 1, clipDraft: 1, clipDraftDrop: 1, clipUpload: 1, clipVideo: 1, clips: 1, clipThumbs: 1, icons: 1, logs: 1, sessions: 1, trash: 1, feedbackList: 1, feedbackMine: 1, memberHistory: 1, menuArchive: 1, pushInbox: 1, pushMove: 1, clientError: 1 };
 
 /** 許可リスト（ふつうのオブジェクト）に、その名前が本当にあるか。constructor・toString などは「ない」とする（D-001） */
 function has_(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
@@ -5548,6 +5551,62 @@ function opClientError_(ctx) {
 }
 
 // ---------------------------------------------------------------------------
+// 速さの記録（2.34.0）：本物のスマホで、アプリを開いてから「中身が見えるまで」「最新の情報が届くまで」に何秒かかったか。1台から1日1回だけ届く
+//   残すのは、日付・版・機種の種類（iPhone・Android・パソコン）・時間の区切りごとの件数だけ。ログインの印も端末の印も受け取らないので、だれの記録かはわからない
+//   スクリプトのプロパティ PERF_（週の月曜）に、{ '12-24|2.34.0|i': '見えるまでの件数/届くまでの件数' } の形で12週間ぶん
+// ---------------------------------------------------------------------------
+const PERF_SEC = [0.5, 1, 1.5, 2, 3, 5, 8]; // 区切り（秒）。画面（90-boot.js）と同じ。区切りより短ければその番号、いちばん後ろは8秒以上
+const PERF_DAY_MAX = 300, PERF_KEEP_WEEKS = 12;
+function opPerf_(req) {
+  const n = PERF_SEC.length + 1, v = String(req.v || ''), k = String(req.k || '');
+  const num = function (x) { return typeof x === 'number' && x >= 0 && x < n && Math.floor(x) === x; };
+  if (!/^\d{1,2}\.\d{1,3}\.\d{1,3}(-t\d{1,3})?$/.test(v) || !/^[iap]$/.test(k) || !num(req.s) || !num(req.f)) return { ok: true, saved: false };
+  const c = CacheService.getScriptCache(), today = today_(), ck = 'perf:' + today, used = parseInt(c.get(ck) || '0', 10);
+  if (used >= PERF_DAY_MAX) return { ok: true, saved: false }; // だれでも送れるので、1日の数を決めておく
+  c.put(ck, String(used + 1), 21600);
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(3000)) return { ok: true, saved: false }; // だれかの保存と重なった：数えなくてよい（保存を待たせない）
+  try {
+    const p = PropertiesService.getScriptProperties(), key = 'PERF_' + weekStartOf_(today), id = today.slice(5) + '|' + v + '|' + k;
+    let w = {}, isNew = false;
+    try { const cur = p.getProperty(key); isNew = !cur; w = JSON.parse(cur || '{}'); } catch (x) { w = {}; }
+    const cnt = perfCounts_(w[id]);
+    cnt[0][req.s]++; cnt[1][req.f]++;
+    w[id] = cnt[0].join(',') + '/' + cnt[1].join(',');
+    const s = JSON.stringify(w);
+    if (s.length > 8500) return { ok: true, saved: false }; // プロパティ1つは9KBまで
+    p.setProperty(key, s);
+    if (isNew) { const cut = 'PERF_' + addDays_(weekStartOf_(today), -7 * PERF_KEEP_WEEKS); p.getKeys().forEach(function (x) { if (/^PERF_\d/.test(x) && x < cut) p.deleteProperty(x); }); }
+    return { ok: true, saved: true };
+  } finally { lock.releaseLock(); }
+}
+function perfCounts_(s) {
+  const n = PERF_SEC.length + 1;
+  return [0, 1].map(function (i) { const a = String(s || '').split('/')[i], l = (a || '').split(',').map(Number); const o = []; for (let j = 0; j < n; j++) o.push(l[j] > 0 ? l[j] : 0); return o; });
+}
+/** 管理者：版と機種の種類ごとの件数（新しい版から） */
+function opPerfStats_(ctx) {
+  requireRole_(ctx, ['admin']);
+  const all = propsAll_(), by = {};
+  Object.keys(all).forEach(function (key) {
+    if (!/^PERF_\d/.test(key)) return;
+    let w = {};
+    try { w = JSON.parse(all[key]); } catch (x) { return; }
+    const ws = key.slice(5);
+    Object.keys(w).forEach(function (id) {
+      const a = id.split('|'), g = a[1] + '|' + a[2], cnt = perfCounts_(w[id]);
+      let d = ws.slice(0, 4) + '-' + a[0]; if (d < ws) d = (+ws.slice(0, 4) + 1) + '-' + a[0]; // 年をまたぐ週
+      const r = by[g] || (by[g] = { v: a[1], k: a[2], from: d, to: d, s: perfCounts_('')[0], f: perfCounts_('')[1] });
+      if (d < r.from) r.from = d; if (d > r.to) r.to = d;
+      cnt[0].forEach(function (x, i) { r.s[i] += x; }); cnt[1].forEach(function (x, i) { r.f[i] += x; });
+    });
+  });
+  const rows = Object.keys(by).map(function (g) { return by[g]; });
+  rows.sort(function (a, b) { return a.v === b.v ? (a.k < b.k ? -1 : 1) : KLogic.newerVersion(a.v, b.v) ? -1 : 1; });
+  return { ok: true, sec: PERF_SEC, rows: rows.slice(0, 30) };
+}
+
+// ---------------------------------------------------------------------------
 // 要望・不具合を送る（v2.9。だれでも。1人（ログインしていなければ1端末）1日10件・部全体で40件まで）。管理者は一覧で見て「対応済み」にする
 // ---------------------------------------------------------------------------
 function feedbackWire_(f) {
@@ -5805,7 +5864,7 @@ const CLIP_KEEP_DAYS = 90;           // 動画は3か月で消す（ドライブ
 const CLIP_MAX_BYTES = 2 * 1024 * 1024;
 const CLIP_LATE_HOURS = 24;          // 撮ってから24時間以内に届いたものだけ
 const CLIP_MIMES = { 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov' };
-const LOGIN_FREE = { ping: 1, state: 1, login: 1, register: 1, logout: 1, pinRequest: 1, clientError: 1, pushInbox: 1, pushMove: 1, pushUnregister: 1 };
+const LOGIN_FREE = { perf: 1, ping: 1, state: 1, login: 1, register: 1, logout: 1, pinRequest: 1, clientError: 1, pushInbox: 1, pushMove: 1, pushUnregister: 1 };
 
 function setlogOn_() {
   if (REQ_ && REQ_.setlogOn != null) return REQ_.setlogOn; // 1回の実行で何度も聞くので覚えておく

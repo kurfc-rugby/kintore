@@ -438,7 +438,7 @@
 
   // ---------- 通信 ----------
   // 待つ時間の上限（電波が弱くて返事が来ないとき、ずっと待たない）。読むだけは15秒、保存などは30秒
-  const READ_OPS = { workouts: 1, wkPRs: 1, state: 1, memberHistory: 1, logs: 1, feedbackList: 1, feedbackMine: 1, sessions: 1, trash: 1, menuArchive: 1, clips: 1, clipVideo: 1, aiChats: 1, aiUsage: 1, aiProgress: 1 };
+  const READ_OPS = { workouts: 1, wkPRs: 1, state: 1, memberHistory: 1, logs: 1, feedbackList: 1, feedbackMine: 1, sessions: 1, trash: 1, menuArchive: 1, clips: 1, clipVideo: 1, aiChats: 1, aiUsage: 1, aiProgress: 1, perfStats: 1 };
   const RESEND_OK = { saveRecords: 1, saveRecordsWeek: 1, saveWorkout: 1 }; // 送り直しても二重にならない
   // 押し直しても二重にできない操作（作るもの：A-012）。同じ中身で送り直すときは同じ印（rid）を付け、サーバーは2回目に1回目の結果を返す。
   // 返事が来たら（うまくいった・中身のまちがい）印を捨てる。時間切れ・通信のエラー・混雑のときだけ残す（押し直しのため）。サーバーの ONCE_OPS と同じ
@@ -5352,7 +5352,8 @@
 
   function vLogs() {
     if (!can('admin')) return '<p class="empty">操作履歴を見られるのは管理者だけです。</p>';
-    let h = '<div class="sub-h"><a class="ibtn" href="#settings" aria-label="戻る">' + icon('back') + '</a><h1>操作履歴</h1></div>';
+    let h = '<div class="sub-h"><a class="ibtn" href="#settings" aria-label="戻る">' + icon('back') + '</a><h1>操作履歴</h1></div>' +
+      '<div class="toolbar"><button class="btn small" data-act="perf-open">アプリの速さ（部員のスマホ）</button></div>';
     if (!S.logs) { loadLogs(0); return h + '<p class="empty">読み込み中…</p>'; }
     if (!S.logs.list.length) return h + emptyState('list', 'まだ履歴がありません', '');
     h += '<ul class="logs">' + S.logs.list.map((x) =>
@@ -9577,6 +9578,7 @@
 
     viewlock: () => openViewLock(),
     reload: async (el) => { await busy(el, async () => { clipsForget(); await loadState(); render(); if (!S.loadError) toast('最新の情報に更新しました'); }); },
+    'perf-open': () => openPerf(),
     'logs-more': (el) => busy(el, () => loadLogs(S.logs.list.length)),
     // 記録
     'rec-toggle': (el) => {
@@ -10283,6 +10285,50 @@
   });
 
   // ===== src/app/90-boot.js：起動 =====
+  // ---------- 速さの記録（2.34.0） ----------
+  // 本物のスマホで、アプリを開いてから「中身が見えるまで」「最新の情報が届くまで」に何秒かかったかを、1日1回、その日はじめて開いたときだけサーバーに送る。
+  // 送るのは、版・機種の種類（iPhone・Android・パソコン）・時間の区切りの番号だけ。ログインの印も端末の印も付けないので、だれの記録かはわからない。
+  // 数えないもの：前に読んだ情報がない起動（初めて・ログインのあと）、読み込み直し（新しい版への切りかえなど）、途中で裏に回った起動、つながらなかった起動
+  const PERF_SEC = [0.5, 1, 1.5, 2, 3, 5, 8]; // 区切り（秒）。サーバーの PERF_SEC と同じ
+  const PERF = { on: false, seen: 0, intro: 0 };
+  const perfNo = (ms) => { const i = PERF_SEC.findIndex((s) => ms < s * 1000); return i < 0 ? PERF_SEC.length : i; };
+  /** 次に画面が描かれたあと */
+  const afterPaint = (fn) => requestAnimationFrame(() => requestAnimationFrame(fn));
+  function perfStart() {
+    try {
+      const nav = performance.getEntriesByType('navigation')[0];
+      PERF.on = !!(S.data && S.token && nav && nav.type !== 'reload' && document.visibilityState === 'visible' && store.get('perfDay', '') !== S.data.today);
+    } catch (e) { PERF.on = false; } // 測れない端末
+    if (PERF.on) document.addEventListener('visibilitychange', () => { PERF.on = false; }, { once: true });
+  }
+  /** 中身を描いた（起動の演出が出ているときは、消えるまで見えない） */
+  function perfSeen() { if (PERF.on) afterPaint(() => { PERF.seen = Math.max(performance.now(), PERF.intro ? PERF.intro + 1000 : 0); }); }
+  /** 最新の情報で描き直した：送る */
+  function perfFresh() {
+    if (!PERF.on || S.loadError || !me()) { PERF.on = false; return; }
+    afterPaint(() => {
+      if (!PERF.on || !PERF.seen) return;
+      PERF.on = false; store.set('perfDay', S.data.today);
+      const body = { op: 'perf', v: VERSION, k: isIOS() ? 'i' : /Android/.test(navigator.userAgent) ? 'a' : 'p', s: perfNo(PERF.seen), f: perfNo(Math.max(PERF.seen, performance.now())) };
+      try { fetch(API, { method: 'POST', body: JSON.stringify(body), keepalive: true }).catch(() => {}); } catch (e) { /* 送れなくてもよい */ }
+    });
+  }
+  // ---- 管理者：設定 → 操作履歴 →「アプリの速さ」 ----
+  async function openPerf() {
+    openSheet('アプリの速さ', '<p class="empty small loading">読み込んでいます…</p>');
+    let r;
+    try { r = await api('perfStats'); } catch (e) { const b = $('#sheet-root .sheet-b'); if (b) b.innerHTML = '<p class="form-err">' + esc(e.message) + '</p>'; return; }
+    const b = $('#sheet-root .sheet-b');
+    if (!b || $('#sheet-root .sheet-h h2').textContent !== 'アプリの速さ') return;
+    const sec = r.sec, lab = (i) => (i === 0 ? sec[0] + '秒未満' : i >= sec.length ? sec[sec.length - 1] + '秒以上' : sec[i - 1] + '〜' + sec[i] + '秒');
+    const mid = (a) => { const n = a.reduce((x, y) => x + y, 0); let c = 0; return lab(a.findIndex((x) => { c += x; return c >= n / 2; })); };
+    const in1 = (a, s) => Math.round(a.slice(0, sec.indexOf(s) + 1).reduce((x, y) => x + y, 0) / a.reduce((x, y) => x + y, 0) * 100) + '%';
+    b.innerHTML = (r.rows.length ? '<table class="htable"><thead><tr><th>版・スマホ</th><th>中身が見えるまで</th><th>最新の情報が届くまで</th></tr></thead><tbody>' + r.rows.map((x) =>
+      '<tr><th><b>' + esc(x.v) + '</b> ' + ({ i: 'iPhone', a: 'Android', p: 'パソコン' }[x.k] || '') + '<small>' + x.s.reduce((p, q) => p + q, 0) + '回・' + md(x.from) + '〜' + md(x.to) + '</small></th>' +
+      '<td><b>' + mid(x.s) + '</b><small>1秒以内 ' + in1(x.s, 1) + '</small></td><td><b>' + mid(x.f) + '</b><small>3秒以内 ' + in1(x.f, 3) + '</small></td></tr>').join('') + '</tbody></table>' : '<p class="empty">まだ記録がありません。</p>') +
+      '<p class="note">部員のスマホで、その日はじめて開いたときにかかった時間です（1台1日1回）。太い字は、ちょうど真ん中の人の時間です。だれの記録かは残していません。12週間で消えます。</p>' +
+      '<div class="actions"><button type="button" class="btn" data-act="sheet-close">閉じる</button></div>';
+  }
   // ---------- 起動 ----------
   (async function boot() {
     S.route = parseHash();
@@ -10294,6 +10340,7 @@
     try {
       if (!reduceMotion() && !sessionStorage.getItem('kt.intro')) {
         sessionStorage.setItem('kt.intro', '1');
+        PERF.intro = performance.now();
         const it = document.createElement('div');
         it.className = 'intro'; it.setAttribute('aria-hidden', 'true');
         it.innerHTML = '<img src="crest.webp?v=1" alt="" width="92" height="98"><span class="intro-hoops"></span>';
@@ -10312,7 +10359,9 @@
         S.data = cached; S.idx = L.buildIndex(cached); S.loading = true;
       }
     }
+    perfStart();
     render();
+    perfSeen();
     await loadState({});
     // つながらないときは、前に読み込んだ情報を出す（日付が古くても）。全員ログイン版では、ログインしているときだけ（E-011）
     if (S.loadError && cached && cached.members && !(cached.loginAll && !S.token) && (!S.data || S.data === cached)) {
@@ -10323,6 +10372,7 @@
     }
     S.stale = false;
     render();
+    perfFresh();
     openDeep(); // 通知から開いたとき
     if (S.data && !gated()) setTimeout(() => { if (document.visibilityState === 'visible') loadDict(); }, 2500); // 種目辞典（メニューの「フォーム」・種目一覧）
     if (S.data && !gated() && guideDue()) openGuide(0);

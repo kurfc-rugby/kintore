@@ -888,7 +888,8 @@
 
   function vLogs() {
     if (!can('admin')) return '<p class="empty">操作履歴を見られるのは管理者だけです。</p>';
-    let h = '<div class="sub-h"><a class="ibtn" href="#settings" aria-label="戻る">' + icon('back') + '</a><h1>操作履歴</h1></div>';
+    let h = '<div class="sub-h"><a class="ibtn" href="#settings" aria-label="戻る">' + icon('back') + '</a><h1>操作履歴</h1></div>' +
+      '<div class="toolbar"><button class="btn small" data-act="perf-open">アプリの速さ（部員のスマホ）</button></div>';
     if (!S.logs) { loadLogs(0); return h + '<p class="empty">読み込み中…</p>'; }
     if (!S.logs.list.length) return h + emptyState('list', 'まだ履歴がありません', '');
     h += '<ul class="logs">' + S.logs.list.map((x) =>
