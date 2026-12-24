@@ -650,6 +650,7 @@
     if (S.token) body.token = S.token;
     if (S.viewToken) body.viewToken = S.viewToken;
     if (!(READ_OPS[op] || BG_OPS[op] || NO_CHANGE[op])) S.after = null; // 書く操作の返事に付いてきた最新の情報は、読むだけの操作では古くならない（2.34.0。前は消えて、もう1往復していた）
+    if (op === 'login' || op === 'register') body.after = {}; // その人の最新の情報も、一緒にもらう（2.34.0。前は、ログインのあとにもう1往復していた）
     if (AFTER_OPS[op] && S.data && S.data.range && S.data.today === todaySrv()) body.after = { from: S.data.range.from, to: S.data.range.to };
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
     const timer = ctl ? setTimeout(() => ctl.abort(), waitMs || (op === 'aiAsk' ? 390000 : op === 'aiFileStart' || op === 'aiFileChunk' ? 180000 : op === 'clipUpload' || op === 'clipVideo' ? 60000 : op === 'clipDraft' ? 20000 : READ_OPS[op] || op === 'ping' ? 15000 : 30000)) : 0;

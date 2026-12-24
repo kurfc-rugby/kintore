@@ -2129,6 +2129,27 @@ section('操作のしやすさ（2.33.0）：自分が送った要望・通知�
   gas.clock.offset = off0; api({ op: 'pushUnregister', endpoint: EP1 }); api({ op: 'pushUnregister', endpoint: EP2 });
 }
 
+section('ログイン・登録の返事に、その人の最新の情報を付ける（2.34.0）・ふだんの期間なら作り置き');
+{
+  const D = { device: 'f340f340f340f340' }, strip = (x) => tcStrip(x), pin = 'login-pin-34';
+  const m = api({ op: 'state', token: A }).members.find((x) => x.name === '小川 陽向');
+  api({ op: 'unregister', token: A, memberId: m.id });
+  let g = api0(Object.assign({ op: 'register', memberId: m.id, pin: pin, deviceName: 'Android', after: {} }, D));
+  ok(g.ok && g.token && g._state && g._state.ok && g._state.me.id === m.id && Array.isArray(g._state.members), '登録の返事に、その人の情報が付いてくる', g._state && Object.keys(g._state).length);
+  g = api0(Object.assign({ op: 'login', memberId: m.id, pin: pin, deviceName: 'Android', after: {} }, D));
+  ok(g.ok && strip(g._state) === strip(api0(Object.assign({ op: 'state', token: g.token }, D))) && typeof g._state.now === 'number', 'ログインの返事の情報は、あとから読んだものと同じ');
+  const o = api0(Object.assign({ op: 'login', memberId: m.id, pin: pin, deviceName: 'Android', token: A, after: {} }, D));
+  ok(o._state.me.id === m.id && o._state.me.perm === 'member' && !o._state.regs, '前にほかの人（管理者）がログインしていた端末でも、付いてくるのは、いまログインした人の情報', o._state.me);
+  ok(!api0(Object.assign({ op: 'login', memberId: m.id, pin: pin, deviceName: 'Android' }, D))._state, '頼まれなければ付けない（前の版の画面）');
+  const b = api0(Object.assign({ op: 'login', memberId: m.id, pin: 'chigau-pin', after: {} }, D)); ok(!b.ok && !b._state && b.error === 'login_failed', '暗証番号がちがえば、何も付けない', b);
+  const gs = api({ op: 'guestSave', token: A, name: '見学 三郎', note: '' }), gl = api0(Object.assign({ op: 'login', memberId: gs.guest.id, pin: gs.tempPin, after: {} }, D));
+  ok(gl.ok && gl._state && gl._state.pinGate && !gl._state.members, '最初の暗証番号のままの人には、変えるまで中身を付けない', gl._state && Object.keys(gl._state)); api({ op: 'guestDelete', token: A, id: gs.guest.id });
+  // 作り置き
+  const tk = o.token, T0 = (q) => api0(Object.assign({ op: 'state', token: tk, timing: 1 }, D, q || {})), s0 = T0(), rg = s0.range, hit = (x) => !!(x._t && x._t.laps && 'pubHit' in x._t.laps);
+  const s1 = T0({ from: rg.from, to: rg.to }); ok(hit(s1) && strip(s0) === strip(s1), 'ふだんと同じ期間を付けて読んでも（アプリに戻ったとき）、作り置きを使う。中身も同じ', s1._t && s1._t.laps);
+  const s2 = T0({ from: L.addDays(rg.from, -1), to: rg.to }); ok(!hit(s2) && s2.range.from === L.addDays(rg.from, -1) && s2.records.length >= s1.records.length, 'ちがう期間なら、その期間で作る', s2.range);
+}
+
 section('シートのキャッシュ');
 ok(afChecks > 10 && !afBad.length, '書いたあとに一緒に返す最新の情報は、読み直したものと同じ（' + afChecks + '回）' + (afBad.length ? '：違い ' + afBad.slice(0, 6).join(' / ') : ''));
 ok(tcChecks > 20 && !tcBad.length, 'キャッシュから読んだ state は、シートから読んだものと同じ（' + tcChecks + '回）' + (tcBad.length ? '：違い ' + tcBad.slice(0, 5).join(' / ') : ''));

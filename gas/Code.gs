@@ -313,10 +313,11 @@ function handle_(req) {
       try { res = dispatch_(op, ctx); } catch (x) { if (rid) CacheService.getScriptCache().remove(rid); throw x; }
       if (rid) { try { const s = JSON.stringify(res); CacheService.getScriptCache().put(rid, s.length < 90000 ? s : JSON.stringify({ ok: res.ok !== false }), 600); } catch (x) { console.error(x); } }
     }
-    // 書いたあとの最新の情報も一緒に返す（画面が「書く→読み直す」の2往復をしなくて済む）。頼まれたときだけ
+    // 書いたあとの最新の情報も一緒に返す（画面が「書く→読み直す」の2往復をしなくて済む）。頼まれたときだけ。
+    // ログイン・登録（2.34.0）：いまできたログインの印（res.token）で、その人の情報を作る
     if (req.after && typeof req.after === 'object' && res && res.ok !== false && !has_(NO_AFTER, op)) {
       try {
-        const c2 = { req: { token: req.token, viewToken: req.viewToken, device: req.device, from: req.after.from, to: req.after.to }, me: null, view: false };
+        const c2 = { req: { token: res.token || req.token, viewToken: req.viewToken, device: req.device, from: req.after.from, to: req.after.to }, me: null, view: false };
         resolveSession_(c2);
         res._state = stateNow_(c2);
       } catch (x) { console.error(x); } // 作れなくても、書いた結果は返す（画面が読み直す）
@@ -434,7 +435,7 @@ function dispatch_(op, ctx) {
   }
 }
 /** 書いたあとの最新の情報を付けない操作（読むだけ・ログインまわり・動画を送るなど） */
-const NO_AFTER = { perf: 1, perfStats: 1, wkPRs: 1, wkNames: 1, workouts: 1, ping: 1, aiProgress: 1, state: 1, login: 1, logout: 1, register: 1, viewLogin: 1, changePin: 1, clipStart: 1, clipDraft: 1, clipDraftDrop: 1, clipUpload: 1, clipVideo: 1, clips: 1, clipThumbs: 1, icons: 1, logs: 1, sessions: 1, trash: 1, feedbackList: 1, feedbackMine: 1, memberHistory: 1, menuArchive: 1, pushInbox: 1, pushMove: 1, clientError: 1 };
+const NO_AFTER = { perf: 1, perfStats: 1, wkPRs: 1, wkNames: 1, workouts: 1, ping: 1, aiProgress: 1, state: 1, logout: 1, viewLogin: 1, changePin: 1, clipStart: 1, clipDraft: 1, clipDraftDrop: 1, clipUpload: 1, clipVideo: 1, clips: 1, clipThumbs: 1, icons: 1, logs: 1, sessions: 1, trash: 1, feedbackList: 1, feedbackMine: 1, memberHistory: 1, menuArchive: 1, pushInbox: 1, pushMove: 1, clientError: 1 };
 
 /** 許可リスト（ふつうのオブジェクト）に、その名前が本当にあるか。constructor・toString などは「ない」とする（D-001） */
 function has_(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
@@ -1672,7 +1673,7 @@ function opState_(ctx) {
   if (setlogOn_() && !ctx.me) return loginList_(today);
   // 最初の暗証番号のまま：変更するまで何も見せない（暗証番号を変える画面に要る分だけ：D-002）
   if (ctx.me && ctx.me.mustChange) return { ok: true, version: APP_VERSION, today: today, me: ctx.me, pinGate: true, loginAll: setlogOn_() };
-  const dflt = !ctx.req.from && !ctx.req.to;
+  const dflt = dfltRange_(ctx.req, today);
   // ログインした一般部員・見るだけの人は、見る人と同じ作り置きを使う（幹部だけは毎回作る）
   if (ctx.me && !STAFF[ctx.me.perm] && dflt) {
     const r = pubState_({ req: ctx.req, me: null, view: true }, today); lap_('pub');
@@ -1690,6 +1691,10 @@ function opState_(ctx) {
   const st = buildState_(ctx, today, false).base; lap_('build');
   if (setlogOn_() && ctx.me) { Object.assign(st, clipState_(ctx, today)); lap_('clip'); Object.assign(st, exReqState_(ctx, today)); lap_('exreq'); }
   return st;
+}
+/** 期間の指定がない・ふだんと同じ期間か（2.34.0：アプリに戻ったときの読み直しは、期間を付けて送ってくる。同じなら作り置きを使える） */
+function dfltRange_(req, today) {
+  return (!req.from && !req.to) || (String(req.from || '') === addDays_(today, -DEFAULT_BACK_DAYS) && String(req.to || '') === addDays_(today, DEFAULT_AHEAD_DAYS));
 }
 function pubState_(ctx, today) {
   const key = 'st:' + today + ':' + dataVersion_() + ':' + rosterInfo_().sig;

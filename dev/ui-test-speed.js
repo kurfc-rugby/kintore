@@ -1,6 +1,6 @@
 // 開いてすぐ使える・待たせない（2.34.0）の画面テスト
 //   TODAY=2026-11-19 SETLOG=1 node dev/server.js 8773 を動かしてから:
-//   NODE_PATH=... CHROME=... [ONLY=perf,start,cam,home,type,net,tap,sw] node dev/ui-test-speed.js [写真を出すフォルダ]
+//   NODE_PATH=... CHROME=... [ONLY=perf,start,cam,home,type,net,login,tap,sw] node dev/ui-test-speed.js [写真を出すフォルダ]
 //   （まとめて動かすなら node dev/test-all.js speed）
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -221,6 +221,17 @@ const wait = (ms) => new Promise((k) => setTimeout(k, ms));
     ph = await phone('前田 剛'); p = await ph.open('', 2500); ph.hook.memberHistory = slow(1500); ph.hook.wkNames = slow(200); ph.ops.length = 0;
     await p.evaluate(async (i) => { const o = [window.__api('memberHistory', { memberId: i }).catch(() => {})]; const w = window.__api('saveTemplate', { template: { title: 'ためし', group: 'ALL', content: 'プランク', detail: '', note: '', video: '', repeat: [] } }); o.push(window.__api('wkNames').catch(() => {})); await w; await new Promise((k) => setTimeout(k, 100)); await window.__reload(); await Promise.all(o); }, id['青木 律']);
     ok(cnt(ph, 'saveTemplate') === 1 && cnt(ph, 'state') === 0, '保存の返事に付いてきた最新の情報を使い、もう1回読みに行かない（順番待ちの読み込みがあっても）', names(ph)); await p.close();
+  }
+
+  if (want('login')) {
+    console.log('■ ログインの返事に、最新の情報が付いてくる');
+    let ph = await phone(''), p = await ph.open('', 2000); await p.selectOption('.login-name select', id['森 健太']); await p.waitForTimeout(300); await p.fill('input[name="pin"]', PIN['森 健太']); ph.ops.length = 0; ph.hook.login = slow(1500); ph.hook.state = slow(1500);
+    let t0 = Date.now(); await p.tap('.login-gate button[type="submit"]'); await p.waitForSelector('.nav', { timeout: 15000 }); t0 = Date.now() - t0; ok(t0 < 2900 && names(ph).filter((x) => x === 'state').length === 0, 'ログイン：1往復でホームが出る（1回の通信に1.5秒かかるとき。前は2往復で3秒以上）', [t0, names(ph)]);
+    ok(await p.evaluate(() => { const d = JSON.parse(localStorage.getItem('kintoreTest.state2')), k = JSON.parse(localStorage.getItem('kintoreTest.token')); return !!(d && d.me && d.savedBy === k.slice(-8)); }), '次に開いたときのために、新しいログインの印でしまってある'); await p.close(); ph.hook = {}; p = await ph.open('', 700); ok(/今日の動画/.test(await text(p, '#main')), '開き直しても、すぐ出る'); await p.close();
+    // 暗証番号がちがう
+    ph = await phone(''); p = await ph.open('', 2000); await p.selectOption('.login-name select', id['森 健太']); await p.waitForTimeout(300); await p.fill('input[name="pin"]', 'chigau-99'); await p.tap('.login-gate button[type="submit"]'); await p.waitForTimeout(1200); ok(/暗証番号が違います/.test(await text(p, 'body')) && !(await p.$('.nav')), '暗証番号がちがうときは、これまでどおり');
+    // はじめての登録
+    const nw = st0.people.find((x) => x.name === '遠藤 朝陽'); await p.selectOption('.login-name select', nw.id); await p.waitForTimeout(300); await p.fill('input[name="pin"]', 'spd-pin-099'); await p.fill('input[name="pin2"]', 'spd-pin-099'); ph.ops.length = 0; await p.tap('.login-gate button[type="submit"]'); await p.waitForSelector('.nav', { timeout: 15000 }); await p.waitForTimeout(500); ok(names(ph).filter((x) => x === 'state').length === 0 && /ようこそ/.test(await p.evaluate(() => document.body.innerText)), 'はじめての登録も、1往復でホームが出る', names(ph)); await p.close();
   }
 
   if (want('tap')) {
