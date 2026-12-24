@@ -6144,9 +6144,10 @@ return aiExIx;
 
 
 
+const AI_LI = /^\s*(?:[-*・•]|(\d+)[.)．])\s+(.*)$/, AI_HR = /^\s*([-*_])(\s*\1){2,}\s*$/;
 const AI_ROW = /^\s*\|.*\|\s*$/, AI_SEP = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
-function aiText(t) {
-const out = [], seen = new Set(), ix = aiExIndex();
+function aiText(t, seen0) {
+const out = [], seen = seen0 || new Set(), ix = aiExIndex();
 let list = null;
 const linkEx = (raw) => {
 if (!ix) return esc(raw);
@@ -6177,8 +6178,8 @@ out.push('<div class="ai-tbl" role="region" aria-label="表" tabindex="0"><table
 body.map((r) => '<tr>' + head.map((c, j) => '<td data-label="' + esc(c.replace(/\*\*|`/g, '')) + '">' + inl(r[j] || '') + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>');
 continue;
 }
-if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) { list = null; continue; }
-const m = /^\s*(?:[-*・•]|(\d+)[.)．])\s+(.*)$/.exec(line);
+if (AI_HR.test(line)) { list = null; continue; }
+const m = AI_LI.exec(line);
 if (m) {
 const tag = m[1] ? 'ol' : 'ul';
 if (!list || list.tag !== tag) { list = { tag: tag, start: m[1] ? Number(m[1]) : 1, li: [] }; out.push(list); }
@@ -6220,10 +6221,37 @@ return s;
 }
 const AI_CARET = '<span class="ai-caret" aria-hidden="true"></span>';
 
-function aiStreamHtml(x) {
-const h = aiText(aiCut(x.a, x.shown || 0)), m = /<\/(p|h4|li)>(<\/[ou]l>)?$/.exec(h);
+function aiCaret(h) {
+const m = /<\/(p|h4|li)>(<\/[ou]l>)?$/.exec(h);
 return m ? h.slice(0, m.index) + AI_CARET + h.slice(m.index) : h + '<p class="ai-cb">' + AI_CARET + '</p>';
 }
+
+const aiStreamHtml = (x) => aiCaret(aiText(aiCut(x.a, x.shown || 0)));
+
+function aiTailAt(t) {
+for (let e = t.length; e > 0;) {
+const s = t.lastIndexOf('\n', e - 1) + 1, l = t.slice(s, e);
+if (l.trim() && !/^\s*\|/.test(l) && !AI_LI.test(l) && !AI_HR.test(l) && !AI_SEP.test(l)) return s;
+e = s - 1;
+}
+return 0;
+}
+
+
+const AI_DRAWN = new WeakMap();
+function aiStreamDraw(x, el) {
+const t = aiCut(x.a, x.shown || 0), p = aiTailAt(t);
+let d = AI_DRAWN.get(el);
+if (!d || d.x !== x || d.fix > p) { d = { x: x, fix: 0, n: 0, seen: new Set() }; AI_DRAWN.set(el, d); }
+while (el.childNodes.length > d.n) el.lastChild.remove();
+if (p > d.fix) { el.insertAdjacentHTML('beforeend', aiText(t.slice(d.fix, p), d.seen)); d.fix = p; d.n = el.childNodes.length; }
+el.insertAdjacentHTML('beforeend', aiCaret(aiText(t.slice(p), new Set(d.seen))));
+}
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__aiDraw = (a, step) => {
+const el = document.createElement('div'), x = { a: a, shown: 0 }, b = document.createElement('div'), bad = [];
+for (let n = 1; n <= a.length; n += step || 1) { x.shown = n; aiStreamDraw(x, el); b.innerHTML = aiStreamHtml(x); if (el.innerHTML !== b.innerHTML) bad.push([n, el.innerHTML.slice(-160), b.innerHTML.slice(-160)]); }
+return bad;
+};
 function aiStream(x) {
 if (x.shown == null) return;
 const len = x.a.length, t0 = performance.now(), sc = $('#sheet-root .ai-scroll');
@@ -6237,7 +6265,7 @@ if (x.shown == null) return;
 const el = $('#sheet-root .ai-ans[data-s="' + x.wid + '"]'), n = Math.min(len, Math.floor((performance.now() - t0) / 1000 * AI_CPS));
 if (!el || n >= len) { aiStreamEnd(x, follow); return; }
 if (!follow && sc && performance.now() - touched > 800 && sc.scrollHeight - sc.scrollTop - sc.clientHeight < 40) follow = true;
-if (n > x.shown) { x.shown = n; el.innerHTML = aiStreamHtml(x); if (follow && sc) sc.scrollTop = sc.scrollHeight; }
+if (n > x.shown) { x.shown = n; aiStreamDraw(x, el); if (follow && sc) sc.scrollTop = sc.scrollHeight; }
 x.timer = setTimeout(step, 40);
 };
 x.timer = setTimeout(step, 40);

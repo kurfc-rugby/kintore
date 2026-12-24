@@ -36,7 +36,7 @@ const wait = (ms) => new Promise((k) => setTimeout(k, ms));
   }
   async function open(name, opt) {
     opt = opt || {};
-    const ctx = await b.newContext({ viewport: { width: opt.w || 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, reducedMotion: 'reduce', locale: 'ja-JP', timezoneId: 'Asia/Tokyo', serviceWorkers: 'block' });
+    const ctx = await b.newContext({ viewport: { width: opt.w || 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, reducedMotion: opt.motion ? 'no-preference' : 'reduce', locale: 'ja-JP', timezoneId: 'Asia/Tokyo', serviceWorkers: 'block' });
     await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
     await ctx.addInitScript((news) => {
       localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', news ? '6' : '99'); localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.setupDone', '1');
@@ -347,6 +347,18 @@ const wait = (ms) => new Promise((k) => setTimeout(k, ms));
     await a.locator('.ai-usage').scrollIntoViewIfNeeded(); await a.evaluate(() => { const h = [...document.querySelectorAll('.ai-usage h4')].find((x) => /前回の結果/.test(x.textContent)); if (h) h.scrollIntoView(); }); await a.waitForTimeout(150);
     await shot(a, 'a7-admin');
     await a.context().close();
+  }
+
+  if (want('draw')) {
+    console.log('■ 少しずつ表示：書き終わった段落は作り直さない（2.34.0）');
+    const p = await open('石川 大地', { motion: 1 }); await p.evaluate(() => { location.hash = '#exlist'; }); await p.waitForSelector('.exl-list, .exl2, #exl-list, .exl-q', { timeout: 9000 }); await p.waitForTimeout(2500);
+    const TX = ['**ベンチプレス**は、胸・肩・腕を使う種目です。\n\n## やり方\n- 足は肩幅\n- 胸を張る\n\n- おなかに力\n1. ウォームアップ\n2. 本番\n\n3. 終わり\nスクワットも大事です。もう一度ベンチプレス。\n| 種目 | 重さ |\n|---|---|\n| ベンチプレス | 70kg |\n| スクワット | **100kg** |\n\n[くわしく](https://example.com/a_b) を見る。\n---\n最後の段落。`コード` と *強調* です。',
+      '・ ひとつ\n・ ふたつ\n・みっつ\n・ よっつ\n終わり\n・ いつつ\n\n・ むっつ', '前の文\n| a | b |\n|:--|--:|\n| 1 | 2 |\nあとの文\n| x | y |\n---|---\n| 5 | 6 |', '| これは表ではない |\nつぎ\n| また |\n- a\n| b |\n|---|\n| c |', '1. a\n2. b\n\n\n5. c\n- d\n10) e\n12回やる\n1', '💪がんばろう💪\n- 🏋️ 重い', '# 見出し\n#\n- \n-\n*\n** 太字の途中\n**a** b **c\n***\n> 引用\n>', '\n\n\nあ\n\n\n', 'a\r\n- b\r\n- c\r\nd'];
+    const bad = await p.evaluate((l) => l.map((t) => window.__aiDraw(t)).filter((x) => x.length).map((x) => x[0]), TX); ok(!bad.length, '1字ずつ書き足した中身は、全部を作り直したときと、どの字のところでも同じ（表・箇条書き・番号・太字・リンク・種目）', bad[0]);
+    const rnd = await p.evaluate(() => { let z = 20261224; const R = (n) => { z = (z * 1103515245 + 12345) & 0x7fffffff; return z % n; }; const P = ['ベンチプレス', 'スクワット', '\n', '\n\n', '- ', '1. ', '| a | b |\n', '|---|---|\n', '**', '*', '#', '## ', '・', '・ ', '[x](https://e.com)', '`', '---\n', ' ', 'あ', '。', '|', '12', '💪', '> ', '_']; for (let k = 0; k < 150; k++) { let t = ''; const m = 5 + R(40); for (let i = 0; i < m; i++) t += P[R(P.length)]; const b2 = window.__aiDraw(t); if (b2.length) return [t, b2[0]]; } return null; }); ok(!rnd, 'でたらめな文 150本でも同じ', rnd);
+    await openAi(p); const long = Array.from({ length: 6 }, (_, i) => '段落' + (i + 1) + '。胸を張って、足は肩幅にします。').join('\n\n'); await reply({ answer: long, title: '長い' }); await ask(p, '長い答え'); await p.waitForSelector('.ai-ans.streaming p:nth-child(3)', { timeout: 15000 });
+    const same = await p.evaluate(async () => { const el = document.querySelector('.ai-ans.streaming'), a = el.children[0], b2 = el.children[1], n0 = el.textContent.length; await new Promise((k) => setTimeout(k, 500)); return { a: el.children[0] === a && el.children[1] === b2, grew: el.textContent.length > n0, caret: el.querySelectorAll('.ai-caret').length }; }); ok(same.a && same.grew && same.caret === 1, '書いている途中、前の段落の要素はそのまま。丸い印は1つ', same);
+    await done(p, 1); await p.waitForFunction(() => !document.querySelector('.ai-ans.streaming'), null, { timeout: 15000 }); ok(await p.evaluate(() => { const e = document.querySelector('.ai-msg.ai .ai-ans'); return e.querySelectorAll('p').length === 6 && !e.querySelector('.ai-caret'); }), '書き終わると、全部の段落がそろう'); await p.context().close();
   }
 
   if (want('back')) {

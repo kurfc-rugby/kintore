@@ -329,9 +329,10 @@
    * AIの答え（かんたんな Markdown）を画面の形に：見出し・箇条書き・番号つき・太字・表（2.32.0-t8）・リンク・種目名（押すと種目の画面）。
    * 中身は必ず esc してから。番号つき（1. 2. …）は番号のまま出す。項目のあいだの空行では並びを切らない。区切り線（---）・*強調*・`コード` の記号は出さない。
    */
+  const AI_LI = /^\s*(?:[-*・•]|(\d+)[.)．])\s+(.*)$/, AI_HR = /^\s*([-*_])(\s*\1){2,}\s*$/;
   const AI_ROW = /^\s*\|.*\|\s*$/, AI_SEP = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
-  function aiText(t) {
-    const out = [], seen = new Set(), ix = aiExIndex();
+  function aiText(t, seen0) { // seen0：もうリンクにした種目（答えの途中から続きを作るとき。同じ種目のリンクは1回だけ）
+    const out = [], seen = seen0 || new Set(), ix = aiExIndex();
     let list = null;
     const linkEx = (raw) => {
       if (!ix) return esc(raw);
@@ -362,8 +363,8 @@
           body.map((r) => '<tr>' + head.map((c, j) => '<td data-label="' + esc(c.replace(/\*\*|`/g, '')) + '">' + inl(r[j] || '') + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>');
         continue;
       }
-      if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) { list = null; continue; }
-      const m = /^\s*(?:[-*・•]|(\d+)[.)．])\s+(.*)$/.exec(line);
+      if (AI_HR.test(line)) { list = null; continue; }
+      const m = AI_LI.exec(line);
       if (m) {
         const tag = m[1] ? 'ol' : 'ul';
         if (!list || list.tag !== tag) { list = { tag: tag, start: m[1] ? Number(m[1]) : 1, li: [] }; out.push(list); }
@@ -404,11 +405,38 @@
     return s;
   }
   const AI_CARET = '<span class="ai-caret" aria-hidden="true"></span>';
-  /** 流れている答え：いまの分と、その終わりに丸い印 */
-  function aiStreamHtml(x) {
-    const h = aiText(aiCut(x.a, x.shown || 0)), m = /<\/(p|h4|li)>(<\/[ou]l>)?$/.exec(h);
+  /** 終わりに丸い印を付ける */
+  function aiCaret(h) {
+    const m = /<\/(p|h4|li)>(<\/[ou]l>)?$/.exec(h);
     return m ? h.slice(0, m.index) + AI_CARET + h.slice(m.index) : h + '<p class="ai-cb">' + AI_CARET + '</p>';
   }
+  /** 流れている答え：いまの分と、その終わりに丸い印 */
+  const aiStreamHtml = (x) => aiCaret(aiText(aiCut(x.a, x.shown || 0)));
+  /** 書いている途中の所の始まり：最後の「ふつうの行」（段落か見出し）の先頭。それより前は、もう変わらない（箇条書き・表は、次の行で形が変わることがある） */
+  function aiTailAt(t) {
+    for (let e = t.length; e > 0;) {
+      const s = t.lastIndexOf('\n', e - 1) + 1, l = t.slice(s, e);
+      if (l.trim() && !/^\s*\|/.test(l) && !AI_LI.test(l) && !AI_HR.test(l) && !AI_SEP.test(l)) return s;
+      e = s - 1;
+    }
+    return 0;
+  }
+  /** 流れている答えを、書き足す。書き終わった段落には触らず、書いている途中の所だけを作り直す（2.34.0。
+   *  前は0.04秒ごとに全部を作り直していたので、長い答えの終わりごろは、電池と熱を使っていた）。できる中身は aiStreamHtml と同じ */
+  const AI_DRAWN = new WeakMap(); // 要素 → { x, fix：書き終わった所（字）, n：その要素の数, seen }
+  function aiStreamDraw(x, el) {
+    const t = aiCut(x.a, x.shown || 0), p = aiTailAt(t);
+    let d = AI_DRAWN.get(el);
+    if (!d || d.x !== x || d.fix > p) { d = { x: x, fix: 0, n: 0, seen: new Set() }; AI_DRAWN.set(el, d); }
+    while (el.childNodes.length > d.n) el.lastChild.remove();
+    if (p > d.fix) { el.insertAdjacentHTML('beforeend', aiText(t.slice(d.fix, p), d.seen)); d.fix = p; d.n = el.childNodes.length; }
+    el.insertAdjacentHTML('beforeend', aiCaret(aiText(t.slice(p), new Set(d.seen))));
+  }
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__aiDraw = (a, step) => { // 開発時のテスト用：1字ずつ書き足した中身が、全部を作り直したときと同じか（ちがった所を返す）
+    const el = document.createElement('div'), x = { a: a, shown: 0 }, b = document.createElement('div'), bad = [];
+    for (let n = 1; n <= a.length; n += step || 1) { x.shown = n; aiStreamDraw(x, el); b.innerHTML = aiStreamHtml(x); if (el.innerHTML !== b.innerHTML) bad.push([n, el.innerHTML.slice(-160), b.innerHTML.slice(-160)]); }
+    return bad;
+  };
   function aiStream(x) {
     if (x.shown == null) return;
     const len = x.a.length, t0 = performance.now(), sc = $('#sheet-root .ai-scroll');
@@ -422,7 +450,7 @@
       const el = $('#sheet-root .ai-ans[data-s="' + x.wid + '"]'), n = Math.min(len, Math.floor((performance.now() - t0) / 1000 * AI_CPS));
       if (!el || n >= len) { aiStreamEnd(x, follow); return; }
       if (!follow && sc && performance.now() - touched > 800 && sc.scrollHeight - sc.scrollTop - sc.clientHeight < 40) follow = true; // 自分でいちばん下にもどした
-      if (n > x.shown) { x.shown = n; el.innerHTML = aiStreamHtml(x); if (follow && sc) sc.scrollTop = sc.scrollHeight; }
+      if (n > x.shown) { x.shown = n; aiStreamDraw(x, el); if (follow && sc) sc.scrollTop = sc.scrollHeight; }
       x.timer = setTimeout(step, 40);
     };
     x.timer = setTimeout(step, 40);
