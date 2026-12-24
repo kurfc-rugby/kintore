@@ -19,7 +19,7 @@
   const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
   const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
   const API = window.KINTORE_API;
-  const VERSION = '2.34.0-t2';
+  const VERSION = '2.34.0-t3';
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
   const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
   // 権限を選ぶ一覧の並び
@@ -202,6 +202,10 @@
     el.innerHTML = '<span>アプリの新しいバージョンがあります</span><button class="btn small" data-act="sw-update">更新する</button>';
     document.body.appendChild(el);
   }
+  const VER_NEW = store.get('ranVer', '') !== VERSION; if (VER_NEW) store.set('ranVer', VERSION); // この端末で、この版を初めて動かしたか
+  /** まもなく、新しい版に切りかえるために読み込み直すか（showUpdate が自分で切りかえるのは、開いてから8秒以内・まだ何も触っていないときだけ）。
+   *  版を初めて動かしたときは、新しい Service Worker が見つかるまで1〜2秒かかるので、4秒までは「あるかもしれない」とみる */
+  const swSoon = () => { const t = Date.now() - BOOT_AT; return !touched && t < 8000 && !!(PWA.reg && navigator.serviceWorker.controller && (PWA.reg.installing || PWA.waiting || (VER_NEW && t < 4000))); };
   // サーバーのほうが新しい版なら、画面（アプリ）も新しい版があるか見に行く（F-005：古い画面のまま使い続けない）。1回の起動で1回だけ
   let verAsked = false;
   function checkServerVersion(d) {

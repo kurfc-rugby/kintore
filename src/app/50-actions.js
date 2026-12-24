@@ -293,8 +293,8 @@
     'setup-prev': () => setupGo(-1),
     'icon-ask-later': () => clearGuideRoot(),
     'news-open': () => openNews(),
-    'news-go': (el) => { clearGuideRoot(); goHash(el.dataset.v); }, // 「アップデート情報」から、その画面へ（2.31.0）
-    'news-close': () => { clearGuideRoot(); setTimeout(() => { if (!maybeIconAsk()) maybeRoleTour(); }, 400); },
+    'news-go': (el) => { newsDone(); clearGuideRoot(); goHash(el.dataset.v); }, // 「アップデート情報」から、その画面へ（2.31.0）
+    'news-close': () => { newsDone(); clearGuideRoot(); setTimeout(() => { if (!maybeIconAsk()) maybeRoleTour(); }, 400); },
     'icon-ask-go': () => { clearGuideRoot(); openIconEditor(); },
     'tour-next': () => { if (TOUR) tourGo(TOUR.i + 1, 1); },
     'tour-prev': () => { if (TOUR) tourGo(TOUR.i - 1, -1); },

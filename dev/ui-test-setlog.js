@@ -4,6 +4,8 @@
 const { chromium } = require('playwright');
 const BASE = 'http://localhost:8766/';
 const SHOT = process.argv[2] || '';
+// 画面がもう待っていない通信に、テストがあとから返事をしたとき（パソコンが重いと起きる）：テスト全体は止めない
+process.on('unhandledRejection', (e) => { if (/Route is already handled/.test(String(e && e.message))) return; throw e; });
 let pass = 0, fail = 0;
 const failed = [], errors = [];
 function ok(cond, label) { if (cond) { pass++; console.log('  ✓ ' + label); } else { fail++; failed.push(label); console.log('  ✗ ' + label); } }
@@ -1234,7 +1236,7 @@ async function guideOverflow(pg) {
     await pl.c.close(); await ad.c.close(); await ot.c.close();
   }
 
-  console.log('■ アップデート情報（2.28.1〜2.34.0）：前から使っている人に1回だけ。見ていない回はまとめて');
+  console.log('■ アップデート情報（2.28.1〜2.34.0）：前から使っている人に1回だけ。見ていない回はまとめて。2.32.0〜2.34.0 は1つにまとめてある');
   {
     const ctxNews = async (who, pin, seen) => {
       const c = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
@@ -1247,14 +1249,19 @@ async function guideOverflow(pg) {
       await p.waitForSelector('.guide.news', { timeout: 6000 }).catch(() => {});
       return { c, p };
     };
-    // 2.31.1 まで見ている選手：2.34.0・2.33.0・2.32.0・2.31.6 の4回分が1枚に出る（AI はオフなので AI の項目は出ない）
+    // 本番（2.31.6）まで見ている選手：1回分だけ（AI はオフなので AI の項目は出ない）
+    const p6 = await ctxNews('森 健太', 'mori-pin-1', 6), t6 = await p6.p.locator('.guide.news').innerText().catch(() => '');
+    ok(/アップデート情報/.test(t6) && /バージョン 2\.34\.0/.test(t6) && !/回アップデートしました/.test(t6) && await p6.p.locator('.guide.news .news-h').count() === 0 && await p6.p.locator('.guide.news .news-l li').count() === 3 && !/2\.3[123]\.\d/.test(t6), '本番の 2.31.6 から来た選手には、1回分だけ出る（3つ。細かなものは1つにまとめる）（' + t6.replace(/\s+/g, ' ').slice(0, 90) + '）');
+    await shot(p6.p, '45-news-from-2316'); await p6.c.close();
+    // 2.31.1 まで見ている選手：2.34.0・2.31.6 の2回分が1枚に出る（AI はオフなので AI の項目は出ない）
     const pl = await ctxNews('森 健太', 'mori-pin-1', 5);
     const nt = await pl.p.locator('.guide.news').innerText().catch(() => '');
-    ok(/アップデート情報/.test(nt) && /4回アップデートしました/.test(nt) && await pl.p.locator('.guide.news .news-h').count() === 4 && /バージョン 2\.34\.0/.test(nt) && /バージョン 2\.33\.0/.test(nt) && nt.indexOf('2.34.0') < nt.indexOf('2.33.0') && nt.indexOf('2.33.0') < nt.indexOf('2.32.0') && /バージョン 2\.32\.0/.test(nt) && /バージョン 2\.31\.6/.test(nt) && nt.indexOf('2.32.0') < nt.indexOf('2.31.6') && !/2\.31\.1/.test(nt),
-      '見ていない回が4つある選手には、4回分をまとめて1枚で出す（新しい順・見た回は出さない）（' + nt.replace(/\s+/g, ' ').slice(0, 90) + '）');
-    ok(/自分のページは上のアイコンから/.test(nt) && /称号が43種類に/.test(nt) && !/AIに聞く/.test(nt) && !/動画の特例/.test(nt) &&
-      /「審議」に理由を書けます（任意）/.test(nt) && /動画が送れないときの直し/.test(nt) && /種目の説明を直しました/.test(nt) && !/審議を押した人と理由が見られます/.test(nt) && /「戻る」で閉じられます/.test(nt) && /電波がなくても大丈夫/.test(nt) && !/確認が早くなりました/.test(nt) && /開いてすぐ撮れます/.test(nt) && await pl.p.locator('.guide.news .news-l li').count() === 14, '中身：2.34.0 の4つ・2.33.0 の選手向けの5つ・2.32.0 の選手向けの2つ（AI はオフなので出さない・幹部向けの特例は出ない）と 2.31.6 の3つ');
+    ok(/アップデート情報/.test(nt) && /2回アップデートしました/.test(nt) && await pl.p.locator('.guide.news .news-h').count() === 2 && /バージョン 2\.34\.0/.test(nt) && /バージョン 2\.31\.6/.test(nt) && nt.indexOf('2.34.0') < nt.indexOf('2.31.6') && !/2\.3[23]\.0|2\.31\.1/.test(nt),
+      '見ていない回が2つある選手には、2回分をまとめて1枚で出す（新しい順・見た回は出さない）（' + nt.replace(/\s+/g, ' ').slice(0, 90) + '）');
+    ok(/すぐ開いて、すぐ撮れます/.test(nt) && /称号が43種類に/.test(nt) && /細かな修正/.test(nt) && await pl.p.locator('.guide.news .news-b').count() === 5 && /・「戻る」で、開いた画面だけが閉じます/.test(nt) && /左右に払う/.test(nt) && !/AIに聞く/.test(nt) && !/動画の特例/.test(nt) && !/幹部向け/.test(nt) &&
+      /「審議」に理由を書けます（任意）/.test(nt) && /動画が送れないときの直し/.test(nt) && /種目の説明を直しました/.test(nt) && !/審議を押した人と理由が見られます/.test(nt) && await pl.p.locator('.guide.news .news-l li').count() === 6, '中身：2.34.0 の3つ（細かな修正は1つにまとめて5行・AI はオフなので出さない・幹部向けは出ない）と 2.31.6 の3つ');
     await shot(pl.p, '45-news-player');
+    await pl.p.reload(); await pl.p.waitForSelector('.guide.news', { timeout: 8000 }).catch(() => {}); ok(await pl.p.locator('.guide.news').count() === 1, '閉じる前に画面が読み込み直されても（新しい版への切りかえなど）、もう一度出る（閉じるまで、見たことにしない）');
     await pl.p.click('.guide.news [data-act="news-close"]'); await pl.p.waitForTimeout(600);
     ok(await pl.p.locator('.guide.news').count() === 0, '「わかりました」で閉じる（1回目）');
     await pl.p.reload(); await pl.p.waitForSelector('#main'); await pl.p.waitForTimeout(2500);
@@ -1262,14 +1269,23 @@ async function guideOverflow(pg) {
     await pl.p.evaluate(() => { location.hash = '#settings'; }); await pl.p.waitForTimeout(500);
     { const lb = await pl.p.locator('[data-act="news-open"]').innerText().catch(() => ''); ok(/アップデート情報/.test(lb) && /最新 2\.34\.0/.test(lb), '「設定」に「アップデート情報（最新 2.34.0）」（' + lb.replace(/\s+/g, ' ') + '）'); }
     await pl.p.click('[data-act="news-open"]'); await pl.p.waitForSelector('.guide.news');
-    ok(await pl.p.locator('.news-l li').count() === 4 && await pl.p.locator('.guide.news .news-h').count() === 0 && /バージョン 2\.34\.0/.test(await pl.p.locator('.guide.news .news-v').innerText()) && /「設定」→「アップデート情報」/.test(await pl.p.locator('.guide.news').innerText()), '「設定」→「アップデート情報」で、いちばん新しい回をもう一度見られる（選手には4つ・バージョン 2.34.0）');
+    ok(await pl.p.locator('.news-l li').count() === 3 && await pl.p.locator('.guide.news .news-h').count() === 0 && /バージョン 2\.34\.0/.test(await pl.p.locator('.guide.news .news-v').innerText()) && /「設定」→「アップデート情報」/.test(await pl.p.locator('.guide.news').innerText()), '「設定」→「アップデート情報」で、いちばん新しい回をもう一度見られる（選手には3つ・バージョン 2.34.0）');
     await pl.p.click('.guide.news [data-act="news-close"]'); await pl.p.waitForTimeout(300);
     ok(await pl.p.locator('.guide.news').count() === 0, '「わかりました」で閉じる');
-    // 2.31.1 まで見ているマネージャー：2.34.0 の2つ・2.33.0 の5つ・2.32.0 の3つ（特例は幹部向け）・2.31.6 の3つ
+    { // AI がオフのあいだに見た人には、オンになってから、AI の項目だけを1回出す（本番に出してから、管理者が AI をオンにするまでのあいだに開いた人）
+      const ex = (o) => fetch(new URL('/exec', BASE), { method: 'POST', body: JSON.stringify(o) }).then((r) => r.json());
+      const atk = (await ex({ op: 'login', memberId: (await ex({ op: 'state' })).people.find((x) => x.name === '管理 太郎').id, pin: 'test-admin-1' })).token;
+      const on = await ex({ op: 'aiSettings', token: atk, save: true, on: true, key: 'AIzaUITESTKEY0000000000000000demo', perDay: '', staffPerDay: '', files: true });
+      await pl.p.goto(BASE); await pl.p.reload(); await pl.p.waitForSelector('.guide.news', { timeout: 9000 }).catch(() => {}); const lt = await pl.p.locator('.guide.news').innerText().catch(() => '');
+      ok(on.ok && on.ai.on && await pl.p.locator('.guide.news .news-l li').count() === 1 && /AIに聞く/.test(lt) && !/細かな修正|回アップデート/.test(lt), 'AI がオンになったら、オフのあいだに見た人にも、AI の項目だけが出る（' + lt.replace(/\s+/g, ' ').slice(0, 60) + '）');
+      await pl.p.click('.guide.news [data-act="news-close"]').catch(() => {}); await pl.p.waitForTimeout(500); await pl.p.reload(); await pl.p.waitForSelector('#main'); await pl.p.waitForTimeout(3000); ok(await pl.p.locator('.guide.news').count() === 0, 'それも1回だけ');
+      const off = await ex({ op: 'aiSettings', token: atk, save: true, on: false, key: '', clearKey: true, perDay: '', staffPerDay: '', files: true }); ok(off.ok && !off.ai.on && !off.ai.keySet, '（AI をオフに戻す）', off);
+    }
+    // 2.31.1 まで見ているマネージャー：2.34.0 の4つ（幹部向けの細かな修正つき）・2.31.6 の3つ
     const mg = await ctxNews('マネ 花子', 'test-mgr-01', 5);
     await mg.p.waitForTimeout(1500);
     const mt = await mg.p.locator('.guide.news').innerText().catch(() => '');
-    ok(/アップデート情報/.test(mt) && /バージョン 2\.32\.0/.test(mt) && /バージョン 2\.31\.6/.test(mt) && /動画の特例/.test(mt) && /称号が43種類/.test(mt) && /審議を押した人と理由が見られます/.test(mt) && !/動画が送れないときの直し/.test(mt) && !/2\.31\.1/.test(mt) && /確認が早くなりました/.test(mt) && !/電波がなくても大丈夫/.test(mt) && !/開いてすぐ撮れます/.test(mt) && await mg.p.locator('.news-l li').count() === 13 && await mg.p.locator('.guide.news .news-h').count() === 4, 'マネージャー（選手でない幹部）には、2.34.0 の2つ・2.33.0 の5つ・2.32.0 の3つ（特例つき）・2.31.6 の3つ（' + mt.replace(/\s+/g, ' ').slice(0, 80) + '）');
+    ok(/アップデート情報/.test(mt) && /バージョン 2\.34\.0/.test(mt) && /バージョン 2\.31\.6/.test(mt) && /動画の特例/.test(mt) && /幹部向けの細かな修正/.test(mt) && /次の動画へ自動で/.test(mt) && /称号が43種類/.test(mt) && /審議を押した人と理由が見られます/.test(mt) && !/動画が送れないときの直し/.test(mt) && !/2\.3[23]\.0|2\.31\.1/.test(mt) && await mg.p.locator('.news-l li').count() === 7 && await mg.p.locator('.guide.news .news-h').count() === 2, 'マネージャー（選手でない幹部）には、2.34.0 の4つ（幹部向けの細かな修正つき）・2.31.6 の3つ（' + mt.replace(/\s+/g, ' ').slice(0, 80) + '）');
     await shot(mg.p, '45-news-manager');
     await mg.p.click('.guide.news [data-act="news-close"]'); await mg.p.waitForTimeout(300);
     await pl.c.close(); await mg.c.close();

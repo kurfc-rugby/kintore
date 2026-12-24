@@ -768,29 +768,16 @@
   /** もう登録している人で、アイコンがまだの人に1回だけ聞く（この端末で1回） */
   // ---------- アップデート情報（2.28.1。2.31.0 で「新しくなったこと」から名前を変えた）：本番に新しい機能を出したとき、前から使っている人に1回だけ知らせる ----------
   // 新しい機能を出すたびに NEWS の先頭に1つ足して NEWS_REV を上げる。はじめて使う人（紹介を見る人）には出さない
-  // who：'player'＝選手だけ・'staff'＝幹部だけ・'all'＝全員（見るだけの人を除く）
-  const NEWS_REV = 9;
+  // who：'player'＝選手だけ・'staff'＝幹部だけ・'all'＝全員（見るだけの人を除く）。p：文・l：細かいものを1つにまとめるときの、1行ずつの文
+  const NEWS_REV = 10; // 7〜9 は使わない：2.32.0・2.33.0・2.34.0 は本番に一緒に出すので、テスト環境で3回に分けていたものを1つにまとめた（12/24 ユーザーの決定）
   const NEWS = [
-    { rev: 9, ver: '2.34.0', date: '2026-12', title: 'すぐ開いて、すぐ撮れます', items: [
-      { who: 'all', i: 'home', t: '開くのが早くなりました', p: '前に見た内容が<b>すぐ</b>出て、最新の情報が届いたら入れかわります。' },
-      { who: 'player', i: 'cam', t: '開いてすぐ撮れます', p: 'その日に一度開いていれば、<b>電波がなくても</b>撮れます（つながったら送ります）。Android は、アイコンの<b>長押し</b>からも撮れます。' },
-      { who: 'player', i: 'plus', t: '「保存」を待たなくてよくなりました', p: 'やったメニューは、押すと<b>すぐ閉じて</b>、裏で保存します。' },
-      { who: 'all', i: 'check', t: '打った文字が消えません', p: '種目を探している途中などに、打った文字が消えることがあったのを直しました。' }
-    ] },
-    { rev: 8, ver: '2.33.0', date: '2026-12', title: '操作しやすくなりました', items: [
-      { who: 'all', i: 'back', t: '「戻る」で閉じられます', p: '開いた画面だけが閉じます。一覧に戻ると、<b>見ていた場所のまま</b>です。' },
-      { who: 'all', i: 'check', t: '入れかけが残ります', p: '保存しないで閉じても、<b>15分</b>は続きから入れられます。' },
-      { who: 'all', i: 'cam', t: '動画を続けて見られます', p: '開いた動画を<b>左右に払う</b>と、次の人に移ります。' },
-      { who: 'player', i: 'plus', t: '電波がなくても大丈夫', p: 'やったメニューは「保存」を押しておくと、<b>つながったときに自動で保存</b>します。保存の途中で直した分が消えることがあったのも直しました。' },
-      { who: 'staff', i: 'users', t: '確認が早くなりました', p: '動画の確認は、<b>次の動画へ自動で</b>進みます。免除の申し込みは、通知を押すと認める画面が開きます。' },
-      { who: 'all', i: 'send', t: '要望の「対応済み」が見られます', p: '「要望・不具合を送る」の下に、<b>自分が送ったもの</b>が出ます。' }
-    ] },
-    { rev: 7, ver: '2.32.0', date: '2026-12', title: 'AIに聞く・称号が43種類に・自分のページへの入口', items: [
+    { rev: 10, ver: '2.34.0', date: '2026-12', title: 'AIに聞けます・すぐ開いて、すぐ撮れます', items: [
       { who: 'all', i: 'spark', on: 'ai', t: 'AIに聞く', p: '上のバーの<b>「AI」</b>から、筋トレ・食事・アプリの使い方など<b>何でも</b>聞けます。写真や動画も付けられます。「今日ベンチ80kgを5回3セット」と送ると、<b>記録の下書き</b>も作ります。自分の記録も Google に送って答えます（名前は送りません）。<button type="button" class="linkbtn inline news-vid" data-act="video-open" data-v="ai">▶ 2分の動画で見る</button>' },
       { who: 'staff', i: 'users', on: 'ai', t: 'AIに部全体の相談', p: '「今週、声をかけたほうがいい人は？」のように、<b>部全体の記録</b>を見て答えます。名前は「部員A」などにかえて送ります。' },
-      { who: 'all', i: 'users', t: '自分のページは上のアイコンから', p: '上のバーの<b>自分のアイコン</b>を押すと、いつでも自分のページが開きます。' },
-      { who: 'all', i: 'crown', t: '称号が43種類に', p: '<b>隠し称号</b>も増えました。自分のページの「実績」で、次の称号まであと何回かが見られます。' },
-      { who: 'staff', i: 'cam', t: '選手でない人の「動画の特例」', p: '管理者が部員の「編集」で設定すると、マネージャーなど<b>選手でない人も動画を出せます</b>。' }
+      { who: 'all', i: 'home', t: 'すぐ開いて、すぐ撮れます', p: '前に見た内容が<b>すぐ</b>出て、そのあと最新になります。選手は、その日に一度開いていれば<b>電波がなくても</b>撮れます（つながったら送ります）。Android は、アイコンの<b>長押し</b>でも撮れます。' },
+      { who: 'all', i: 'crown', t: '称号が43種類に', p: '<b>隠し称号</b>も増えました。上のバーの<b>自分のアイコン</b>を押して「実績」を開くと、次の称号まであと何回かが見られます。' },
+      { who: 'all', i: 'check', t: '細かな修正', l: ['「戻る」で、開いた画面だけが閉じます', '動画は、<b>左右に払う</b>と次の人に移ります', 'やったメニューは、<b>圏外でも</b>保存できます', '入れかけは、閉じても<b>15分</b>残ります', '打った文字が消える不具合を直しました'] },
+      { who: 'staff', i: 'users', t: '幹部向けの細かな修正', l: ['動画の確認は、<b>次の動画へ自動で</b>進みます', '免除の申し込みは、<b>通知から</b>開けます', '管理者が部員の「編集」で「動画の特例」を付けると、<b>選手でない人も</b>動画を出せます'] }
     ] },
     { rev: 6, ver: '2.31.6', date: '2026-12', title: '「審議」に理由を書けるようになりました', items: [
       { who: 'all', i: 'flag', t: '「審議」に理由を書けます（任意）', p: '動画の「審議」を押すと、<b>理由を書く欄</b>が出ます。書かなくても押せます。' },
@@ -836,14 +823,18 @@
     if (!loginAll() || !m || m.perm === 'guest' || m.mustChange || TOUR || SETUP || gated() || $('#guide-root').innerHTML || $('#sheet-root').innerHTML || $('#cam-root .cam')) return false;
     if (!+store.get('guided', 0)) return false; // はじめて使う人には出さない（紹介を閉じたときに見たことにする）
     const seen = +store.get('newsSeen', 0) || 0;
-    if (seen >= NEWS_REV) return false;
+    // AIの項目は、AIがオンのときだけ出す。オフのあいだに見た人には、オンになってから、その項目だけを1回出す（newsOff。2.34.0）
+    const late = seen >= NEWS_REV && aiOn() && !!store.get('newsOff', 0);
+    if (seen >= NEWS_REV && !late) return false;
     // まだ見ていない回を、まとめて1枚で出す（2.31.0。前は いちばん新しい回だけで、間の回を見ないままになっていた）
-    const list = NEWS.filter((x) => x.rev > seen && newsItems(x).length);
+    const aiN = NEWS.find((x) => x.items.some((y) => y.on === 'ai'));
+    const list = (late ? [Object.assign({}, aiN, { items: aiN.items.filter((y) => y.on === 'ai') })] : NEWS.filter((x) => x.rev > seen)).filter((x) => newsItems(x).length);
     if (!list.length) { store.set('newsSeen', NEWS_REV); return false; }
+    if (swSoon()) { setTimeout(maybeNews, 1000); return true; } // まもなく新しい版への切りかえで読み込み直す：出してもすぐ消えるので、そのあとで出す（2.34.0）
     openNews(list);
     return true;
   }
-  const newsList = (items) => '<ul class="news-l">' + items.map((x) => '<li><span class="news-ic" aria-hidden="true">' + icon(x.i) + '</span><div><b>' + esc(x.t) + '</b><p>' + x.p + '</p>' +
+  const newsList = (items) => '<ul class="news-l">' + items.map((x) => '<li><span class="news-ic" aria-hidden="true">' + icon(x.i) + '</span><div><b>' + esc(x.t) + '</b><p>' + (x.l ? x.l.map((y) => '<span class="news-b">・' + y + '</span>').join('') : x.p) + '</p>' +
     (x.go ? '<button class="btn small news-go" data-act="news-go" data-v="' + esc(x.go[0]) + '">' + icon('next') + esc(x.go[1]) + '</button>' : '') + '</div></li>').join('') + '</ul>';
   /** n：1回分、または まだ見ていない回の並び（新しい順） */
   function openNews(n) {
@@ -855,10 +846,15 @@
         : '<p class="news-v">前に開いてから、' + list.length + '回アップデートしました</p>' + list.map((x) => '<h3 class="news-h">バージョン ' + esc(x.ver) + '</h3>' + newsList(newsItems(x))).join('')) +
       '<div class="actions"><button class="btn primary" data-act="news-close" autofocus>わかりました</button></div>' +
       '<p class="guide-n">あとからでも「設定」→「アップデート情報」で見られます</p></section>';
-    document.body.classList.add('sheet-open');
-    store.set('newsSeen', NEWS_REV);
+    document.body.classList.add('sheet-open'); // 見たことにするのは、閉じたとき（newsDone）：出した直後に読み込み直しになると、見られないまま二度と出なかった（2.34.0）
     const b = $('#guide-root [autofocus]'); if (b) b.focus({ preventScroll: true }); // 長いときも、上（見出し）から読めるように
     const g = $('#guide-root .guide'); if (g) g.scrollTop = 0;
+  }
+  /** 閉じた：見たことにする。AIがオフで、AIの項目を出せていなければ、覚えておく */
+  function newsDone() {
+    const seen = +store.get('newsSeen', 0) || 0;
+    if (aiOn()) store.del('newsOff'); else if (NEWS.some((x) => x.rev > seen && x.items.some((y) => y.on === 'ai'))) store.set('newsOff', 1);
+    store.set('newsSeen', NEWS_REV);
   }
   window.__news = () => openNews();
   /** 設定に「アップデート情報」を出すか（その人に見せる中身があるときだけ） */
