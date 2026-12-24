@@ -1,6 +1,6 @@
 // 開いてすぐ使える・待たせない（2.34.0）の画面テスト
 //   TODAY=2026-11-19 SETLOG=1 node dev/server.js 8773 を動かしてから:
-//   NODE_PATH=... CHROME=... [ONLY=perf,start,cam,home,type,net,login,tap,sw] node dev/ui-test-speed.js [写真を出すフォルダ]
+//   NODE_PATH=... CHROME=... [ONLY=perf,start,cam,home,type,net,login,tap,icon,sw] node dev/ui-test-speed.js [写真を出すフォルダ]
 //   （まとめて動かすなら node dev/test-all.js speed）
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -260,6 +260,23 @@ const wait = (ms) => new Promise((k) => setTimeout(k, ms));
       ok(n0 === 1 && n1 === 2 && n2 === 2 && await p.evaluate(() => location.hash) === '#members', '代わりに押したあとで本物のクリックが遅れて届いても、二重に押したことにならない', [n0, n1, n2]); await p.waitForTimeout(500);
       for (const type of ['mousePressed', 'mouseReleased']) await cd.send('Input.dispatchMouseEvent', { type, x: B.x, y: B.y, button: 'left', clickCount: 1 }); await p.waitForTimeout(100); ok(await p.evaluate(() => window.__n) === 3, 'そのあとの、ふつうのクリックは止めない'); await p.close();
     }
+  }
+
+  if (want('icon')) {
+    console.log('■ アイコンの写真：保存が終わったあと・閉じたあとに動きが届いても、エラーにならない');
+    const ph = await phone('長谷川 湊'), F = require('path').join(__dirname, 'fixtures-face.jpg'), cd = {};
+    let p = await ph.open('', 2500, () => { const c0 = URL.createObjectURL, r0 = URL.revokeObjectURL; window.__url = { c: 0, r: 0 }; URL.createObjectURL = function (x) { if (x instanceof File) window.__url.c++; return c0.call(URL, x); }; URL.revokeObjectURL = function (u) { window.__url.r++; return r0.call(URL, u); }; });
+    const edit = async () => { await act(p, 'icon-edit', {}); await p.waitForSelector('.ice', { timeout: 5000 }).catch(() => {}); if (!(await p.$('.ice'))) { await act(p, 'icon-ask-go', {}); await p.waitForSelector('.ice', { timeout: 5000 }); } await p.click('[data-act="ice-kind"][data-v="p"]'); await p.waitForTimeout(250); };
+    await edit(); await p.setInputFiles('#ice-file', F); await p.waitForSelector('#ice-crop'); await p.waitForTimeout(300); const n0 = errors.length; cd.s = await ph.c.newCDPSession(p);
+    ph.hook.setIcon = slow(900); const bx = await p.locator('#ice-crop').boundingBox(), cx = bx.x + bx.width / 2, cy = bx.y + bx.height / 2; await p.click('[data-act="ice-save"]'); await cd.s.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: cx, y: cy }] });
+    for (let i = 0; i < 45; i++) { await cd.s.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: cx + (i % 20) - 10, y: cy + (i % 10) }] }).catch(() => {}); await p.waitForTimeout(40); } await cd.s.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }).catch(() => {});
+    ok(errors.length === n0 && !(await p.$('.ice')) && /アイコンを変えました/.test(await p.evaluate(() => document.querySelector('#toast-root').innerText)), '保存している間に写真を動かし続けても、エラーにならずに閉じる', errors.slice(n0)); delete ph.hook.setIcon;
+    // 写真を読んでいる間に閉じて、別の画面を開いた
+    await edit(); await p.evaluate(async () => { const c = document.createElement('canvas'); c.width = 2400; c.height = 1800; const g = c.getContext('2d'); for (let i = 0; i < 3000; i++) { g.fillStyle = 'hsl(' + (i * 7) % 360 + ',70%,50%)'; g.fillRect(Math.random() * 2400, Math.random() * 1800, 40, 40); } const b = await new Promise((k) => c.toBlob(k, 'image/png')); const f = document.querySelector('#ice-file'), dt = new DataTransfer(); dt.items.add(new File([b], 'a.png', { type: 'image/png' })); f.files = dt.files; f.dispatchEvent(new Event('change', { bubbles: true })); const x = document.createElement('button'); x.dataset.act = 'sheet-close'; x.hidden = true; document.body.appendChild(x); x.click(); x.dataset.act = 'feedback-new'; x.remove(); });
+    await act(p, 'wk-open', {}); await p.waitForTimeout(1800); ok(errors.length === n0 && !(await p.$('.ice')) && !!(await p.$('#sheet-root .wk-ex')), '写真を読んでいる間に閉じて別の画面を開いても、その画面がアイコンの画面に変わらない', [errors.slice(n0), await text(p, '#sheet-root .sheet-h')]); await act(p, 'sheet-close', {}); await p.waitForTimeout(400);
+    // 保存を待っている間に閉じた
+    await edit(); await p.setInputFiles('#ice-file', F); await p.waitForSelector('#ice-crop'); await p.waitForTimeout(200); ph.hook.setIcon = slow(1200); await p.click('[data-act="ice-save"]'); await p.waitForTimeout(150); await act(p, 'sheet-close', {}); await act(p, 'wk-open', {}); await p.waitForTimeout(2200); ok(!!(await p.$('#sheet-root .wk-ex')) && errors.length === n0, '保存を待つ間に閉じて別の画面を開いたら、その画面は閉じない', await text(p, '#sheet-root .sheet-h')); delete ph.hook.setIcon;
+    const u = await p.evaluate(() => window.__url); ok(u.c === 3 && u.r >= 3, '選んだ写真の置き場は、読み終わったら手放す', u); await p.close();
   }
 
   if (want('sw')) {

@@ -897,6 +897,7 @@
     }
     root.innerHTML = '';
     FORM = null;
+    if (!SETUP) S.iced = null; // アイコンを決めている途中で閉じた：選んだ写真も手放す（2.34.0）
     document.body.classList.remove('sheet-open');
   }
   // 下に引いて閉じる（スマホの縦長シートだけ。必ず入力してもらうシートは閉じない）

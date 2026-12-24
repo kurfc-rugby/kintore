@@ -897,6 +897,7 @@ setTimeout(() => { if (sheetGhost === g) dropGhost(); else g.remove(); }, 320);
 }
 root.innerHTML = '';
 FORM = null;
+if (!SETUP) S.iced = null;
 document.body.classList.remove('sheet-open');
 }
 
@@ -7649,9 +7650,10 @@ b.innerHTML = iconEditorHtml();
 iconEditorWire();
 }
 function iconEditorWire() {
-const E = S.iced;
+const E = S.iced, live = () => S.iced === E;
 const other = $('#ice-other');
 if (other) other.addEventListener('input', () => {
+if (!live()) return;
 const v = Array.from(other.value.trim()).slice(0, 4).join('');
 if (!v || /^[\x20-\x7e]+$/.test(v)) return;
 E.emoji = v;
@@ -7660,24 +7662,28 @@ if (rt) rt.querySelectorAll('.ice-em.on').forEach((x) => { x.classList.remove('o
 });
 ['ice-cam', 'ice-file'].forEach((idn) => {
 const f = $('#' + idn);
-if (f) f.addEventListener('change', () => { if (f.files && f.files[0]) iconLoadPhoto(f.files[0]); });
+if (f) f.addEventListener('change', () => { if (live() && f.files && f.files[0]) iconLoadPhoto(f.files[0]); });
 });
 const z = $('#ice-zoom');
-if (z) z.addEventListener('input', () => { E.zoom = Number(z.value) || 1; iconClamp(); iconDrawCrop(); });
+if (z) z.addEventListener('input', () => { if (!live()) return; E.zoom = Number(z.value) || 1; iconClamp(); iconDrawCrop(); });
 const cv = $('#ice-crop');
 if (cv && E.img) {
 iconDrawCrop();
 let drag = null;
 cv.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, ox: E.x, oy: E.y, k: 256 / cv.getBoundingClientRect().width }; cv.setPointerCapture(e.pointerId); });
-cv.addEventListener('pointermove', (e) => { if (!drag) return; E.x = drag.ox + (e.clientX - drag.x) * drag.k; E.y = drag.oy + (e.clientY - drag.y) * drag.k; iconClamp(); iconDrawCrop(); });
+cv.addEventListener('pointermove', (e) => { if (!drag || !live()) return; E.x = drag.ox + (e.clientX - drag.x) * drag.k; E.y = drag.oy + (e.clientY - drag.y) * drag.k; iconClamp(); iconDrawCrop(); });
 const end = () => { drag = null; };
 cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
 }
 }
 function iconLoadPhoto(file) {
-const url = URL.createObjectURL(file), img = new Image();
-img.onload = () => { S.iced.img = img; S.iced.zoom = 1; S.iced.x = 0; S.iced.y = 0; iconEditorRedraw(); };
-img.onerror = () => { URL.revokeObjectURL(url); const e = $('#ice-err'); if (e) { e.hidden = false; e.textContent = 'この写真は読み込めませんでした。別の写真を選んでください。'; } };
+const E = S.iced, url = URL.createObjectURL(file), img = new Image();
+img.onload = () => {
+URL.revokeObjectURL(url);
+if (!E || S.iced !== E) return;
+E.img = img; E.zoom = 1; E.x = 0; E.y = 0; iconEditorRedraw();
+};
+img.onerror = () => { URL.revokeObjectURL(url); const e = S.iced === E && $('#ice-err'); if (e) { e.hidden = false; e.textContent = 'この写真は読み込めませんでした。別の写真を選んでください。'; } };
 img.src = url;
 }
 
@@ -7691,10 +7697,11 @@ const E = S.iced, k = iconScale() * size / 256, w = E.img.naturalWidth * k, h = 
 ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, size, size);
 ctx.drawImage(E.img, size / 2 - w / 2 + E.x * size / 256, size / 2 - h / 2 + E.y * size / 256, w, h);
 }
-function iconDrawCrop() { const cv = $('#ice-crop'); if (cv && S.iced.img) iconDraw(cv.getContext('2d'), 256); }
+function iconDrawCrop() { const cv = $('#ice-crop'); if (cv && S.iced && S.iced.img) iconDraw(cv.getContext('2d'), 256); }
 async function iconSave(btn, clear) {
 const E = S.iced, m = memberById(me().id);
-const err = (t) => { const e = $('#ice-err'); if (e) { e.hidden = false; e.textContent = t; } };
+if (!E) return;
+const err = (t) => { const e = S.iced === E && $('#ice-err'); if (e) { e.hidden = false; e.textContent = t; } };
 let req;
 if (clear) req = { kind: '' };
 else if (E.kind === 'e') req = { kind: 'e', emoji: E.emoji, color: E.color };
@@ -7710,10 +7717,11 @@ const r = await api('setIcon', req);
 m.ic = r.ic || '';
 if (b64ok(r.data)) S.icons[m.id] = { v: r.ic, d: r.data };
 saveIcons();
-if (E.img && E.img.src) URL.revokeObjectURL(E.img.src);
-S.iced = null;
-if (SETUP) { render(); toast('アイコンを決めました'); setupGo(1); return; }
-closeSheet(); render();
+const here = S.iced === E;
+if (here) S.iced = null;
+if (here && SETUP) { render(); toast('アイコンを決めました'); setupGo(1); return; }
+if (here) closeSheet();
+render();
 toast(clear ? 'アイコンを外しました' : 'アイコンを変えました');
 } catch (e) { err(e.message); }
 });
