@@ -655,6 +655,7 @@
     const m = me();
     if (!m || !mePlayer() || !loginAll() || !posted) return '';
     const today = S.data.today, st = S.wk[m.id];
+    if (st === undefined && $('#cam-root .cam')) return ''; // カメラの裏では読まない（2.34.0）：「送る」と重なって遅くなる。閉じて描き直したときに読む
     if (st === undefined && !S.wkErr[m.id]) { loadWk(m.id).then(() => { if (S.route.name === 'home') render(); }); return ''; }
     if (st === 'loading') return '';
     const cur = wkOf(m.id, today), skip = !cur && store.get('wkSkip', '') === today;

@@ -514,6 +514,8 @@
   const NET_MAX = 2, NET_BG_MAX = 1;
   // aiProgress（2.32.0-t17）：AIを待っている間の様子見も裏のもの（押した操作を先に）
   const BG_OPS = { clipThumbs: 1, icons: 1, aiProgress: 1 };
+  /** READ_OPS のほかで、画面の中身を変えない操作 */
+  const NO_CHANGE = { ping: 1, wkNames: 1, clientError: 1 };
   const NET = { n: 0, bg: 0, q: [] };
   function netNext() {
     while (NET.n < NET_MAX && NET.q.length) {
@@ -598,7 +600,8 @@
     }
     // AIに聞く（答えまで何分もかかることがある）は「2本まで」に数えない（2.32.0-t17）：数えると、そのあいだ保存・動画・ページの読み込みが1本ずつになり、
     // ■で止めてすぐ次を聞くと、ほかの操作が全部待たされていた。AIは1台から1つずつ（AI.sending）で、サーバーでも同時に10人までにしている
-    const free = op === 'aiAsk' ? () => {} : await netTake(!!(opt && opt.bg) || !!BG_OPS[op]);
+    // 動画の「送る」の知らせ（clipStart）も待たせない（2.34.0）：小さくて1回だけ。前は、裏の読み込みが終わるまで最大2秒待っていた
+    const free = op === 'aiAsk' || op === 'clipStart' ? () => {} : await netTake(!!(opt && opt.bg) || !!BG_OPS[op]);
     const W = autoResend(op) && !TIMEOUT_RETRY[op];
     const C = !!CLIP_TRY[op]; // 動画を送る通信（2.31.5）
     const tries = TIMEOUT_RETRY[op] ? TRY_MS : C ? clipTries(op) : W ? W_TRY_MS : null;
@@ -638,7 +641,7 @@
     const body = Object.assign({ op: op, device: DEVICE }, payload || {}), ln = loginN;
     if (S.token) body.token = S.token;
     if (S.viewToken) body.viewToken = S.viewToken;
-    S.after = null;
+    if (!(READ_OPS[op] || BG_OPS[op] || NO_CHANGE[op])) S.after = null; // 書く操作の返事に付いてきた最新の情報は、読むだけの操作では古くならない（2.34.0。前は消えて、もう1往復していた）
     if (AFTER_OPS[op] && S.data && S.data.range && S.data.today === todaySrv()) body.after = { from: S.data.range.from, to: S.data.range.to };
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
     const timer = ctl ? setTimeout(() => ctl.abort(), waitMs || (op === 'aiAsk' ? 390000 : op === 'aiFileStart' || op === 'aiFileChunk' ? 180000 : op === 'clipUpload' || op === 'clipVideo' ? 60000 : op === 'clipDraft' ? 20000 : READ_OPS[op] || op === 'ping' ? 15000 : 30000)) : 0;
@@ -3527,6 +3530,7 @@
     const m = me();
     if (!m || !mePlayer() || !loginAll() || !posted) return '';
     const today = S.data.today, st = S.wk[m.id];
+    if (st === undefined && $('#cam-root .cam')) return ''; // カメラの裏では読まない（2.34.0）：「送る」と重なって遅くなる。閉じて描き直したときに読む
     if (st === undefined && !S.wkErr[m.id]) { loadWk(m.id).then(() => { if (S.route.name === 'home') render(); }); return ''; }
     if (st === 'loading') return '';
     const cur = wkOf(m.id, today), skip = !cur && store.get('wkSkip', '') === today;
@@ -8419,11 +8423,15 @@
     const c = S.clipCache[key];
     if (Array.isArray(c)) return c;
     const own = from < clipWin() || (extra && extra.queue); // 手元に一覧が無い（読めないと何も出せない）
-    // 最近7日の分は手元の一覧を出しておけるので、裏の読み直しに失敗しても知らせない
-    if (c === undefined && !S.clipErr[key]) loadClips(key, Object.assign({ from: from, to: to }, extra || {}), own ? null : { quiet: true });
+    // 最近7日の分は、手元の一覧（state）と同じもの。state を読んでいる途中・読んだばかり（10秒以内）なら、読みに行かない（2.34.0。前は開くたびに、同じ一覧をもう1回読んでいた）
+    const same = !own && !THUMB.old && (S.loading || Date.now() - S.lastLoad < 10000);
+    // 手元の一覧を出しておけるので、裏の読み直しに失敗しても知らせない
+    if (c === undefined && !S.clipErr[key] && !same) loadClips(key, Object.assign({ from: from, to: to }, extra || {}), own ? null : { quiet: true });
     if (own) return c;
     const mid = extra && extra.memberId;
-    return (S.data.clips || []).filter((x) => !x.local && x.d >= from && x.d <= to && (!mid || x.m === mid)).sort((a, b) => (a.at < b.at ? 1 : -1));
+    const list = (S.data.clips || []).filter((x) => !x.local && x.d >= from && x.d <= to && (!mid || x.m === mid)).sort((a, b) => (a.at < b.at ? 1 : -1));
+    if (same && !S.loading) prefetchClips(list);
+    return list;
   }
   /** サムネイル：画面に出ている順に、まず端末にしまったもの、なければサーバーから8本ずつ取って、届いたものから絵を入れる */
   const THUMB = {

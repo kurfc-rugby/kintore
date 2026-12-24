@@ -1030,11 +1030,15 @@
     const c = S.clipCache[key];
     if (Array.isArray(c)) return c;
     const own = from < clipWin() || (extra && extra.queue); // 手元に一覧が無い（読めないと何も出せない）
-    // 最近7日の分は手元の一覧を出しておけるので、裏の読み直しに失敗しても知らせない
-    if (c === undefined && !S.clipErr[key]) loadClips(key, Object.assign({ from: from, to: to }, extra || {}), own ? null : { quiet: true });
+    // 最近7日の分は、手元の一覧（state）と同じもの。state を読んでいる途中・読んだばかり（10秒以内）なら、読みに行かない（2.34.0。前は開くたびに、同じ一覧をもう1回読んでいた）
+    const same = !own && !THUMB.old && (S.loading || Date.now() - S.lastLoad < 10000);
+    // 手元の一覧を出しておけるので、裏の読み直しに失敗しても知らせない
+    if (c === undefined && !S.clipErr[key] && !same) loadClips(key, Object.assign({ from: from, to: to }, extra || {}), own ? null : { quiet: true });
     if (own) return c;
     const mid = extra && extra.memberId;
-    return (S.data.clips || []).filter((x) => !x.local && x.d >= from && x.d <= to && (!mid || x.m === mid)).sort((a, b) => (a.at < b.at ? 1 : -1));
+    const list = (S.data.clips || []).filter((x) => !x.local && x.d >= from && x.d <= to && (!mid || x.m === mid)).sort((a, b) => (a.at < b.at ? 1 : -1));
+    if (same && !S.loading) prefetchClips(list);
+    return list;
   }
   /** サムネイル：画面に出ている順に、まず端末にしまったもの、なければサーバーから8本ずつ取って、届いたものから絵を入れる */
   const THUMB = {

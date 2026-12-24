@@ -514,6 +514,8 @@
   const NET_MAX = 2, NET_BG_MAX = 1;
   // aiProgress（2.32.0-t17）：AIを待っている間の様子見も裏のもの（押した操作を先に）
   const BG_OPS = { clipThumbs: 1, icons: 1, aiProgress: 1 };
+  /** READ_OPS のほかで、画面の中身を変えない操作 */
+  const NO_CHANGE = { ping: 1, wkNames: 1, clientError: 1 };
   const NET = { n: 0, bg: 0, q: [] };
   function netNext() {
     while (NET.n < NET_MAX && NET.q.length) {
@@ -598,7 +600,8 @@
     }
     // AIに聞く（答えまで何分もかかることがある）は「2本まで」に数えない（2.32.0-t17）：数えると、そのあいだ保存・動画・ページの読み込みが1本ずつになり、
     // ■で止めてすぐ次を聞くと、ほかの操作が全部待たされていた。AIは1台から1つずつ（AI.sending）で、サーバーでも同時に10人までにしている
-    const free = op === 'aiAsk' ? () => {} : await netTake(!!(opt && opt.bg) || !!BG_OPS[op]);
+    // 動画の「送る」の知らせ（clipStart）も待たせない（2.34.0）：小さくて1回だけ。前は、裏の読み込みが終わるまで最大2秒待っていた
+    const free = op === 'aiAsk' || op === 'clipStart' ? () => {} : await netTake(!!(opt && opt.bg) || !!BG_OPS[op]);
     const W = autoResend(op) && !TIMEOUT_RETRY[op];
     const C = !!CLIP_TRY[op]; // 動画を送る通信（2.31.5）
     const tries = TIMEOUT_RETRY[op] ? TRY_MS : C ? clipTries(op) : W ? W_TRY_MS : null;
@@ -638,7 +641,7 @@
     const body = Object.assign({ op: op, device: DEVICE }, payload || {}), ln = loginN;
     if (S.token) body.token = S.token;
     if (S.viewToken) body.viewToken = S.viewToken;
-    S.after = null;
+    if (!(READ_OPS[op] || BG_OPS[op] || NO_CHANGE[op])) S.after = null; // 書く操作の返事に付いてきた最新の情報は、読むだけの操作では古くならない（2.34.0。前は消えて、もう1往復していた）
     if (AFTER_OPS[op] && S.data && S.data.range && S.data.today === todaySrv()) body.after = { from: S.data.range.from, to: S.data.range.to };
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
     const timer = ctl ? setTimeout(() => ctl.abort(), waitMs || (op === 'aiAsk' ? 390000 : op === 'aiFileStart' || op === 'aiFileChunk' ? 180000 : op === 'clipUpload' || op === 'clipVideo' ? 60000 : op === 'clipDraft' ? 20000 : READ_OPS[op] || op === 'ping' ? 15000 : 30000)) : 0;

@@ -1,6 +1,6 @@
 // 開いてすぐ使える・待たせない（2.34.0）の画面テスト
 //   TODAY=2026-11-19 SETLOG=1 node dev/server.js 8773 を動かしてから:
-//   NODE_PATH=... CHROME=... [ONLY=perf,start,cam,tap,sw] node dev/ui-test-speed.js [写真を出すフォルダ]
+//   NODE_PATH=... CHROME=... [ONLY=perf,start,cam,net,tap,sw] node dev/ui-test-speed.js [写真を出すフォルダ]
 //   （まとめて動かすなら node dev/test-all.js speed）
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -143,6 +143,33 @@ const wait = (ms) => new Promise((k) => setTimeout(k, ms));
     ph = await phone('坂本 大和'); p = await ph.open('', 2500); await p.close(); const gate = async (route) => { await wait(7000); await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, needLogin: true, loginAll: true, people: st0.people, today, version: st0.version, gasVersion: st0.gasVersion }) }); return true; };
     ph.hook.state = gate; ph.hook.clipDraft = async (route) => { await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'login', message: 'ログインしてください' }) }); return true; }; p = await ph.open('', 500); await p.tap('.nav .shoot'); await p.waitForTimeout(500); await shootIt(p); await p.waitForTimeout(6000);
     v = await p.evaluate(() => ({ cam: !!document.querySelector('#cam-root .cam'), t: document.body.innerText.slice(0, 400), q: JSON.parse(localStorage.getItem('kintoreTest.clipQueue') || '[]') })); ok(!v.cam && /自分の名前を選んでください/.test(v.t) && v.q.length === 1 && v.q[0].m === id['坂本 大和'], '撮ったあとでログインが切れていたとわかったら、動画は撮った人の分として端末に残し、ログインの画面になる', v); await p.close();
+  }
+
+  if (want('net')) {
+    console.log('■ 同じものを2回読まない・「送る」を待たせない');
+    const cnt = (ph, op) => names(ph).filter((x) => x === op).length;
+    // 動画を何本か出しておく（だれかの1本があると、一覧が出る）
+    const wq = T['村上 樹']; const code = (await call({ op: 'state', token: wq })).clipCode, now = new Date((await get('__now')).now + 9 * 3600e3 - 60000).toISOString().replace('T', ' ').slice(0, 19);
+    await must({ op: 'clipUpload', token: wq, mime: 'video/webm', data: 'GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQRChYECGFOAZwEAAAAAAAHTEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHW', thumb: '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AVN//2Q==', recordedAt: now, code });
+    let ph = await phone('近藤 蒼'), p = await ph.open('', 3000); await p.close(); p = await ph.open('', 2500);
+    ok(cnt(ph, 'state') === 1 && cnt(ph, 'clips') === 0 && await p.locator('.clip-strip .clip-card').count() >= 1, '開いたとき：一覧は読み込み1回で届いた分を出し、同じ一覧をもう1回読みに行かない', names(ph));
+    await p.tap('.home-clips .more'); await p.waitForTimeout(900); ok(cnt(ph, 'clips') === 0 && await p.locator('.clip-grid .clip-card').count() >= 1, 'すぐに「すべて見る」を開いたときも、読みに行かない', names(ph));
+    ok(await p.locator('.clip-grid .clip-card .clip-th img').count() >= 1, '動画の絵も出ている', names(ph));
+    await p.evaluate(() => window.__lastLoadAgo(11000)); await p.tap('.nav a[href="#home"]'); await p.waitForTimeout(700); await p.tap('.home-clips .more'); await p.waitForTimeout(900); ok(cnt(ph, 'clips') >= 1, '10秒より前に読んだ情報なら、裏で最新の一覧を読む', names(ph));
+    await p.close();
+    // 読んでいる途中の返事が遅いとき
+    ph.hook.state = slow(3000); p = await ph.open('', 1500); ok(cnt(ph, 'clips') === 0, '読み込んでいる途中も、同じ一覧を読みに行かない', names(ph)); await p.waitForTimeout(2500); ok(cnt(ph, 'clips') === 0, '届いたあとも読みに行かない', names(ph)); delete ph.hook.state;
+    // カメラを開いている間は、やったメニューの読み込みをしない。「送る」は、ほかの読み込みに待たされない
+    await p.close(); ph = await phone('青木 律'); p = await ph.open('', 2500); await p.tap('.nav .shoot'); await p.waitForTimeout(600); await shootIt(p); await p.waitForTimeout(1500);
+    ph.hook.memberHistory = slow(4000); await p.evaluate((i) => { window.__api('memberHistory', { memberId: i }).catch(() => {}); window.__api('memberHistory', { memberId: i, x: 2 }).catch(() => {}); }, id['青木 律']); await p.waitForTimeout(300); ph.ops.length = 0; const t0 = Date.now(); await p.tap('[data-act="cam-send"]'); await p.waitForTimeout(1500);
+    const st = ph.ops.find((o) => o.op === 'clipStart'); ok(st && st._at - t0 < 700, '「送る」の知らせは、ほかの読み込みが2本たまっていても待たない', st && st._at - t0);
+    await p.waitForFunction(() => !document.querySelector('#cam-root .cam'), null, { timeout: 20000 }).catch(() => {}); const closed = Date.now(); await p.waitForTimeout(4500);
+    const wk0 = ph.ops.find((o) => o.op === 'workouts'); ok(wk0 && wk0._at > closed - 250, 'カメラの裏では、やったメニューを読みに行かない（閉じてから読む）', wk0 && wk0._at - closed);
+    ok(cnt(ph, 'workouts') === 1 && /記録しますか/.test(await text(p, '#main')), 'カメラが閉じたら1回だけ読み、「今日のトレーニング」のカードが出る', [names(ph), (await text(p, '.wk-ask')).slice(0, 60)]); delete ph.hook.memberHistory; await p.close();
+    // 書く操作の返事に付いてきた最新の情報は、ほかの読み込みが動いても使える
+    ph = await phone('前田 剛'); p = await ph.open('', 2500); ph.hook.memberHistory = slow(1500); ph.hook.wkNames = slow(200); ph.ops.length = 0;
+    await p.evaluate(async (i) => { const o = [window.__api('memberHistory', { memberId: i }).catch(() => {})]; const w = window.__api('saveTemplate', { template: { title: 'ためし', group: 'ALL', content: 'プランク', detail: '', note: '', video: '', repeat: [] } }); o.push(window.__api('wkNames').catch(() => {})); await w; await new Promise((k) => setTimeout(k, 100)); await window.__reload(); await Promise.all(o); }, id['青木 律']);
+    ok(cnt(ph, 'saveTemplate') === 1 && cnt(ph, 'state') === 0, '保存の返事に付いてきた最新の情報を使い、もう1回読みに行かない（順番待ちの読み込みがあっても）', names(ph)); await p.close();
   }
 
   if (want('tap')) {
