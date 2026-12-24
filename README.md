@@ -13,7 +13,7 @@
 | ファイル | 内容 |
 |---|---|
 | `index.html` `style.css` `app.js` | 画面（GitHub Pages で配信）。`app.js` は `src/app/` から作るファイル（下の「画面を直す」） |
-| `src/app/` | 画面の動きを、画面ごとに分けたもの（`00-core.js` 土台、`10-home.js` ホーム、…、`90-boot.js` 起動）。名前の順につなぐと `app.js` になる |
+| `src/app/` | 画面の動きを、画面ごとに分けたもの（`00-core.js` 土台、`10-home.js` ホーム、…、`90-boot.js` 起動）。名前の順につなぎ、説明（コメント）と行頭の空白を取ると `app.js` になる（行の数はそのまま） |
 | `logic.js` | 集計のルール（週の必要回数・連続・在籍の判定・実施率・ランキングなど）。画面・サーバー・テストで共用。サーバーには「logic.gs」として同じ中身を入れる |
 | `config.js` | サーバーのURL。Apps Script のURLが変わったらここだけ直す |
 | `gas/Code.gs` | サーバー側のコード（権限チェック・保存）。Apps Script の「コード.gs」に貼ってあるものの控え。集計のルールは logic.gs（`logic.js` と同じ中身）を使う |
@@ -24,8 +24,9 @@
 
 - **画面だけ直す**: `src/app/` のファイルを直して `node dev/build.js` を実行（`app.js` を作り直す）→ `main` に push すると、1〜2分で反映されます。
   `app.js` を直接直さないこと（次に作り直したときに消えます。`node dev/test.js` が食い違いを見つけます）。
-  `index.html` の `?v=2.0.0` の数字も上げると、部員の端末に古い画面が残りません。
-- **版の数字を上げる**: `src/app/00-core.js` の `VERSION`、`sw.js`、`gas/Code.gs`、`index.html`（4か所）を同じ数字にして、`node dev/build.js`。
+  版の数字も上げること（上げないと、部員の端末に古い画面が残ります）。
+- **版の数字を上げる**: `node dev/version.js 2.34.0`（7か所をまとめて書きかえて、`app.js` も作り直す。番号なしで動かすと、そろっているかを見る）。
+- **操作履歴の「画面のエラー」の行番号から、直す所を探す**: `node dev/build.js --line 8123`（`app.js` の行 → `src/app/` のファイルと行。エラーが出た版のコードで動かすこと）。
 - **サーバーを直す**: `gas/Code.gs` を直す → Apps Script のエディタの「コード.gs」に貼って保存 →
   「デプロイ」→「デプロイを管理」→ 鉛筆 → バージョン「新バージョン」→ デプロイ。
   この方法ならURLは変わりません（「新しいデプロイ」を作るとURLが変わるので注意）。
@@ -35,7 +36,9 @@
 ## テスト
 
 ```
-node dev/build.js           # src/app/ から app.js を作る（--check で、作り直さずに合っているかだけ確かめる）
+node dev/test-all.js        # 下のテストを全部、続けて動かす（約50分。名前を付けると、その分だけ：server setlog nav speed login ai slow audit2 old）
+node dev/build.js           # src/app/ から app.js を作る（--check で、作り直さずに合っているかだけ確かめる）。配るファイルの大きさも出し、上限を超えたら知らせる
+node dev/perf/measure.js    # 画面の速さを測る（起動・画面を移る時間・ファイルの大きさ）。--compare で前の結果と並べる。見比べるための数字で、合格・不合格には使わない
 node dev/test.js            # サーバー・集計・名簿連動のテスト（模擬環境。本番のデータには触りません）
 node dev/test-setlog.js     # 全員ログイン版（テスト環境の設定）のテスト
 node dev/test-prod.js       # 全員ログイン版を本番と同じ設定（ENV なし）で：名簿の書き換え・バックアップ・役割ごとの権限
@@ -48,6 +51,7 @@ TODAY=2026-11-19 SETLOG=1 DELAY=2000 node dev/server.js 8767      # → node dev
 TODAY=2026-11-19 SETLOG=1 node dev/server.js 8770                 # → node dev/ui-test-ai.js（AIに聞く）
 TODAY=2026-11-19 SETLOG=1 node dev/server.js 8771                 # → node dev/ui-test-login.js（ログインの切りかえ・取り消された動画のお知らせ）
 TODAY=2026-11-19 SETLOG=1 node dev/server.js 8772                 # → node dev/ui-test-nav.js（操作のしやすさ：「戻る」・見ていた場所・入れかけ・電波なしの保存・動画を続けて見る・幹部と部員の画面）
+TODAY=2026-11-19 SETLOG=1 node dev/server.js 8773                 # → node dev/ui-test-speed.js（開いてすぐ使える・待たせない・新しい版への切りかわり）
 ```
 画面のテストは、ブラウザの時計も模擬サーバーの時計（その日の12時から進む）にそろえて動きます（dev/ui-clock.js）。
 日付を決めずに起動したサーバーでは、テストは始まらずに止まります。テストのたびに、模擬サーバーは起動し直してください（前のテストのデータが残るため）。

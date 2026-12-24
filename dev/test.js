@@ -1718,6 +1718,14 @@ section('画面とサーバーで同じ集計・app.js の作り方（F-012）')
   const fs = require('fs'), path = require('path'), B = require('./build.js');
   const appNow = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
   ok(B.files().length >= 10 && B.build() === appNow, 'app.js は src/app/ の ' + B.files().length + ' ファイルをつないだものと同じ（直すときは src/app/ を直して node dev/build.js）');
+  // 配る app.js からは、説明と行頭の空白を取る（2.34.0・F-025）。文字列・正規表現・テンプレートの中は触らず、行の数も変えない
+  {
+    const t = ["const a = 'http://x'; // せつめい", '  /** 説明', '   * 2行 */', "  const b = /\\/\\/[/]'/g.test(a) ? \"/* のこす */\" : a / 2 / 3; /* とる */ c();", '  const d = `x${ f({ k: 1 /* とる */ }) }// のこす`;   ', '  return /=/.test(d); // おわり'].join('\n');
+    ok(B.slim(t) === ["const a = 'http://x';", '', '', "const b = /\\/\\/[/]'/g.test(a) ? \"/* のこす */\" : a / 2 / 3;   c();", 'const d = `x${ f({ k: 1   }) }// のこす`;', 'return /=/.test(d);'].join('\n'), '説明だけを取り、文字列・正規表現・テンプレートの中は残す', B.slim(t));
+    const src = B.source().split('\n'), i = src.findIndex((l) => /^  function render\(\) \{/.test(l)), at = B.lineOf(i + 1), now = appNow.split('\n');
+    ok(now.length === src.length && now[i] === 'function render() {' && at[0] === '30-render.js' && at[2] === src[i], '行の数はそのまま。app.js の行番号から、元のファイルと行がわかる', at);
+    const big = B.sizes().filter((x) => x.over); ok(!big.length, '配るファイルの大きさが、上限の中', B.sizes());
+  }
   ok(B.files().every((f) => fs.readFileSync(path.join(__dirname, '..', 'src', 'app', f), 'utf8').startsWith(f === '00-core.js' ? '/*' : '  // ===== src/app/' + f + '：')), 'src/app/ のどのファイルも、先頭に名前と中身の見出しがある');
   // サーバーは、週の必要回数・連続・通算の節目・在籍の判定・日付の計算を自分で持たず、logic.js（logic.gs）を使う
   const code = fs.readFileSync(path.join(__dirname, '..', 'gas', 'Code.gs'), 'utf8');
