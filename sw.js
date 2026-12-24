@@ -74,7 +74,12 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (/^fonts\.(googleapis|gstatic)\.com$/.test(url.hostname)) { e.respondWith(fromCacheFirst(req)); return; }
   if (url.origin !== self.location.origin) return;
-  if (req.mode === 'navigate') { e.respondWith(caches.open(CACHE).then((c) => c.match('./')).catch(() => null).then((hit) => hit || networkFirst(req, e))); return; }
+  if (req.mode === 'navigate') {
+    const root = new URL('./', self.registration.scope).pathname;
+    if (url.pathname !== root && url.pathname !== root + 'index.html') return; // アプリの画面のほか（動画などのファイルを直接開いたとき）は、そのままネットから（2.34.0）
+    e.respondWith(caches.open(CACHE).then((c) => c.match('./')).catch(() => null).then((hit) => hit || networkFirst(req, e)));
+    return;
+  }
   if (/\/sw\.js$/.test(url.pathname)) return;
   if (/\/media\//.test(url.pathname) && !/\.json$/.test(url.pathname)) return; // 動画は分割して読むので、Service Worker を通さない（種目の一覧・辞典の .json はしまっておく）
   e.respondWith(fromCacheFirst(req));
