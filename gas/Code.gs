@@ -10,7 +10,7 @@
  * 最初にやること：スプレッドシートのメニュー「筋トレ管理」→「管理者を登録」
  * 詳しくは 04_ドキュメント/筋トレ管理アプリ_使い方と引き継ぎ.md
  */
-const APP_VERSION = '2.34.0-t1';
+const APP_VERSION = '2.34.0-t2';
 const SCHEMA_VERSION = '21'; // 13：トレーニング内容（やったメニュー）のシート。14：マックス測定のシート。15：動画の「審議の理由」の列（2.31.6）。16：部員設定の「動画の特例」の列（2.32.0）。17：AIとの会話のシート（2.32.0）。18：AIとの会話の「題」「続きの候補」「答え方」「消した日時」の列（2.32.0-t8）。19：AIとの会話の「考える深さ」「添付」の列（2.32.0-t9）。20：AIとの会話の「AIの提案」の列（2.32.0-t10）。21：AIとの会話の「モデルごとの時間」「題を変えた人」の列（2.32.0-t17）
 const TZ = 'Asia/Tokyo';
 const SESSION_DAYS = 90;
@@ -5567,7 +5567,7 @@ function opPerf_(req) {
   const num = function (x) { return typeof x === 'number' && x >= 0 && x < n && Math.floor(x) === x; };
   if (!/^\d{1,2}\.\d{1,3}\.\d{1,3}(-t\d{1,3})?$/.test(v) || !/^[iap]$/.test(k) || !num(req.s) || !num(req.f)) return { ok: true, saved: false };
   const c = CacheService.getScriptCache(), today = today_(), ck = 'perf:' + today, used = parseInt(c.get(ck) || '0', 10);
-  if (used >= PERF_DAY_MAX) return { ok: true, saved: false }; // だれでも送れるので、1日の数を決めておく
+  if (used >= PERF_DAY_MAX) return { ok: true, saved: false }; // だれでも送れるので、1日の数を決めておく。ここは、すぐ断るための目安（キャッシュは6時間で消える）。正しい数は、下で残してある分から数える
   c.put(ck, String(used + 1), 21600);
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(3000)) return { ok: true, saved: false }; // だれかの保存と重なった：数えなくてよい（保存を待たせない）
@@ -5575,6 +5575,8 @@ function opPerf_(req) {
     const p = PropertiesService.getScriptProperties(), key = 'PERF_' + weekStartOf_(today), id = today.slice(5) + '|' + v + '|' + k;
     let w = {}, isNew = false;
     try { const cur = p.getProperty(key); isNew = !cur; w = JSON.parse(cur || '{}'); } catch (x) { w = {}; }
+    const done = Object.keys(w).filter(function (x) { return x.indexOf(today.slice(5) + '|') === 0; }).reduce(function (sum, x) { return perfCounts_(w[x])[0].reduce(function (a, b) { return a + b; }, sum); }, 0);
+    if (done >= PERF_DAY_MAX) return { ok: true, saved: false };
     const cnt = perfCounts_(w[id]);
     cnt[0][req.s]++; cnt[1][req.f]++;
     w[id] = cnt[0].join(',') + '/' + cnt[1].join(',');

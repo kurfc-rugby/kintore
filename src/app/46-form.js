@@ -1,7 +1,7 @@
   // ===== src/app/46-form.js：入力のしやすさ（入れかけを15分残す・保存ボタンをいつも下に・Enter で次の欄・数字は押したら打ち直せる）（2.33.0） =====
   // ---------- 入れかけを15分残す ----------
   // 外側を押した・下に引いた・「戻る」・×・やめる、のどれで閉じても、15分のあいだは同じ画面を開くと続きから入れられる。
-  // 残すのはこのタブの中だけ（sessionStorage。アプリを閉じると消える）で、部員ごとに分ける。保存できたら消す。ログアウトでも消す（forgetSeen）。
+  // 残すのはこのタブの中だけ（sessionStorage。アプリを閉じると消える）で、部員ごとに分ける。保存できたら消す。ログアウトでも消す（50-actions.js）。ログインが切れただけなら残す（loginGone）。
   // 残すのは下の画面だけ。暗証番号・合言葉・APIキーを入れる画面は、入れない。やったメニューは、前からある自分の下書き（16-workout.js。14日）を使う
   const FORM_KEEP = { menu: 1, template: 1, copy: 1, exercise: 1, exempt: 1, exreq: 1, feedback: 1, max1: 1, maxbulk: 1, body1: 1, bodybulk: 1, bodygoal: 1, lifts: 1, member: 1, bulk: 1, import: 1, perms: 1, promote: 1 };
   const FORM_KEEP_MS = 15 * 60000, FORM_KEEP_MAX = 6;
@@ -72,6 +72,14 @@
     if (busyNow) return;
     if (kept) toast('入れかけの内容は、15分残しておきます');
     else if (wk) toast('入れかけのやったメニューは、このスマホに残してあります');
+  }
+  /** 使っている途中で、ログインが切れていたとわかった（setData から。me() がまだ前の人のうちに呼ぶ）：前の人の画面を閉じる。入れかけは、その人の分として残す（2.34.0）。
+   *  前は、開いていた画面がログインの画面の上に残り、だれの分かわからないので、やったメニューは「保存」も × も効かなかった */
+  function loginGone() {
+    const wk = wkKeep(), kept = formStash();
+    if ($('#sheet-root .sheet')) closeSheet();
+    if ($('#cam-root .cam') || $$('#toast-root .toast').some((x) => /ログイン/.test(x.textContent) && !x.classList.contains('out'))) return; // 知らせは camGate が出す（40-clips.js）・もう出ている（やったメニューの保存など）
+    toast('ログインが切れました。' + (wk || kept ? '入れかけの内容は残してあります。ログインし直して、同じ画面を開くと続きから入れられます' + (wk ? '' : '（15分）') : 'もう一度ログインしてください'), 'err');
   }
   // アプリが裏に回ったときも残しておく（長く裏にあると、スマホがアプリを止めて、開き直しになることがある）
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') formStash(); });

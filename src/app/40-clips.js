@@ -311,16 +311,26 @@
     draw();
   }
   window.addEventListener('online', () => camWait());
-  /** ログインが切れていた：カメラを閉じる。もう撮ってあれば、撮った人（id）の分として端末に残す（その人がログインし直すと送る） */
+  /** 撮った動画を、撮った人（id）の分として端末にしまう（送らない）。しまえたら true */
+  async function camKeep(cam, id) {
+    const it = { at: CAM.at, m: id, mime: CAM.mime, buf: await CAM.blob.arrayBuffer(), thumb: CAM.thumb, code: CAM.code, token: '', device: DEVICE };
+    if (!cam.isConnected || !await CLIPQ.put(it)) return false;
+    qSet(qList().filter((x) => x.at !== it.at).concat([{ at: it.at, m: id }]).slice(-3));
+    return true;
+  }
+  /** ログインが切れていた：カメラを閉じる。もう撮ってあれば、撮った人（id）の分として端末に残す（その人がログインし直すと送る）。撮っている途中なら、撮り終わるのを待ってから。
+   *  しまい終わるまでは「送る」「撮り直す」を受け付けない（camGated）：ログインが切れたあとに送ると、だれの動画かわからなくなる */
+  const camGated = () => !!CAM.gate && CAM.gate.isConnected;
   async function camGate(id) {
-    if (!$('#cam-root .cam')) return;
-    const keep = CAM.blob && !CAM.meter && id;
-    if (keep) {
-      const it = { at: CAM.at, m: id, mime: CAM.mime, buf: await CAM.blob.arrayBuffer(), thumb: CAM.thumb, code: CAM.code, token: '', device: DEVICE };
-      if (await CLIPQ.put(it)) qSet(qList().filter((x) => x.at !== it.at).concat([{ at: it.at, m: id }]).slice(-3));
-    }
+    const cam = $('#cam-root .cam');
+    if (!cam || camGated()) return; // 続けて呼ばれたら、先の分にまかせる（2回目は、だれの動画かを知らない）
+    CAM.gate = cam;
+    for (let i = 0; i < 40 && CAM.busy && cam.isConnected; i++) await new Promise((k) => setTimeout(k, 150));
+    let kept = !!CAM.meter && !CAM.meter.end; // もう「送る」を押した分は、端末にしまってある
+    if (cam.isConnected && CAM.blob && !CAM.meter && id) kept = await Promise.race([camKeep(cam, id).catch(() => false), new Promise((k) => setTimeout(() => k(false), 8000))]); // 端末の保存が失敗しても、返ってこなくても、カメラは閉じる
+    if (!cam.isConnected) return; // 待っている間に閉じた
     camMeterStop(); camClose();
-    toast(keep ? 'ログインが切れていました。ログインし直すと、撮った動画を送ります' : 'ログインが切れていました。ログインしてから撮ってください', 'err');
+    toast(kept ? 'ログインが切れていました。ログインし直すと、撮った動画を送ります' : 'ログインが切れていました。ログインしてから撮ってください', 'err');
   }
   /** 2.31.0：動画は1日1本。その日（4時区切り）に自分の動画（取り消されていないもの・送っている途中のもの）があるか */
   function dayTaken(day) {
@@ -623,7 +633,7 @@
   function clipsResume() { if (S.data && S.data.loginAll) { syncQueueList().then(() => retryClips()); wkFlush(); } }
   /** 「送る」：端末にしまってすぐ閉じる。送るのは裏でやる（待たなくていい） */
   async function camSend() {
-    if (!CAM.blob || CAM.sending) return;
+    if (!CAM.blob || CAM.sending || camGated()) return;
     tlMark(CAM.at, 'press');
     S.qAt = S.qAt || {}; S.qAt[CAM.at] = clipQ();
     CAM.sending = true;

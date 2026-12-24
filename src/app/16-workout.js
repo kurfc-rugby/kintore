@@ -283,7 +283,7 @@
   });
   /** 閉じるとき：打った直後の分まで下書きに入れる。保存していない入れかけがあれば true（閉じたときに知らせる。2.33.0） */
   function wkKeep() {
-    if (!WK || !$('#sheet-root form[data-form="workout"]')) return false;
+    if (!WK || !me() || !$('#sheet-root form[data-form="workout"]')) return false;
     if (wkDraftTimer) { clearTimeout(wkDraftTimer); wkDraftTimer = 0; wkRead(); wkDraftSave(); }
     const dr = wkDraftGet(WK.d), cur = wkOf(me().id, WK.d);
     if (!dr || dr.q || !Array.isArray(dr.ex)) return false;

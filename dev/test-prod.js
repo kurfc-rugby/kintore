@@ -309,6 +309,12 @@ section('速さの記録（2.34.0）：時間の区切りごとの件数だけ�
   const before = gas.props.getProperty(P()[0]); send({ token: PL, device: 'abcdef0123456789abcd', name: '小川' }); ok(!/abcdef|小川|M00/.test(JSON.stringify(gas.props.getProperty(P()[0]))) && !gas.sheet('操作履歴').data.some((x) => /perf|速さ/.test(x.join('|'))), '余分なものが付いてきても残さない・操作履歴にも書かない');
   const b2 = gas.props.getProperty(P()[0]); [{ s: 8 }, { f: -1 }, { s: '1' }, { v: 'x' }, { k: 'z' }, { v: '2.34.0|a' }, { s: 1.5 }].forEach((o) => { ok(send(o).saved === false, '形のちがうものは数えない：' + JSON.stringify(o)); }); ok(b2 === gas.props.getProperty(P()[0]) && b2 !== before, '（数えていない）');
   gas.cache.put('perf:' + gas.run('today_'), '300'); ok(send().saved === false, '1日300件まで（だれでも送れるので）'); gas.cache.remove('perf:' + gas.run('today_'));
+  { // キャッシュは6時間で消える。消えても、その日の分は残してある数で断る
+    const K = P()[0], keep = gas.props.getProperty(K), w = JSON.parse(keep), D = gas.run('today_').slice(5), had = Object.keys(w).filter((k) => k.startsWith(D + '|')).reduce((n, k) => n + w[k].split('/')[0].split(',').reduce((x, y) => x + Number(y), 0), 0);
+    w[D + '|2.34.0|p'] = (299 - had) + ',0,0,0,0,0,0,0/' + (299 - had) + ',0,0,0,0,0,0,0'; w['01-01|2.34.0|i'] = '500,0,0,0,0,0,0,0/500,0,0,0,0,0,0,0'; gas.props.setProperty(K, JSON.stringify(w));
+    const a1 = send().saved, a2 = send().saved, a3 = send({ v: '2.40.0', k: 'a' }).saved; ok(had > 0 && a1 === true && a2 === false && a3 === false, 'キャッシュが消えても、1日300件まで（版や機種を変えても。ほかの日の分は数えない）', [had, a1, a2, a3]);
+    gas.props.setProperty(K, keep); gas.cache.remove('perf:' + gas.run('today_'));
+  }
   ok(api({ op: 'perfStats', token: PL }).error === 'forbidden' && api({ op: 'perfStats', token: MG }).error === 'forbidden' && api({ op: 'perfStats' }).error === 'auth', '見られるのは管理者だけ');
   gas.shiftDays(7); send({ v: '2.35.0' }); r = api({ op: 'perfStats', token: A }); const i34 = r.rows.find((x) => x.v === '2.34.0' && x.k === 'i');
   ok(r.ok && r.rows.length === 3 && r.rows[0].v === '2.35.0' && i34.s[1] === 2 && i34.f[4] === 3 && i34.from === i34.to, '版と機種の種類ごとに足して返す（新しい版から）', r.rows);

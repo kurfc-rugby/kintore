@@ -19,7 +19,7 @@ const slipList = (d, idx, today, g, ts) => memo('slip', idx, [today, g, ts].join
 const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
 const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
 const API = window.KINTORE_API;
-const VERSION = '2.34.0-t1';
+const VERSION = '2.34.0-t2';
 const WD = ['日', '月', '火', '水', '木', '金', '土'];
 const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
 
@@ -110,7 +110,7 @@ b.click();
 };
 window.addEventListener('pointerdown', (e) => { if (VTN && e.pointerType !== 'touch') vtSkip(); }, { capture: true, passive: true });
 window.addEventListener('touchstart', (e) => {
-vtap = null;
+vtap = vmute = null;
 if (!VTN || e.touches.length > 1) return;
 const t = e.touches[0]; vtap = { x: t.clientX, y: t.clientY, at: Date.now(), timer: 0 }; vtSkip();
 }, { capture: true, passive: true });
@@ -716,6 +716,7 @@ reportError(r.message || String(r), r.stack ? String(r.stack).split('\n')[1] || 
 
 function setData(d) {
 const was = (me() || {}).id || '';
+if (was && !d.me && (d.needLogin || d.loginAll)) loginGone();
 S.data = d;
 checkServerVersion(d);
 const gate = d.locked || d.needLogin || d.pinGate;
@@ -754,7 +755,6 @@ store.del('state2'); store.del('thumbPrune'); THUMB.clear(); clipUrlsDrop();
 S.clipCache = {}; S.clipErr = {}; S.clipThumb = {}; S.clipWait = {};
 }
 aiReset();
-formForget();
 Object.keys(WKP).forEach((k) => delete WKP[k]); S.wk = {}; S.wkErr = {}; S.wkPR = null; S.wkNames = null; S.hist = {}; S.logs = null; S.archive = null; S.fb = null; S.fbMine = null;
 }
 
@@ -3197,7 +3197,7 @@ wkDraftTimer = setTimeout(() => { wkDraftTimer = 0; if (WK && $('#sheet-root for
 });
 
 function wkKeep() {
-if (!WK || !$('#sheet-root form[data-form="workout"]')) return false;
+if (!WK || !me() || !$('#sheet-root form[data-form="workout"]')) return false;
 if (wkDraftTimer) { clearTimeout(wkDraftTimer); wkDraftTimer = 0; wkRead(); wkDraftSave(); }
 const dr = wkDraftGet(WK.d), cur = wkOf(me().id, WK.d);
 if (!dr || dr.q || !Array.isArray(dr.ex)) return false;
@@ -7879,15 +7879,25 @@ draw();
 }
 window.addEventListener('online', () => camWait());
 
-async function camGate(id) {
-if (!$('#cam-root .cam')) return;
-const keep = CAM.blob && !CAM.meter && id;
-if (keep) {
+async function camKeep(cam, id) {
 const it = { at: CAM.at, m: id, mime: CAM.mime, buf: await CAM.blob.arrayBuffer(), thumb: CAM.thumb, code: CAM.code, token: '', device: DEVICE };
-if (await CLIPQ.put(it)) qSet(qList().filter((x) => x.at !== it.at).concat([{ at: it.at, m: id }]).slice(-3));
+if (!cam.isConnected || !await CLIPQ.put(it)) return false;
+qSet(qList().filter((x) => x.at !== it.at).concat([{ at: it.at, m: id }]).slice(-3));
+return true;
 }
+
+
+const camGated = () => !!CAM.gate && CAM.gate.isConnected;
+async function camGate(id) {
+const cam = $('#cam-root .cam');
+if (!cam || camGated()) return;
+CAM.gate = cam;
+for (let i = 0; i < 40 && CAM.busy && cam.isConnected; i++) await new Promise((k) => setTimeout(k, 150));
+let kept = !!CAM.meter && !CAM.meter.end;
+if (cam.isConnected && CAM.blob && !CAM.meter && id) kept = await Promise.race([camKeep(cam, id).catch(() => false), new Promise((k) => setTimeout(() => k(false), 8000))]);
+if (!cam.isConnected) return;
 camMeterStop(); camClose();
-toast(keep ? 'ログインが切れていました。ログインし直すと、撮った動画を送ります' : 'ログインが切れていました。ログインしてから撮ってください', 'err');
+toast(kept ? 'ログインが切れていました。ログインし直すと、撮った動画を送ります' : 'ログインが切れていました。ログインしてから撮ってください', 'err');
 }
 
 function dayTaken(day) {
@@ -8190,7 +8200,7 @@ for (const at of ats) await CLIPQ.del(at);
 function clipsResume() { if (S.data && S.data.loginAll) { syncQueueList().then(() => retryClips()); wkFlush(); } }
 
 async function camSend() {
-if (!CAM.blob || CAM.sending) return;
+if (!CAM.blob || CAM.sending || camGated()) return;
 tlMark(CAM.at, 'press');
 S.qAt = S.qAt || {}; S.qAt[CAM.at] = clipQ();
 CAM.sending = true;
@@ -9314,6 +9324,14 @@ if (kept) toast('入れかけの内容は、15分残しておきます');
 else if (wk) toast('入れかけのやったメニューは、このスマホに残してあります');
 }
 
+
+function loginGone() {
+const wk = wkKeep(), kept = formStash();
+if ($('#sheet-root .sheet')) closeSheet();
+if ($('#cam-root .cam') || $$('#toast-root .toast').some((x) => /ログイン/.test(x.textContent) && !x.classList.contains('out'))) return;
+toast('ログインが切れました。' + (wk || kept ? '入れかけの内容は残してあります。ログインし直して、同じ画面を開くと続きから入れられます' + (wk ? '' : '（15分）') : 'もう一度ログインしてください'), 'err');
+}
+
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') formStash(); });
 
 
@@ -9545,7 +9563,7 @@ if (!confirm(what + 'があります。ログアウトするとこの端末か�
 const tk = { token: S.token };
 forgetSeen(loginAll());
 if (loginAll()) { qSet(qOther()); CLIPQ.dropOf(mid); }
-store.del('wkDraft');
+store.del('wkDraft'); formForget();
 S.data = null; S.idx = null; S.stale = false; S.loadError = '';
 closeSheet(); render();
 
@@ -9921,7 +9939,7 @@ try { await api('resetIcon', { memberId: m.id }); m.ic = ''; saveIcons(); render
 'cam-flip': () => { CAM.facing = CAM.facing === 'user' ? 'environment' : 'user'; camStart(); },
 'cam-shoot': () => camShoot(),
 'cam-wait': () => camWait(),
-'cam-retake': () => { dropDraft(CAM.at); CAM.blob = null; const pv = $('#cam-preview'); if (pv) { pv.pause(); pv.hidden = true; } $('#cam-canvas').hidden = false; $('#cam-bottom').innerHTML = camButtons('ready'); camStart(); },
+'cam-retake': () => { if (camGated()) return; dropDraft(CAM.at); CAM.blob = null; const pv = $('#cam-preview'); if (pv) { pv.pause(); pv.hidden = true; } $('#cam-canvas').hidden = false; $('#cam-bottom').innerHTML = camButtons('ready'); camStart(); },
 'cam-send': (el) => busy(el, camSend),
 'clip-retry': (el) => busy(el, () => retryClips(true)),
 'clip-drop': async () => { if (!confirm('送れていない動画を捨てますか？（その日の「実施した」は付きません）')) return; const id = me() ? me().id : ''; qSet(qOther()); render(); await CLIPQ.dropOf(id); },
