@@ -256,12 +256,23 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .gt.ok { color: var(--done); } .gt.ng { color: var(--not); }
 .rname { min-width: 0; line-height: 1.3; }
 .rname b { display: block; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rname small { font-size: 11px; color: var(--sub); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
+/* 名前の下：ポジションの札と、いちばん新しい称号。1行に入らないときは、称号を次の行へ（2.33.0-t2。前は1行に収める作りで、入りきらない称号が「…」になって消えていた） */
+.rname small { font-size: 11px; color: var(--sub); display: flex; flex-wrap: wrap; align-items: center; gap: 2px 0; margin-top: 2px; }
+.rname small .ttag { margin-left: 0; max-width: 100%; white-space: normal; border-radius: 10px; }
 .rcount { text-align: right; font-size: 12px; font-weight: 700; white-space: nowrap; }
 .rcount .num { font-size: 26px; margin-right: 1px; color: var(--enji); }
 .rrate { text-align: right; font-size: 12px; font-weight: 700; line-height: 1.15; white-space: nowrap; }
 .rrate .num { font-size: 20px; }
 .rrate small { display: block; font-family: var(--num); font-weight: 500; font-size: 13px; color: var(--sub); }
+/* スマホの幅では、回数・実施率（マックスは重さ・測定日）の列を中身の幅までつめて、名前と称号に回す（2.33.0-t2） */
+@media (min-width: 360px) and (max-width: 399px) {
+  .rhead, .rrank a { grid-template-columns: 32px minmax(0, 1fr) 58px 58px; }
+  .maxrk .rhead, .maxrk .rrank a { grid-template-columns: 32px minmax(0, 1fr) 70px 44px; }
+}
+@media (min-width: 360px) and (max-width: 374px) {
+  .rname.has-av { gap: 6px; }
+  .rname small .ttag { font-size: 9.5px; gap: 2px; padding-right: 5px; }
+}
 .rules { padding: 4px 4px 0; font-size: 12.5px; color: var(--sub); margin-bottom: 14px; }
 .rules h3 { font-size: 13px; color: var(--text); margin-bottom: 4px; }
 .rules li { padding-left: 1em; text-indent: -1em; margin-bottom: 2px; }
@@ -322,6 +333,16 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .matrix .msum { font-size: 11px; color: var(--sub); padding: 0 8px; }
 .matrix td.msum .num { font-size: 18px; color: var(--enji); }
 .matrix-wrap.week .cell { width: 30px; height: 30px; font-size: 15px; }
+/* 週の表：スマホでは、画面の幅に合わせて列を割り当てる（2.33.0-t2）。右はしの「回」まで、横に動かさなくても見えるように、ポジションの札は名前の上に置く */
+@media (max-width: 559px) {
+  .matrix-wrap.week .matrix { table-layout: fixed; }
+  .matrix-wrap.week .mname { width: 25%; }
+  .matrix-wrap.week tbody .mname a { display: block; padding: 4px 4px 4px 8px; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.3; }
+  .matrix-wrap.week .mname .pos-tag { display: block; width: max-content; min-width: 0; max-width: 100%; margin: 0 0 2px; padding: 2px 6px; font-size: 10px; }
+  .matrix-wrap.week td, .matrix-wrap.week thead th:not(.mname) { padding-left: 1px; padding-right: 1px; }
+  .matrix-wrap.week .msum { width: 32px; }
+  .matrix-wrap.week .cell { width: min(30px, 100%); height: auto; aspect-ratio: 1; }
+}
 
 /* ---------- 部員 ---------- */
 .mlist li a { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 4px; border-bottom: 1px solid var(--line); min-height: 56px; }
@@ -1034,13 +1055,13 @@ html[data-vt="prev"]::view-transition-new(root) { animation: vt-from-left-s .32s
 .sp-v .num { font-size: 18px; }
 
 .self-p { display: block; font-size: 11.5px; color: var(--sub); }
-.self-m { display: inline-block; margin: 2px 0 1px; padding: 0 8px; border-radius: 10px; font-size: 12px; font-weight: 800; background: var(--gold); color: #fff; }
+.self-m { display: inline-block; margin: 2px 0 1px; padding: 0 8px; border-radius: 10px; font-size: 12px; font-weight: 800; background: var(--gold); color: #1d1d1f; } /* 金の上は黒い字（2.33.0-t2：白だと、ダークで1.7倍・ライトで3.6倍しか明るさに差がなく、読めなかった） */
 .self-m .num { font-size: 15px; margin: 0 1px; }
 .selfcard.mile { border-color: var(--gold); background: linear-gradient(100deg, var(--gold-bg), var(--paper) 60%); }
 .tile-s.cmp { margin-top: 2px; }
 
 .mile-card { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 12px; align-items: center; padding: 12px; margin-bottom: 14px; background: linear-gradient(100deg, var(--gold-bg), var(--paper) 70%); border: 1.5px solid var(--gold); }
-.mile-n { width: 78px; height: 78px; border-radius: 50%; display: flex; align-items: baseline; justify-content: center; padding-top: 18px; background: var(--gold); color: #fff; box-shadow: inset 0 0 0 4px rgba(255,255,255,.35); }
+.mile-n { width: 78px; height: 78px; border-radius: 50%; display: flex; align-items: baseline; justify-content: center; padding-top: 18px; background: var(--gold); color: #1d1d1f; box-shadow: inset 0 0 0 4px rgba(255,255,255,.35); }
 .mile-n .num { font-size: 34px; line-height: 1; }
 .mile-n small { font-size: 12px; font-weight: 800; }
 .mile-t b { display: block; font-size: 17px; }
@@ -1088,7 +1109,8 @@ html[data-vt="prev"]::view-transition-new(root) { animation: vt-from-left-s .32s
 .bgoal .ic { width: 16px; height: 16px; color: var(--enji); }
 .bgoal .num { font-size: 18px; margin: 0 1px; }
 .bchart line.goal { stroke: var(--gold); stroke-width: 1.5; stroke-dasharray: 5 4; }
-.bchart text.goal-t { fill: var(--gold); font-weight: 700; }
+.bchart text.goal-t { fill: #8a6100; font-weight: 700; }
+html[data-theme="dark"] .bchart text.goal-t { fill: var(--gold); }
 .bchart.vs rect { fill: var(--enji-tint); stroke: var(--enji); stroke-width: 1; }
 html[data-theme="dark"] .bchart.vs rect { fill: #3a2025; }
 .sub3 { font-size: 14px; font-weight: 800; color: var(--ink); margin: 14px 0 2px; }

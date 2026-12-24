@@ -1,6 +1,6 @@
 // 操作のしやすさ（2.33.0）の画面テスト：「戻る」・見ていた場所・入れかけを残す・やったメニュー・動画を続けて見る・幹部と部員の画面
 //   TODAY=2026-11-19 SETLOG=1 node dev/server.js 8772 を動かしてから:
-//   NODE_PATH=... CHROME=... [ONLY=back,scroll,keep,wk,clips,staff,own] node dev/ui-test-nav.js [写真を出すフォルダ]
+//   NODE_PATH=... CHROME=... [ONLY=back,scroll,keep,wk,clips,staff,own,look] node dev/ui-test-nav.js [写真を出すフォルダ]
 const { chromium } = require('playwright');
 const fs = require('fs');
 const BASE = process.env.BASE || 'http://localhost:8772/';
@@ -410,6 +410,41 @@ const JPG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).toString('base64');
     p = await open('石川 大地'); await p.evaluate(() => { document.documentElement.dataset.theme = 'dark'; }); await p.waitForTimeout(300);
     const low = await p.evaluate(() => { const L = (c) => { const m = c.match(/[\d.]+/g).map(Number), f = (v) => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }; return .2126 * f(m[0]) + .7152 * f(m[1]) + .0722 * f(m[2]); }; const R = (a, z) => (Math.max(a, z) + .05) / (Math.min(a, z) + .05); const o = {}; const paper = getComputedStyle(document.querySelector('.home-clips')).backgroundColor; const d = document.querySelector('.clip-done'); if (d) o.done = R(L(getComputedStyle(d).color), L(paper)); const t = document.createElement('span'); t.className = 'ttag'; t.textContent = '週5回'; document.querySelector('#main').appendChild(t); const s = getComputedStyle(t); o.tag = R(L(s.color), L(s.backgroundColor)); t.remove(); const w = document.createElement('p'); w.className = 'clip-done wait'; document.querySelector('.home-clips').appendChild(w); o.wait = R(L(getComputedStyle(w).color), L(paper)); w.remove(); return o; });
     ok(low.done >= 4.5 && low.tag >= 4.5 && low.wait >= 4.5, 'ダーク：称号・「今日の1本は出しました」が読みやすい（4.5以上）', low); await p.context().close();
+  }
+
+  if (want('look')) {
+    console.log('■ 幅のせまいスマホで、切れて見えない所がない（2.33.0-t2）');
+    const L = require('../logic.js'), keys = L.badgeList(3).map((x) => x.key); let shift = 0;
+    const p = await open('近藤 蒼', { vp: { width: 360, height: 760 } });
+    // 称号を全部ためす：state の返事の称号を、順に入れかえる
+    p.hook.state = async (route) => { const r = await route.fetch(), j = await r.json(); j.titles = {}; (j.members || []).forEach((m, i) => { j.titles[m.id] = keys[(i + shift) % keys.length]; }); await route.fulfill({ response: r, body: JSON.stringify(j) }); return true; };
+    const cut = [], over = [];
+    for (shift = 0; shift < keys.length; shift += 18) {
+      await go(p, '#rank'); await p.reload(); await p.waitForSelector('.rrank .ttag'); await p.waitForTimeout(1500);
+      for (const tab of ['list', 'max']) {
+        await p.click('[data-act="rank-tab"][data-v="' + tab + '"]'); await p.waitForTimeout(250);
+        for (const w of [320, 360, 375, 390, 412]) for (const z of ['m', 'xl']) {
+          await p.setViewportSize({ width: w, height: 760 }); await p.evaluate((x) => { document.documentElement.dataset.size = x; }, z); await p.waitForTimeout(60);
+          (await p.evaluate(() => [...document.querySelectorAll('.rrank .ttag')].filter((e) => { const r = e.closest('.rname').getBoundingClientRect(), b2 = e.getBoundingClientRect(); return b2.width < 20 || b2.right > r.right + 1 || e.scrollWidth > e.clientWidth + 1 || document.elementFromPoint && e.offsetParent === null; }).map((e) => e.textContent))).forEach((t) => cut.push(tab + w + z + ' ' + t));
+        }
+      }
+      await p.evaluate(() => { document.documentElement.dataset.size = 'm'; });
+    }
+    ok(!cut.length, 'ランキング・マックス：どの称号も、切れずに見える（幅320〜412px・文字「標準」「特大」）', cut.slice(0, 6));
+    await go(p, '#cal', 900);
+    for (const w of [320, 360, 375, 390, 412]) for (const z of ['s', 'm', 'l', 'xl']) {
+      await p.setViewportSize({ width: w, height: 760 }); await p.evaluate((x) => { document.documentElement.dataset.size = x; }, z); await p.waitForTimeout(60);
+      const r = await p.evaluate(() => { const e = document.querySelector('.matrix-wrap.week'), t = e.querySelector('td.msum').getBoundingClientRect(); return { over: e.scrollWidth - e.clientWidth, sum: t.right <= e.getBoundingClientRect().right + 1, name: [...e.querySelectorAll('.mname a')].filter((a2) => a2.scrollWidth > a2.clientWidth + 1).length }; });
+      if (r.over > 0 || !r.sum || r.name) over.push([w, z, r]);
+    }
+    ok(!over.length, '週のカレンダー：横に動かさなくても、右はしの「回」まで見える・名前も切れない', over.slice(0, 4)); await p.context().close();
+    // 金色の上の字（通算○回 達成）と、グラフの「目標」
+    const q = await open('近藤 蒼'); const con = {};
+    for (const t of ['light', 'dark']) con[t] = await q.evaluate((th) => {
+      document.documentElement.dataset.theme = th; const box = document.createElement('div'); box.innerHTML = '<span class="self-m">通算</span><span class="mile-n">50</span><div style="background:var(--paper)"><svg class="bchart"><text class="goal-t">目標</text></svg></div>'; document.querySelector('#main').appendChild(box);
+      const L2 = (c) => { const m = c.match(/[\d.]+/g).map(Number), f = (v) => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }; return .2126 * f(m[0]) + .7152 * f(m[1]) + .0722 * f(m[2]); }, R = (x, z) => +((Math.max(x, z) + .05) / (Math.min(x, z) + .05)).toFixed(2);
+      const g = (e) => getComputedStyle(box.querySelector(e)), o = { self: R(L2(g('.self-m').color), L2(g('.self-m').backgroundColor)), mile: R(L2(g('.mile-n').color), L2(g('.mile-n').backgroundColor)), goal: R(L2(g('.goal-t').fill), L2(getComputedStyle(box.querySelector('div')).backgroundColor)) }; box.remove(); return o; }, t);
+    ok(Object.values(con).every((o) => Object.values(o).every((v) => v >= 4.5)), '「通算○回 達成」とグラフの「目標」の字が読みやすい（明るい画面・ダークとも 4.5以上）', con); await q.context().close();
   }
 
   ok(!errors.length, '画面のエラーなし' + (errors.length ? '：' + errors.slice(0, 5).join(' / ') : ''));
