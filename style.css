@@ -22,7 +22,7 @@
   --top-h: 52px;
   --jersey-num: "Noto Sans JP", -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif;
   --num: "Barlow Condensed", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
-  --jp: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", "Noto Sans JP", Meiryo, sans-serif;
+  --jp: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, sans-serif; /* 日本語の本文は、端末に入っている字体だけ（2.34.0。前は Android で "Noto Sans JP" を51個・626KB 読んでいた） */
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-t: env(safe-area-inset-top, 0px);
   /* 明るい画面とダークで入れ替える色 */

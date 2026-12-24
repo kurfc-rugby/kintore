@@ -116,6 +116,10 @@ const wait = (ms) => new Promise((k) => setTimeout(k, ms));
     // 幹部：前回の「わたし」で出る。保存はサーバーが確かめる
     ph = await phone('前田 剛'); p = await ph.open('#manage', 2500); await p.close(); ph.hook.state = slow(4000); p = await ph.open('#manage', 900);
     v = await text(p, '#main'); ok(v.length > 40 && !/ログイン/.test(v), '幹部：メニューの画面も、返事を待たずに出る', v.slice(0, 80)); await p.close(); delete ph.hook.state;
+    // 字体の一覧（Google）がいつまでも返ってこない
+    ph = await phone('石川 大地'); p = await ph.open('', 2500); await p.close(); await ph.c.route(/fonts\.googleapis/, () => new Promise(() => {})); p = await ph.c.newPage(); await p.goto(BASE, { waitUntil: 'commit' }); await p.waitForTimeout(2500);
+    v = await p.evaluate(() => { const f = performance.getEntriesByName('first-contentful-paint')[0]; return { fcp: f ? Math.round(f.startTime) : 0, t: document.querySelector('#main') ? document.querySelector('#main').innerText.length : 0, pre: [...document.querySelectorAll('link[rel="preconnect"]')].map((e) => new URL(e.href).hostname + (e.crossOrigin === null ? '' : '+')).join(' ') }; });
+    ok(v.fcp > 0 && v.fcp < 2000 && v.t > 40, '字体の一覧が届かなくても、画面が出る（前は、届くまで真っ白）', v); ok(/script\.google\.com\+ script\.googleusercontent\.com\+/.test(v.pre), 'サーバーへの接続を先に始める指定がある（本物の通信と同じ、ログイン情報を付けない形）', v.pre); await p.close();
     // 演出を出さない設定・2回目の演出の印
     ph = await phone('', {}); p = await ph.open('', 300); ok(await p.evaluate(() => !!document.querySelector('.intro')), 'ログインしていない人の1回目は、演出が出る'); await p.close();
   }
