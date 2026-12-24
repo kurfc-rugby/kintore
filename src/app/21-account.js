@@ -9,7 +9,22 @@
       '<label>内容<textarea name="text" rows="5" maxlength="1000" required autofocus placeholder="例：ランキングで、FWだけの順位も見たい／記録の画面で名前が2行になる"></textarea></label>' +
       '<p class="hint">' + (me() ? esc(me().name) + ' さんとして送ります。' : self ? esc(self.name) + ' さんとして送ります（設定で選んだ名前）。' : '名前なしで送ります（設定で自分の名前を選ぶと、名前つきになります）。') +
       '管理者に届きます。不具合は「どの画面で・何をしたら・どうなったか」があると早く直せます。</p><p class="form-err" hidden></p>' +
-      '<div class="actions"><button type="button" class="btn" data-act="sheet-close">やめる</button><button class="btn primary" type="submit">' + icon('send') + '送る</button></div></form>');
+      '<div class="actions"><button type="button" class="btn" data-act="sheet-close">やめる</button><button class="btn primary" type="submit">' + icon('send') + '送る</button></div></form>' +
+      (loginAll() && me() ? '<div class="fb-mine" id="fb-mine">' + fbMineHtml() + '</div>' : ''));
+    loadFbMine();
+  }
+  // ---- 自分が送ったもの（2.33.0）：前は、送ったあとどうなったかを本人が見られなかった ----
+  function fbMineHtml() {
+    const x = S.fbMine;
+    if (!x || !x.list || !x.list.length) return '';
+    return '<h3>前に送ったもの</h3><ul class="fb-list">' + x.list.map((f) => '<li class="fb-i' + (f.done ? ' done' : '') + '"><div class="fb-h"><span class="chip fb-' + f.kind + '">' + (FB_KINDS.find((k) => k[0] === f.kind) || ['', 'その他'])[1] + '</span>' +
+      '<time>' + mdw(f.at.slice(0, 10)) + '</time><span class="fb-st' + (f.done ? ' ok' : '') + '">' + (f.done ? icon('check') + '対応済み' + (f.doneAt ? '（' + md(f.doneAt.slice(0, 10)) + '）' : '') : 'まだ') + '</span></div><p class="pre">' + nl2br(f.text) + '</p></li>').join('') + '</ul>' +
+      '<p class="note">管理者が「対応済み」にすると、ここに出ます。見られるのは自分だけです（送った中身は管理者も見られます）。</p>';
+  }
+  async function loadFbMine() {
+    if (!loginAll() || !me() || (S.fbMine && Date.now() - S.fbMine.at < 60000)) return;
+    try { const r = await api('feedbackMine', {}); S.fbMine = { at: Date.now(), list: r.items || [] }; } catch (e) { return; } // 読めなくても、送ることはできる
+    const el = $('#fb-mine'); if (el) el.innerHTML = fbMineHtml();
   }
   function vFeedback() {
     if (!can('admin')) return '<p class="empty">要望・不具合の一覧を見られるのは管理者だけです。</p>';
@@ -27,7 +42,7 @@
   }
   async function loadFeedback() {
     try { const r = await api('feedbackList', {}); S.fb = { list: r.feedback }; S.data.feedbackOpen = r.open; }
-    catch (e) { S.fb = { list: [], err: e.message }; }
+    catch (e) { if (e && e.code === 'relogin') return; S.fb = { list: [], err: e.message }; }
     if (S.route.name === 'feedback') render();
   }
   function openLifts() {
@@ -89,9 +104,11 @@
       '<fieldset><legend>サブのポジション<span class="opt">複数可</span></legend>' + posPicker('subs', v.subs || []) + '</fieldset>' +
       '<fieldset><legend>取り組み方</legend><div class="radios">' + radio('mode', 'leader', 'メニュー参加', v.mode) + radio('mode', 'self', '自主トレ', v.mode) + '</div>' +
       '<p class="hint">ポジションと取り組み方の変更は今日から反映され、昨日までの記録や集計は変わりません。</p></fieldset>' +
+      (m && loginAll() && (!m.player || m.extra) ? '<fieldset class="extra-set"><legend>動画の特例</legend><label class="check"><input type="checkbox" name="clipOk"' + (m.extra ? ' checked' : '') + '><span>選手ではないが、動画を出せるようにする</span></label>' +
+        '<p class="hint">付けると、動画を出せて「実施した」が回数・ランキング・称号に入ります。週の目標（マスト）・落ちてきている人・免除には入りません。</p></fieldset>' : '') +
       '<div class="perm-now"><span>筋トレアプリの権限</span><b>' + (m ? (v.perm === 'admin' ? '管理者' : permLabel(v)) : '名簿の役割どおり') + '</b></div>' +
       '<label class="check"><input type="checkbox" name="admin"' + (v.perm === 'admin' ? ' checked' : '') + (m && m.id === me().id ? ' disabled' : '') + '><span>管理者にする</span></label>' +
-      '<p class="hint">主将・副主将・マネージャーの権限は、上の「役割」（会計アプリの名簿と同じ）で決まります。ここで付けられるのは管理者だけです。' + (loginAll() ? '一般部員は自分で登録してログインし、動画を送ります。' : '') + 'マネージャーは実施記録' + (loginAll() ? 'と動画の確認' : '') + '、主将・副主将はメニュー作り' + (loginAll() ? 'と免除の申し込みの確認' : '') + '、管理者はすべてを操作できます。</p>' +
+      '<p class="hint">主将・副主将・マネージャーの権限は、上の「役割」（会計アプリの名簿と同じ）で決まります。ここで付けられるのは管理者だけです。' + (loginAll() ? '一般部員は自分で登録してログインし、動画を送ります。' : '') + (loginAll() ? 'マネージャーは動画の確認・免除・体重' : 'マネージャーは実施記録') + '、主将・副主将はメニュー作り' + (loginAll() ? 'と免除の申し込みの確認' : '') + '、管理者はすべてを操作できます。</p>' +
       '<details class="adv"><summary>くわしい設定</summary><label>記録の開始日<span class="opt">任意</span><input type="date" name="start" value="' + esc(v.start || (m ? '' : S.data.today)) + '"></label><p class="hint">' + (m ? '' : '新しく入る人は、はじめは今日です（入部前の週は週の目標に数えません）。') + '入れると、この日より前は記録の対象になりません（途中入部など）。</p></details>' +
       '<p class="form-err" hidden></p>' +
       '<div class="actions"><button type="button" class="btn" data-act="sheet-close">やめる</button><button class="btn primary" type="submit">' + (m ? '変更を保存' : '部員を追加') + '</button></div>' +

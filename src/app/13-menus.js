@@ -14,7 +14,7 @@
     if (S.menuTab === 'templates') return h + vTemplates();
     const all = d.menus.filter((w) => S.menuGroup === 'ALL' || w.group === S.menuGroup || w.group === 'ALL');
     const list = all.filter((w) => (S.menuTab === 'upcoming' ? w.date >= today : w.date < today));
-    list.sort((a, b) => (S.menuTab === 'upcoming' ? (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) : (a.date > b.date ? -1 : a.date < b.date ? 1 : 0)) || (a.group < b.group ? -1 : 1));
+    list.sort((a, b) => (S.menuTab === 'upcoming' ? (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) : (a.date > b.date ? -1 : a.date < b.date ? 1 : 0)) || (menuMine(b) - menuMine(a)) || (a.group < b.group ? -1 : a.group > b.group ? 1 : 0)); // 同じ日の中では、自分が対象のものを先に（2.33.0）
     if (can('menu') || can('archive')) h += '<div class="toolbar">' + (can('menu') ? '<button class="btn primary" data-act="menu-new">' + icon('plus') + 'メニューを作成</button>' : '') +
       (can('archive') ? '<a class="btn" href="#archive">これまでのメニュー一覧（引き継ぎ）</a>' : '') + '</div>';
     if (S.menuTab === 'upcoming') h += selfRecBlock();
@@ -43,7 +43,7 @@
         last = w.date;
       }
       h += '<li><button class="menu-card g-' + w.group + '" data-act="menu-open" data-id="' + w.id + '">' +
-        '<span class="menu-top">' + targetChip(w) + '<b>' + esc(w.title) + '</b>' + vtagHtml(w) + '</span>' +
+        '<span class="menu-top">' + targetChip(w) + '<b>' + esc(w.title) + '</b>' + menuMeTag(w) + vtagHtml(w) + '</span>' +
         '<span class="menu-body">' + esc(w.content.split('\n').slice(0, 3).join(' / ')) + '</span>' +
         '<span class="menu-foot">対象 ' + w.targets.length + '人' + (w.templateId ? '<small>繰り返し</small>' : '') + '</span></button></li>';
     });
@@ -85,7 +85,7 @@
           const m = new Map();
           ds.forEach((x) => { if (x[0]) x[0].items.forEach((o) => { if (o.t) m.set(o.v, { t: o.t, src: x[1] }); }); });
           CAT = m;
-          if (S.route && S.route.name === 'exlist' && !$('#sheet-root').innerHTML) render();
+          if (S.route && S.route.name === 'exlist' && !$('#sheet-root').innerHTML) renderBg();
           return m;
         });
     }
@@ -395,7 +395,7 @@
   // これまでのメニュー（引き継ぎ用）
   async function loadArchive() {
     try { const r = await api('menuArchive', {}); S.archive = { list: r.menus, q: (S.archive && S.archive.q) || '', by: (S.archive && S.archive.by) || '' }; }
-    catch (e) { S.archive = { list: [], q: '', by: '', err: e.message }; }
+    catch (e) { if (e && e.code === 'relogin') return; S.archive = { list: [], q: '', by: '', err: e.message }; }
     if (S.route.name === 'archive') render();
   }
   function archiveFiltered() {
@@ -407,14 +407,19 @@
     if (!can('archive')) return h + '<p class="empty">これまでのメニューは、管理者・マネージャー・主将・副主将だけが見られます。</p>';
     if (!S.archive) { loadArchive(); return h + '<p class="empty">読み込み中…</p>'; }
     if (S.archive.err) return h + '<p class="empty">' + esc(S.archive.err) + '</p>';
-    const a = S.archive, list = archiveFiltered();
+    const a = S.archive;
     const authors = []; a.list.forEach((w) => { if (w.createdBy && authors.indexOf(w.createdBy) < 0) authors.push(w.createdBy); });
     h += '<p class="note is-top">主将・副主将の交代のときの引き継ぎ用です。これまでに作られたメニュー（' + a.list.length + '件）を全部見られます。いいメニューは「型にする」で次の人も使えます。</p>' +
       '<div class="fbar arch-f"><input type="search" class="search" data-act-input="arch-q" value="' + esc(a.q) + '" placeholder="メニュー名・種目で探す" aria-label="探す">' +
       '<select data-act-change="arch-by" aria-label="作った人"><option value="">作った人：全員</option>' + authors.map((id) => '<option value="' + id + '"' + (a.by === id ? ' selected' : '') + '>' + esc(nameOf(id) || id) + '</option>').join('') + '</select>' +
       '<button class="btn small" data-act="arch-csv">' + icon('copy') + '表（CSV）で保存</button></div>';
-    if (!list.length) return h + '<p class="empty">見つかりません。</p>';
-    let last = '';
+    return h + '<div id="arch-list">' + archiveList() + '</div>';
+  }
+  /** 絞りこんだ一覧だけ（文字を打つたびに画面全部を作り直すと、変換が途中で決まってしまう：2.34.0） */
+  function archiveList() {
+    const list = archiveFiltered();
+    if (!list.length) return '<p class="empty">見つかりません。</p>';
+    let last = '', h = '';
     list.slice(0, 300).forEach((w) => {
       const mo = w.date.slice(0, 7);
       if (mo !== last) { if (last) h += '</ul>'; h += '<h2 class="dayhead">' + ymLabel(w.date) + '</h2><ul class="arch">'; last = mo; }

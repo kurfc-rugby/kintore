@@ -10,8 +10,8 @@
  * 最初にやること：スプレッドシートのメニュー「筋トレ管理」→「管理者を登録」
  * 詳しくは 04_ドキュメント/筋トレ管理アプリ_使い方と引き継ぎ.md
  */
-const APP_VERSION = '2.31.6';
-const SCHEMA_VERSION = '15'; // 13：トレーニング内容（やったメニュー）のシート。14：マックス測定のシート。15：動画の「審議の理由」の列（2.31.6）
+const APP_VERSION = '2.34.0';
+const SCHEMA_VERSION = '21'; // 13：トレーニング内容（やったメニュー）のシート。14：マックス測定のシート。15：動画の「審議の理由」の列（2.31.6）。16：部員設定の「動画の特例」の列（2.32.0）。17：AIとの会話のシート（2.32.0）。18：AIとの会話の「題」「続きの候補」「答え方」「消した日時」の列（2.32.0-t8）。19：AIとの会話の「考える深さ」「添付」の列（2.32.0-t9）。20：AIとの会話の「AIの提案」の列（2.32.0-t10）。21：AIとの会話の「モデルごとの時間」「題を変えた人」の列（2.32.0-t17）
 const TZ = 'Asia/Tokyo';
 const SESSION_DAYS = 90;
 const VIEW_SESSION_DAYS = 180;
@@ -52,7 +52,7 @@ const DEF = {
     ['start', '開始日'], ['left', '退部日'],
     ['pinHash', '暗証番号ハッシュ'], ['pinSalt', 'ソルト'], ['mustChange', '要変更'], ['failCount', '失敗回数'],
     ['lockUntil', 'ロック解除'], ['createdAt', '作成日時'], ['updatedAt', '更新日時'], ['pinReqAt', '暗証番号の再発行依頼'],
-    ['targetWeight', '目標体重(kg)'], ['targetDate', '目標体重の期日'], ['icon', 'アイコン']] },
+    ['targetWeight', '目標体重(kg)'], ['targetDate', '目標体重の期日'], ['icon', 'アイコン'], ['clipOk', '動画の特例']] },
   history: { name: '設定変更履歴', cols: [
     ['memberId', '部員ID'], ['effDate', '適用開始日'], ['group', 'グループ'], ['mode', '取り組み方'],
     ['position', 'ポジション'], ['subPositions', 'サブポジション'], ['by', '変更者ID'], ['at', '変更日時']] },
@@ -131,7 +131,20 @@ const DEF = {
   // 見られるのは本人と幹部（管理者・マネージャー・主将・副主将）だけ。「実施した」の数え方には使わない
   workouts: { name: 'トレーニング内容', cols: [
     ['id', 'ID'], ['memberId', '部員ID'], ['date', '日付'], ['items', '種目（JSON）'], ['note', 'メモ'],
-    ['createdBy', '記録者ID'], ['createdAt', '記録日時'], ['updatedBy', '修正者ID'], ['updatedAt', '修正日時'], ['deletedAt', '削除日時']] }
+    ['createdBy', '記録者ID'], ['createdAt', '記録日時'], ['updatedBy', '修正者ID'], ['updatedAt', '修正日時'], ['deletedAt', '削除日時']] },
+  // AIとの会話（2.32.0）：1行＝1回の質問と答え。見られるのは本人だけ（管理者は回数だけ見る）。部全体の質問でも、Google には名前を送らない
+  aiChats: { name: 'AIとの会話', cols: [
+    ['id', 'ID'], ['memberId', '部員ID'], ['threadId', '会話ID'], ['at', '日時'], ['day', '日付'], ['kind', '種類'], ['ref', '対象'],
+    ['q', '質問'], ['a', '答え'], ['model', 'モデル'], ['note', 'メモ'], ['ms', 'かかった時間(ms)'],
+    // 2.32.0-t8：題（会話の最初の行だけ。AIが付ける・本人が変えられる）・続きの候補（改行区切り）・答え方（作り直しの short／long／easy）・
+    // 消した日時（本人が会話を消した／質問を直したり作り直したりして置きかわった。本人の画面と、AIに送る前のやりとりから外す。回数には入れたまま）
+    ['title', '題'], ['next', '続きの候補'], ['style', '答え方'], ['deletedAt', '消した日時'],
+    // 2.32.0-t9：考える深さ（medium／熟考の high）・添付（JSON：Google に置いたファイルの id・uri・種類・大きさ・名前・置いた時刻。48時間で Google から消える）
+    ['think', '考える深さ'], ['files', '添付'],
+    // 2.32.0-t10：AIの提案（JSON：聞き返したときの答えの候補 choices・記録の下書き rec（やったメニュー／マックス）・グラフの種類 chart）
+    ['act', 'AIの提案'],
+    // 2.32.0-t17：モデルごとの結果と秒数（例 helium:busy:1.2｜3.5-flash-lite:ok:4.1。どこで時間がかかったか調べるため。中身は入れない）・題を本人が変えたか（me。聞き直しても題を変えない）
+    ['flow', 'モデルごとの時間'], ['titleBy', '題を変えた人']] }
 };
 /** 種目の部位（筋トレ辞典の部位別にならう。ラグビー部なので「首」も） */
 const EX_PARTS = ['胸', '肩', '背中', '腕', '腹', '脚', '尻', '首', '全身'];
@@ -185,8 +198,13 @@ function doPost(e) {
   // 通知の中身を取りに来た端末（Service Worker）にはすぐ返す。ほかの操作のように、先に「送る」のメモをシートに書いたり
   // 名簿を確かめたりすると、そのあいだ待たされて、スマホが待ちきれずに「新しいお知らせがあります」とだけ出してしまう
   if (req && req.op === 'pushInbox') { try { return out_(opPushInbox_({ req: req })); } catch (x) { return out_({ ok: true, messages: [] }); } }
+  // AIを待っている間の様子見（2〜4秒ごと）も、すぐ返す（2.32.0-t17）：設定もシートも読まず、呼び出しの回数（E-010）にも数えない。
+  // 聞いた本人かどうかは、聞き始めたときのログインの印と比べる。確かめられないときは、下のふつうの道で確かめる
+  if (req && req.op === 'aiProgress') { const p = aiProgressFast_(req); if (p) return out_(p); }
   const gate = rateGate_(req);
   if (gate) return out_(gate);
+  // 速さの記録（2.34.0）も、設定もシートも読まずにすぐ返す
+  if (req && req.op === 'perf') { try { return out_(opPerf_(req)); } catch (x) { console.error(x); return out_({ ok: true, saved: false }); } }
   const t0 = Date.now();
   LAST_T_ = null;
   const res = handle_(req);
@@ -253,9 +271,9 @@ const ONCE_OPS = { saveMenu: 1, copyMenu: 1, saveTemplate: 1, saveExempt: 1, sav
   register: 1, login: 1, changePin: 1, unregister: 1, regsAck: 1, clipFlag: 1, clipCancel: 1, clipApprove: 1, setIcon: 1, resetIcon: 1,
   exemptDecide: 1, exemptCancel: 1, guestDelete: 1, deleteRecord: 1, restoreRecord: 1, deleteMenu: 1, deleteTemplate: 1, saveMember: 1, bulkMembers: 1,
   importMembers: 1, setMemberActive: 1, promote: 1, deleteExempt: 1, resetPin: 1, saveSettings: 1, deleteBody: 1, saveBodyGoal: 1, deleteExercise: 1,
-  stamp: 1, pinRequest: 1, dismissPinRequest: 1, logoutSession: 1, bulkPerms: 1, feedbackDone: 1 };
+  stamp: 1, pinRequest: 1, dismissPinRequest: 1, logoutSession: 1, bulkPerms: 1, feedbackDone: 1, aiSettings: 1, aiThread: 1 };
 /** 「送る」のメモをシートに書かずに済ませる操作（速さが大事なもの）。ほかの操作は、読む前に必ず書く */
-const NO_FLUSH = { clipStart: 1, clipDraft: 1, clipDraftDrop: 1, ping: 1 };
+const NO_FLUSH = { clipStart: 1, clipDraft: 1, clipDraftDrop: 1, ping: 1, aiProgress: 1, aiFileStart: 1, aiFileChunk: 1, aiStop: 1 }; // aiProgress：AIを待っている間に2〜4秒ごとに来る（軽く・速く）。aiFile〜：添付を送る（大きいので、ほかの仕事をしない）
 function handle_(req) {
   REQ_ = { tables: {}, ss: null, roster: null, t0: Date.now(), wantT: !!(req && req.timing) };
   try {
@@ -295,10 +313,11 @@ function handle_(req) {
       try { res = dispatch_(op, ctx); } catch (x) { if (rid) CacheService.getScriptCache().remove(rid); throw x; }
       if (rid) { try { const s = JSON.stringify(res); CacheService.getScriptCache().put(rid, s.length < 90000 ? s : JSON.stringify({ ok: res.ok !== false }), 600); } catch (x) { console.error(x); } }
     }
-    // 書いたあとの最新の情報も一緒に返す（画面が「書く→読み直す」の2往復をしなくて済む）。頼まれたときだけ
+    // 書いたあとの最新の情報も一緒に返す（画面が「書く→読み直す」の2往復をしなくて済む）。頼まれたときだけ。
+    // ログイン・登録（2.34.0）：いまできたログインの印（res.token）で、その人の情報を作る
     if (req.after && typeof req.after === 'object' && res && res.ok !== false && !has_(NO_AFTER, op)) {
       try {
-        const c2 = { req: { token: req.token, viewToken: req.viewToken, device: req.device, from: req.after.from, to: req.after.to }, me: null, view: false };
+        const c2 = { req: { token: res.token || req.token, viewToken: req.viewToken, device: req.device, from: req.after.from, to: req.after.to }, me: null, view: false };
         resolveSession_(c2);
         res._state = stateNow_(c2);
       } catch (x) { console.error(x); } // 作れなくても、書いた結果は返す（画面が読み直す）
@@ -396,8 +415,19 @@ function dispatch_(op, ctx) {
     case 'clientError': return opClientError_(ctx);
     case 'feedback': return opFeedback_(ctx);
     case 'feedbackList': return opFeedbackList_(ctx);
+    case 'feedbackMine': return opFeedbackMine_(ctx);
     case 'feedbackDone': return opFeedbackDone_(ctx);
     case 'saveBodyGoal': return opSaveBodyGoal_(ctx);
+    case 'aiAsk': return opAiAsk_(ctx);
+    case 'aiProgress': return opAiProgress_(ctx);
+    case 'aiStop': return opAiStop_(ctx); // 2.32.0-t17：作り直しを止める
+    case 'aiFileStart': return opAiFileStart_(ctx); // 2.32.0-t9：添付を Google に置く
+    case 'aiFileChunk': return opAiFileChunk_(ctx);
+    case 'aiChats': return opAiChats_(ctx);
+    case 'aiThread': return opAiThread_(ctx);
+    case 'aiSettings': return opAiSettings_(ctx);
+    case 'aiUsage': return opAiUsage_(ctx);
+    case 'perfStats': return opPerfStats_(ctx);
     case 'saveExercise': return opSaveExercise_(ctx);
     case 'deleteExercise': return opDeleteExercise_(ctx);
     case 'importExercises': return opImportExercises_(ctx);
@@ -405,7 +435,7 @@ function dispatch_(op, ctx) {
   }
 }
 /** 書いたあとの最新の情報を付けない操作（読むだけ・ログインまわり・動画を送るなど） */
-const NO_AFTER = { wkPRs: 1, wkNames: 1, workouts: 1, ping: 1, state: 1, login: 1, logout: 1, register: 1, viewLogin: 1, changePin: 1, clipStart: 1, clipDraft: 1, clipDraftDrop: 1, clipUpload: 1, clipVideo: 1, clips: 1, clipThumbs: 1, icons: 1, logs: 1, sessions: 1, trash: 1, feedbackList: 1, memberHistory: 1, menuArchive: 1, pushInbox: 1, pushMove: 1, clientError: 1 };
+const NO_AFTER = { perf: 1, perfStats: 1, wkPRs: 1, wkNames: 1, workouts: 1, ping: 1, aiProgress: 1, state: 1, logout: 1, viewLogin: 1, changePin: 1, clipStart: 1, clipDraft: 1, clipDraftDrop: 1, clipUpload: 1, clipVideo: 1, clips: 1, clipThumbs: 1, icons: 1, logs: 1, sessions: 1, trash: 1, feedbackList: 1, feedbackMine: 1, memberHistory: 1, menuArchive: 1, pushInbox: 1, pushMove: 1, clientError: 1 };
 
 /** 許可リスト（ふつうのオブジェクト）に、その名前が本当にあるか。constructor・toString などは「ない」とする（D-001） */
 function has_(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
@@ -600,7 +630,7 @@ function tableW_(tkey) {
 //   - 手でシートを直したときは onEdit が印を変える。念のため2時間で忘れる（1時間ごとの処理が読み直して覚え直す）
 // ---------------------------------------------------------------------------
 const TCACHE_TTL = 7200; // 1時間ごとの処理（pushHourly）が覚え直すので、ふだんは切れない
-const TCACHE_SKIP = { logs: 1, clipThumbs: 1, clipsOld: 1, workouts: 1 }; // 大きくて、ふだん読まない表（トレーニング内容は、部員のページを開いたときだけ読む）
+const TCACHE_SKIP = { logs: 1, clipThumbs: 1, clipsOld: 1, workouts: 1, aiChats: 1 }; // 大きくて、ふだん読まない表（トレーニング内容は、部員のページを開いたときだけ読む。AIとの会話は、AIの操作のときだけ要る行を読む：2.32.0-t17）
 const TCACHE_CHUNK = 90000;
 function tcacheOk_(tkey) { return !!(REQ_ && !REQ_.lockDepth && !REQ_.fresh && !REQ_.noTcache && !TCACHE_SKIP[tkey] && DEF[tkey]); }
 const tgenKey_ = function (k) { return 'k:tg:' + k; };
@@ -734,7 +764,7 @@ function rowArray_(t, o) {
   return arr;
 }
 /** 足すだけの表（操作の記録）。シート全体を読まずに、最後の行のあとへ書く */
-const APPEND_ONLY = { logs: 1, clipThumbs: 1, records: 1, clipsOld: 1 }; // 書き足すとき、まだ読んでいなければ全部を読まずに最後に足す
+const APPEND_ONLY = { logs: 1, clipThumbs: 1, records: 1, clipsOld: 1, aiChats: 1 }; // 書き足すとき、まだ読んでいなければ全部を読まずに最後に足す
 function insert_(tkey, objs) {
   if (!objs.length) return;
   if (tkey === 'clips' && REQ_) REQ_.clipDirty = true;
@@ -808,6 +838,7 @@ function removeMany_(tkey, list) {
 
 function withLock_(fn, opt) {
   const keep = !!(opt && opt.keepRoster); // 名簿（会計アプリ）を読み直さない（直前に確かめた名簿で足りるとき。読み直すと数秒かかる）
+  // quiet（2.32.0-t17）：AIとの会話だけを書くとき。ほかの人の画面には出ないので、全員分の作り置き（state）は捨てない
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(25000);
@@ -825,7 +856,7 @@ function withLock_(fn, opt) {
     const res = fn();
     SpreadsheetApp.flush();
     if (REQ_ && outer) { const tk = Object.keys(REQ_.touched || {}); REQ_.touched = {}; bumpTables_(tk); bumpWrittenGens_(tk); }
-    bumpDataVersion_();
+    if (!(opt && opt.quiet)) bumpDataVersion_();
     if (REQ_ && REQ_.clipDirty) { REQ_.clipDirty = false; try { saveClipIndex_(); } catch (x) { console.error(x); } } // 動画の行が変わった：小さな索引を作り直す（ロックの中なので確か）
     return res;
   } finally {
@@ -900,35 +931,58 @@ function rosterLib_() {
   }
   return KurfcRoster;
 }
-// 名簿とポジションは10分だけ覚えておく（毎回ライブラリを呼ばない）。筋トレアプリから名簿を書き換えたときは、すぐ忘れる。
-// 会計アプリで直した名簿は、最大10分おくれて出る。ロックの中（保存するとき）は、いつもライブラリから読み直す
-const ROSTER_TTL = 600;
+// 名簿とポジションは覚えておく（会計アプリのシートを全部読むと2秒くらいかかる）。筋トレアプリから名簿を書き換えたときは、すぐ忘れる。
+// 2.33.0-t2：前は10分で忘れていたので、10分だれも使わないと、次に開いた人が読み直しを待っていた。今は6時間覚えておき、1分以上たっていたら名簿の「版」だけを確かめる。
+// 版は、会計アプリ・筋トレアプリのどちらで直しても、部員シートを手で直しても変わる。ちがっていれば読み直すので、会計アプリで直した名簿は1分以内に出る（前は最大10分）。
+// 版が変わらない直し方（行ごと消した・シートの版の履歴から戻した など）のために、1時間ごとの処理（pushHourly）がリクエストの外で全部を読み直す。
+// ロックの中（保存するとき）は、いつもライブラリから読み直す
+const ROSTER_TTL = 21600, ROSTER_VER_MS = 60000;
+const ROSTER_SYNC_TTL = 600; // 名簿の変化を取り込む確かめ（syncRoster_）は、今までどおり10分ごと
 function rosterInfo_() {
   if (REQ_ && REQ_.rinfo) return REQ_.rinfo;
   let info = null;
   if (!(REQ_ && REQ_.fresh)) {
     const hit = cget_('k:roster');
     if (hit) { try { info = JSON.parse(hit); } catch (x) { info = null; } }
+    if (info && !info.stale) info = rosterSame_(info);
   }
-  if (!info) {
-    const tl = Date.now();
-    try {
-      const list = rosterLib_().list(), pos = rosterLib_().positions();
-      info = { list: list, pos: pos, sig: sha256Hex_(JSON.stringify([list, pos])).slice(0, 16) };
-      rosterBakSave_(info);
-      if (prop_('ROSTER_DOWN')) rosterUp_();
-      try { cput_('k:roster', JSON.stringify(info), ROSTER_TTL); } catch (x) { /* 覚えられなくても動く */ }
-    } catch (x) {
-      // 名簿が読めない（会計アプリの見出し・共有・Google の障害など）：最後に読めた控えで動き、管理者に知らせる（F-026）
-      const bak = rosterBakLoad_();
-      if (!bak) throw x;
-      info = { list: bak.list, pos: bak.pos, sig: bak.sig, stale: bak.at };
-      rosterDown_(bak.at, x);
-      try { cput_('k:roster', JSON.stringify(info), ROSTER_STALE_TTL); } catch (y) { /* noop */ }
-    }
-    if (REQ_) REQ_.lib = Date.now() - tl;
-  }
+  if (!info) info = rosterRead_();
   if (REQ_) REQ_.rinfo = info;
+  return info;
+}
+/** 覚えてある名簿を、まだ使ってよいか。1分以内に確かめてあればそのまま。たっていれば版を見て、同じなら使い、ちがう・確かめられないなら null（読み直す） */
+function rosterSame_(info) {
+  const now = Date.now();
+  if (!info.ver || !(now - info.at < ROSTER_TTL * 1000)) return null; // 前の版が覚えたもの・6時間たったもの（1時間ごとの処理が止まっているとき）
+  if (now - info.vAt < ROSTER_VER_MS && now >= info.vAt) return info;
+  let v = '';
+  try { v = String(rosterLib_().version()); } catch (x) { console.error(x); }
+  if (REQ_) REQ_.lib = Date.now() - now;
+  if (v !== info.ver) return null;
+  info.vAt = now;
+  try { cput_('k:roster', JSON.stringify(info), ROSTER_TTL); } catch (x) { /* 覚えられなくても動く */ }
+  return info;
+}
+/** 名簿を全部読んで覚える。読めなければ、最後に読めた控えで動く */
+function rosterRead_() {
+  const tl = Date.now();
+  let info = null;
+  try {
+    const ver = String(rosterLib_().version()); // 版を先に読む：読んでいる間に名簿が変わったら、次に確かめたときに読み直す
+    const list = rosterLib_().list(), pos = rosterLib_().positions();
+    info = { list: list, pos: pos, sig: sha256Hex_(JSON.stringify([list, pos])).slice(0, 16), ver: ver, at: tl, vAt: tl };
+    rosterBakSave_(info);
+    if (prop_('ROSTER_DOWN')) rosterUp_();
+    try { cput_('k:roster', JSON.stringify(info), ROSTER_TTL); } catch (x) { /* 覚えられなくても動く */ }
+  } catch (x) {
+    // 名簿が読めない（会計アプリの見出し・共有・Google の障害など）：最後に読めた控えで動き、管理者に知らせる（F-026）
+    const bak = rosterBakLoad_();
+    if (!bak) throw x;
+    info = { list: bak.list, pos: bak.pos, sig: bak.sig, stale: bak.at };
+    rosterDown_(bak.at, x);
+    try { cput_('k:roster', JSON.stringify(info), ROSTER_STALE_TTL); } catch (y) { /* noop */ }
+  }
+  if (REQ_) REQ_.lib = Date.now() - tl;
   return info;
 }
 // ---- 名簿の控え（F-026）：名簿が読めるたびに、変わっていればこのスプレッドシートの「名簿の控え」に残す ----
@@ -1050,6 +1104,11 @@ function permOf_(m, s) { return memberPerm_({ role: m.clubRole, active: m.active
 function memberById_(id) {
   return members_().filter(function (m) { return m.id === String(id); })[0] || null;
 }
+/** 動画の特例（2.32.0）：選手でない人（マネージャーなど）でも、管理者が付けると動画を出せて「実施した」が数えられる。
+ *  回数・ランキング・称号には入るが、週の目標（マスト）・落ちてきている人・免除には入らない（logic.js の extra） */
+function extra_(m) { return !!(m && !m.player && m.active && !m.gone && m.set && m.set.clipOk === '1'); }
+/** 筋トレを数える人（選手か、動画の特例の人） */
+function counted_(m) { return !!(m && (m.player || extra_(m))); }
 /** 筋トレの設定の行。なければ作る（ロックの中で呼ぶ） */
 function peopleRow_(m) {
   if (m.set) return m.set;
@@ -1073,7 +1132,7 @@ function syncRoster_() {
   // 名簿が前に確かめたときと同じなら、10分のあいだは確かめ直さない（筋トレアプリの中の変更は、その操作が自分で履歴を足す）
   if (cget_('k:synced') === rosterInfo_().sig) return;
   syncRosterNow_();
-  try { cput_('k:synced', rosterInfo_().sig, ROSTER_TTL); } catch (x) { /* noop */ }
+  try { cput_('k:synced', rosterInfo_().sig, ROSTER_SYNC_TTL); } catch (x) { /* noop */ }
 }
 // 名簿を一度でも全部取り込んだか（ROSTER_SYNCED）。取り込んだあとに名簿に増えた人だけ、その日を開始日にする（D-001）
 function rosterSynced_() { return prop_('ROSTER_SYNCED') === '1'; }
@@ -1492,7 +1551,7 @@ function opViewLogin_(ctx) {
 // 部員の状態（在籍・その日の所属と取り組み方）
 // ---------------------------------------------------------------------------
 /** その日に在籍しているか。画面に送るときと同じく「名簿から消えた人（gone）は在籍していない」にそろえてから、画面と同じ判定（logic.js）に渡す */
-function inRoster_(m, date) { return KLogic.inRoster({ player: m.player, active: !!m.active && !m.gone, start: m.start, left: m.left }, date); }
+function inRoster_(m, date) { return KLogic.inRoster({ player: counted_(m), active: !!m.active && !m.gone, start: m.start, left: m.left }, date); }
 function historyIndex_() {
   const by = {};
   table_('history').rows.forEach(function (h) { (by[h.memberId] = by[h.memberId] || []).push(h); });
@@ -1563,9 +1622,10 @@ function refreshFutureTargets_() {
 function memberWire_(m, admin) {
   const o = {
     id: m.id, name: m.name, grade: m.grade, clubRole: m.clubRole, group: m.group, position: m.position, subs: m.subs,
-    player: m.player, active: m.active && !m.gone, start: m.start, left: m.left, sort: m.order,
+    player: counted_(m), active: m.active && !m.gone, start: m.start, left: m.left, sort: m.order,
     mode: m.mode, perm: m.perm, finance: m.finance
   };
+  if (extra_(m)) o.extra = 1; // 動画の特例（選手ではないが数える。週の目標はなし）
   const g = m.set || {};
   if (g.targetWeight) { o.goalW = Number(g.targetWeight); o.goalD = g.targetDate || ''; }
   if (g.icon && setlogOn_()) o.ic = g.icon; // アイコン：「e:色:絵文字」か「p:版」（写真は icons で取る）
@@ -1613,7 +1673,7 @@ function opState_(ctx) {
   if (setlogOn_() && !ctx.me) return loginList_(today);
   // 最初の暗証番号のまま：変更するまで何も見せない（暗証番号を変える画面に要る分だけ：D-002）
   if (ctx.me && ctx.me.mustChange) return { ok: true, version: APP_VERSION, today: today, me: ctx.me, pinGate: true, loginAll: setlogOn_() };
-  const dflt = !ctx.req.from && !ctx.req.to;
+  const dflt = dfltRange_(ctx.req, today);
   // ログインした一般部員・見るだけの人は、見る人と同じ作り置きを使う（幹部だけは毎回作る）
   if (ctx.me && !STAFF[ctx.me.perm] && dflt) {
     const r = pubState_({ req: ctx.req, me: null, view: true }, today); lap_('pub');
@@ -1624,12 +1684,17 @@ function opState_(ctx) {
       if (Object.keys(own).length) r.maxes = r.maxes.map(function (x) { return own[x[0]] ? x.slice(0, 6).concat([own[x[0]], x[7]]) : x; });
     }
     if (setlogOn_()) { Object.assign(r, clipState_(ctx, today)); lap_('clip'); Object.assign(r, exReqState_(ctx, today)); lap_('exreq'); }
+    if (ctx.me.perm !== 'guest') { const ac = aiConf_(); if (ac.on && ac.keySet) r.ai = { on: true, lim: ac.perDay, files: ac.files ? 1 : 0 }; } // 2.32.0：AIに聞く（作り置きには入れない）
     return r;
   }
   if (!ctx.me && dflt) return pubState_(ctx, today);
   const st = buildState_(ctx, today, false).base; lap_('build');
   if (setlogOn_() && ctx.me) { Object.assign(st, clipState_(ctx, today)); lap_('clip'); Object.assign(st, exReqState_(ctx, today)); lap_('exreq'); }
   return st;
+}
+/** 期間の指定がない・ふだんと同じ期間か（2.34.0：アプリに戻ったときの読み直しは、期間を付けて送ってくる。同じなら作り置きを使える） */
+function dfltRange_(req, today) {
+  return (!req.from && !req.to) || (String(req.from || '') === addDays_(today, -DEFAULT_BACK_DAYS) && String(req.to || '') === addDays_(today, DEFAULT_AHEAD_DAYS));
 }
 function pubState_(ctx, today) {
   const key = 'st:' + today + ':' + dataVersion_() + ':' + rosterInfo_().sig;
@@ -1674,6 +1739,8 @@ function buildState_(ctx, today, pub) {
   base.exempts = exemptsWire_('0000-01-01', '9999-12-31', me); lap_('b.exempts');
   const lp = lifeAndPast_(from); lap_('b.life');
   base.life = lp.life;
+  if (setlogOn_()) { try { base.titles = titlesMap_(); } catch (x) { console.error(x); } lap_('b.titles'); }
+  if (me && me.perm !== 'guest') { const ac = aiConf_(); if (ac.on && ac.keySet) base.ai = { on: true, lim: STAFF[me.perm] ? ac.staffPerDay : ac.perDay, files: ac.files ? 1 : 0 }; } // 2.32.0：AIに聞く // 2.32.0：名前の横に出す、いちばん新しい称号
   if (lp.past) base.pastWeeks = lp.past;
   base.body = bodyWire_(me);
   base.maxes = maxWire_(me);
@@ -1971,7 +2038,7 @@ function activeAdmins_() {
 }
 function describe_(m) {
   const pos = m.position ? m.position + (m.subs.length ? '/' + m.subs.join('/') : '') : (m.group || '－');
-  return (m.player ? pos + '・' + ENC.mode[m.mode] : '選手以外') + '・' + ENC.perm[m.perm] + (m.clubRole && CAPTAIN_ROLES[m.clubRole] && m.clubRole !== ENC.perm[m.perm] ? '・' + m.clubRole : '');
+  return (m.player ? pos + '・' + ENC.mode[m.mode] : '選手以外' + (extra_(m) ? '・動画の特例' : '')) + '・' + ENC.perm[m.perm] + (m.clubRole && CAPTAIN_ROLES[m.clubRole] && m.clubRole !== ENC.perm[m.perm] ? '・' + m.clubRole : '');
 }
 
 /** 筋トレの項目（取り組み方・権限・開始日）を書き、必要なら履歴を足す */
@@ -1983,6 +2050,7 @@ function applyAppFields_(m, d, me, now) {
   if (d.perm !== undefined) s.perm = d.perm === 'admin' ? 'admin' : 'member'; // 部員設定に書くのは管理者かどうかだけ
   const after = permOf_(m, s), permChanged = after !== before;
   if (d.start !== undefined) s.start = d.start;
+  if (d.clipOk !== undefined) s.clipOk = d.clipOk && !m.player ? '1' : ''; // 動画の特例は選手でない人だけ
   s.nameMemo = m.name; s.updatedAt = now;
   // 全員ログインのときは、役職が変わっても自分で決めた暗証番号はそのまま（以前は一般部員に戻すと消していた）
   if (permChanged && !STAFF[after] && !setlogOn_()) { s.pinHash = ''; s.pinSalt = ''; s.mustChange = '0'; s.failCount = '0'; s.lockUntil = ''; }
@@ -2021,6 +2089,7 @@ function memberInput_(src, isNew) {
     d.perm = src.perm;
   }
   if (src.start !== undefined) d.start = src.start ? reqDate_(src.start, '開始日') : '';
+  if (src.clipOk !== undefined) d.clipOk = !!src.clipOk; // 動画の特例（2.32.0）
   return d;
 }
 
@@ -2389,7 +2458,7 @@ function opDeleteExempt_(ctx) {
     try {
       const v = res.revoked, span = md_(v.from) + '〜' + md_(v.to);
       sendPush_(pushRowsOf_(v.m), function () {
-        return { title: withEmoji_('📝', '免除が取り消されました'), body: span + '（' + v.reason + '）の免除は取り消されました。この期間も週の目標に数えます。わからないときはマネージャーに聞いてください。', url: './#member/' + v.m, tag: 'exreq' };
+        return { title: withEmoji_('📝', '免除が取り消されました'), body: span + '（' + v.reason + '）の免除は取り消されました。この期間も週の目標に数えます。わからないときはマネージャーに聞いてください。', url: './#member/' + v.m + '/exempt', tag: 'exreq' };
       });
     } catch (x) { console.error(x); }
   }
@@ -2573,7 +2642,7 @@ const BACKUP_EVERY_DAYS = 7;
 const BACKUP_KEEP_DAYS = 62;
 // 写さないもの：ログイン（復元すると全員がログインし直しになるだけ）、動画のサムネイル・アイコンの写真（画像の文字が大きく、毎週写すと
 // バックアップが数十MB〜になって重く・失敗しやすくなる。サムネイルは3か月で消え、アイコンは決め直せるので、なくても困らない）
-const BACKUP_SKIP = { sessions: 1, clipThumbs: 1, icons: 1 };
+const BACKUP_SKIP = { sessions: 1, clipThumbs: 1, icons: 1, aiChats: 1 }; // aiChats（2.32.0-t17）：本人が消した会話が写しに残らないように（ユーザーの決定 12/22）。戻すときも、いまのシートはそのまま
 const BACKUP_TITLE = 'KURFC 筋トレ管理 バックアップ（自動・2か月で消えます）';
 const LOG_ARCHIVE = '操作履歴（古い分）';
 const LOG_KEEP_DAYS = 366;
@@ -3093,7 +3162,82 @@ function opMemberHistory_(ctx) {
     if (r.memberId === m.id) recs.push([r.memberId, r.date, r.status === 'done' ? 1 : 0, r.target === '1' ? 1 : 0, r.updatedBy || r.createdBy, r.createdBy]);
   });
   const ex = exemptsWire_('0000-01-01', '9999-12-31', ctx.me).filter(function (e) { return e.memberId === m.id || e.memberId === 'ALL'; });
-  return { ok: true, memberId: m.id, records: recs, exempts: ex };
+  const only = {}; only[m.id] = 1;
+  return { ok: true, memberId: m.id, records: recs, exempts: ex, xb: badgeExtras_(only)[m.id] || null };
+}
+// ---------------------------------------------------------------------------
+// 称号（2.32.0）：記録以外から取れる称号の材料と、部員ごとの「いちばん新しい称号」
+// ---------------------------------------------------------------------------
+// 「いちばん新しい称号」は、全部の記録・動画・応援・やったメニュー・マックス・体重を読んで数えるので、本物のサーバーで2秒くらいかかる（記録が増えるほど長くなる）。
+// 2.33.0-t2：1時間ごとの処理（pushHourly）が数えて、スクリプトのプロパティ TITLES にしまっておく。画面を開いたときは読むだけ
+// （前は10分ごと、やったメニュー・マックス・体重を書くたびに、次に開いた人が数え終わるのを待っていた）。
+// しまった分がない・古いときだけ、その場で数える：1時間ごとの処理が止まっているとき・1時間ごとの処理を入れないテスト環境。
+// 名前の横の称号は、取ってから最大1時間おくれて変わる。自分のページの称号は、開くたびに数えるのですぐ出る
+const TITLES_OLD_MS = 3 * 3600000, TITLES_OLD_TEST_MS = 3600000;
+/**
+ * 称号の材料（logic.js の badgeExtra の xb）。only … { 部員ID: 1 }（なければ全員）
+ *  wk … やったメニューを残した日と、その日が10トン以上か（中身は本人と幹部にしか見せないので、重さそのものは返さない）
+ *  am・nt … 朝4〜9時・夜中0〜4時に撮った動画の日（認められた動画だけ）。sent・got … 応援を送った・もらった日
+ */
+function badgeExtras_(only) {
+  const out = {};
+  const want = function (id) { return !!id && (!only || !!only[id]); };
+  const get = function (id) { return out[id] || (out[id] = { wk: [], am: [], nt: [], sent: [], got: [] }); };
+  table_('workouts').rows.forEach(function (r) {
+    if (r.deletedAt || !want(r.memberId)) return;
+    let items = [];
+    try { items = JSON.parse(r.items || '[]'); } catch (x) { items = []; }
+    let ton = 0;
+    (Array.isArray(items) ? items : []).forEach(function (it) { if (it && it.w > 0 && it.r > 0) ton += it.w * it.r * (it.s > 0 ? it.s : 1); });
+    get(r.memberId).wk.push([r.date, ton >= KLogic.TON_MARK ? KLogic.TON_MARK : 0]);
+  });
+  ['clips', 'clipsOld'].forEach(function (k) {
+    table_(k).rows.forEach(function (c) {
+      if (c.deletedAt || c.status !== 'ok' || !want(c.memberId)) return;
+      const h = Number(String(c.recordedAt || '').slice(11, 13));
+      if (!/^\d{4}-\d{2}-\d{2} \d{2}/.test(String(c.recordedAt || ''))) return;
+      if (h >= 4 && h < 9) get(c.memberId).am.push(c.date);
+      else if (h < KLogic.DAY_START_H) get(c.memberId).nt.push(c.date);
+    });
+  });
+  table_('stamps').rows.forEach(function (st) {
+    const d = String(st.at || '').slice(0, 10);
+    if (!d) return;
+    if (want(st.fromId)) get(st.fromId).sent.push(d);
+    if (want(st.target)) get(st.target).got.push(d);
+  });
+  return out;
+}
+/** 部員ごとの、いちばん新しく取った称号 { 部員ID: 称号のキー } */
+function titlesMap_() {
+  let v = null;
+  try { v = JSON.parse(prop_('TITLES') || 'null'); } catch (x) { v = null; }
+  return v && v.m && Math.abs(Date.now() - v.at) < (hourlyWanted_() ? TITLES_OLD_MS : TITLES_OLD_TEST_MS) ? v.m : titlesCount_();
+}
+/** 数えて、しまっておく */
+function titlesCount_() {
+  const today = today_(), goal = weekGoal_(), idx = logicIdx_(), xb = badgeExtras_(null);
+  const maxes = maxWire_(null), body = bodyWire_(null);
+  const order = {};
+  KLogic.badgeList(goal).forEach(function (b, i) { order[b.key] = i; });
+  const out = {};
+  members_().forEach(function (m) {
+    if (!m.active || m.gone || !counted_(m)) return;
+    const mw = memberWire_(m, false);
+    const p = KLogic.personal(idx, mw, today, goal, KLogic.badgeExtra(maxes, body, xb[m.id] || null, m.id));
+    let best = '', bd = '';
+    Object.keys(p.earned).forEach(function (k) {
+      const d = p.earned[k];
+      if (d > bd || (d === bd && (order[k] || 0) > (order[best] || 0))) { best = k; bd = d; }
+    });
+    if (best) out[m.id] = best;
+  });
+  try {
+    const s = JSON.stringify({ at: Date.now(), m: out });
+    PropertiesService.getScriptProperties().setProperty('TITLES', s);
+    if (REQ_ && REQ_.props) REQ_.props.TITLES = s;
+  } catch (x) { console.error(x); } // しまえなくても、数えた分は返す
+  return out;
 }
 /** 部員ごとの通算の実施回数と最初の記録日 { id: [回数, 最初の日] } */
 /**
@@ -3417,7 +3561,7 @@ function exCanon_(map, n) { const k = KLogic.exFold(n); return map[k] || 'k:' + 
 function opSaveWorkout_(ctx) {
   const me = requireRole_(ctx, ['admin', 'manager', 'leader', 'member']);
   const m = memberById_(me.id);
-  if (!m || !m.player || m.gone) throw err_('not_player', 'やったメニューを残せるのは選手だけです。');
+  if (!m || !counted_(m) || m.gone) throw err_('not_player', 'やったメニューを残せるのは選手だけです。');
   const today = today_();
   const date = reqDate_(ctx.req.date, '日付');
   if (date > today) throw err_('future_date', '未来の日付には入れられません。');
@@ -3426,6 +3570,13 @@ function opSaveWorkout_(ctx) {
   return withLock_(function () {
     const now = now_();
     const ex = table_('workouts').rows.filter(function (r) { return r.memberId === me.id && r.date === date && !r.deletedAt; })[0] || null;
+    // base（2.33.0-t2）：画面が元にした記録の時刻（at。その日の記録がなければ空）。そのあとで変わっていて、中身もちがうときは上書きしない。
+    // ＝途中で止まっていた前の「保存」がおくれて届いたとき・ほかの端末で直したあとに古い画面から保存したときに、新しい中身が消えないように。base の無い前の版の画面は、今までどおり上書きする
+    if (typeof ctx.req.base === 'string' && (items.length || note || ex)) {
+      const same = !!ex && ex.items === JSON.stringify(items) && String(ex.note || '') === note;
+      if (same) return { ok: true, workout: wkWire_(ex) }; // 同じ中身がもう入っている（送り直しで2回届いたときなど）
+      if ((ex ? wkWire_(ex).at : '') !== ctx.req.base) throw err_('conflict', 'この日の記録が、そのあいだに変わっています。もう一度「保存」を押すと、この内容に置きかえます。');
+    }
     if (!items.length && !note) {
       if (ex) { ex.deletedAt = now; ex.updatedBy = me.id; ex.updatedAt = now; update_('workouts', ex); log_(me, 'やったメニューを消した', date); }
       return { ok: true, removed: true, date: date };
@@ -3559,7 +3710,7 @@ function opStamp_(ctx) {
   if (!/^[a-z]:[0-9A-Za-z:\-]{1,40}$/.test(event)) throw err_('bad_stamp', '応援する内容が正しくありません。');
   if (!/^[0-9a-f]{16,40}$/.test(device)) throw err_('bad_stamp', 'この端末からは送れません。画面を開き直してください。');
   const m = memberOrThrow_(target);
-  if (!m.active || !m.player) throw err_('not_found', 'その部員には送れません。');
+  if (!m.active || !counted_(m)) throw err_('not_found', 'その部員には送れません。');
   if (fromId && !memberById_(fromId)) throw err_('not_found', '送る人が見つかりません。');
   const cache = CacheService.getScriptCache();
   const dk = dayKeys_('stamp', ctx, device), ck = dk.one;
@@ -4044,7 +4195,7 @@ function opPushMove_(ctx) {
 function pushSelfId_(me) {
   if (!me || me.perm === 'guest') return '';
   const m = memberById_(me.id);
-  return m && m.active && !m.gone && m.player ? m.id : '';
+  return m && m.active && !m.gone && counted_(m) ? m.id : '';
 }
 /** 本人あての通知（応援・今週あと○回・節目・メニュー）を、この宛先に送ってよいか。
  *  setlog では、登録したのが本人（staffId）のものだけ。前の版で他人の名前で登録された行には送らない（E-003） */
@@ -4102,7 +4253,8 @@ function pushHourly() {
     ensureSchema_();
     if (setlogOn_()) flushCommits_(); // 「送る」のメモが残っていればシートに書く
     // 毎日の作業・毎週のバックアップ・毎月の操作の記録の整理（失敗しても通知は続ける）。それぞれにかかった時間も覚える（F-021）
-    [['daily', dailyMaint_], ['backup', weeklyBackup_], ['logs', archiveLogs_]].forEach(function (f) { const t = Date.now(); try { f[1](); } catch (x) { console.error(x); } T[f[0]] = Date.now() - t; });
+    // 名簿の読み直し（最初に）と称号の数え直し（最後に）も、ここでしておく：画面を開いた人が待たないように（2.33.0-t2）
+    [['roster', rosterRead_], ['daily', dailyMaint_], ['backup', weeklyBackup_], ['logs', archiveLogs_], ['titles', function () { if (setlogOn_()) titlesCount_(); }]].forEach(function (f) { const t = Date.now(); try { f[1](); } catch (x) { console.error(x); } T[f[0]] = Date.now() - t; });
     const now = new Date();
     const hour = +Utilities.formatDate(now, TZ, 'yyyy-MM-dd HH:mm:ss').slice(11, 13);
     const today = today_();
@@ -4208,12 +4360,13 @@ function milestoneNotes_(inserted) {
   let idx = null; // 画面と同じ数え方（logic.js）。1回だけ作る
   Object.keys(byMember).forEach(function (id) {
     const m = memberById_(id);
-    if (!m || !m.player || !m.active) return;
+    if (!m || !counted_(m) || !m.active) return;
     idx = idx || logicIdx_();
     const mine = KLogic.doneDates(idx, id); // 集計を始める前の記録は入らない
     // 通算：今回の記録で節目をまたいだか
     const total = mine.length, before = total - byMember[id].length;
     KLogic.TOTAL_MARKS.forEach(function (n) { if (before < n && total >= n) out.push({ id: id, kind: 'total', n: n }); });
+    if (extra_(m)) return; // 動画の特例の人は週の目標がない（2.32.0）
     // 週の目標：今回の記録で達成した週（今週・先週）
     const weeks = {};
     byMember[id].forEach(function (d) { const ws = weekStartOf_(d); if (ws >= lastWs) weeks[ws] = (weeks[ws] || 0) + 1; });
@@ -4264,6 +4417,1122 @@ function notifyMenu_(w) {
 // ---------------------------------------------------------------------------
 // 画面のエラーを自動で記録する（v2.9。ログイン不要。1端末1日20件・全体で1日200件まで、同じ内容は1日1回）
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// AIに聞く（2.32.0）：Google の Gemini（無料枠）。キーはスクリプトのプロパティ AI_KEY（画面には返さない・操作履歴にも残さない）
+//   2.32.0-t4：何でも聞ける（えらばない）。毎回、その人が見られるものを全部いっしょに送る（ユーザーの決定 12/21「送る量はB」）：
+//   自分の記録（選手・動画の特例）・部のメニュー・使い方ガイドの要点（画面から）・種目の説明（種目の画面から開いたとき／質問に種目名があるとき）・
+//   幹部は部全体の記録。名前は送らない（全員の名前を「部員A」などにかえる：aiMasker_）
+//   無料枠の上限はモデルごと・プロジェクトごと。上限（429）や混雑（503）のモデルは断られたら次のモデルへ（aiCall_）
+// ---------------------------------------------------------------------------
+// ふだんの順（2.32.0-t17：ユーザーの希望 12/22「Hydrogen・3.8・3.6 は返信が遅いから Helium をできるだけ使いたい」）：まず Gemini Helium（1日20回）、だめならすぐ Flash-Lite（それぞれ1日500回）。
+// 3.6 Flash・4 Hydrogen・3.8 Flash は、Flash-Lite が2つともだめなときだけの予備。テストの記録（12/20〜22）：答えまで Helium 3〜20秒・3.5 Flash-Lite はほとんど11秒以内・3.6 Flash 34秒・
+// 3.8 Flash 63〜182秒。Helium が混んでいるときは、ほかの3つもほぼ同じように混んでいた（9回のうち答えたのは3.6 Flash の1回だけ）
+const AI_MODELS = ['gemini-helium', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.6-flash', 'gemini-4-hydrogen', 'gemini-3.8-flash'];
+const AI_MODEL_NAMES = { 'gemini-helium': 'Gemini Helium', 'gemini-4-hydrogen': 'Gemini 4 Hydrogen', 'gemini-3.8-flash': 'Gemini 3.8 Flash', 'gemini-3.6-flash': 'Gemini 3.6 Flash',
+  'gemini-3.5-flash-lite': 'Gemini 3.5 Flash-Lite', 'gemini-3.1-flash-lite': 'Gemini 3.1 Flash-Lite' };
+// 無料枠の回数：部のプロジェクト（KURFC Kintore・無料枠）を AI Studio で見た数（2026-12-21。Google は API では数字を返さないので、目安として出すだけ）
+const AI_FREE_HINT = 'ふだんは、まず Gemini Helium（部全体で1日20回）、だめならすぐ 3.5 Flash-Lite・3.1 Flash-Lite（それぞれ1日500回。考える深さは「高」）で答えます。3.6 Flash・4 Hydrogen・3.8 Flash（それぞれ1日20回）は、どれもだめなときの予備です。' +
+  '熟考は Helium・4 Hydrogen・3.8 Flash・3.6 Flash の順です。回数は2026年12月に AI Studio で見た数で、毎日夕方5時ごろ戻ります。混雑で断られた分も、数えられることがあります';
+const AI_Q_MAX = 500, AI_CTX_MAX = 3000, AI_EX_MAX = 1500, AI_GUIDE_MAX = 12000, AI_A_MAX = 20000;
+// 1つのモデルを待つ長さ（秒。2.32.0-t17）。決めないと Google への通信は6分まで待つので（UrlFetchApp の timeoutSeconds のはじめの値）、1つが固まっただけで Apps Script の
+// 6分の上限に当たり、エラーも残さずに止まっていた（12/21 に2回）。ふだんの答えまでの時間より長めにしてある。添付（動画など）があるときは AI_WAIT_FILE_S を足す
+const AI_WAIT_S = {
+  medium: { 'gemini-helium': 75, 'gemini-3.5-flash-lite': 60, 'gemini-3.1-flash-lite': 60, 'gemini-3.6-flash': 90, 'gemini-4-hydrogen': 90, 'gemini-3.8-flash': 200 },
+  high: { 'gemini-3.5-flash-lite': 90, 'gemini-3.1-flash-lite': 90, 'gemini-helium': 150, 'gemini-4-hydrogen': 150, 'gemini-3.8-flash': 240, 'gemini-3.6-flash': 150 }
+};
+const AI_WAIT_FILE_S = 45;
+const AI_END_MS = 315000; // リクエストが始まってからここまでに、答えかエラーを決める（そのあとの保存に最長30秒ほど。Apps Script は1回6分で止まる）
+const AI_MIN_S = 15;      // 残りがこれより短ければ、次のモデルは試さない（Google の締め切りは10秒より短くできない）
+// 飛ばす長さ（2.32.0-t17：ユーザーの決定 12/22）。Helium に「混雑」と言われたら2分だけ飛ばす：1日20回の節約のため（断られた分も数えられているようで、混雑のあと約2分以内に聞いた4回は全部また混雑だった）。
+// どのモデルでも、断られる・時間切れになるまで AI_SLOW_S 秒以上待たされたら10分飛ばす。すぐ断られたほかのモデルは、今までどおり毎回試す（12/21「確認に1秒もかからないなら休ませない」）
+const AI_SLOW_S = 20, AI_SKIP_BUSY_S = 120, AI_SKIP_SLOW_S = 600;
+const AI_RUNS_MAX = 10; // 同時に答えるのは10人まで（2.32.0-t17）。Google の「同時に動ける数」（30本。本番・テスト・会計で分け合う）を使い切らないように。こえた分は、画面が待って、空いたら始める
+// 前のやりとりは、新しいほうから字数（質問＋答え）で5万字まで送る（2.32.0-t7：ユーザーの決定 12/21「上限は5万字にしたい」。前は直近6回）。
+// 無料枠は1分25万トークン（どのモデルも）なので、ふつうの会話なら最初から全部入る。こえた古い分は送らない（AIは覚えていない）
+const AI_HIST_CHARS = 50000;
+/** 送る前のやりとり（新しいほうから AI_HIST_CHARS まで。少なくとも直前の1回は入れる） */
+function aiHistory_(prev) {
+  const out = [];
+  let n = 0;
+  for (let i = prev.length - 1; i >= 0; i--) {
+    const len = String(prev[i].q || '').length + String(prev[i].a || '').length;
+    if (out.length && n + len > AI_HIST_CHARS) break;
+    n += len; out.unshift(prev[i]);
+  }
+  return out;
+}
+// 2.32.0-t9：考える深さは「中」（medium）。熟考ボタンのときだけ「高」（high）（ユーザーの決定 12/21「普段のモデルの考える深さは中にして熟考ボタンを押したときだけ高にしたい」）。
+// 答えの長さの上限（maxOutputTokens）には考える分も入るので、深いほど広くする。熟考は時間がかかってもいいときのものなので、Flash-Lite には落とさない（Helium → 4 Hydrogen → 3.8 Flash → 3.6 Flash。2.32.0-t17 でもそのまま）
+const AI_THINK = { medium: 16384, high: 32768 };
+// 2.32.0-t18：ふだんの質問でも、Flash-Lite だけは「高」で聞く（ユーザーの決定 12/22：Helium が混んでいて Flash-Lite になることが多いので、代わりの答えをよくする）。
+// 「高」が使えないと言われたら（400）、同じモデルに「中」で聞き直す（aiCall_）
+const AI_HIGH_ALWAYS = { 'gemini-3.5-flash-lite': 1, 'gemini-3.1-flash-lite': 1 };
+const AI_DEEP_MODELS = ['gemini-helium', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash'];
+// 2.32.0-t9：添付（写真・動画・音声・PDF・テキスト）。Gemini の Files API に置く（Google が48時間で消す）。画面 → このサーバー → Google の順に送る（キーは画面に出さない）。
+// 大きいファイルは分けて送る（1回4MBくらい：Google のアップロードの単位の倍数）。置いた印（id・uri）は署名つきで画面に返し、聞くときに確かめる（ほかの人のファイルは使えない）。
+// 続きの質問でも、48時間以内のファイルは前のやりとりと一緒にもう一度見せる（新しいほうから6つまで）
+const AI_FILE_KINDS = { image: 20 * 1048576, video: 50 * 1048576, audio: 30 * 1048576, pdf: 30 * 1048576, text: 2 * 1048576 }; // 種類ごとの大きさの上限
+const AI_FILE_NAME = { image: '写真', video: '動画', audio: '音声', pdf: 'PDF', text: 'テキスト' };
+const AI_FILE_MAX = 3, AI_FILE_CHUNK = 4 * 1048576, AI_FILE_LIVE_MS = 47 * 3600000, AI_FILE_WAIT_MS = 120000, AI_HIST_FILES = 6, AI_FILE_PER6H = 30;
+const AI_UP_URL = 'https://generativelanguage.googleapis.com/upload/v1beta/files';
+// 温度（temperature）は決めない（1.0 のまま）：Google は Gemini 3 では 1.0 のままを強くすすめている（下げると、同じことのくり返し・遅れ・答えの質が下がることがある）
+// 2.32.0-t11：AIが開ける画面（go.to）。記号・何の画面か・使える人（空はみんな）。画面の AI_GO（22-ai.js）と同じ記号（テストで確かめる）
+const AI_PLACES = [
+  ['self', '自分のページ（今週の回数・カレンダー・免除）', ''], ['wk', '自分のやった種目（やったメニューの一覧）', '選手'], ['best', '自分の自己ベスト・称号・届いた応援', ''],
+  ['maxbody', '自分のマックス・体重', ''], ['exreq', '免除を申し込む（幹部は免除を追加）', '選手'], ['shoot', '今日の1本（2秒の動画）を撮る', '選手'],
+  ['clips', 'みんなの動画・審議', ''], ['today', '今日のメニュー（ホーム）', ''], ['menus', 'メニューの一覧', ''], ['rank', 'ランキング・分析', ''],
+  ['cal', 'カレンダー', ''], ['exlist', '種目一覧（フォームの動画・やり方）', ''], ['members', '部員の一覧・体重（最新）', ''], ['push', '通知の設定', ''],
+  ['feedback', '要望・不具合を送る', ''], ['help', '使い方ガイド', ''], ['menunew', 'メニューを作る', '主将・副主将・管理者'],
+  ['exreqs', '免除の申し込みを認める', '主将・副主将・管理者'], ['bodybulk', '体重をまとめて入れる', '管理者・マネージャー・主将・副主将'],
+  ['queue', '動画の確認（確認待ち・審議）', '管理者・マネージャー・主将・副主将'], ['record', '記録をつける（手で「実施した」）', '管理者'], ['logs', '操作履歴', '管理者']
+];
+const AI_PLACE_IDS = {};
+AI_PLACES.forEach(function (x) { AI_PLACE_IDS[x[0]] = 1; });
+/** AIへの指示。免除の申し込みの決まり（EXREQ_〜：このファイルのあとのほうで決める）を使うので、読み込むときではなく、はじめて使うときに作る */
+let AI_SYSTEM_ = '';
+function aiSystem_() {
+  if (!AI_SYSTEM_) AI_SYSTEM_ = aiSystemLines_().join('\n');
+  return AI_SYSTEM_;
+}
+function aiSystemLines_() {
+  return [
+  'あなたは鹿児島大学ラグビー部（KURFC）の筋トレ管理アプリの中のアシスタントです。部員・マネージャー・主将などからの質問に、日本語で、わかりやすく答えます。',
+  '筋トレのやり方・メニュー作り・食事や睡眠や休み方・ラグビーのための体づくり・アプリの使い方など、何でも答えます。「アプリのデータ」に答えがないことは、ふつうの知識で答えます（「データにありません」だけで終わらせない）。',
+  '「アプリのデータ」は、質問に関係するときに使います。記録の数字・日付・名前は、データにあるものだけを使い、作ってはいけません。データからわからないことを聞かれたら、そう伝えたうえで、わかる範囲で答えます。「来週の水曜」などの日付は、「日付と曜日」で確かめます。',
+  'メニューを頼まれたら、種目・重さの目安・回数×セット・休み・順番・注意点を具体的に書きます。マックスやポジション（FW・BK）がわかるときは、それに合わせます（重さはマックスの何%か、など）。部のメニューに出てくる種目名をなるべく使います。',
+  '人は「部員A」「部員B」などで書かれています。その書き方のまま答えてください（本当の名前を推測しない）。「（名前）」は伏せた名前です。',
+  'アプリの使い方は「アプリの使い方」に書かれたことだけで答えます（書かれていない機能やボタンを作らない）。',
+  'けが・痛み・体調については一般的な注意にとどめ、気になるときはトレーナーや病院に相談するよう必ず添えます。薬・サプリの量や、危ない減量・増量はすすめません。',
+  '答えは見出しや箇条書きで読みやすくします。ふつうは400字くらいまで、メニューを作るときは800字くらいまでにします。',
+  'メニューや、いくつかのものを比べるときは Markdown の表で書きます（例：| 種目 | 重さの目安 | 回数×セット | 休み |）。表は5列くらいまでにします。',
+  '添付（写真・動画・音声・PDF・テキスト）があるときは、その中身をよく見て答えます。動画のフォームは、良いところと直すところを、何秒あたりかも添えて具体的に書きます。' +
+    '写っている人・声の人がだれかは推測しません。添付が見られない・はっきりしないときは、そう伝えます。',
+  // 2.32.0-t10：聞き返す（どの質問でも、必要なときだけ）・記録の下書き・グラフ（ユーザーの決定 12/21）
+  '【聞き返す】質問があいまいなとき、または答えるのに大事なことがわからないとき（例：メニューを作るのに、週の回数・部位・時間・器具がわからない。記録するのに、重さ・回数・日付・どの種目かがわからない）は、' +
+    '答える前に短く聞き返します。そのとき answer は聞き返す文だけ（1〜2文）、choices に答えの候補を2〜5個（それぞれ15字以内）。わかることは聞き返さずに答えます（聞き返しすぎない）。',
+  '【記録の下書き】やった種目・重さ・回数・セット（やったメニュー）や、ベンチプレス・スクワット・デッドリフトのマックスを、文・写真・音声で伝えられたら、rec に記録の下書きを入れます。' +
+    'あなたはアプリに保存できません。本人が「入れる」を押して、開いた画面で確かめて保存・送信します（「保存しました」「送りました」とは書かない）。下書きは聞いている本人の分だけ（ほかの人の分は作らない。幹部の「体重をまとめて入れる」だけは別）。answer は短く（中身の表は画面がカードで出すので、answer には書かない）。',
+  '・やったメニュー：rec.type は workout。items は1セット1行（n＝種目名・w＝重さkg・r＝回数・s＝1）。「3セット」なら3行。自重は w を空に。種目名は「よく使う種目名」や部のメニューにある名前に合わせ、なければ言われたまま。' +
+    'rec.date はやった日（今日・昨日・12/18 などを YYYY-MM-DD に。言われなければ今日）。未来の日・60日より前の日は入れられないので、そう伝えます。',
+  '・その日にもう「やったメニュー」が入っているときは、足すか置きかえるかを言われていなければ rec を入れずに聞き返します（「この日はもう〇〇が入っています。足しますか？置きかえますか？」choices：足す・置きかえる・やめる）。' +
+    '決まったら rec.mode を add（足す）か replace（置きかえる）に。その日にまだないときは rec.mode は空。',
+  '・重さや回数がわからない・どの種目かわからない（例：「ベンチ」がベンチプレスかインクラインか）・写真の字が読めないときは、rec を入れずに聞き返します。選手でない人は、やったメニューを入れられません。',
+  '・マックス：rec.type は max。bp（ベンチプレス）・sq（スクワット）・dl（デッドリフト）を kg で、言われた種目だけ。その日のマックスがもうあって数が違うときは、直してよいか聞き返します。3種目のほかはマックスに入れられません（やったメニューなら入れられる）。',
+  // 2.32.0-t11：免除の申し込み・要望・不具合・体重をまとめて（幹部）・画面の案内（ユーザーの決定 12/21）
+  '・免除の申し込み：けが・病気・試験などで筋トレできない期間を伝えられたら、rec.type は exempt。from・to（YYYY-MM-DD。1日だけなら同じ日）・reason（' + EXREQ_REASONS.map(function (x) { return '「' + x + '」'; }).join('') + 'のどれか）・' +
+    'note（短いメモ。100字まで。例：右足首の捻挫、全治2週間）。選手だけが申し込めます（主将・副主将か管理者が認めると免除になる）。立場が管理者・マネージャーの人は、申し込まずに自分の免除をそのまま登録する画面が開きます。' +
+    EXREQ_BACK_DAYS + '日より前の分・半年より先の分は申し込めません（' + EXREQ_BACK_DAYS + '日より前の分はマネージャーに伝える）。一度に' + EXREQ_MAX_DAYS + '日まで。いつからいつまでかわからないとき（「当分」「治るまで」など、終わりの日がわからないときも）は聞き返します（遠い先の日付を入れない）。' +
+    '「自分の免除」「申し込み中」と重なる期間は、そう伝えます。けがのことは一般的な注意にとどめます。',
+  '・要望・不具合：アプリへの「こうしてほしい」や、おかしいところを管理者に伝えたいと言われたら（または、送るとよさそうなら、送るかを聞いてから）、rec.type は feedback。' +
+    'kind（idea＝要望・アイデア、bug＝不具合・おかしいところ、other＝その他）・text（管理者に送る文。1000字まで。本人の言葉をもとに、要望なら何をしたいか、不具合ならどの画面で・何をしたら・どうなったかがわかるように整える）。' +
+    '不具合で、どの画面か・何をしたらそうなったかがわからないときは聞き返します。',
+  '・体重をまとめて入れる：立場が管理者・マネージャー・主将・副主将の人が、何人かの体重を伝えたら（文・写真の表など）、rec.type は body。date（測った日。言われなければ今日。未来の日はだめ）・' +
+    'people（n＝名前。データの「部員A」などはそのまま、写真や文の名前は書かれたとおり。w＝体重kg。20〜250）。読めない数・名前は people に入れずに answer で伝えます。ほかの立場の人には作りません（体重は幹部が入れる）。',
+  '【画面の案内】アプリの機能や画面の場所を聞かれたら（または、その画面を開くと早いときは）、go.to に下の「開ける画面」の記号を1つ入れます（押すとその画面が開いて、その場所が光る）。answer には、そこで何をするかを短く書きます。' +
+    '使える人が決まっている画面は、その立場の人にだけ。開ける画面（記号：何の画面か［使える人］）：' + AI_PLACES.map(function (x) { return x[0] + '：' + x[1] + (x[2] ? '［' + x[2] + '］' : ''); }).join('／'),
+  '【グラフ】推移を見たいと言われたら（または、見せるとわかりやすいときは）、chart にグラフの種類だけを入れます（数は入れない。アプリが本人の記録から描く）。kind：max（マックスの推移。ex に bench・squat・dead のどれか、空なら3種目）・' +
+    'count（週ごとの実施回数）・body（体重）・lift（やったメニューの種目の重さの推移。ex に種目名）・volume（やったメニューの総負荷量）。グラフは聞いた本人の記録だけです。answer には、データからわかることを短く書きます（数はデータにあるものだけ）。',
+  '返す形：answer に答え（Markdown）。choices は聞き返したときだけ（それ以外は空）。rec・chart・go は上のときだけ。next に、このあと質問した人が聞きたくなりそうな短い質問を2〜3個（質問した人の言葉で・20字以内・この会話とデータに合うもの。聞き返したときは空）。' +
+    'title に、この会話の短い題（15字以内。【会話の題がいる】と書かれたときだけ。それ以外は空）。'
+  ];
+}
+// 答えの形（Gemini の structured output）。answer を先に書かせる（長さの上限で切れても答えは残る）
+// 2.32.0-t10：choices（聞き返したときの答えの候補）・rec（記録の下書き）・chart（グラフの種類）。数は null にできる（自重の種目など）
+const AI_NUM = { type: 'NUMBER', nullable: true };
+const AI_SCHEMA = { type: 'OBJECT', properties: {
+  answer: { type: 'STRING' },
+  choices: { type: 'ARRAY', items: { type: 'STRING' }, description: '聞き返したときの答えの候補（2〜5個）。聞き返さないときは空' },
+  rec: { type: 'OBJECT', description: '下書き（やったメニュー・マックス・免除の申し込み・要望や不具合・体重をまとめて：そのときだけ）', properties: {
+    type: { type: 'STRING', enum: ['workout', 'max', 'exempt', 'feedback', 'body'] }, date: { type: 'STRING', description: 'YYYY-MM-DD' }, mode: { type: 'STRING', description: 'add・replace・空' },
+    items: { type: 'ARRAY', items: { type: 'OBJECT', properties: { n: { type: 'STRING' }, w: AI_NUM, r: AI_NUM, s: AI_NUM }, required: ['n'] } },
+    bp: AI_NUM, sq: AI_NUM, dl: AI_NUM, note: { type: 'STRING' },
+    from: { type: 'STRING', description: '免除の開始日 YYYY-MM-DD' }, to: { type: 'STRING', description: '免除の終了日 YYYY-MM-DD' }, reason: { type: 'STRING', description: '免除の理由' },
+    kind: { type: 'STRING', description: '要望・不具合の種類：idea・bug・other' }, text: { type: 'STRING', description: '要望・不具合の内容' },
+    people: { type: 'ARRAY', description: '体重をまとめて入れる人', items: { type: 'OBJECT', properties: { n: { type: 'STRING' }, w: AI_NUM }, required: ['n'] } } }, required: ['type'] },
+  chart: { type: 'OBJECT', description: 'グラフの種類（推移を見せるときだけ）', properties: {
+    kind: { type: 'STRING', enum: ['max', 'count', 'body', 'lift', 'volume'] }, ex: { type: 'STRING' }, title: { type: 'STRING' } }, required: ['kind'] },
+  go: { type: 'OBJECT', description: '開く画面（画面の場所を案内するときだけ）', properties: { to: { type: 'STRING', enum: AI_PLACES.map(function (x) { return x[0]; }) } }, required: ['to'] },
+  next: { type: 'ARRAY', items: { type: 'STRING' } }, title: { type: 'STRING' } },
+  required: ['answer'], propertyOrdering: ['answer', 'choices', 'rec', 'chart', 'go', 'next', 'title'] };
+// 作り直すときの答え方（2.32.0-t8）
+const AI_STYLE = { short: '短く。要点だけ、200字くらいで', long: 'くわしく。理由・具体例・注意点まで', easy: 'やさしく。はじめての人にもわかる言葉で（むずかしい言葉は言いかえる）' };
+/**
+ * Gemini の答え（JSON：answer・next・title）を読む。JSON でなければ文をそのまま答えにする（古い形・まねのとき）。
+ * 長さの上限で切れて JSON がこわれていても、answer のところだけは取り出す。「ここで切れました」と書くのは、答えの文そのものが途中で切れたときだけ（2.32.0-t17）
+ */
+function aiParse_(text) {
+  const t = String(text || '').trim();
+  let o = null;
+  if (/^\{/.test(t)) {
+    try { o = JSON.parse(t); } catch (e) {
+      const m = /"answer"\s*:\s*"((?:[^"\\]|\\.)*)("?)/.exec(t); // m[2]：答えの終わりの「"」。あれば、切れたのは答えのあと（続きの候補など）
+      if (m) {
+        const raw = (m[2] ? m[1] : m[1].replace(/\\u[0-9a-fA-F]{0,3}$/, '')).replace(/\n/g, '\\n').replace(/\r/g, '').replace(/\t/g, '\\t');
+        try { o = { answer: JSON.parse('"' + raw + '"') + (m[2] ? '' : '\n\n（答えが長すぎて、ここで切れました）') }; } catch (e2) { o = null; }
+      }
+    }
+  }
+  if (!o || typeof o !== 'object') return { answer: t, next: [], title: '', act: {} };
+  const line = function (x, n) { return String(x || '').replace(/[\r\n]+/g, ' ').trim().slice(0, n); };
+  const next = (Array.isArray(o.next) ? o.next : []).map(function (x) { return line(x, 40); }).filter(Boolean).slice(0, 3), act = aiAct_(o);
+  let a = typeof o.answer === 'string' ? o.answer.trim() : '';
+  if (!a) a = act.rec ? '下書きを作りました。下のカードで確かめてください。' : act.choices ? 'どれですか？' : act.chart ? 'グラフです。' : act.go ? '下のボタンから開けます。' : ''; // 文がなくても、提案があれば答えにする
+  return { answer: a, next: next, title: line(o.title, 30), act: act };
+}
+/**
+ * AIの提案（2.32.0-t10）を確かめて形をそろえる：choices（聞き返したときの答えの候補。5つまで）・rec（記録の下書き）・chart（グラフの種類）。
+ * どれも画面に出すだけ（記録は本人が開いた画面で確かめて保存する）。おかしいものは捨てる
+ */
+const AI_CHART_KINDS = { max: 1, count: 1, body: 1, lift: 1, volume: 1 }, AI_EX_FAR = 366; // AI_EX_FAR：免除の下書きの日付は、今日から前後1年まで
+function aiAct_(o) {
+  const out = {}, line = function (x, n) { return String(x == null ? '' : x).replace(/[\x00-\x1f]+/g, ' ').trim().slice(0, n); };
+  const num = function (v, max, pos) { if (v === null || v === undefined || v === '') return null; const x = Number(v); return isFinite(x) && x >= 0 && x <= max && (!pos || x > 0) ? Math.round(x * 100) / 100 : null; };
+  const ch = (Array.isArray(o.choices) ? o.choices : []).map(function (x) { return line(x, 30); }).filter(Boolean).filter(function (x, i, a) { return a.indexOf(x) === i; }).slice(0, 5);
+  if (ch.length) out.choices = ch;
+  const day = function (v) { v = String(v == null ? '' : v).trim(); return isDate_(v) ? v : ''; }; // ある日付だけ（2月30日などは空）
+  const r = o.rec && typeof o.rec === 'object' ? o.rec : null, date = r ? day(r.date) : '';
+  if (r && r.type === 'workout') {
+    const items = (Array.isArray(r.items) ? r.items : []).slice(0, 100).map(function (it) {
+      it = it || {};
+      const w = num(it.w, 1000, true), rr = num(it.r, 1000, true), sx = num(it.s, 100, true);
+      return { n: line(it.n, 40), w: w, r: rr === null ? null : Math.round(rr), s: sx === null ? null : Math.round(sx) };
+    }).filter(function (it) { return it.n; });
+    if (items.length) out.rec = { type: 'workout', date: date, mode: r.mode === 'add' || r.mode === 'replace' ? r.mode : '', items: items, note: line(r.note, 300) };
+  } else if (r && r.type === 'max') {
+    const m = { type: 'max', date: date, bp: num(r.bp, 1000, true), sq: num(r.sq, 1000, true), dl: num(r.dl, 1000, true), note: line(r.note, 100) };
+    if (m.bp !== null || m.sq !== null || m.dl !== null) out.rec = m;
+  } else if (r && r.type === 'exempt') {
+    // 2.32.0-t11：免除の申し込み。日付が1つなら、その日だけ。逆なら入れかえる。理由は申し込みの理由のどれか（言いかえはそろえる・わからなければ「その他」）
+    let f = day(r.from), t = day(r.to);
+    if ((r.from && !f) || (r.to && !t)) f = t = ''; // 片方がおかしい日付なら捨てる（1日だけの免除にしてしまわない）
+    if (!f) f = t; if (!t) t = f;
+    if (f && t < f) { const x = f; f = t; t = x; }
+    // 2.32.0-t17：終わりは1年先まで（cut：短くした）。「当分休む」を 9999-12-31 にしてきたとき、画面が日数を数えきれずに固まっていた。1年より前から・1年より先からのものは捨てる
+    const far = addDays_(today_(), AI_EX_FAR), cut = !!t && t > far;
+    if (cut) t = far;
+    if (f && f <= t && f >= addDays_(today_(), -AI_EX_FAR)) { out.rec = { type: 'exempt', from: f, to: t, reason: aiReason_(r.reason), note: line(r.note, 100) }; if (cut) out.rec.cut = 1; }
+  } else if (r && r.type === 'feedback') {
+    const text = String(r.text == null ? '' : r.text).replace(/\r/g, '').replace(/[\x00-\x09\x0b-\x1f]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, 1000);
+    if (text) out.rec = { type: 'feedback', kind: ['idea', 'bug', 'other'].indexOf(r.kind) >= 0 ? String(r.kind) : 'other', text: text };
+  } else if (r && r.type === 'body') {
+    const people = (Array.isArray(r.people) ? r.people : []).slice(0, 200).map(function (x) {
+      x = x || {};
+      const w = num(x.w, 250, true);
+      return { n: line(x.n, 40), w: w !== null && w >= 20 ? Math.round(w * 10) / 10 : null };
+    }).filter(function (x) { return x.n && x.w !== null; });
+    if (people.length) out.rec = { type: 'body', date: date, people: people };
+  }
+  const c = o.chart && typeof o.chart === 'object' ? o.chart : null;
+  if (c && AI_CHART_KINDS[c.kind]) out.chart = { kind: String(c.kind), ex: line(c.ex, 40), title: line(c.title, 40) };
+  const g = o.go && typeof o.go === 'object' ? o.go : null;
+  if (g && AI_PLACE_IDS[g.to]) out.go = { to: String(g.to) };
+  return out;
+}
+/** 免除の理由を、申し込みの理由（EXREQ_REASONS）のどれかにそろえる */
+const AI_REASON_ALIAS = [[/怪我|ケガ|捻挫|骨折|故障|けが/, 'けが'], [/病|体調|風邪|かぜ|熱|インフル|コロナ/, '病気・体調不良'], [/試験|テスト|定期/, '試験'], [/就活|就職|実習|インターン|教育実習/, '就活・実習'], [/家|帰省|冠婚葬祭|法事/, '家の用事']];
+function aiReason_(v) {
+  const t = String(v || '').trim();
+  if (EXREQ_REASONS.indexOf(t) >= 0) return t;
+  for (let i = 0; i < AI_REASON_ALIAS.length; i++) if (AI_REASON_ALIAS[i][0].test(t)) return AI_REASON_ALIAS[i][1];
+  return 'その他';
+}
+// files：ファイルを付けられるか（2.32.0-t9。はじめはオン。管理者がオフにできる）
+function aiConf_() {
+  return { on: setting_('aiOn') === '1', perDay: Number(setting_('aiPerDay')) || 0, staffPerDay: Number(setting_('aiStaffPerDay')) || 0, keySet: !!prop_('AI_KEY'),
+    files: setting_('aiFiles') !== '0' };
+}
+/** 行の添付（JSON）を読む。読めなければ空 */
+function aiFilesOf_(r) {
+  if (!r || !r.files) return [];
+  try { const v = JSON.parse(r.files); return Array.isArray(v) ? v.filter(function (f) { return f && f.id && f.uri; }) : []; } catch (x) { return []; }
+}
+function aiWire_(r) {
+  return { id: r.id, th: r.threadId, at: r.at, kind: r.kind, ref: r.ref || '', q: r.q, a: r.a, model: r.model, note: r.note || '',
+    title: r.title || '', next: r.next ? String(r.next).split('\n').filter(Boolean) : [], style: r.style || '',
+    think: r.think || '', files: aiFilesOf_(r).map(function (f) { return { k: f.k, n: f.n || '', s: Number(f.s) || 0 }; }), // 添付は種類・名前・大きさだけ（uri は画面に出さない）
+    act: aiActOf_(r) }; // AIの提案（2.32.0-t10）
+}
+function aiActOf_(r) {
+  if (!r || !r.act) return {};
+  try { const v = JSON.parse(r.act); return v && typeof v === 'object' ? v : {}; } catch (x) { return {}; }
+}
+/** 今日（朝4時で切りかえ）その人が使った回数 */
+function aiUsedToday_(memberId) {
+  return rowsWhere_('aiChats', 'day', today_()).filter(function (r) { return r.memberId === memberId; }).length; // 今日の行だけ読む（2.32.0-t17）
+}
+/** 太平洋時間の0時（無料枠の1日の上限が戻る時刻）までの秒数 */
+function aiResetSec_() {
+  const t = Utilities.formatDate(new Date(), 'America/Los_Angeles', 'HH:mm:ss').split(':').map(Number);
+  return 86400 - (t[0] * 3600 + t[1] * 60 + t[2]);
+}
+/** 同じ。キャッシュは6時間までなので、それより長いときは6時間 */
+function aiSecToReset_() { return Math.max(60, Math.min(21600, aiResetSec_())); }
+/** 上限が戻る時刻：冬は「夕方5時ごろ」、アメリカの夏時間の間は「夕方4時ごろ」 */
+function aiResetText_() {
+  const h = Number(Utilities.formatDate(new Date(Date.now() + (aiResetSec_() + 60) * 1000), TZ, 'HH:mm:ss').slice(0, 2));
+  return '夕方' + (h - 12) + '時ごろ';
+}
+/**
+ * 名前を「部員A」などにかえる表（2.32.0-t4：だれの質問でも、送る文の中の名前は全部かえる）。答えの「部員A」は名前にもどす
+ * 姓名（間の空白あり・なし）はどこでもかえる。姓だけ・名だけは、ほかの言葉の一部でないとき（前後が漢字・カタカナ・英数字でない）か、
+ * 後ろに「さん・くん・先輩」などがつくときだけ（「東京」の東・「大胸筋」の大はかえない）。1文字の名だけは「さん・くん」などがつくときだけ。
+ * 2人以上に同じ姓（名）があるときは「（名前）」にする（だれかわからないので、もどさない）
+ * 2.32.0-t17：「今」「中間」「元気」のように、ふつうの言葉としてよく使う姓・名（AI_WORDY）も「さん・くん」などがつくときだけ。「林の中」「山を走る」など場所の言い方（AI_PLACEY）はかえない
+ */
+const AI_HONOR = /^(さん|くん|君|ちゃん|先輩|せんぱい|選手|様|さま|氏|主将|副主将|コーチ)/;
+const AI_WORDY = {};
+('今 前 後 上 下 中 左 右 力 体 足 手 胸 肩 腕 腰 背 首 心 本 元 間 朝 昼 夜 春 夏 秋 冬 月 火 水 木 金 土 日 光 風 一 二 三 中間 上下 前後 元気 勇気 未来 希望 平和 自然 全力 本気 一番 大事').split(' ').forEach(function (w) { AI_WORDY[w] = 1; });
+const AI_PLACEY = /^(の中|の方|のほう|の近く|の上|を走|で走|を歩|で歩|を登|に登|で泳|に向|向き|から吹)/;
+function aiWordCh_(c) { return !!c && /[\u3400-\u9FFF\uF900-\uFAFF々〆ヵヶ\u30A0-\u30FF\u31F0-\u31FF\uFF66-\uFF9FA-Za-z0-9]/.test(c); }
+function aiMasker_(people) {
+  const label = function (i) { let s = ''; i++; while (i > 0) { const k = (i - 1) % 26; s = String.fromCharCode(65 + k) + s; i = Math.floor((i - 1) / 26); } return '部員' + s; };
+  const map = {}, back = {}, ids = {}, full = [], part = {};
+  people.forEach(function (m, i) {
+    const l = label(i), nm = String(m.name || '').trim();
+    map[m.id] = l; back[l] = nm; ids[l] = m.id;
+    if (!nm) return;
+    full.push([nm, l]);
+    const tight = nm.replace(/\s+/g, '');
+    if (tight !== nm) full.push([tight, l]);
+    const ps = nm.split(/\s+/).filter(function (w) { return w.length >= 1; });
+    if (ps.length > 1) ps.forEach(function (w, k) { (part[w] = part[w] || []).push({ l: l, given: k > 0 }); });
+  });
+  full.sort(function (a, b) { return b[0].length - a[0].length; });
+  const parts = Object.keys(part).sort(function (a, b) { return b.length - a.length; });
+  const maskParts = function (s) {
+    parts.forEach(function (w) {
+      const hits = part[w], to = hits.length === 1 ? hits[0].l : '（名前）', needHonor = AI_WORDY[w] || (w.length === 1 && hits.every(function (h) { return h.given; }));
+      let out = '', i = 0, j;
+      while ((j = s.indexOf(w, i)) >= 0) {
+        const after = s.slice(j + w.length), honor = AI_HONOR.test(after);
+        const ok = !aiWordCh_(j > 0 ? s.charAt(j - 1) : '') && (honor || (!needHonor && !aiWordCh_(after.charAt(0)) && !AI_PLACEY.test(after)));
+        out += s.slice(i, j) + (ok ? to : w);
+        i = j + w.length;
+      }
+      s = out + s.slice(i);
+    });
+    return s;
+  };
+  return {
+    of: function (id) { return map[id] || ''; },
+    idOf: function (l) { return ids[l] || ''; },
+    mask: function (t) { let s = String(t || ''); full.forEach(function (w) { s = s.split(w[0]).join(w[1]); }); return maskParts(s); },
+    unmask: function (t) { return String(t || '').replace(/部員([A-Z]{1,2})(?![A-Za-z])/g, function (all, k) { return back['部員' + k] ? back['部員' + k] : all; }); }
+  };
+}
+/** 名前をかえる人：部全体の記録に出す人（この順で部員A・B…）のあとに、ほかの全員（マネージャー・やめた人も。質問に名前が出ても送らないように） */
+function aiMaskPeople_(first) {
+  const seen = {}, out = [];
+  first.concat(members_().slice().sort(function (a, b) { return (a.order || 0) - (b.order || 0); })).forEach(function (m) {
+    if (m && m.id && !seen[m.id]) { seen[m.id] = 1; out.push(m); }
+  });
+  return out;
+}
+/** 聞いている人（名前は送らない）：立場と、選手ならポジション */
+function aiWho_(me, m) {
+  const parts = ['立場：' + (ENC.perm[me.perm] || '部員')];
+  if (m && m.player) parts.push('選手（' + (m.group || 'FW・BK未設定') + (m.position ? '・' + m.position : '') + '）');
+  else if (m && counted_(m)) parts.push('選手ではない（動画の特例で記録をつけている）');
+  else parts.push('選手ではない');
+  return parts.join('・');
+}
+/** 2026-12-22（火） */
+function aiYmd_(d) { return d + '（' + '日月火水木金土'.charAt(dow_(d)) + '）'; }
+/** 日付と曜日（2.32.0-t17）：「来週の月〜水」などを数えまちがえないように、先週から再来週までの月曜〜日曜 */
+function aiCal_(today) {
+  const ws = weekStartOf_(today), mdw = function (d) { return md_(d) + '(' + '日月火水木金土'.charAt(dow_(d)) + ')'; };
+  return ['先週', '今週', '来週', '再来週'].map(function (l, i) { const a = addDays_(ws, (i - 1) * 7); return l + ' ' + mdw(a) + '〜' + mdw(addDays_(a, 6)); }).join('・');
+}
+/** 1人分の記録の数字（自分の記録・部全体の両方で使う） */
+function aiMemberLines_(m, idx, goal, today, xb, maxes, body) {
+  const mw = memberWire_(m, false), ds = KLogic.doneDates(idx, m.id), ws = weekStartOf_(today);
+  const weeks = [];
+  for (let i = 11; i >= 0; i--) { const w = addDays_(ws, -7 * i), nd = KLogic.weekNeed(idx, mw, w, goal); weeks.push(KLogic.weekCount(idx, mw, w) + (nd.need ? '/' + nd.need : '')); }
+  const month = ds.filter(function (d) { return d.slice(0, 7) === today.slice(0, 7); }).length;
+  const streak = mw.extra ? 0 : KLogic.streakWeeks(idx, mw, today, ds[0] || today, goal);
+  const mx = maxes.filter(function (x) { return x[1] === m.id; }).sort(function (a, b) { return a[2] < b[2] ? -1 : 1; });
+  const bw = body.filter(function (x) { return x[1] === m.id && x[3] !== null; }).sort(function (a, b) { return a[2] < b[2] ? -1 : 1; });
+  const p = KLogic.personal(idx, mw, today, goal, KLogic.badgeExtra(maxes, body, xb, m.id));
+  const names = {};
+  KLogic.badgeList(goal).forEach(function (b) { names[b.key] = b.name; });
+  return {
+    total: ds.length, month: month, streak: streak, last: ds[ds.length - 1] || '', weeks: weeks,
+    max: mx.length ? 'ベンチ' + (mx[mx.length - 1][3] || '－') + '・スクワット' + (mx[mx.length - 1][4] || '－') + '・デッド' + (mx[mx.length - 1][5] || '－') + 'kg（' + mx[mx.length - 1][2] + '）' : '',
+    maxHist: mx.slice(-6).map(function (x) { return x[2] + '：ベンチ' + (x[3] || '－') + '・スクワット' + (x[4] || '－') + '・デッド' + (x[5] || '－'); }),
+    bw: bw.length ? bw[bw.length - 1][3] + 'kg（' + bw[bw.length - 1][2] + '）' : '',
+    bwHist: bw.slice(-8).map(function (x) { return x[2] + '：' + x[3] + 'kg'; }),
+    titles: Object.keys(p.earned).sort(function (a, b) { return p.earned[a] < p.earned[b] ? 1 : -1; }).slice(0, 12).map(function (k) { return names[k] + '（' + p.earned[k] + '）'; })
+  };
+}
+/** info があれば、集めた数（待っている間の流れに出す）を入れる。masker：種目名（本人が自由に書く）に人の名前が入っていても、そのまま送らない（2.32.0-t20：精査 12/22 の15番） */
+function aiDataMe_(m, today, info, masker) {
+  const goal = weekGoal_(), idx = logicIdx_(), only = {};
+  only[m.id] = 1;
+  const xb = badgeExtras_(only)[m.id] || null, maxes = maxWire_(null), body = bodyWire_(null);
+  const x = aiMemberLines_(m, idx, goal, today, xb, maxes, body);
+  // 2.32.0-t10：やったメニューは20日分（記録の下書きで「その日にもう入っているか」を見るため）・よく使う種目名（種目名をそろえるため。多い順に40まで）
+  const wkRows = table_('workouts').rows.filter(function (r) { return r.memberId === m.id && !r.deletedAt; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; });
+  const wk = wkRows.slice(0, 20).map(function (r) {
+    const w = wkWire_(r);
+    return r.date + '：' + w.items.map(function (it) { return masker.mask(it.n) + (it.w ? ' ' + it.w + 'kg' : '') + (it.r ? '×' + it.r + '回' : '') + (it.s ? '×' + it.s + 'セット' : ''); }).join('、');
+  });
+  const used = {};
+  wkRows.forEach(function (r) { wkWire_(r).items.forEach(function (it) { if (it.n) used[it.n] = (used[it.n] || 0) + 1; }); });
+  const usedNames = Object.keys(used).sort(function (a, b) { return used[b] - used[a]; }).slice(0, 40).map(function (n) { return masker.mask(n); });
+  // 2.32.0-t11：免除（自分の分と部全体のオフ）と、申し込み中のもの（免除の申し込みの下書きで、重なりを伝えるため）。
+  // 2.32.0-t17：期間だけ。理由（けが・病気など）は Google に送らない（ユーザーの決定 12/22。管理者が入れた理由は本人の画面にも出ない）
+  const since = addDays_(today, -60);
+  const exs = table_('exempts').rows.filter(function (e) { return !e.deletedAt && (e.memberId === m.id || e.memberId === 'ALL') && e.to >= since; })
+    .sort(function (a, b) { return a.from < b.from ? -1 : 1; }).slice(-12).map(function (e) { return e.from + '〜' + e.to + (e.memberId === 'ALL' ? '（部全体のオフ）' : ''); });
+  const reqs = setlogOn_() ? table_('exemptReqs').rows.filter(function (r) { return r.memberId === m.id && r.status === 'pending'; }).map(function (r) { return r.from + '〜' + r.to; }) : [];
+  if (info) { info.total = x.total; info.weeks = x.weeks.length; info.max = x.maxHist.length; info.bw = x.bwHist.length; info.titles = x.titles.length; info.wk = wk.length; }
+  return [
+    '今日：' + aiYmd_(today) + '（週の目標は週' + goal + '回以上' + (m.player ? '' : '。この人は動画の特例で、週の目標はありません') + '）',
+    'ポジション：' + (m.position || m.group || '未設定') + '・取り組み方：' + ENC.mode[m.mode],
+    '通算の実施：' + x.total + '回・今月：' + x.month + '回・週の目標の連続達成：' + x.streak + '週・最後に実施した日：' + (x.last || 'なし'),
+    '週ごとの実施（古い順・12週。「回数/目標」）：' + x.weeks.join('、'),
+    'マックス（新しい順ではなく古い順）：' + (x.maxHist.join('／') || 'なし'),
+    '体重：' + (x.bwHist.join('／') || 'なし'),
+    '取った称号（新しい順）：' + (x.titles.join('、') || 'なし'),
+    'やったメニュー（新しい順・20日分）：' + (wk.join('／') || 'なし'),
+    'よく使う種目名：' + (usedNames.join('、') || 'なし'),
+    '自分の免除（60日前から先の分。期間だけ）：' + (exs.join('／') || 'なし'),
+    '免除の申し込み中：' + (reqs.join('／') || 'なし')
+  ].join('\n');
+}
+function aiDataTeam_(today, masker, people) {
+  const goal = weekGoal_(), idx = logicIdx_(), xb = badgeExtras_(null), maxes = maxWire_(null), body = bodyWire_(null);
+  let weekSum = 0, hit = 0, need = 0;
+  const lines = people.map(function (m) {
+    const x = aiMemberLines_(m, idx, goal, today, xb[m.id] || null, maxes, body), mw = memberWire_(m, false);
+    const nd = KLogic.weekNeed(idx, mw, weekStartOf_(today), goal), c = KLogic.weekCount(idx, mw, weekStartOf_(today));
+    weekSum += c; if (nd.need) { need++; if (c >= nd.need) hit++; }
+    return masker.of(m.id) + '｜' + (m.player ? (m.group || '－') + '・' + (m.position || '－') + '・' + ENC.mode[m.mode] : 'マネージャー（動画の特例）') + '｜' + (m.grade || '') +
+      '｜今週' + c + (nd.need ? '/' + nd.need : '') + '回｜直近12週：' + x.weeks.join(',') + '｜連続' + x.streak + '週｜最後' + (x.last || 'なし') + '｜通算' + x.total + '回｜今月' + x.month + '回' +
+      (x.max ? '｜マックス：' + x.max : '') + (x.bw ? '｜体重' + x.bw : '');
+  });
+  return [
+    '今日：' + aiYmd_(today) + '（週の目標は週' + goal + '回以上。「回数/目標」で書く。目標がない週は回数だけ）',
+    '部全体：今週の実施' + weekSum + '回・週の目標を達成した人 ' + hit + '/' + need + '人',
+    '部員ごと（名前は「部員A」などにかえてあります）：',
+    lines.join('\n')
+  ].join('\n');
+}
+function aiDataMenu_(today, info) {
+  const from = addDays_(today, -21), to = addDays_(today, 14);
+  const rows = table_('menus').rows.filter(function (w) { return !w.deletedAt && w.date >= from && w.date <= to; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; }).slice(-30);
+  if (info) { info.n = rows.length; info.from = rows.length ? rows[0].date : ''; info.to = rows.length ? rows[rows.length - 1].date : ''; }
+  return [
+    '今日：' + aiYmd_(today) + '（週の目標は週' + weekGoal_() + '回以上）',
+    '最近と、これからのメニュー（日付｜対象｜メニュー名｜内容｜回数・セット）：',
+    rows.map(function (w) { return w.date + '｜' + (w.group || '全員') + (w.positions ? '（' + w.positions + '）' : '') + '｜' + w.title + '｜' + String(w.content || '').slice(0, 200).replace(/\n/g, ' ') + '｜' + String(w.detail || '').slice(0, 120).replace(/\n/g, ' '); }).join('\n') || 'なし'
+  ].join('\n');
+}
+/**
+ * 待っている間の段階（2.32.0-t5）：画面が aiProgress で2〜4秒ごとに見る。キャッシュ ai-prog:<rid>（1時間）。
+ * steps（2.32.0-t6：くわしく）：recv（受け取った・前のやりとりの数）→ me（自分の記録の数）→ menu（メニューの件数）→ team（人数）→ ex（種目名）→
+ * guide（字数）→ mask（名前をかえた人数）→ send（送る字数）→ ask（モデルごと：ok | why・code・skip（とばした）・left（あと何秒とばすか）、d＝かかった時間）→ answer（字数）→ save。
+ * どれも t＝始めてから何ミリ秒。名前や質問の中身は入れない。
+ * 答えができたら done（item・used・lim）も入れる：返事が画面に届かなかったとき（時間切れ・通信が止まった）でも、画面が受け取れるように
+ */
+function aiProg_(rid, who, token) {
+  const c = CacheService.getScriptCache(), t0 = Date.now(), st = { who: who, tk: token ? aiTk_(token) : '', at: t0, steps: [] }; // tk：聞いた人のログインの印（ハッシュ。aiProgressFast_ で比べる）
+  const save = function () { if (!rid) return; try { c.put('ai-prog:' + rid, JSON.stringify(st), 3600); } catch (x) { /* noop */ } };
+  return {
+    step: function (x) { x.t = Date.now() - t0; st.steps.push(x); save(); return x; }, // t：始めてから何ミリ秒
+    end: function (x) { x.d = Date.now() - t0 - x.t; save(); }, // d：その段階にかかった時間
+    upd: save,
+    done: function (out) { st.done = out; save(); },
+    fail: function (code, message) { st.err = { code: code, message: message }; save(); },
+    view: function () { return { at: st.at, steps: st.steps, now: Date.now() }; } // 答えといっしょに返す（画面で「どう進んだか」を出すため）
+  };
+}
+/**
+ * 使えなかった理由（2.32.0-t4）。429 は Google の返事の中の上限の種類を見る：
+ * day＝1日の上限（太平洋時間の0時まで）・min＝1分あたりの上限・zero＝このプロジェクトでは無料枠なし・lim＝上限だが種類がわからない・404＝モデルがない・
+ * busy＝混雑（503 など）・gerr＝Google 側のエラー（500）・slow＝時間内に返事がない（504・こちらの待つ長さをこえた：2.32.0-t17）・
+ * conf＝考える深さなど、頼み方がそのモデルに合わない（400）・bad＝Google が受け付けない頼み方（400。添付の形式など。ファイルの403も）・
+ * deny＝そのモデルを Google が断った（403。無料枠で確認がいる・このキーでは使えない など：2.32.0-t12）。
+ * ほかに net＝つながらない・empty＝答えが空・safe＝安全のため答えなかった（aiCall_ で決める）
+ */
+function aiWhy_(code, j, msg) {
+  if (code === 404) return '404';
+  if (code === 400) return /think/i.test(msg) ? 'conf' : 'bad';
+  if (code === 403) return /file/i.test(msg) ? 'bad' : 'deny';
+  if (code === 504) return 'slow';
+  if (code === 500) return 'gerr';
+  if (code !== 429) return 'busy';
+  const ids = [];
+  let zero = /limit:\s*0(\D|$)/.test(msg), retry = false;
+  (((j && j.error) || {}).details || []).forEach(function (d) {
+    const t = String((d && d['@type']) || '');
+    if (/QuotaFailure/.test(t)) (d.violations || []).forEach(function (v) { ids.push(String(v.quotaId || '') + ' ' + String(v.quotaMetric || '')); if (String(v.quotaValue) === '0') zero = true; });
+    if (/RetryInfo/.test(t) && /^\d/.test(String(d.retryDelay || ''))) retry = true;
+  });
+  if (zero) return 'zero';
+  if (ids.some(function (x) { return /PerDay/i.test(x); })) return 'day';
+  return ids.some(function (x) { return /PerMinute/i.test(x); }) || retry ? 'min' : 'lim';
+}
+// 答えの下の「切りかえた理由」・エラー・管理者の「モデルごとの、前回の結果」に使う短い言葉。混雑は、自分の使った回数とは関係ないと分かるように「Google 側が」と書く（2.32.0-t17）
+const AI_WHY_SHORT = { day: '今日の上限', min: '1分あたりの上限', zero: 'このキーでは無料枠なし', lim: '上限', '404': '使えないモデル', busy: 'Google 側が混雑', gerr: 'Google 側のエラー', slow: '時間内に返事なし',
+  net: 'つながらない', empty: '答えが空', safe: '安全のため答えない', conf: '設定が合わない', bad: '受け付けない', deny: '使えない状態' };
+const AI_WHY_NOTE = { day: 'が今日の上限（部全体）だった', min: 'が1分あたりの上限だった', zero: 'がこのキーでは使えなかった', lim: 'が上限だった', '404': 'が使えないモデルだった', busy: 'は Google 側が混んでいた', gerr: 'は Google 側のエラーだった',
+  slow: 'は時間内に返事がなかった', net: 'につながらなかった', empty: 'の答えが空だった', safe: 'が安全のため答えなかった', conf: 'は設定が合わなかった', bad: 'が受け付けなかった', deny: 'が使えない状態だった' };
+/** Google に頼む。sec＝待つ長さ（秒）。timeoutSeconds はこちらが待つ長さ（UrlFetchApp の引数）。srv なら、Google 側の締め切り（X-Server-Timeout。こえたら 504。Google の SDK も付けている）も付ける */
+function aiFetch_(url, o, sec, srv) {
+  const h0 = o.headers;
+  if (srv) o.headers = Object.assign({}, h0, { 'X-Server-Timeout': String(sec) });
+  o.timeoutSeconds = sec + (srv ? 3 : 0); // 先に Google の返事（504）が届くように、こちらは少し長く
+  for (;;) {
+    try { return UrlFetchApp.fetch(url, o); } catch (x) {
+      const m = String((x && x.message) || ''); // 引数・見出しが使えないと言われたら、それだけ外してもう一度（念のため。質問が全部失敗しないように）
+      if (o.timeoutSeconds && /timeoutSeconds/i.test(m)) delete o.timeoutSeconds;
+      else if (o.headers !== h0 && /X-Server-Timeout/i.test(m)) o.headers = h0;
+      else throw x;
+    }
+  }
+}
+/** そのモデルを飛ばす印（ai-skip:<モデル>）。{ why, left（あと何秒） }。なければ null */
+function aiSkipOf_(v) {
+  let x = null;
+  try { x = JSON.parse(v || 'null'); } catch (e) { x = null; }
+  const left = x ? Math.ceil((Number(x.until) - Date.now()) / 1000) : 0;
+  return left > 0 ? { why: String(x.why || 'busy'), left: left } : null;
+}
+const AI_FILE_GONE = /permission to access the file|file\b.*(not (exist|found)|expired|not in an active state)/i; // Google に置いたファイルが、もう読めないと言われた
+/** Google が安全のために答えなかったか */
+function aiBlocked_(j, cand) {
+  return !!((j.promptFeedback && j.promptFeedback.blockReason) || /^(SAFETY|PROHIBITED_CONTENT|BLOCKLIST|SPII|RECITATION)$/.test(String(cand.finishReason || '')));
+}
+/**
+ * Gemini に聞く。使えないモデルは飛ばして次へ。{ pa（読んだ答え：aiParse_）, model（使ったモデルのID）, note（切りかえたときの説明）, flow（モデルごとの結果と秒数） }
+ * opt：{ deep（熟考：考える深さを高に。Flash-Lite は使わない）, files（この質問にファイルがあるか）, stopped（止めたか。次のモデルに進む前に見る） }
+ * 2.32.0-t17：1つのモデルを待つ長さ（AI_WAIT_S）と、全体の締め切り（AI_END_MS）を決めた。印（ai-skip）のあるモデルは後回し（ほかがだめなら、予備のモデルの前に試す）
+ */
+function aiCall_(key, contents, prog, opt) {
+  opt = opt || {};
+  const c = CacheService.getScriptCache(), skipped = [], flow = [];
+  const groups = opt.deep ? [AI_DEEP_MODELS] : [AI_MODELS.slice(0, 3), AI_MODELS.slice(3)]; // ふだん：Helium と Flash-Lite → だめなときだけ予備の3つ
+  const nAll = groups.reduce(function (n, g) { return n + g.length; }, 0), end = ((REQ_ && REQ_.t0) || Date.now()) + AI_END_MS;
+  prog = prog || { step: function (x) { return x; }, end: function () {}, upd: function () {} };
+  let safe = 0, late = false;
+  // 前回の結果（いつ・理由・秒数・Google の言葉。管理者の画面に6時間出す。1日の上限は、上限が戻るまで）
+  const note = function (model, why, sec, msg) {
+    try {
+      const t = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm:ss'); // 例 2026-12-21 01:47:34 → 12/21 01:47
+      c.put('ai-last:' + model, JSON.stringify({ at: Number(t.slice(5, 7)) + '/' + Number(t.slice(8, 10)) + ' ' + t.slice(11, 16), why: why, sec: Math.round(sec * 10) / 10, msg: String(msg || '').replace(/[\x00-\x1f]/g, ' ').slice(0, 200) }),
+        why === 'day' ? aiSecToReset_() : 21600);
+      const n = why === 'busy' || why === 'slow' || why === 'net' || why === 'gerr' ? (sec >= AI_SLOW_S ? AI_SKIP_SLOW_S : why === 'busy' && model === AI_MODELS[0] ? AI_SKIP_BUSY_S : 0) : 0;
+      if (n) c.put('ai-skip:' + model, JSON.stringify({ why: why, until: Date.now() + n * 1000 }), n); else if (why === 'ok') c.remove('ai-skip:' + model);
+    } catch (x) { console.error(x); }
+  };
+  const one = function (model, lv) {
+    const level = lv || (opt.deep || AI_HIGH_ALWAYS[model] ? 'high' : 'medium');
+    const room = Math.floor((end - Date.now()) / 1000);
+    if (room < AI_MIN_S) { late = true; return null; }
+    if (opt.stopped && opt.stopped()) throw err_('ai_stopped', '止めました。');
+    const sec = Math.min(room, (AI_WAIT_S[level][model] || 90) + (opt.files ? AI_WAIT_FILE_S : 0)), st = prog.step({ k: 'ask', m: model }), t1 = Date.now();
+    let res = null, why = '', code = 0, msg = '', pa = null, j = null;
+    try {
+      res = aiFetch_('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
+        method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key }, muteHttpExceptions: true,
+        payload: JSON.stringify({ systemInstruction: { parts: [{ text: aiSystem_() }] }, contents: contents,
+          // 考える分も上限に入る（Google の説明）。答え・続きの候補・題を1回で（2.32.0-t8）。考える深さはふだん中・熟考と Flash-Lite は高（2.32.0-t9・t18）
+          generationConfig: { maxOutputTokens: AI_THINK[level], responseMimeType: 'application/json', responseSchema: AI_SCHEMA, thinkingConfig: { thinkingLevel: level } } })
+      }, sec, true);
+    } catch (x) { msg = String((x && x.message) || x); }
+    const d = (Date.now() - t1) / 1000;
+    if (!res) why = d >= sec - 1 || /タイムアウト|timed? ?out/i.test(msg) ? 'slow' : 'net'; // 時間切れの言葉は、本物の Apps Script で「タイムアウト: https://…」（12/22 に確かめた）
+    else {
+      code = res.getResponseCode();
+      try { j = JSON.parse(res.getContentText()); } catch (x) { j = null; }
+      if (code === 200 && j) {
+        const cand = (j.candidates || [])[0] || {};
+        const text = ((cand.content || {}).parts || []).filter(function (p) { return !p.thought; }).map(function (p) { return p.text || ''; }).join('').trim();
+        pa = text ? aiParse_(text) : null;
+        if (!pa || !pa.answer) { why = aiBlocked_(j, cand) ? 'safe' : 'empty'; msg = 'finishReason ' + String(cand.finishReason || (j.promptFeedback && j.promptFeedback.blockReason) || ''); } // 答えが空（2.32.0-t17：JSON の形はあるのに answer が空のときも）
+      } else {
+        msg = j && j.error ? String(j.error.message || '') : '';
+        if (aiKeyErr_(code, j, msg)) throw err_('ai_key', 'AIのキーが正しくないか、使えなくなっています。管理者に伝えてください。');
+        why = aiWhy_(code, j, msg);
+      }
+    }
+    flow.push(model.replace(/^gemini-/, '') + (level === 'high' && !opt.deep ? '(高)' : '') + ':' + (why || 'ok') + ':' + Math.round(d * 10) / 10);
+    note(model, why || 'ok', d, (code && why ? code + ' ' : '') + msg);
+    if (!why) {
+      st.ok = 1; prog.end(st);
+      return { pa: pa, model: String(j.modelVersion || model), note: aiNote_(skipped, model), flow: flow.join('｜') };
+    }
+    st.why = why; if (code) st.code = code;
+    prog.end(st);
+    if (why === 'conf' && level === 'high' && !opt.deep) return one(model, 'medium');
+    skipped.push({ model: model, why: why });
+    if (why === 'bad' && opt.files && AI_FILE_GONE.test(msg)) throw err_('ai_bad', '付けたファイルが Google から消えていて、見られませんでした。もう一度ファイルを付けて送ってください。'); // どのモデルでも同じなので、ほかは試さない
+    if (why === 'safe' && ++safe >= 2) throw err_('ai_safe', 'Gemini が、安全のためこの質問には答えませんでした。言い方を変えて、もう一度聞いてください。体のことで心配なことは、トレーナーや病院に相談してください。'); // 2つのモデルが断ったら、ほかも同じ
+    return null;
+  };
+  for (let g = 0; g < groups.length && !late; g++) {
+    const marks = c.getAll(groups[g].map(function (k) { return 'ai-skip:' + k; })) || {}, later = [];
+    for (let i = 0; i < groups[g].length && !late; i++) {
+      const model = groups[g][i], sk = aiSkipOf_(marks['ai-skip:' + model]);
+      if (sk) { later.push(model); prog.step({ k: 'ask', m: model, skip: 1, why: sk.why, left: sk.left }); skipped.push({ model: model, why: sk.why, skip: 1 }); continue; }
+      const r = one(model);
+      if (r) return r;
+    }
+    for (let i = 0; i < later.length && !late; i++) { // 飛ばしたモデルしか残っていない：もう待たずに試す
+      const at = skipped.map(function (x) { return x.model; }).indexOf(later[i]), was = skipped.splice(at, 1)[0], n = skipped.length;
+      const r = one(later[i]);
+      if (r) return r;
+      if (skipped.length === n) skipped.push(was); // 時間がなくて試せなかった
+    }
+  }
+  const whys = skipped.map(function (x) { return x.why; }), full = !late && skipped.length === nAll;
+  const all = function (list) { return whys.length > 0 && whys.every(function (w) { return list.indexOf(w) >= 0; }); };
+  if (all(['bad'])) throw err_('ai_bad', opt.files ? '付けたファイルを Gemini が受け付けませんでした（形式が合わないなど）。ファイルを外すか、別の形式で付け直してください。' : 'Gemini がこの質問を受け付けませんでした。言い方を変えるか短くして、もう一度送ってください。');
+  if (opt.deep) {
+    const why = whys.filter(function (w, k) { return whys.indexOf(w) === k; }).map(function (w) { return AI_WHY_SHORT[w] || AI_WHY_SHORT.busy; }).join('・');
+    throw err_('ai_deep', (late ? '熟考が、時間内に終わりませんでした' : '熟考に使う Gemini（Helium・4 Hydrogen・3.8 Flash・3.6 Flash）が、いま使えません') + (why ? '（' + why + '）' : '') + '。熟考をオフにすると、Flash-Lite でも答えます。');
+  }
+  if (full && all(['deny'])) throw err_('ai_key', 'Google が、このキーではどのモデルも使えないと返しました（AI Studio で確認がいるかもしれません）。管理者に伝えてください。');
+  if (full && all(['day', 'zero', '404', 'conf', 'deny'])) throw err_('ai_busy', 'AIの無料枠を、部全体で今日の分まで使い切りました。' + aiResetText_() + 'に戻ります。');
+  if (whys.indexOf('min') >= 0 || whys.indexOf('lim') >= 0) throw err_('ai_busy', 'AIが混み合っています（1分あたりの上限）。1分ほどしてから、もう一度試してください。');
+  if (late || whys.indexOf('slow') >= 0) throw err_('ai_slow', '時間内に答えができませんでした（Google 側が混んでいるか、質問が長いため）。少し待つか質問を短くして、もう一度送ってください。');
+  throw err_('ai_busy', 'Google 側が混んでいて、いまはどのモデルも答えられませんでした（自分が使った回数とは関係ありません）。1〜2分してから、もう一度送ってください。');
+}
+/**
+ * キーそのものの問題か（2.32.0-t12）：401・Google の理由がキー（API_KEY_〜・SERVICE_DISABLED・CONSUMER_SUSPENDED）・
+ * 言葉がキー（API key・API が止まっている）で、モデルや無料枠の話ではないとき。そうでない403は、そのモデルだけ断られたとして次のモデルへ
+ */
+function aiKeyErr_(code, j, msg) {
+  if (code === 401) return true;
+  if (code !== 400 && code !== 403) return false;
+  const reasons = ((j && j.error && j.error.details) || []).map(function (d) { return String((d && d.reason) || ''); }).join(' ');
+  if (/API_KEY|SERVICE_DISABLED|CONSUMER_SUSPENDED/i.test(reasons)) return true;
+  return !/model|tier|verif/i.test(msg) && /API key|api_key|has not been used in project|it is disabled|suspended/i.test(msg);
+}
+/** 切りかえたときの説明：「Gemini Helium は Google 側が混んでいたので、Gemini 3.5 Flash-Lite で答えました」 */
+function aiNote_(skipped, model) {
+  if (!skipped.length) return '';
+  const nm = function (k) { return AI_MODEL_NAMES[k] || k; };
+  const head = skipped.length === 1 ? nm(skipped[0].model) + ' ' + (AI_WHY_NOTE[skipped[0].why] || AI_WHY_NOTE.busy)
+    : skipped.map(function (x) { return nm(x.model) + '（' + (AI_WHY_SHORT[x.why] || AI_WHY_SHORT.busy) + '）'; }).join('・') + ' が使えなかった';
+  return head + 'ので、' + nm(model) + ' で答えました';
+}
+/** 種目の説明（画面が辞典から作って送る。質問に出てきた種目）：[{ n: 種目名, t: 説明 }] を2つまで */
+function aiExList_(v) {
+  return (Array.isArray(v) ? v : []).slice(0, 2).map(function (x) {
+    return { n: String((x && x.n) || '').replace(/[\x00-\x1f]/g, ' ').trim().slice(0, 60), t: String((x && x.t) || '').replace(/\r/g, '').slice(0, AI_EX_MAX) };
+  }).filter(function (x) { return x.n && x.t; });
+}
+// ---------- 添付（2.32.0-t9） ----------
+/** Google に渡す形式（Gemini が読める MIME）。読めない形式は ''。画面が付けた種類（kind）と、形式・拡張子で決める */
+function aiFileMime_(kind, mime, name) {
+  const m = String(mime || '').toLowerCase().split(';')[0].trim(), ext = ((/\.([a-z0-9]{1,5})$/i.exec(String(name || '')) || [])[1] || '').toLowerCase();
+  if (kind === 'pdf') return m === 'application/pdf' || ext === 'pdf' ? 'application/pdf' : '';
+  if (kind === 'text') return /^text\//.test(m) || /^(txt|md|csv|tsv|json)$/.test(ext) || m === 'application/json' ? 'text/plain' : ''; // テキストは全部 text/plain で渡す
+  const MAP = {
+    image: { 'image/jpeg': 1, 'image/png': 1, 'image/webp': 1, 'image/heic': 1, 'image/heif': 1, jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic', heif: 'image/heif' },
+    video: { 'video/mp4': 1, 'video/mpeg': 1, 'video/webm': 1, 'video/3gpp': 1, 'video/x-flv': 1, 'video/quicktime': 'video/mov', 'video/mov': 1, 'video/x-msvideo': 'video/avi', 'video/avi': 1, 'video/x-ms-wmv': 'video/wmv', 'video/wmv': 1,
+      mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/mov', webm: 'video/webm', '3gp': 'video/3gpp', mpg: 'video/mpeg', mpeg: 'video/mpeg', avi: 'video/avi', wmv: 'video/wmv' },
+    audio: { 'audio/wav': 1, 'audio/x-wav': 'audio/wav', 'audio/wave': 'audio/wav', 'audio/mp3': 1, 'audio/mpeg': 'audio/mp3', 'audio/aiff': 1, 'audio/x-aiff': 'audio/aiff', 'audio/aac': 1, 'audio/x-aac': 'audio/aac',
+      'audio/ogg': 1, 'audio/flac': 1, 'audio/x-flac': 'audio/flac', 'audio/mp4': 1, 'audio/m4a': 'audio/mp4', 'audio/x-m4a': 'audio/mp4', 'audio/webm': 1,
+      wav: 'audio/wav', mp3: 'audio/mp3', aif: 'audio/aiff', aiff: 'audio/aiff', aac: 'audio/aac', ogg: 'audio/ogg', oga: 'audio/ogg', opus: 'audio/ogg', flac: 'audio/flac', m4a: 'audio/mp4', weba: 'audio/webm' }
+  }[kind];
+  if (!MAP) return '';
+  const v = MAP[m] || MAP[ext] || '';
+  return v === 1 ? (MAP[m] ? m : '') : v;
+}
+/** 置いた印の署名（画面に返し、聞くときに確かめる）。秘密はスクリプトのプロパティ（はじめて使うときに作る） */
+function aiFileSig_(f, who) {
+  const p = PropertiesService.getScriptProperties();
+  let sec = p.getProperty('AI_FILE_SECRET');
+  if (!sec) { sec = randomHex_(); p.setProperty('AI_FILE_SECRET', sec); if (REQ_) REQ_.props = null; }
+  return hmac_(utf8_(sec), utf8_([f.id, f.uri, f.m, f.k, f.s, f.at, who].join('|'))).slice(0, 16).map(function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+}
+/** 返事の見出し（名前は小文字にそろえる） */
+function aiHdr_(res) {
+  const h = {}, a = res && res.getAllHeaders ? res.getAllHeaders() : {};
+  Object.keys(a || {}).forEach(function (k) { h[k.toLowerCase()] = String(a[k]); });
+  return h;
+}
+function aiUpErr_(code) {
+  if (code === 401 || code === 403) return err_('ai_key', 'AIのキーが正しくないか、使えなくなっています。管理者に伝えてください。');
+  if (!code || code === 429 || code >= 500) return err_('ai_file_busy', 'Google が混み合っていて、ファイルを置けませんでした。少し待ってから付け直してください。');
+  return err_('ai_file', 'このファイルは Google に置けませんでした（形式が合わない・大きすぎるなど。Google の返事 ' + code + '）。');
+}
+/** Google にファイルを置き始める（resumable の start）。{ url（続きを送る先）, gran（分けて送るときの単位） } */
+function aiUpStart_(key, kind, mime, size) {
+  let res = null;
+  try {
+    res = aiFetch_(AI_UP_URL, { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: { 'x-goog-api-key': key, 'X-Goog-Upload-Protocol': 'resumable', 'X-Goog-Upload-Command': 'start',
+        'X-Goog-Upload-Header-Content-Length': String(size), 'X-Goog-Upload-Header-Content-Type': mime },
+      payload: JSON.stringify({ file: { display_name: 'kintore-' + kind } }) }, 60); // 名前はファイル名にしない（人の名前が入っていることがある）
+  } catch (x) { throw aiUpErr_(0); }
+  const code = res.getResponseCode(), h = aiHdr_(res);
+  if (code !== 200 || !h['x-goog-upload-url']) throw aiUpErr_(code);
+  return { url: h['x-goog-upload-url'], gran: Number(h['x-goog-upload-chunk-granularity']) || 0 };
+}
+/** 続きを置く（off の位置から）。last なら終わりにして、置けたファイル（name・uri・state）を返す */
+function aiUpPut_(key, url, bytes, off, last) {
+  let res = null;
+  try {
+    res = aiFetch_(url, { method: 'post', contentType: 'application/octet-stream', muteHttpExceptions: true, payload: bytes,
+      headers: { 'x-goog-api-key': key, 'X-Goog-Upload-Offset': String(off), 'X-Goog-Upload-Command': last ? 'upload, finalize' : 'upload' } }, 150);
+  } catch (x) { throw aiUpErr_(0); }
+  const code = res.getResponseCode();
+  if (code !== 200) throw aiUpErr_(code);
+  if (!last) return null;
+  let j = null;
+  try { j = JSON.parse(res.getContentText()); } catch (x) { j = null; }
+  const f = j && (j.file || j);
+  if (!f || !/^files\/[a-z0-9-]{1,64}$/.test(String(f.name || '')) || String(f.uri || '').indexOf('https://generativelanguage.googleapis.com/') !== 0) throw aiUpErr_(502);
+  return f;
+}
+/** 画面に返す印（署名つき） */
+function aiFileOut_(f, u, who) {
+  const o = { id: String(f.name), uri: String(f.uri), m: u.mime, k: u.kind, s: u.size, n: u.name, at: Date.now() };
+  o.sig = aiFileSig_(o, who);
+  return o;
+}
+/** 付けられるか（AIがオン・添付がオン・1人6時間に30個まで）。数えるのはキャッシュ（6時間） */
+function aiFileGate_(me) {
+  const conf = aiConf_();
+  if (!conf.on || !conf.keySet) throw err_('ai_off', 'AIは今は使えません（管理者がオフにしています）。');
+  if (!conf.files) throw err_('ai_files_off', 'ファイルを付けるのは、管理者がオフにしています。');
+}
+/**
+ * ファイルを置き始める（2.32.0-t9）。{ kind, mime, name, size, data? }。data（base64）があれば1回で全部置いて { file } を返す。
+ * なければ続きを送る印（up）と1回に送る大きさ（chunk）を返す（aiFileChunk で送る）
+ */
+function opAiFileStart_(ctx) {
+  const me = requireRole_(ctx, ['admin', 'manager', 'leader', 'member']);
+  aiFileGate_(me);
+  const r = ctx.req, kind = String(r.kind || '');
+  const mime = Object.prototype.hasOwnProperty.call(AI_FILE_KINDS, kind) ? aiFileMime_(kind, r.mime, r.name) : '';
+  if (!mime) throw err_('ai_file', 'このファイルは付けられません（写真・動画・音声・PDF・テキストだけ。形式が合わないものもあります）。');
+  const size = Number(r.size);
+  if (!(size >= 1 && Math.floor(size) === size)) throw err_('bad_request', 'ファイルの大きさがわかりませんでした。');
+  if (size > AI_FILE_KINDS[kind]) throw err_('ai_file_big', AI_FILE_NAME[kind] + 'は' + Math.round(AI_FILE_KINDS[kind] / 1048576) + 'MBまでです。');
+  const c = CacheService.getScriptCache(), qk = 'ai-fq:' + me.id, used = Number(c.get(qk)) || 0;
+  if (used >= AI_FILE_PER6H) throw err_('ai_file_many', 'ファイルを付けすぎです（6時間に' + AI_FILE_PER6H + '個まで）。少し待ってから付けてください。');
+  const key = prop_('AI_KEY');
+  const u = { kind: kind, mime: mime, size: size, name: String(r.name || '').replace(/[\x00-\x1f]/g, ' ').trim().slice(0, 80), by: me.id, off: 0 };
+  let data = null;
+  if (r.data != null) {
+    data = Utilities.base64Decode(String(r.data));
+    if (data.length !== size) throw err_('bad_request', 'ファイルが途中で切れました。付け直してください。');
+  }
+  const s = aiUpStart_(key, kind, mime, size);
+  c.put(qk, String(used + 1), 21600);
+  if (data) return { ok: true, file: aiFileOut_(aiUpPut_(key, s.url, data, 0, true), u, me.id) };
+  u.url = s.url;
+  const up = newId_('u');
+  c.put('ai-up:' + up, JSON.stringify(u), 21600);
+  // 1回に送る大きさ：Google の単位（なければ 8MB：Google の SDK と同じ）の倍数で、4MBくらい
+  const g = s.gran > 0 ? s.gran : 8 * 1048576;
+  return { ok: true, up: up, chunk: g >= AI_FILE_CHUNK ? g : Math.floor(AI_FILE_CHUNK / g) * g };
+}
+/**
+ * 続きを送る（2.32.0-t9）。{ up, off, data（base64） }。終わりまで届いたら { file }、まだなら { off（次に送る位置） }。
+ * 返事が届かずに同じ分を送り直しても、二重には置かない（もう届いた分は飛ばす）
+ */
+function opAiFileChunk_(ctx) {
+  const me = requireRole_(ctx, ['admin', 'manager', 'leader', 'member']);
+  aiFileGate_(me);
+  const up = String(ctx.req.up || ''), c = CacheService.getScriptCache();
+  let u = null;
+  try { u = /^u[0-9a-f]{10}$/.test(up) ? JSON.parse(c.get('ai-up:' + up) || 'null') : null; } catch (x) { u = null; }
+  if (!u || u.by !== me.id) throw err_('ai_file_gone', 'ファイルを送るのが途中で切れました。付け直してください。');
+  if (u.file) return { ok: true, file: u.file }; // もう全部届いている（返事が届かなかった分の送り直し）
+  const off = Number(ctx.req.off), data = Utilities.base64Decode(String(ctx.req.data || '')), len = data.length;
+  if (len && off + len <= u.off) return { ok: true, off: u.off }; // もう届いている分
+  if (off !== u.off || !len || off + len > u.size) throw err_('ai_file_gone', 'ファイルを送る順番がずれました。付け直してください。');
+  if (c.get('ai-upl:' + up)) throw err_('busy', '前に送った分を、まだ Google に置いています。少し待ってください。');
+  c.put('ai-upl:' + up, '1', 160);
+  try {
+    const last = off + len === u.size, f = aiUpPut_(prop_('AI_KEY'), u.url, data, off, last);
+    u.off = off + len;
+    if (last) u.file = aiFileOut_(f, u, me.id);
+    c.put('ai-up:' + up, JSON.stringify(u), 21600);
+    return last ? { ok: true, file: u.file } : { ok: true, off: u.off };
+  } finally { c.remove('ai-upl:' + up); }
+}
+/** 聞くときに画面が送ってきた添付を確かめる（署名・48時間）。3つまで */
+function aiFilesIn_(v, who) {
+  const list = Array.isArray(v) ? v : [];
+  if (list.length > AI_FILE_MAX) throw err_('ai_file', 'ファイルは1回に' + AI_FILE_MAX + 'つまでです。');
+  return list.map(function (x) {
+    x = x || {};
+    const o = { id: String(x.id || ''), uri: String(x.uri || ''), m: String(x.m || ''), k: String(x.k || ''), s: Number(x.s) || 0, n: String(x.n || '').replace(/[\x00-\x1f]/g, ' ').slice(0, 80), at: Number(x.at) || 0 };
+    if (!/^files\/[a-z0-9-]{1,64}$/.test(o.id) || !AI_FILE_NAME[o.k] || String(x.sig || '') !== aiFileSig_(o, who)) throw err_('ai_file', '付けたファイルを確かめられませんでした。付け直してください。');
+    if (Date.now() - o.at > AI_FILE_LIVE_MS) throw err_('ai_file_old', '付けたファイルは48時間たって Google から消えました。もう一度付けてください。');
+    return o;
+  });
+}
+/** 付けたファイルが Google で読めるようになるまで待つ（動画は少しかかる）。読めないファイルはエラー */
+function aiFilesReady_(key, files, prog) {
+  if (!files.length) return;
+  const st = prog.step({ k: 'file', n: files.length, kinds: files.map(function (f) { return f.k; }) }), t0 = Date.now();
+  let left = files.slice();
+  for (let round = 0; left.length; round++) {
+    left = left.filter(function (f) {
+      let res = null, j = null;
+      try { res = aiFetch_('https://generativelanguage.googleapis.com/v1beta/' + f.id, { headers: { 'x-goog-api-key': key }, muteHttpExceptions: true }, 20); } catch (x) { res = null; }
+      const code = res ? res.getResponseCode() : 0;
+      try { j = res ? JSON.parse(res.getContentText()) : null; } catch (x) { j = null; }
+      const state = String((j && j.state) || '');
+      if (code === 200 && state === 'FAILED') { st.why = 'failed'; prog.end(st); throw err_('ai_file', AI_FILE_NAME[f.k] + 'を Google が読めませんでした（形式が合わないなど）。別の形式で付け直してください。'); }
+      if (code === 403 || code === 404) { st.why = 'gone'; prog.end(st); throw err_('ai_file_old', '付けたファイルが Google に見つかりませんでした（48時間たって消えたなど）。もう一度付けてください。'); }
+      return !(code === 200 && (state === 'ACTIVE' || !state)); // PROCESSING・混雑・つながらない：もう少し待つ
+    });
+    if (!left.length) break;
+    if (Date.now() - t0 > AI_FILE_WAIT_MS || round >= 60) { st.why = 'slow'; prog.end(st); throw err_('ai_file_wait', '動画などの準備に時間がかかっています（Google 側）。1〜2分してから、もう一度送ってください。'); }
+    Utilities.sleep(2500);
+  }
+  prog.end(st);
+}
+/** 「動画1つ・写真2つ」 */
+function aiFilesText_(files) {
+  const n = {};
+  files.forEach(function (f) { n[f.k] = (n[f.k] || 0) + 1; });
+  return Object.keys(AI_FILE_NAME).filter(function (k) { return n[k]; }).map(function (k) { return AI_FILE_NAME[k] + n[k] + 'つ'; }).join('・');
+}
+// ---------- いま Google に聞いている質問（2.32.0-t17） ----------
+// キャッシュ ai-runs に { 印: [始めた時刻, 部員ID] }。6分（Apps Script の上限）より古いものは数えない。同じ瞬間に2人が始めると1つ数えそこねることがあるが、目安なのでよい
+function aiRuns_() {
+  const now = Date.now(), out = {};
+  let v = null;
+  try { v = JSON.parse(CacheService.getScriptCache().get('ai-runs') || '{}'); } catch (x) { v = null; }
+  Object.keys(v || {}).forEach(function (k) { if (Array.isArray(v[k]) && now - Number(v[k][0]) < 365000) out[k] = v[k]; });
+  return out;
+}
+function aiRunsPut_(v) { try { CacheService.getScriptCache().put('ai-runs', JSON.stringify(v), 600); } catch (x) { console.error(x); } }
+const AI_RID = /^[A-Za-z0-9_-]{8,40}$/;
+function opAiAsk_(ctx) {
+  const me = requireRole_(ctx, ['admin', 'manager', 'leader', 'member']);
+  const conf = aiConf_();
+  if (!conf.on || !conf.keySet) throw err_('ai_off', 'AIは今は使えません（管理者がオフにしています）。');
+  const rid = AI_RID.test(String(ctx.req.rid || '')) ? String(ctx.req.rid) : '';
+  if (aiStopped_(rid, me.id)) throw err_('ai_stopped', '止めました。'); // 画面が「届いていない」とみなして送り直したあとに、おくれて届いた分（2.32.0-t20：精査 12/22 の16番。同じ質問に2回答えない）
+  // 2.32.0-t9：添付（質問を直す・作り直すときは、置きかえる質問に付けていたファイルをそのまま使う：下）。添付があれば質問の文はなくてもよい
+  const from = String(ctx.req.from || ''), style = Object.prototype.hasOwnProperty.call(AI_STYLE, ctx.req.style) ? String(ctx.req.style) : '';
+  let files = from ? [] : aiFilesIn_(ctx.req.files, me.id);
+  if (files.length && !conf.files) throw err_('ai_files_off', 'ファイルを付けるのは、管理者がオフにしています。');
+  const q = text_(ctx.req.q, AI_Q_MAX, '質問', false), deep = !!ctx.req.deep;
+  const m = memberById_(me.id), staff = !!STAFF[me.perm];
+  const lim = staff ? conf.staffPerDay : conf.perDay, used = aiUsedToday_(me.id);
+  if (lim && used >= lim) throw err_('ai_limit', '今日の分（' + lim + '回）を使い切りました。明日（朝4時から）また使えます。');
+  // 続きの会話：同じ会話IDの、自分の前のやりとり（消したもの・置きかわったものは入れない）。
+  // 2.32.0-t17：会話IDは画面が決めて送る（最初の質問を止めて次を聞いても、同じ会話になるように）。その会話の行だけ読む
+  let th = String(ctx.req.thread || '');
+  const thOk = /^t[0-9a-f]{10}$/.test(th);
+  let prev = thOk ? aiThreadRows_(th, me.id) : [];
+  // 2.32.0-t8：質問を直す・作り直す（from＝その行から先を、新しい答えで置きかえる）。置きかえる行は、答えができてから「消した日時」を入れる（失敗したら前のまま）
+  let drop = [];
+  if (from) {
+    const at = prev.map(function (r) { return r.id; }).indexOf(from);
+    if (at < 0) throw err_('not_found', 'その質問は見つかりませんでした（ほかの画面で消したか、もう新しい答えに置きかわっています）。会話を開き直してください。');
+    drop = prev.slice(at); prev = prev.slice(0, at);
+    files = aiFilesOf_(drop[0]); // 2.32.0-t9：その質問に付けていたファイル（Google から消えていたら作り直せない）
+    if (files.length && !conf.files) throw err_('ai_files_off', 'この質問にはファイルが付いています。いまはファイルを使うのを管理者がオフにしているので、作り直せません。'); // 2.32.0-t20（精査 12/22 の17番）
+    if (files.some(function (f) { return Date.now() - Number(f.at) > AI_FILE_LIVE_MS; })) throw err_('ai_file_old', 'この質問に付けたファイルは48時間たって Google から消えたので、作り直せません。もう一度ファイルを付けて聞いてください。');
+  }
+  if (!q && !files.length) throw err_('required', '質問を入力してください。');
+  if (!thOk) th = newId_('t');
+  const today = today_();
+  // 2.32.0-t17：同時に答えるのは AI_RUNS_MAX 人まで（こえた分は画面が待って、空いたら送り直す）。いま答えている自分の分も1日の回数に入れて数える
+  const runs = aiRuns_(), run = rid || newId_('r'), others = Object.keys(runs).filter(function (k) { return k !== run; });
+  const mine = others.filter(function (k) { return runs[k][1] === me.id; }).length;
+  if (lim && used + mine >= lim) throw err_('ai_own', 'いま答えている質問で、今日の分（' + lim + '回）がいっぱいです。その答えができてから、もう一度送ってください。');
+  if (others.length >= AI_RUNS_MAX) throw err_('ai_wait', 'いま、ほかの人の質問に答えています（同時に' + AI_RUNS_MAX + '人まで）。少し待ってから、もう一度送ってください。');
+  runs[run] = [Date.now(), me.id]; aiRunsPut_(runs);
+  const prog = aiProg_(rid, me.id, ctx.req.token);
+  try {
+    return aiAskRun_(ctx, me, m, staff, q, th, prev, today, lim, used, prog, { drop: drop, style: style, files: files, deep: deep, rid: rid, nofiles: !conf.files });
+  } catch (e) {
+    prog.fail((e && e.code) || 'error', (e && e.message) || String(e));
+    throw e;
+  } finally { const v = aiRuns_(); delete v[run]; aiRunsPut_(v); }
+}
+/** その番号の質問を止めたか（opAiStop_ が付けた印） */
+function aiStopped_(rid, who) { return !!rid && CacheService.getScriptCache().get('ai-stop:' + rid) === who; }
+/** その行が、まだ消えていないか（シートの1行だけ読む。行の場所がずれていたら、会話の行を読み直す）。ロックの中で、書く直前に使う（2.32.0-t20） */
+function aiRowLive_(r) {
+  const t = meta_('aiChats');
+  if (r._r <= t.sheet.getLastRow()) {
+    const v = t.sheet.getRange(r._r, 1, 1, t.width).getValues()[0], at = function (k) { return decodeCell_(v[t.col[k]], k); };
+    if (at('id') === r.id) return !at('deletedAt');
+  }
+  return aiThreadRows_(r.threadId, r.memberId).some(function (x) { return x.id === r.id; });
+}
+/** その会話の、自分の行（古い順。消したもの・置きかわったものは入れない）。シートの全部は読まない（2.32.0-t17） */
+function aiThreadRows_(th, memberId) {
+  return rowsWhere_('aiChats', 'threadId', th).filter(function (r) { return r.memberId === memberId && !r.deletedAt; }).sort(aiByAt_);
+}
+/** 古い順。同じ秒のものは、シートで上の行が先（2.32.0-t17：止めてすぐ次を聞くと、同じ秒に2つ入ることがある） */
+function aiByAt_(a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : a._r - b._r; }
+/** 会話の行を消す（ロックの中で呼ぶ。2.32.0-t17：ユーザーの決定 12/22）：質問・答え・題・添付・提案の中身も空にして、回数を数えるための行（だれ・いつ・モデル）だけ残す。元にはもどせない */
+const AI_WIPE = ['ref', 'q', 'a', 'title', 'next', 'files', 'act', 'titleBy'];
+function aiWipe_(rows) {
+  if (!rows.length) return;
+  const t = meta_('aiChats'), a1 = function (r, k) { let n = t.col[k] + 1, s = ''; while (n > 0) { s = String.fromCharCode(65 + (n - 1) % 26) + s; n = Math.floor((n - 1) / 26); } return s + r._r; };
+  const cells = [];
+  rows.forEach(function (r) { AI_WIPE.forEach(function (k) { cells.push(a1(r, k)); }); });
+  t.sheet.getRangeList(rows.map(function (r) { return a1(r, 'deletedAt'); })).setValue(now_());
+  t.sheet.getRangeList(cells).clearContent();
+  if (REQ_) delete REQ_.tables.aiChats;
+  touch_('aiChats');
+}
+/**
+ * 残す形の AIの提案（JSON。答えの候補・グラフの題・記録のメモは「部員A」を名前にもどす）。なければ空。
+ * known：聞いた人が使っている種目名と、説明を送った種目名（関数。いるときだけ呼ぶ）。種目名は、伏せた形が同じものがあれば、もとの書き方（「〇〇くんの補助」など）にそのままもどす
+ * （前からある種目名とずれると、グラフや前回の重さがつながらないため）。なければ「部員A」を名前にもどす（2.32.0-t20：前は種目名が「部員A…」のままだった）
+ */
+function aiActOut_(act, masker, known) {
+  act = act || {};
+  if (!Object.keys(act).length) return '';
+  const o = JSON.parse(JSON.stringify(act));
+  const exName = function (n) {
+    if (!/部員[A-Z]|（名前）/.test(n)) return n;
+    return known().filter(function (x) { return masker.mask(x) === n; })[0] || masker.unmask(n).slice(0, 40);
+  };
+  if (o.choices) o.choices = o.choices.map(function (x) { return masker.unmask(x); });
+  if (o.chart) { o.chart.title = masker.unmask(o.chart.title); o.chart.ex = exName(o.chart.ex); }
+  if (o.rec && o.rec.type === 'workout') o.rec.items.forEach(function (it) { it.n = exName(it.n); });
+  if (o.rec && o.rec.note != null) o.rec.note = masker.unmask(o.rec.note);
+  if (o.rec && o.rec.type === 'feedback') o.rec.text = masker.unmask(o.rec.text);
+  // 体重をまとめて（2.32.0-t11）：「部員A」は名簿の人にもどし、だれの欄かも付ける。写真などの名前は、名簿の名前とはっきり合うときだけ付ける（決められなければ画面で「見つからない」）
+  if (o.rec && o.rec.type === 'body') o.rec.people = o.rec.people.map(function (x) {
+    const lb = /^(部員[A-Z]{1,2})(さん|くん|君)?$/.exec(x.n), id = lb ? masker.idOf(lb[1]) : aiFindMember_(x.n);
+    return { n: lb && id ? masker.unmask(lb[1]) : masker.unmask(x.n), w: x.w, id: id || '' };
+  });
+  return JSON.stringify(o).slice(0, 20000);
+}
+/** その人が「やったメニュー」に書いた種目名（多い順でなくてよい。同じものは1つ） */
+function aiMyExNames_(memberId) {
+  const seen = {};
+  table_('workouts').rows.forEach(function (r) { if (r.memberId === memberId && !r.deletedAt) wkWire_(r).items.forEach(function (it) { if (it.n) seen[it.n] = 1; }); });
+  return Object.keys(seen);
+}
+/** 名前（写真や文に書かれたもの）から、在籍の選手を1人に決める：同じ名前 → 空白を除いて同じ → 名字か名前だけで1人。決められなければ空 */
+function aiFindMember_(name) {
+  const t = String(name || '').replace(/(さん|くん|君)$/, '').trim(), tight = t.replace(/\s+/g, '');
+  if (!tight) return '';
+  const list = members_().filter(function (m) { return m.active && !m.gone && m.player; });
+  const one = function (f) { const hit = list.filter(f); return hit.length === 1 ? hit[0].id : ''; };
+  return one(function (m) { return String(m.name || '').trim() === t; }) || one(function (m) { return String(m.name || '').replace(/\s+/g, '') === tight; }) ||
+    one(function (m) { return String(m.name || '').trim().split(/\s+/).indexOf(tight) >= 0; });
+}
+/** opAiAsk_ の本体（送るものを作る → Gemini に聞く → 残す）。段階を prog に書く */
+function aiAskRun_(ctx, me, m, staff, q, th, prev, today, lim, used, prog, redo) {
+  redo = redo || { drop: [], style: '' };
+  const files = redo.files || [];
+  const stopped = function () { return aiStopped_(redo.rid, me.id); }; // 作り直しを止めた（2.32.0-t17：opAiStop_）・画面が送り直した（2.32.0-t20）
+  const needTitle = !prev.length; // 会話の最初の質問：AIに題も付けてもらう（同じ1回の中で。回数は増えない）
+  const hist = aiHistory_(prev);
+  prog.step({ k: 'recv', prev: hist.length, all: prev.length }); // all：この会話の前のやりとりの数（prev より多ければ、古い分は送っていない）
+  // 送るもの（えらばない・毎回ぜんぶ：ユーザーの決定 12/21）。種類は「見たもの」として残す（me・menu・team・ex・guide）
+  const team = staff ? sortedPeople_() : [];
+  const maskPeople = aiMaskPeople_(team), masker = aiMasker_(maskPeople);
+  const keys = [], blocks = ['■ 聞いている人：' + aiWho_(me, m) + '\n今日：' + aiYmd_(today) + '（週の目標は週' + weekGoal_() + '回以上）\n日付と曜日：' + aiCal_(today)];
+  if (m && counted_(m)) { const info = { k: 'me' }; keys.push('me'); blocks.push('■ 自分の記録\n' + aiDataMe_(m, today, info, masker)); prog.step(info); }
+  const mi = { k: 'menu' };
+  keys.push('menu'); blocks.push('■ 部のメニュー\n' + masker.mask(aiDataMenu_(today, mi))); prog.step(mi);
+  if (staff) { keys.push('team'); blocks.push('■ 部全体の記録\n' + aiDataTeam_(today, masker, team)); prog.step({ k: 'team', n: team.length }); }
+  const ref = text_(ctx.req.ref, 60, '種目名', false), exs = aiExList_(ctx.req.exs), names = [];
+  if (ref && String(ctx.req.ctx || '').trim()) { names.push(ref); blocks.push('■ 種目の説明：' + masker.mask(ref) + '（この種目の画面から聞いています）\n' + masker.mask(String(ctx.req.ctx).slice(0, AI_CTX_MAX))); }
+  exs.forEach(function (x) { if (names.indexOf(x.n) < 0) { names.push(x.n); blocks.push('■ 種目の説明：' + masker.mask(x.n) + '\n' + masker.mask(x.t)); } });
+  if (names.length) { keys.push('ex'); prog.step({ k: 'ex', names: names }); }
+  const guide = String(ctx.req.guide || '').replace(/\r/g, '').slice(0, AI_GUIDE_MAX).trim();
+  if (guide) { keys.push('guide'); blocks.push('■ アプリの使い方（使い方ガイドの要点）\n' + masker.mask(guide)); prog.step({ k: 'guide', n: guide.length }); }
+  const key = prop_('AI_KEY');
+  prog.step({ k: 'mask', n: maskPeople.length });
+  aiFilesReady_(key, files, prog); // 動画などは Google が読めるようになるまで待つ
+  // 2.32.0-t9：前のやりとりに付けたファイルも、48時間以内なら一緒に見せる（新しいほうから AI_HIST_FILES まで。それより古い・多い分は「もう見られない」と書く）
+  const histFiles = hist.map(function (r) { return aiFilesOf_(r); });
+  /** 送る中身。old：前のやりとりのファイルも見せるか。{ contents, n（見せる前のファイルの数） } */
+  const build = function (old) {
+    const contents = [], fs2 = [];
+    let room = old && !redo.nofiles ? AI_HIST_FILES : 0, n = 0; // nofiles：管理者がファイルをオフにしている（前のやりとりの分も見せない。2.32.0-t20）
+    for (let i = histFiles.length - 1; i >= 0; i--) {
+      fs2[i] = histFiles[i].map(function (f) { const live = room > 0 && Date.now() - Number(f.at) < AI_FILE_LIVE_MS; if (live) { room--; n++; } return { f: f, live: live }; });
+    }
+    hist.forEach(function (r, i) {
+      const fs = fs2[i], gone = fs.filter(function (x) { return !x.live; }).map(function (x) { return x.f; });
+      const parts = fs.filter(function (x) { return x.live; }).map(function (x) { return { fileData: { mimeType: x.f.m, fileUri: x.f.uri } }; });
+      parts.push({ text: (gone.length ? '【添付：' + aiFilesText_(gone) + '（もう見られません）】\n' : '') + (masker.mask(r.q) || '（添付だけ）') });
+      contents.push({ role: 'user', parts: parts }, { role: 'model', parts: [{ text: masker.mask(r.a) }] });
+    });
+    const cur = files.map(function (f) { return { fileData: { mimeType: f.m, fileUri: f.uri } }; }); // 付けたファイルは質問の文より前に（Google のすすめ）
+    cur.push({ text: '【アプリのデータ】\n' + blocks.join('\n\n') + (files.length ? '\n\n【添付】' + aiFilesText_(files) + '（この質問に付けたもの）' : '') +
+      '\n\n【質問】\n' + (masker.mask(q) || '（文はなし。付けたファイルを見て、何が写っている・入っているかと、筋トレやラグビーにどう役立てるかを答えて）') +
+      (redo.style ? '\n\n【答え方】' + AI_STYLE[redo.style] : '') + (needTitle ? '\n\n【会話の題がいる】' : '') });
+    contents.push({ role: 'user', parts: cur });
+    return { contents: contents, n: n };
+  };
+  const send = function (b) {
+    const chars = aiSystem_().length + b.contents.reduce(function (n, x) { return n + x.parts.reduce(function (k, p) { return k + (p.text ? p.text.length : 0); }, 0); }, 0);
+    prog.step({ k: 'send', n: chars, keys: keys, deep: redo.deep ? 1 : 0, files: files.length + b.n });
+    return aiCall_(key, b.contents, prog, { deep: !!redo.deep, files: files.length + b.n > 0, stopped: stopped });
+  };
+  const t0 = Date.now(), first = build(true);
+  let out = null;
+  try { out = send(first); } catch (e) {
+    if (!(e && e.code === 'ai_bad' && first.n)) throw e;
+    prog.step({ k: 'refile' }); // 前のやりとりのファイルが読めなくなっていた：外してもう一度（2.32.0-t17：前は、その会話の続きがずっと聞けなくなっていた）
+    out = send(build(false));
+  }
+  const pa = out.pa;
+  if (pa.act.rec && pa.act.rec.type === 'body' && !staff) delete pa.act.rec; // 体重をまとめて入れるのは幹部だけ（2.32.0-t11）
+  prog.step({ k: 'answer', n: pa.answer.length, m: out.model });
+  if (stopped()) throw err_('ai_stopped', '止めました。');
+  // 最初の質問を直したとき：本人が変えた題はそのまま（2.32.0-t17）。AIが題を付けなければ前の題
+  const old0 = needTitle && redo.drop.length ? redo.drop[0] : null, own = !!(old0 && old0.titleBy);
+  let ans = masker.unmask(pa.answer);
+  if (ans.length > AI_A_MAX) ans = ans.slice(0, AI_A_MAX) + '\n\n（長いので、ここまでにしました）';
+  const row = { id: newId_('a'), memberId: me.id, threadId: th, at: now_(), day: today, kind: keys.join('+'), ref: names.join('・').slice(0, 200), q: q,
+    a: ans, model: out.model, note: out.note, ms: String(Date.now() - t0),
+    title: needTitle ? (own ? old0.title : masker.unmask(pa.title) || (old0 && old0.title) || '').slice(0, 30) : '', titleBy: own ? old0.titleBy : '',
+    next: pa.next.map(function (x) { return masker.unmask(x); }).join('\n'), style: redo.style, deletedAt: '',
+    think: redo.deep ? 'high' : 'medium', files: files.length ? JSON.stringify(files.map(function (f) { return { id: f.id, uri: f.uri, m: f.m, k: f.k, s: f.s, n: f.n, at: f.at }; })) : '',
+    act: aiActOut_(pa.act, masker, function () { return names.concat(aiMyExNames_(me.id)); }), flow: out.flow };
+  // 保存（名簿は読み直さない・ほかの人の作り置きは捨てない）。混み合っていて保存できなくても、できた答えは返す（nosave：履歴には残っていない。2.32.0-t17）
+  // 2.32.0-t20（精査 12/22 の 3・8・18番）：書く直前に、ロックの中でもう一度確かめる。lost：残さなかったわけ
+  //  stop＝答えができてから止めた（前の答えのまま）　moved＝置きかえる元の答えが、ほかの画面でもう置きかわった・消された　gone＝待っている間に、ほかの画面で会話が消された
+  // 「書き始めた」の印（ai-save）を付けてから「止めたか」を見る。opAiStop_ は止めた印を付けてから、この印を見る。だから、ちょうど同時でも、どちらかが必ず気づく
+  let saved = false, lost = '';
+  try {
+    withLock_(function () {
+      const c = CacheService.getScriptCache(), mk = 'ai-save:' + redo.rid;
+      if (redo.rid) c.put(mk, me.id, 900);
+      try {
+        if (stopped()) lost = 'stop';
+        else if (redo.drop.length) lost = aiRowLive_(redo.drop[0]) ? '' : 'moved';
+        else if (prev.length && !aiRowLive_(prev[prev.length - 1]) && !aiThreadRows_(th, me.id).length) lost = 'gone';
+        if (lost) return;
+        insert_('aiChats', [row]);
+        SpreadsheetApp.flush(); // 本当に書けたかを、ここで確かめる（書けなければエラーになる）
+        saved = true; // ここから先（前の答えを消す）で失敗しても、新しい答えは残っている
+        const ids = redo.drop.map(function (r) { return r.id; });
+        if (ids.length) aiWipe_(aiThreadRows_(th, me.id).filter(function (r) { return ids.indexOf(r.id) >= 0; })); // 置きかえた行：読み直してから（行の番号を確かにする）
+      } finally { if (redo.rid && !saved) c.remove(mk); }
+    }, { keepRoster: true, quiet: true });
+  } catch (x) { console.error(x); }
+  if (lost === 'stop') throw err_('ai_stopped', '止めました。');
+  if (lost === 'moved') throw err_('not_found', 'その質問は、待っている間にほかの画面で消したか、もう新しい答えに置きかわっていました。');
+  prog.step(saved ? { k: 'save' } : { k: 'save', ng: lost ? 2 : 1 });
+  const item = aiWire_(row);
+  if (!saved) { item.id = ''; item.nosave = lost ? 2 : 1; } // 2：会話がほかの画面で消されていたので、残していない
+  const out2 = { ok: true, item: item, used: used + (saved ? 1 : 0), lim: lim, replaced: saved ? redo.drop.map(function (r) { return r.id; }) : [] };
+  prog.done({ item: out2.item, used: out2.used, lim: out2.lim });
+  out2.prog = prog.view();
+  return out2;
+}
+/** 様子見（aiProgress）の速い道（2.32.0-t17）：キャッシュだけ読む。聞き始めたときのログインの印（ハッシュ）と同じなら、そのまま返す。ちがえば null（ふつうの道で、だれかを確かめる） */
+function aiTk_(token) { return sha256Hex_('ai-prog|' + String(token)).slice(0, 32); }
+function aiProgressFast_(req) {
+  try {
+    const rid = String(req.rid || '');
+    if (!req.token || typeof req.token !== 'string' || !AI_RID.test(rid)) return null;
+    const v = CacheService.getScriptCache().get('ai-prog:' + rid);
+    if (!v) return { ok: true, p: null, now: Date.now() }; // まだ始まっていない（または1時間たった）
+    const p = JSON.parse(v);
+    if (!p.tk || p.tk !== aiTk_(req.token)) return null;
+    delete p.who; delete p.tk;
+    return { ok: true, p: p, now: Date.now() };
+  } catch (x) { console.error(x); return null; }
+}
+/**
+ * 作り直し・質問の直しを止める（2.32.0-t17）：答えができても置きかえない・残さない。次のモデルにも進まない（もう Google に頼んだ分は止められない）
+ * late（2.32.0-t20：精査 12/22 の3番）：もう新しい答えを書いていた（止めるのが間に合わなかった）。書いている途中なら、書き終わるのを待ってから答える。画面は会話を読み直す
+ */
+function opAiStop_(ctx) {
+  const me = requireRole_(ctx, ['admin', 'manager', 'leader', 'member']), rid = String(ctx.req.rid || '');
+  if (!AI_RID.test(rid)) return { ok: true };
+  const c = CacheService.getScriptCache(), saving = function () { return c.get('ai-save:' + rid) === me.id; };
+  c.put('ai-stop:' + rid, me.id, 900);
+  return { ok: true, late: saving() && withLock_(saving, { keepRoster: true, quiet: true }) };
+}
+/** 待っている間の段階（2.32.0-t5）：聞いた本人だけ読める。キャッシュを読むだけ（軽い） */
+function opAiProgress_(ctx) {
+  const me = requireRole_(ctx, ['admin', 'manager', 'leader', 'member']);
+  const rid = String(ctx.req.rid || '');
+  if (!AI_RID.test(rid)) return { ok: true, p: null };
+  let p = null;
+  try { p = JSON.parse(CacheService.getScriptCache().get('ai-prog:' + rid) || 'null'); } catch (x) { p = null; }
+  if (!p || p.who !== me.id) return { ok: true, p: null };
+  delete p.who; delete p.tk;
+  return { ok: true, p: p, now: Date.now() }; // now：画面の時計と合わせるため（段階の t は p.at からのミリ秒）
+}
+/** 部全体の質問で並べる人：数える人（選手・動画の特例）で、在籍している人。部員の一覧と同じ順 */
+function sortedPeople_() {
+  return members_().filter(function (m) { return m.active && !m.gone && counted_(m); }).sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
+}
+function opAiChats_(ctx) {
+  const me = requireRole_(ctx, ['admin', 'manager', 'leader', 'member']);
+  const rows = rowsWhere_('aiChats', 'memberId', me.id).filter(function (r) { return !r.deletedAt; }).sort(function (a, b) { return aiByAt_(b, a); }).slice(0, 300);
+  const conf = aiConf_();
+  return { ok: true, items: rows.map(aiWire_), used: aiUsedToday_(me.id), lim: STAFF[me.perm] ? conf.staffPerDay : conf.perDay };
+}
+/** 2.32.0-t8：会話の題を変える（act rename）・会話を消す（act delete）。本人の会話だけ。消すと、質問と答えなどの中身もシートから消える（2.32.0-t17）。回数を数えるための行は残す（今日の回数はそのまま） */
+function opAiThread_(ctx) {
+  const me = requireRole_(ctx, ['admin', 'manager', 'leader', 'member']);
+  const th = String(ctx.req.thread || ''), act = String(ctx.req.act || '');
+  if (!/^t[0-9a-f]{10}$/.test(th) || (act !== 'rename' && act !== 'delete')) throw err_('not_found', 'その会話は見つかりませんでした。');
+  const title = act === 'rename' ? text_(ctx.req.title, 30, '題', true).replace(/\n+/g, ' ') : '';
+  return withLock_(function () {
+    const rows = aiThreadRows_(th, me.id);
+    if (!rows.length) throw err_('not_found', 'その会話は見つかりませんでした（もう消したかもしれません）。');
+    if (act === 'rename') { rows[0].title = title; rows[0].titleBy = 'me'; update_('aiChats', rows[0]); return { ok: true, title: title }; }
+    aiWipe_(rows);
+    return { ok: true, n: rows.length };
+  }, { keepRoster: true, quiet: true });
+}
+function opAiSettings_(ctx) {
+  const me = requireRole_(ctx, ['admin']);
+  const r = ctx.req, keyIn = String(r.key || '').trim();
+  if (r.save) {
+    if (keyIn && !/^[A-Za-z0-9_.\-]{20,200}$/.test(keyIn)) throw err_('bad_key', 'キーの形が正しくありません。Google AI Studio で作ったキーをそのまま貼ってください。');
+    const lim = function (v, label) { if (v === '' || v === null || v === undefined) return ''; const n = Number(v); if (!(n >= 1 && n <= 1000 && Math.floor(n) === n)) throw err_('bad_number', label + 'は1〜1000回（空なら無制限）で入れてください。'); return String(n); };
+    const perDay = lim(r.perDay, '部員の1日の回数'), staffPerDay = lim(r.staffPerDay, '幹部の1日の回数');
+    const hasFiles = Object.prototype.hasOwnProperty.call(r, 'files'); // 2.32.0-t9：ファイルを付けられるか（前の画面は送ってこないので、そのときは変えない）
+    withLock_(function () {
+      setSetting_('aiOn', r.on ? '1' : ''); setSetting_('aiPerDay', perDay); setSetting_('aiStaffPerDay', staffPerDay);
+      if (hasFiles) setSetting_('aiFiles', r.files ? '1' : '0');
+      const p = PropertiesService.getScriptProperties();
+      if (keyIn) p.setProperty('AI_KEY', keyIn);
+      if (r.clearKey) p.deleteProperty('AI_KEY');
+      if (REQ_) REQ_.props = null;
+      log_(me, 'AIの設定', (r.on ? 'オン' : 'オフ') + '・1日の回数 部員' + (perDay || '無制限') + '・幹部' + (staffPerDay || '無制限') + (hasFiles ? '・ファイル' + (r.files ? '可' : '不可') : '') + (keyIn ? '・キーを登録（…' + keyIn.slice(-4) + '）' : '') + (r.clearKey ? '・キーを消した' : ''));
+    });
+  }
+  const conf = aiConf_(), k = prop_('AI_KEY') || '';
+  return { ok: true, ai: { on: conf.on, perDay: conf.perDay, staffPerDay: conf.staffPerDay, files: conf.files, keySet: !!k, keyTail: k ? k.slice(-4) : '' } };
+}
+/** 使った回数（管理者）：今日と7日間。人ごと・モデルごと。中身（質問と答え）は返さない */
+function opAiUsage_(ctx) {
+  requireRole_(ctx, ['admin']);
+  const today = today_(), from = addDays_(today, -6), c = CacheService.getScriptCache();
+  const rows = rowsMatch_('aiChats', 'day', function (v) { return v >= from; });
+  const byDay = {}, byMember = {}, byModel = {};
+  rows.forEach(function (r) {
+    byDay[r.day] = (byDay[r.day] || 0) + 1;
+    const x = byMember[r.memberId] || (byMember[r.memberId] = { today: 0, week: 0 });
+    x.week++; if (r.day === today) { x.today++; byModel[r.model] = (byModel[r.model] || 0) + 1; }
+  });
+  const members = Object.keys(byMember).map(function (id) { const m = memberById_(id); return { id: id, name: m ? m.name : id, today: byMember[id].today, week: byMember[id].week }; })
+    .sort(function (a, b) { return b.today - a.today || b.week - a.week; });
+  // 2.32.0-t17：モデルごとの、前回の結果（うまくいったときも）と、いま飛ばしているか
+  const marks = c.getAll([].concat(AI_MODELS.map(function (k) { return 'ai-last:' + k; }), AI_MODELS.map(function (k) { return 'ai-skip:' + k; }))) || {};
+  const models = AI_MODELS.map(function (k) {
+    let last = null;
+    try { last = JSON.parse(marks['ai-last:' + k] || 'null'); } catch (x) { last = null; }
+    return { model: k, name: AI_MODEL_NAMES[k], last: last, skip: aiSkipOf_(marks['ai-skip:' + k]) };
+  });
+  return { ok: true, today: today, byDay: byDay, members: members, byModel: byModel, models: models, hint: AI_FREE_HINT, reset: aiResetText_() };
+}
+
 function opClientError_(ctx) {
   const req = ctx.req;
   const msg = String(req.message || '').replace(/[\x00-\x1f]/g, ' ').trim().slice(0, 300);
@@ -4284,6 +5553,64 @@ function opClientError_(ctx) {
     insert_('logs', [{ at: now_(), actorId: ctx.me ? ctx.me.id : '', actorName: ctx.me ? ctx.me.name : '（ログイン前の画面）', role: ctx.me ? ENC.perm[ctx.me.perm] || '' : '', action: '画面のエラー', detail: detail.slice(0, 500) }]);
     return { ok: true, logged: true };
   });
+}
+
+// ---------------------------------------------------------------------------
+// 速さの記録（2.34.0）：本物のスマホで、アプリを開いてから「中身が見えるまで」「最新の情報が届くまで」に何秒かかったか。1台から1日1回だけ届く
+//   残すのは、日付・版・機種の種類（iPhone・Android・パソコン）・時間の区切りごとの件数だけ。ログインの印も端末の印も受け取らないので、だれの記録かはわからない
+//   スクリプトのプロパティ PERF_（週の月曜）に、{ '12-24|2.34.0|i': '見えるまでの件数/届くまでの件数' } の形で12週間ぶん
+// ---------------------------------------------------------------------------
+const PERF_SEC = [0.5, 1, 1.5, 2, 3, 5, 8]; // 区切り（秒）。画面（90-boot.js）と同じ。区切りより短ければその番号、いちばん後ろは8秒以上
+const PERF_DAY_MAX = 300, PERF_KEEP_WEEKS = 12;
+function opPerf_(req) {
+  const n = PERF_SEC.length + 1, v = String(req.v || ''), k = String(req.k || '');
+  const num = function (x) { return typeof x === 'number' && x >= 0 && x < n && Math.floor(x) === x; };
+  if (!/^\d{1,2}\.\d{1,3}\.\d{1,3}(-t\d{1,3})?$/.test(v) || !/^[iap]$/.test(k) || !num(req.s) || !num(req.f)) return { ok: true, saved: false };
+  const c = CacheService.getScriptCache(), today = today_(), ck = 'perf:' + today, used = parseInt(c.get(ck) || '0', 10);
+  if (used >= PERF_DAY_MAX) return { ok: true, saved: false }; // だれでも送れるので、1日の数を決めておく。ここは、すぐ断るための目安（キャッシュは6時間で消える）。正しい数は、下で残してある分から数える
+  c.put(ck, String(used + 1), 21600);
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(3000)) return { ok: true, saved: false }; // だれかの保存と重なった：数えなくてよい（保存を待たせない）
+  try {
+    const p = PropertiesService.getScriptProperties(), key = 'PERF_' + weekStartOf_(today), id = today.slice(5) + '|' + v + '|' + k;
+    let w = {}, isNew = false;
+    try { const cur = p.getProperty(key); isNew = !cur; w = JSON.parse(cur || '{}'); } catch (x) { w = {}; }
+    const done = Object.keys(w).filter(function (x) { return x.indexOf(today.slice(5) + '|') === 0; }).reduce(function (sum, x) { return perfCounts_(w[x])[0].reduce(function (a, b) { return a + b; }, sum); }, 0);
+    if (done >= PERF_DAY_MAX) return { ok: true, saved: false };
+    const cnt = perfCounts_(w[id]);
+    cnt[0][req.s]++; cnt[1][req.f]++;
+    w[id] = cnt[0].join(',') + '/' + cnt[1].join(',');
+    const s = JSON.stringify(w);
+    if (s.length > 8500) return { ok: true, saved: false }; // プロパティ1つは9KBまで
+    p.setProperty(key, s);
+    if (isNew) { const cut = 'PERF_' + addDays_(weekStartOf_(today), -7 * PERF_KEEP_WEEKS); p.getKeys().forEach(function (x) { if (/^PERF_\d/.test(x) && x < cut) p.deleteProperty(x); }); }
+    return { ok: true, saved: true };
+  } finally { lock.releaseLock(); }
+}
+function perfCounts_(s) {
+  const n = PERF_SEC.length + 1;
+  return [0, 1].map(function (i) { const a = String(s || '').split('/')[i], l = (a || '').split(',').map(Number); const o = []; for (let j = 0; j < n; j++) o.push(l[j] > 0 ? l[j] : 0); return o; });
+}
+/** 管理者：版と機種の種類ごとの件数（新しい版から） */
+function opPerfStats_(ctx) {
+  requireRole_(ctx, ['admin']);
+  const all = propsAll_(), by = {};
+  Object.keys(all).forEach(function (key) {
+    if (!/^PERF_\d/.test(key)) return;
+    let w = {};
+    try { w = JSON.parse(all[key]); } catch (x) { return; }
+    const ws = key.slice(5);
+    Object.keys(w).forEach(function (id) {
+      const a = id.split('|'), g = a[1] + '|' + a[2], cnt = perfCounts_(w[id]);
+      let d = ws.slice(0, 4) + '-' + a[0]; if (d < ws) d = (+ws.slice(0, 4) + 1) + '-' + a[0]; // 年をまたぐ週
+      const r = by[g] || (by[g] = { v: a[1], k: a[2], from: d, to: d, s: perfCounts_('')[0], f: perfCounts_('')[1] });
+      if (d < r.from) r.from = d; if (d > r.to) r.to = d;
+      cnt[0].forEach(function (x, i) { r.s[i] += x; }); cnt[1].forEach(function (x, i) { r.f[i] += x; });
+    });
+  });
+  const rows = Object.keys(by).map(function (g) { return by[g]; });
+  rows.sort(function (a, b) { return a.v === b.v ? (a.k < b.k ? -1 : 1) : KLogic.newerVersion(a.v, b.v) ? -1 : 1; });
+  return { ok: true, sec: PERF_SEC, rows: rows.slice(0, 30) };
 }
 
 // ---------------------------------------------------------------------------
@@ -4322,6 +5649,13 @@ function opFeedback_(ctx) {
     });
   } catch (x) { console.error(x); }
   return { ok: true };
+}
+/** 自分が送った要望・不具合（2.33.0）：新しい順に30件。中身と、対応済みかどうかだけ（ほかの人の分は返さない） */
+function opFeedbackMine_(ctx) {
+  if (!ctx.me) throw err_('auth', 'ログインが必要です。');
+  const id = ctx.me.id;
+  const rows = table_('feedback').rows.filter(function (f) { return f.fromId === id; }).sort(function (a, b) { return a.at < b.at ? 1 : a.at > b.at ? -1 : 0; });
+  return { ok: true, items: rows.slice(0, 30).map(function (f) { return { id: f.id, kind: f.kind, text: f.text, at: f.at, done: !!f.doneAt, doneAt: f.doneAt || '' }; }) };
 }
 function opFeedbackList_(ctx) {
   requireRole_(ctx, ['admin']);
@@ -4537,7 +5871,7 @@ const CLIP_KEEP_DAYS = 90;           // 動画は3か月で消す（ドライブ
 const CLIP_MAX_BYTES = 2 * 1024 * 1024;
 const CLIP_LATE_HOURS = 24;          // 撮ってから24時間以内に届いたものだけ
 const CLIP_MIMES = { 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov' };
-const LOGIN_FREE = { ping: 1, state: 1, login: 1, register: 1, logout: 1, pinRequest: 1, clientError: 1, pushInbox: 1, pushMove: 1, pushUnregister: 1 };
+const LOGIN_FREE = { perf: 1, ping: 1, state: 1, login: 1, register: 1, logout: 1, pinRequest: 1, clientError: 1, pushInbox: 1, pushMove: 1, pushUnregister: 1 };
 
 function setlogOn_() {
   if (REQ_ && REQ_.setlogOn != null) return REQ_.setlogOn; // 1回の実行で何度も聞くので覚えておく
@@ -4839,7 +6173,7 @@ function clipQueueOf_(me, today) {
 function clipCheck_(ctx, me) {
   if (!setlogOn_()) throw err_('forbidden', 'この操作はできません。');
   const m = memberById_(me.id);
-  if (!m || !m.player) throw err_('not_player', '動画を出せるのは選手だけです。');
+  if (!m || !counted_(m)) throw err_('not_player', '動画を出せるのは選手だけです。');
   const mime = String(ctx.req.mime || '').split(';')[0].trim();
   if (!has_(CLIP_MIMES, mime)) throw err_('bad_type', 'この形式の動画は送れません。アプリの「撮る」で撮り直してください。');
   const at = String(ctx.req.recordedAt || '');
@@ -5791,7 +7125,7 @@ function opExemptRequest_(ctx) {
     delete judges[me.id]; // 自分の申し込みは、自分には知らせない
     const rows = pushTargets_('exreq').filter(function (r) { return judges[r.staffId]; });
     const body = res.name + ' さん：' + md_(res.req.from) + '〜' + md_(res.req.to) + '（' + res.req.reason + '）';
-    sendPush_(rows, function () { return { title: withEmoji_(pushEmoji_(me.id, '📝'), '免除の申し込みが届きました'), body: body, url: './#home', tag: 'exreq' }; });
+    sendPush_(rows, function () { return { title: withEmoji_(pushEmoji_(me.id, '📝'), '免除の申し込みが届きました'), body: body, url: './#home/exreq', tag: 'exreq' }; }); // 2.33.0：押すと、認める画面が直接開く（画面の openDeep）
   } catch (x) { console.error(x); }
   delete res.name;
   return res;
@@ -5826,8 +7160,8 @@ function opExemptDecide_(ctx) {
     const rows = pushRowsOf_(q.m);
     const span = md_(q.from) + '〜' + md_(q.to);
     sendPush_(rows, function () {
-      return ok ? { title: withEmoji_('✅', '免除が認められました'), body: span + '（' + q.reason + '）は、週の目標の判定から外れます。', url: './#home', tag: 'exreq' }
-        : { title: withEmoji_('📝', '免除は認められませんでした'), body: span + (q.ans ? '：' + q.ans : '') + '。わからないときは主将・副主将に聞いてください。', url: './#home', tag: 'exreq' };
+      return ok ? { title: withEmoji_('✅', '免除が認められました'), body: span + '（' + q.reason + '）は、週の目標の判定から外れます。', url: './#member/' + q.m + '/exempt', tag: 'exreq' }
+        : { title: withEmoji_('📝', '免除は認められませんでした'), body: span + (q.ans ? '：' + q.ans : '') + '。わからないときは主将・副主将に聞いてください。', url: './#member/' + q.m + '/exempt', tag: 'exreq' };
     });
   } catch (x) { console.error(x); }
   return res;

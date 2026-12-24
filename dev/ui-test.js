@@ -882,7 +882,9 @@ async function guideOverflow(pg) {
     const p4 = await c4.newPage();
     p4.on('pageerror', (e) => errors.push('v221: ' + e.message));
     p4.on('dialog', (d) => d.accept());
-    const yesterday = () => p4.evaluate(() => { const k = 'kintore.state2'; const s = JSON.parse(localStorage.getItem(k)); const t = new Date(s.today + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() - 1); s.today = t.toISOString().slice(0, 10); s.savedAt = Date.now() - 86400000; localStorage.setItem(k, JSON.stringify(s)); });
+// しまってある情報は、閉じる・読み直すときにもしまい直す（2.34.0）ので、次に開く直前に、前の日のものに書きかえる
+    await p4.addInitScript(() => { if (!sessionStorage.getItem('__yday')) return; sessionStorage.removeItem('__yday'); const k = 'kintore.state2', s = JSON.parse(localStorage.getItem(k)), t = new Date(s.today + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() - 1); s.today = t.toISOString().slice(0, 10); s.savedAt = Date.now() - 86400000; localStorage.setItem(k, JSON.stringify(s)); });
+    const yesterday = () => p4.evaluate(() => sessionStorage.setItem('__yday', '1'));
     await p4.goto(BASE); await p4.waitForSelector('.board'); await p4.waitForTimeout(500);
     await yesterday();
     await p4.route('**/exec', async (r) => { await new Promise((res) => setTimeout(res, 2500)); await r.continue().catch(() => {}); });

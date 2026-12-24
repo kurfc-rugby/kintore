@@ -82,14 +82,15 @@
       loginAll() ? ['shoot', 'all', '今日の1本を撮る（選手）', '2秒の動画で「実施した」・送れないとき',
         steps(['筋トレをしたら、ホームの<b>「今日の1本を撮る」</b>か下の<b>「撮る」</b>', '赤いボタンを押すと<b>2秒</b>撮ります（音なし）。日時と<b>今日の数字</b>は自動で入ります', '見返して<b>「送る」</b>（撮り直すときは「撮り直す」）。押すとすぐ、その日は<b>「実施した」</b>になります', 'メーターが「送り終わりました」になれば完了']) +
         '<ul class="dots"><li><b>iPhone</b>：送り終わるまでアプリを開いたままにしてください（閉じると、次にアプリを開いたときに続きを送ります）</li>' +
-        '<li><b>Android</b>：「待たずに戻る」で閉じても、裏で送ります</li>' +
+        '<li><b>Android</b>：「待たずに戻る」で閉じても、裏で送ります。ホーム画面のアイコンを<b>長押し</b>すると「今日の1本を撮る」が出ます</li>' +
+        '<li>その日に一度アプリを開いていれば、<b>電波がなくても</b>撮れます（つながったら送ります）</li>' +
         '<li>電波が弱くて送れないと、画面の上に<b>「送れていない動画」</b>が出ます。電波のよいところで<b>「送る」</b>を押すと送り直せます</li>' +
         '<li>動画は<b>3か月</b>で消えます。みんなの動画は、ホームの<b>「今日の動画」→「すべて見る」</b>で見られます</li>' +
         '<li>幹部に取り消されると「実施した」が外れます。<b>その日のうちに</b>撮り直すと<b>確認待ち</b>になり、幹部が確認すると「実施した」に戻ります。次の日からはその日の分を撮り直せないので、筋トレしていたら管理者に伝えてください</li>' +
         '<li>動画が24時間届かないときも、「実施した」は自動で外れます</li></ul>' +
         tip('「今日の数字」は毎日変わる数字です。アプリのカメラで、その日に撮ったことがわかるようにしています。')] : null,
       loginAll() ? ['icon', 'all', '自分のアイコン', '絵文字・写真',
-        steps(['ホームの<b>「わたし」</b>を押して自分のページを開く → <b>「アイコンを決める」</b>', '<b>絵文字</b>と背景の色を選ぶ、または<b>写真</b>（撮る／アルバムから）を選んで、指で動かして丸に合わせる', '<b>「これにする」</b>']) +
+        steps(['上のバーの<b>自分のアイコン</b>（またはホームの<b>「わたし」</b>）を押して自分のページを開く → <b>「アイコンを決める」</b>', '<b>絵文字</b>と背景の色を選ぶ、または<b>写真</b>（撮る／アルバムから）を選んで、指で動かして丸に合わせる', '<b>「これにする」</b>']) +
         '<ul class="dots"><li>ランキング・動画・まだの人・部員の一覧などで、名前の横に出ます</li><li>決めていない人は、名前の頭文字が出ます</li>' +
         '<li>部のみんなが見ます。ふさわしくない写真は、管理者・マネージャーが元に戻すことがあります</li></ul>'] : null,
       ['install', 'all', 'ホーム画面に追加する', 'アプリのように1タップで開ける', helpInstall()],
@@ -104,7 +105,7 @@
         '<dt>最近の達成</dt><dd>この10日間に週' + g + '回を達成した人・通算○回になった人。「＋応援」から<b>応援スタンプ</b>を送ると、その人に応援が届きます' + (loginAll() ? '' : '（ログイン不要。設定で自分の名前を選ぶと、だれからかも伝わります）') + '</dd>' +
         '<dt>くわしい分析</dt><dd>FW対BK・ポジション別・達成率の分布は、ランキングの<b>「分析」</b>にあります</dd></dl>'],
       ['rank', 'all', 'ランキング・カレンダー', '並べ替え・FW／BKで絞る・○×の意味',
-        '<ul class="dots"><li>上の <b>全体／FW／BK</b> で絞れます</li>' +
+        '<ul class="dots"><li>上の <b>全体／FW／BK</b> で絞れます。自分の行には色が付きます</li>' +
         '<li>表の見出しの<b>「実施回数」「実施率」を押す</b>と並べ替え。<b>実施率</b>はメニュー参加の人だけ（自主トレの人は「－」）</li>' +
         '<li>上の<b>「分析」</b>で、FW対BK・ポジション別（ジャージが濃いほど1人あたりの回数が多い）・達成率の分布・集計のルール</li></ul>' +
         '<div class="legend-h">' + ['done', 'not', 'today', 'planned', 'ex', 'none'].map((k) => '<span>' + cellHtml(k) + cellOf(k)[1] + '</span>').join('') + '</div>' +
@@ -114,7 +115,7 @@
         '<li>上に<b>今週・今月</b>の回数と、週' + g + '回の連続達成。その下をタブで分けています</li>' +
         '<li><b>記録</b>：月ごとのカレンダーと履歴、免除</li>' +
         (loginAll() ? '<li><b>やった種目</b>：残したやったメニューの、種目ごとの重さの推移と自己ベスト（本人と幹部だけに出ます）</li>' : '') +
-        '<li><b>実績</b>：自己ベスト（通算・いちばん長い連続・いちばん多い月／週）、<b>称号のメダル</b>（全20種。押すと取った日と応援）、届いた応援</li>' +
+        '<li><b>実績</b>：自己ベスト（通算・いちばん長い連続・いちばん多い月／週）、<b>称号のメダル</b>（全' + L.badgeList(g).length + '種。押すと取った日と応援）、届いた応援</li>' +
         '<li><b>MAX・体重</b>：ベンチプレス・スクワット・デッドリフトのマックス（自分で入れられます）、体重のグラフ（入力は幹部）、目標体重、重さの目安（ExRx の基準の 基本・目標・上級）</li></ul>'],
       ['cheer', 'all', '応援スタンプを送る', loginAll() ? '「＋」から9種類' : '「＋」から9種類。ログインなしでOK',
         steps(['ホームの<b>「最近の達成」</b>の「＋応援」、または部員ページの<b>称号</b>の下のスタンプを押す', '数字が増えれば送れています。<b>もう一度押すと取り消し</b>', '相手が通知をオンにしていれば、すぐに「応援が届きました」が届きます']) +
@@ -139,8 +140,27 @@
       ['view', 'all', '見やすくする', '文字の大きさ・ダークモード',
         '<p>「設定」→「' + (loginAll() ? '' : '自分の名前・') + '見やすさ」で変えられます（この端末だけ）。</p><ul class="dots"><li><b>文字の大きさ</b>：小・標準・大・特大</li><li><b>画面の明るさ</b>：ライト（はじめはこれ）・ダーク・スマホに合わせる</li></ul>' +
         '<div class="toolbar">' + goBtn('#settings', '設定を開く') + '</div>'],
+      loginAll() ? ['ops', 'all', '戻る・入れかけ・電波がないとき', '開いた画面の閉じ方・続きから入れる・動画を続けて見る',
+        '<ul class="dots"><li><b>スマホの「戻る」</b>：開いている入力画面や動画だけが閉じます。一覧に戻ると、見ていた場所のままです</li>' +
+        '<li><b>入れかけ</b>：保存しないで閉じても、<b>15分</b>は同じ画面を開くと続きから入れられます（やったメニューは2週間）。いらないときは「捨てる」</li>' +
+        '<li><b>動画を続けて見る</b>：開いた動画を<b>左に払う</b>と次の人、右に払うと前の人</li>' +
+        '<li><b>電波がないとき</b>：やったメニューは「保存」を押しておくと、つながったときに自動で保存します（それまではホームに「未保存」と出ます）。動画も、その日に一度アプリを開いていれば撮れて、つながったら送ります</li>' +
+        '<li><b>消しまちがえたとき</b>：やったメニューの種目・セットは、消したすぐあとに「元に戻す」が出ます</li></ul>'] : null,
+      // AIに聞く（2.32.0-t17）。この文はAIにも「アプリの使い方」として送るので、AI自身の使い方（熟考・履歴・ファイルなど）を聞かれても答えられる
+      aiOn() ? ['ai', 'all', 'AIに聞く', '聞き方・記録の下書き・熟考・履歴',
+        steps(['どの画面からでも、上のバーの<b>「AI」</b>を押す', '聞きたいことを書いて送る（<b>「たとえば」「次に聞くなら」</b>のボタンでも聞けます）', 'わからないところは AI が聞き返すので、ボタンか文で答える']) +
+        '<ul class="dots"><li><b>記録の下書き</b>：「今日ベンチ80kgを5回3セット」のように伝えるか、記録の写真を付けると、やったメニュー・マックスの下書きができます。開いた画面で確かめて「保存」を押すまで、記録には入りません</li>' +
+        '<li><b>免除・要望</b>：「来週の月〜水は試験で休む」で免除の申し込み、「ここがおかしい」で要望・不具合の下書きができます。確かめてから申し込む・送ります</li>' +
+        '<li><b>グラフ・画面の案内</b>：「マックスの伸びを見せて」でグラフ、「○○はどこ？」でその画面を開いて場所を光らせます</li>' +
+        '<li><b>熟考</b>：入力欄の「熟考」を押すと、時間をかけて深く考えます（3〜5分かかることがあります）</li>' +
+        (aiFilesOk() ? '<li><b>ファイル</b>：入力欄の「＋」で、写真・動画（3分まで）・音声・PDF・テキストを1回3つまで付けられます。Google に48時間置かれます</li>' : '') +
+        '<li><b>直す・作り直す</b>：質問の左の ✎ で質問を直す、答えの下の「作り直す」で短く・くわしく・やさしくできます。前の答えは新しいものに置きかわります</li>' +
+        '<li><b>止める</b>：待っている間は、送るボタンが■になります。止めても、できた答えは「履歴」に入ります</li>' +
+        '<li><b>履歴</b>：前の会話を見返す・さがす・題を変える・消す（「…」から）。消すと中身も消えます</li>' +
+        '<li><b>「Google 側が混んでいる」</b>と出ても、自分が使った回数とは関係ありません。別の AI に切りかえて答えます。<b>「今日の上限」</b>は部全体で使い切ったときで、夕方5時ごろ（夏は4時ごろ）戻ります</li></ul>' +
+        tip('質問と一緒に、自分の記録と部のメニューを Google の Gemini に送ります。名前は「部員A」などにかえ、免除は期間だけ送ります（理由は送りません）。アプリで会話を見られるのは自分だけですが、部のスプレッドシートを開ける人は記録を見られます。')] : null,
       loginAll() ? ['exempt', 'all', 'けが・病気・試験で休むとき', '免除を申し込む',
-        steps(['自分のページ（ホームの<b>「わたし」</b>）の<b>「免除」</b>で<b>「免除を申し込む」</b>', '期間・理由（けが・病気・試験など）・メモを入れて<b>「申し込む」</b>', '<b>主将・副主将</b>が認めると「免除」になります（通知が届きます）']) +
+        steps(['自分のページ（上のバーの<b>自分のアイコン</b>）の上にある<b>「免除を申し込む」</b>', '期間・理由（けが・病気・試験など）・メモを入れて<b>「申し込む」</b>', '<b>主将・副主将</b>が認めると「免除」になります（通知が届きます）']) +
         '<p>免除の日数に合わせて、その週に必要な回数が減ります' + '（例：3日免除なら週' + Math.ceil(g * 4 / 7) + '回、7日とも免除ならその週は数えません）' + '。免除の日はメニューの×にもなりません。</p>' +
         '<ul class="dots"><li>2週間前の分まで申し込めます。それより前や、幹部に直接頼みたいときは、マネージャーに伝えてください</li>' +
         '<li>申し込み中なら<b>「取り消す」</b>で取り消せます。認められなかったときは、理由が届きます</li></ul>' +
@@ -149,15 +169,16 @@
         '<p>けが・病気・就活などで筋トレできない期間は、<b>マネージャーに伝えてください</b>。「免除」に登録されると、免除の日数に合わせてその週に必要な回数が減ります' + '（例：3日免除なら週' + Math.ceil(g * 4 / 7) + '回、7日とも免除ならその週は数えません）' + '。免除の日はメニューの×にもなりません。</p>' +
         tip('免除の理由やメモは、幹部にしか見えません（みんなの画面には「免除」とだけ出ます）。')],
       loginAll() ? ['exjudge', 'all', '免除の申し込みを認める（主将・副主将）', '主将・副主将と管理者',
-        steps(['申し込みが届くと、ホームに<b>「免除の申し込みが○件」</b>が出ます（通知の「免除の申し込み」をオンにすると、通知も届きます）', '期間・理由・メモを見て<b>「認める」</b>か<b>「認めない」</b>', '認めないときは理由を書くと、本人に届きます']) +
-        '<ul class="dots"><li>主将・副主将は、部員の編集で<b>筋トレアプリの権限</b>を「主将」「副主将」にした人です（名簿の<b>役割</b>が「主将」「副主将」の選手も、自動でそうなります）</li>' +
+        steps(['申し込みが届くと、ホームに<b>「免除の申し込みが○件」</b>が出ます（通知の「免除の申し込み」をオンにすると、通知も届きます。押すと、申し込みの画面がそのまま開きます）', '期間・理由・メモを見て<b>「認める」</b>か<b>「認めない」</b>（まちがい防止で、2回押すと決まります）', '認めないときは理由を書くと、本人に届きます']) +
+        '<ul class="dots"><li>主将・副主将は、会計アプリの名簿の<b>役割</b>が「主将」「副主将」の人です（交代は、名簿の役割を変えるとそのまま反映されます）</li>' +
         '<li>自分の申し込みは、ほかの主将・副主将（または管理者）が認めます</li>' +
         '<li>認めた免除を外すときは、マネージャーか管理者に頼んでください（その人のページの免除の「取り消す」）</li></ul>'] : null,
       ['faq', 'all', 'よくある質問', '記録がちがう・数え方・古いまま',
         '<dl class="defs"><dt>自分の記録がちがう</dt><dd>管理者に伝えてください（「実施した」の追加・取り消しは管理者ができます）</dd>' +
         (loginAll() ? '<dt>動画を送ったのに「実施した」にならない</dt><dd>画面の上に「送れていない動画」が出ていれば<b>「送る」</b>。取り消された日に撮り直した動画は、幹部が確認するまで<b>確認待ち</b>です</dd>' +
           '<dt>動画が取り消された</dt><dd>通知かホームに理由が出ます。その日のうちなら撮り直せます（確認待ちになります）</dd>' +
-          '<dt>暗証番号を忘れた</dt><dd>選手は管理者に「登録を消して」と伝えると、もう一度登録できます</dd>' : '') +
+          '<dt>暗証番号を忘れた</dt><dd>選手は管理者に「登録を消して」と伝えると、もう一度登録できます</dd>' +
+          '<dt>要望や不具合を伝えたい</dt><dd>「設定」→ <b>「要望・不具合を送る」</b>。同じ画面の下で、前に送ったものが「対応済み」になったか見られます</dd>' : '') +
         '<dt>週' + g + '回の「週」はいつから？</dt><dd>月曜〜日曜です。月曜にその週の回数が0に戻ります</dd>' +
         '<dt>自主トレの人の実施率が「－」</dt><dd>実施率は主将・副主将のメニューに参加している人だけ。自主トレの人は回数で見ます</dd>' +
         '<dt>情報が古いまま</dt><dd>画面を<b>いちばん上で下に引っぱる</b>と最新になります。ホーム画面のアプリで「アプリの新しいバージョンがあります」が出たら「更新する」</dd>' +
@@ -174,7 +195,7 @@
         '<ul class="dots"><li>忘れたとき：ログイン画面の<b>「暗証番号を忘れたとき」</b>→ 名前を選んで依頼 → 管理者が新しい番号を出してくれます</li>' +
         '<li>5回まちがえると15分ログインできません（続けてまちがえると、1時間・1日と長くなります）</li><li>なくしたスマホは「設定」→「ログインしている端末」からログアウトできます</li></ul>'],
       loginAll() ? ['clipcheck', 'manager', '動画を確認する', '確認待ち・審議・取り消す',
-        steps(['ホームの<b>「確認が要る動画」</b>を押す（または「今日の動画」→「すべて見る」→上の<b>「確認」</b>。数字は確認が要る本数）', '<b>確認待ち</b>（取り消された日に撮り直した動画）は、見て<b>「確認して『実施した』に」</b>', '部員が<b>「審議」</b>を押した動画は、見て<b>「問題なし」</b>か<b>「取り消す」</b>（理由は本人に届きます）。だれが押したかと、書いてあれば審議の理由が、動画を開いた画面に出ます']) +
+        steps(['ホームの<b>「確認が要る動画」</b>を押す（または「今日の動画」→「すべて見る」→上の<b>「確認」</b>。数字は確認が要る本数）', '<b>確認待ち</b>（取り消された日に撮り直した動画）は、見て<b>「確認して『実施した』に」</b>', '部員が<b>「審議」</b>を押した動画は、見て<b>「問題なし」</b>か<b>「取り消す」</b>（理由は本人に届きます）。だれが押したかと、書いてあれば審議の理由が、動画を開いた画面に出ます', '1本終わると、<b>次の動画</b>がそのまま開きます']) +
         '<ul class="dots"><li>取り消すと、その日の「実施した」が外れます</li><li>動画が24時間届かなかった日は、自動で取り消されます</li></ul>'] : null,
       ['record', loginAll() ? 'admin' : 'manager', '実施記録をつける', '押すだけ・まとめて・確認して保存',
         steps(['下の <b>「記録」</b> を開く（日付は今日。' + kbd('‹') + ' で前の日にもつけられます）', 'やった人の <b>「実施した」</b> を押す（もう一度押すと戻る）', '<b>「保存する」</b>→ 内容を確かめて <b>「この内容で保存」</b>']) +
@@ -191,7 +212,7 @@
         (loginAll() ? '<ul class="dots"><li>選手は自分で免除を申し込めます。<b>主将・副主将</b>（または管理者）が認めると、ここに「本人の申し込み」と出ます</li><li>申し込みから決まった免除は、マネージャーも「取り消す」で外せます</li></ul>' : '') +
         tip('部全体のオフ（試験期間・合宿など）は管理者が「設定」から登録します。')],
       ['body', 'staff', '体重を入れる', 'まとめて／1人ずつ',
-        steps(['「部員」→ <b>「体重をまとめて入れる」</b>（1人だけなら部員ページの「入れる」）', '測定日を選び、測った人だけ体重を入れる → <b>「保存」</b>']) + tip('同じ日にもう一度入れると、入れた項目だけ書きかえます（空の項目は前のまま）。数値は部員みんなが見られます（メモは幹部だけ）。')],
+        steps(['「部員」のいちばん上の <b>「体重をまとめて入れる」</b>（1人だけなら部員ページの「入れる」）', '測定日を選び、測った人だけ体重を入れる → <b>「保存」</b>']) + tip('うすい数字は、その日にもう入れてある体重です。同じ日にもう一度入れると、入れた項目だけ書きかえます（空の項目は前のまま）。数値は部員みんなが見られます（メモは幹部だけ）。')],
       ['line', 'manager', 'LINEで「まだの人」を送る', '文章を自動で作る',
         steps(['ホーム（週間・今週）の「週' + g + '回（マスト）まだの人」の下', '<b>「LINE用の文章をコピー」</b>→ LINEに貼る、または <b>「LINEで送る」</b>']) + tip('月間のホームでは、MVP・皆勤などの<b>表彰の文章</b>もコピーできます。')],
       ['menu', 'leader', 'メニューを作る', '対象・よく使う種目・動画',
@@ -217,7 +238,7 @@
         '<li><b>進級</b>：新年度に1回。1年→2年…、4年・M2は卒業／進学／そのままを選ぶ（留年は「そのまま」）</li><li>名簿は会計アプリと共通です</li></ul>'],
       loginAll() ? ['regs', 'admin', '部員の登録・主将と副主将・見るだけの人', 'だれが登録したか・登録を消す・免除を認める人・監督やOB',
         '<ul class="dots"><li>「設定」→ <b>「部員の登録」</b>：だれが登録したか（人数とまだの人）。本人ではない登録や、暗証番号を忘れた人は<b>「登録を消す」</b>→ 本人がもう一度登録できます（部員の編集画面にもあります）</li>' +
-        '<li>部員の編集で<b>筋トレアプリの権限</b>を「主将」「副主将」にした人は、メニューを作れて、選手の免除の申し込みを認められます（ログインは選手と同じく、本人が暗証番号を決めて登録）。名簿の<b>役割</b>が「主将」「副主将」の選手も、自動でそうなります</li>' +
+        '<li>会計アプリの名簿の<b>役割</b>が「主将」「副主将」の人は、メニューを作れて、選手の免除の申し込みを認められます（ログインは選手と同じく、本人が暗証番号を決めて登録）</li>' +
         '<li>「設定」→ <b>「見るだけの人」</b>：監督・コーチ・OB などを追加すると、最初の暗証番号が出ます。本人に直接伝えてください</li>' +
         '<li>アイコンがふさわしくないときは、その人のページで<b>「アイコンを元に戻す」</b></li></ul>'] : null,
       ['roles', 'admin', '役職の交代・暗証番号', '新年度の主将・副主将・マネージャー',
@@ -236,7 +257,7 @@
     if (!t) return '';
     const ok = !t.perm || can(t.perm);
     const what = (loginAll()
-      ? { all: 'わたし・今日の1本・みんなの動画と審議・今日のメニュー・まだの人・ランキング・応援・免除の申し込み・フォームの動画', manager: '動画の確認・記録のつけ方・1週間まとめて・免除・LINEで知らせる', leader: 'メニューの作り方・型・部の種目の登録', admin: '部員・部員の登録・見るだけの人・役職の付け替え・要望・部のルール・操作履歴' }
+      ? { all: 'わたし・今日の1本・みんなの動画と審議・今日のメニュー・まだの人・ランキング・応援・免除の申し込み・フォームの動画', manager: '動画の確認・LINEで知らせる・免除', leader: 'メニューの作り方・型・部の種目の登録', admin: '部員・部員の登録・見るだけの人・役職の付け替え・要望・部のルール・操作履歴' }
       : { all: 'ホーム・ランキング・メニューとフォーム動画・応援・要望の送り方', manager: '記録のつけ方・1週間まとめて・免除・LINEで知らせる', leader: 'メニューの作り方・型・部の種目の登録', admin: '部員・役職の付け替え・要望・部のルール・操作履歴' })[key];
     return '<div class="tourcard"><span class="tourcard-i" aria-hidden="true">' + icon('play') + '</span><span class="tourcard-t"><b>画面で案内を見る（1分）</b><small>' + what + '</small></span>' +
       (ok ? '<button class="btn small primary" data-act="tour-start" data-v="' + key + '">はじめる</button>' : '<span class="tourcard-n">' + t.name + 'でログインすると見られます</span>') + '</div>';
@@ -250,6 +271,7 @@
       // 使い方動画：全員ログイン版は1分（ログイン・撮る・見る・自分のページ。howto-login）、前の版は40秒
       '<button class="howvid" data-act="video-open" aria-label="' + howtoLen() + 'でわかる使い方の動画を全画面で再生"><span class="hv-thumb"><img src="' + howtoSrc('jpg') + '" alt="" width="132" height="235"><span class="hv-play" aria-hidden="true">' + icon('play') + '</span></span>' +
       '<span class="howvid-t"><b>' + howtoLen() + 'でわかる使い方</b><small>' + (loginAll() ? 'ログイン・今日の1本を撮る・みんなの動画とランキング・自分のページ' : 'ホーム・ランキング・自分の名前・応援・フォーム動画・要望の送り方') + '（音はありません）</small><span class="hv-go">' + icon('play') + '全画面で見る</span></span></button>' +
+      (aiOn() ? aiVidBtn(true) : '') +
       (role === 'all' ? '<p class="note is-top">知りたいところを押すと開きます。マネージャー・主将・副主将・管理者の使い方は、上で切り替えてください。</p>' : '<p class="note is-top">ログインしてできることです。みんな向けの使い方は「みんな」にあります。</p>') +
       tourCard(role) +
       '<div class="help">';
@@ -266,31 +288,40 @@
   /** 使い方の動画を全画面で再生する（黒い画面いっぱい。×・画面の外・戻るボタン・Esc で閉じる） */
   const howtoSrc = (ext) => (loginAll() ? 'media/howto-login.' + ext + '?v=4' : 'media/howto.' + ext + '?v=3');
   function howtoLen() { return loginAll() ? '1分' : '40秒'; }
-  function openVideo() {
+  // 2.32.0-t16：AIでできること（2分14秒・字幕＋BGM。dev/ai-howto-*.js/py で作る）。こちらは音あり（開くと音が出る。消すのは動画の消音ボタン）
+  const AI_VID = { src: (ext) => 'media/ai-howto.' + ext + '?v=2', len: '2分', t: 'AIでできること' };
+  /** AIの動画を開くボタン（使い方ガイド・AIの画面）。wide：使い方ガイドの大きいカード */
+  function aiVidBtn(wide) {
+    if (!wide) return '<button type="button" class="ai-vid" data-act="video-open" data-v="ai">' + icon('play') + '<span>' + AI_VID.len + 'の動画で、できることを見る</span></button>';
+    return '<button class="howvid" data-act="video-open" data-v="ai" aria-label="' + AI_VID.len + 'でわかる、' + AI_VID.t + 'の動画を全画面で再生"><span class="hv-thumb"><img src="' + AI_VID.src('jpg') + '" alt="" width="132" height="235" loading="lazy"><span class="hv-play" aria-hidden="true">' + icon('play') + '</span></span>' +
+      '<span class="howvid-t"><b><span class="nw">' + AI_VID.len + 'でわかる、</span><span class="nw">' + AI_VID.t + '</span></b><small>聞き方・熟考・ファイルを付ける・記録や免除の下書き・グラフ・画面の案内（音楽が流れます）</small><span class="hv-go">' + icon('play') + '全画面で見る</span></span></button>';
+  }
+  function openVideo(kind) {
     closeVideo();
+    const ai = kind === 'ai';
+    const src = ai ? AI_VID.src : howtoSrc, label = ai ? AI_VID.len + 'でわかる、' + AI_VID.t : howtoLen() + 'でわかる使い方';
     const el = document.createElement('div');
-    el.className = 'vplayer'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', howtoLen() + 'でわかる使い方');
-    el.innerHTML = '<video src="' + howtoSrc('mp4') + '" poster="' + howtoSrc('jpg') + '" controls autoplay playsinline muted></video>' +
+    el.className = 'vplayer'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', label);
+    el.innerHTML = '<video src="' + src('mp4') + '" poster="' + src('jpg') + '" controls autoplay playsinline' + (ai ? '' : ' muted') + '></video>' +
       '<button class="vp-x" data-act="video-close" aria-label="閉じる">×</button>';
     el.addEventListener('click', (ev) => { if (ev.target === el) closeVideo(); });
     document.body.appendChild(el);
     document.body.classList.add('sheet-open');
     const v = el.querySelector('video');
-    v.addEventListener('ended', () => { setTimeout(closeVideo, 600); });
-    try { history.pushState({ video: 1 }, ''); } catch (e) { /* なし */ }
-    const p = v.play(); if (p && p.catch) p.catch(() => {});
+    v.addEventListener('ended', () => { setTimeout(() => { if (el.isConnected) closeVideo(); }, 600); });
+    const p = v.play(); if (p && p.catch) p.catch(() => { if (ai && !v.muted) { v.muted = true; const q = v.play(); if (q && q.catch) q.catch(() => {}); } }); // 音つきで始められないときは、音なしで始める（消音ボタンで音を出せる）
   }
-  function closeVideo(fromPop) {
-    const el = $('.vplayer');
+  function closeVideo() {
+    const el = $('.vplayer:not(.out)');
     if (!el) return;
     const v = el.querySelector('video'); if (v) v.pause();
     const fr = el.querySelector('iframe'); if (fr) fr.src = 'about:blank';
     el.classList.add('out');
     setTimeout(() => el.remove(), reduceMotion() ? 0 : 200);
-    if (!$('#sheet-root').innerHTML) document.body.classList.remove('sheet-open');
-    if (!fromPop && history.state && history.state.video) history.back();
+    // うしろの画面を動かさない印は、ほかの画面（シート・「新しくなったところ」）が出ていれば残す（2.32.0-t17：お知らせから動画を開いて閉じると、うしろが動いていた）
+    if (!$('#sheet-root').innerHTML && !$('#guide-root').innerHTML) document.body.classList.remove('sheet-open');
+    naviWatch(); // 「戻る」でも閉じる：45-back.js（2.33.0 から、ほかのシートなどと同じ仕組み）
   }
-  window.addEventListener('popstate', () => { if ($('.vplayer')) closeVideo(true); });
   /** アプリの中で再生できる形（埋め込み）に直す。Instagram と YouTube。ほかは null（外で開く） */
   function embedUrl(url) {
     const s = String(url || '');
@@ -316,7 +347,6 @@
     document.body.appendChild(el);
     if (e.kind === 'ig') fitInsta(el);
     document.body.classList.add('sheet-open');
-    try { history.pushState({ video: 1 }, ''); } catch (x) { /* なし */ }
     return true;
   }
   /** Instagram の埋め込みから「動画だけ」を切り抜いて見せる。
@@ -427,10 +457,10 @@
   const segOf = (sel) => () => { const b = $(sel); return b ? b.closest('.seg') || b : null; };
   const TOURS = {
     all: { name: 'みんな', steps: [
-      { r: 'home', sel: '.selfcard', t: 'わたし', p: '自分の今週の回数と、<b>あと何回で達成</b>かが出ます。届いた応援もここ。押すと自分のページ（自己ベスト・称号・体重の変化）。' },
+      { r: 'home', sel: '.selfcard', t: 'わたし', p: '自分の今週の回数と、<b>あと何回で達成</b>かが出ます。届いた応援もここ。押すと自分のページ（自己ベスト・称号・体重の変化）。上のバーの<b>自分のアイコン</b>からも、どの画面からでも開けます。' },
       { r: 'home', sel: '.home-clips', login: 1, t: '今日の1本を撮る', p: () => (mePlayer() ? '筋トレをしたら' : '選手は筋トレをしたら') + '<b>「今日の1本を撮る」</b>（または下の<b>「撮る」</b>）で<b>2秒の動画</b>を送ります。日時と今日の数字は自動で入り、送るとその日は<b>「実施した」</b>になります。みんなの動画もここで見られます。' },
       { r: 'clips', login: 1, sel: () => $('.view-clips .clip-grid') || $('.view-clips .clip-unit') || $('.view-clips .toolbar'), t: 'みんなの動画・審議',
-        p: () => 'ここが<b>みんなの動画</b>です（ホームの「今日の動画」→「すべて見る」で来られます）。部員みんなのその日の動画が見られます（日・週で切り替え）。押すと大きく見られて、応援スタンプも送れます。' +
+        p: () => 'ここが<b>みんなの動画</b>です（ホームの「今日の動画」→「すべて見る」で来られます）。部員みんなのその日の動画が見られます（日・週で切り替え）。押すと大きく見られて（左右に払うと次の人）、応援スタンプも送れます。' +
           (me() && me().perm !== 'guest' ? '<br>筋トレしているように見えない動画があったら、<b>動画を押して開いた画面の下</b>の<b>「審議」</b>を押してください。幹部が動画を見て判断します。理由も書けます（任意）。<b>押した人の名前と理由は幹部にだけ見えます</b>（本人には伝わりません）。' +
             ($('.view-clips .clip-grid .clip-card') ? '' : '（この日はまだ動画がありません。動画が出たら、押して開くと下に「審議」があります）') : '') },
       { r: 'home', sel: '.todaycard', t: '今日のメニュー', p: '主将・副主将が出した今日のメニューです。押すと内容と、種目ごとの<b>フォームの動画</b>が見られます。' },
@@ -444,7 +474,7 @@
       { r: 'home', sel: '.top-help', t: '使い方ガイド', p: () => 'わからないときはここ。<b>' + howtoLen() + 'の動画</b>と、立場ごとの使い方があります。この案内ももう一度見られます。「こうしてほしい」「ここがおかしい」は、<b>「設定」→「要望・不具合を送る」</b>から管理者に送れます。' }
     ] },
     manager: { name: 'マネージャー', perm: 'record', steps: [
-      { r: 'clips', arg: () => 'queue', login: 1, sel: '.view-clips .seg', t: '動画の確認', p: '取り消された日に撮り直した<b>確認待ち</b>と、部員が<b>「審議」</b>を押した動画はここ。見て「問題なし」か「取り消す」を押します。動画を開くと、審議を押した人と理由（書いてあれば）も見られます。' },
+      { r: 'clips', arg: () => 'queue', login: 1, sel: '.view-clips .seg', t: '動画の確認', p: '取り消された日に撮り直した<b>確認待ち</b>と、部員が<b>「審議」</b>を押した動画はここ。見て「問題なし」か「取り消す」を押すと、次の動画に進みます。動画を開くと、審議を押した人と理由（書いてあれば）も見られます。' },
       { r: 'home', need: 'mark', sel: ['.nav a.rec', '.nav a[href="#record"]'], t: '記録をつける', p: () => '記録はここから。' + (loginAll() ? '手で記録できるのは管理者だけです。' : 'マネージャーと管理者にだけ出ます。') + (loginAll() ? '動画を送った人は自動で「実施した」なので、ここは<b>動画を送れなかった人の分</b>などです。' : '') },
       { r: 'record', need: 'mark', sel: '.rec-date', t: '記録する日', p: 'ふだんは<b>今日</b>。矢印や日付を押すと、前の日の分もつけられます。' },
       { r: 'record', need: 'mark', sel: '.rec-menus', t: 'その日のメニュー', p: 'その日のメニューです。対象の人が上にまとまって出ます。' },
@@ -463,7 +493,7 @@
       { r: 'exlist', sel: '.view-exlist [data-act="sv-open"][data-v="savas"]', t: 'SAVASの動画から選ぶ', p: '自重・ダンベルなど<b>365本</b>から、まとめて選んで登録できます。やり方・ポイントも一緒に入ります。' },
       { r: 'exlist', sel: '.view-exlist [data-act="sv-open"][data-v="lifefit"]', t: 'マシンの動画から選ぶ', p: 'ジムのマシン<b>37台</b>の使い方の動画から選べます。' },
       { r: 'exlist', sel: '.view-exlist .exmiss', t: '動画がない種目', p: 'メニューに出てくるのに動画がない種目が、候補として出ます。押すと、名前が入った登録の画面が開きます。' },
-      { r: 'home', login: 1, sel: '[data-act="exreqs-open"]', t: '免除の申し込み', p: '選手から免除の申し込みが届くと、ホームのいちばん上に出ます。押して、期間と理由を見て<b>「認める」</b>か<b>「認めない」</b>。' },
+      { r: 'home', login: 1, sel: '[data-act="exreqs-open"]', t: '免除の申し込み', p: '選手から免除の申し込みが届くと、ホームのいちばん上に出ます。押して、期間と理由を見て<b>「認める」</b>か<b>「認めない」</b>（2回押すと決まります）。' },
       { r: 'home', sel: '.share-row', t: 'LINEで知らせる', p: '「まだの人」の一覧を、<b>LINE用の文章</b>にしてコピー・送信できます。' }
     ] },
     admin: { name: '管理者', perm: 'admin', steps: [
@@ -514,7 +544,7 @@
     const hash = '#' + st.r + (st.arg ? '/' + st.arg() : '');
     TOUR.hash = hash === '#home' ? '' : hash;
     const moved = location.hash !== hash && !(hash === '#home' && (location.hash === '' || location.hash === '#'));
-    if (moved) { $('#tour-root').classList.add('wait'); location.hash = hash; } // 別の画面へ：中身がそろうまで、全体を暗くして待つ（途中の画面を見せない）
+    if (moved) { $('#tour-root').classList.add('wait'); goHash(hash); } // 別の画面へ：中身がそろうまで、全体を暗くして待つ（途中の画面を見せない）
     else render();
     // 画面が描かれるのを待って探す（ないときは飛ばす）
     let el = null;
@@ -641,15 +671,16 @@
     document.removeEventListener('touchmove', tourBlock, { passive: false }); document.removeEventListener('wheel', tourBlock, { passive: false });
     window.removeEventListener('resize', tourPlace); window.removeEventListener('scroll', tourPlace);
     store.set('tour:' + t.key, 1);
-    if (location.hash !== t.from) location.hash = t.from; else render();
+    if (location.hash !== t.from) goHash(t.from); else render();
     if (t.then) setTimeout(t.then, 350);
     else if (done) toast('案内は「使い方ガイド」からいつでも見られます');
   }
   /** はじめてその役割でログインしたとき：画面で案内するかを聞く（1回だけ） */
   /** ログインした直後：初めてなら紹介（30秒）、見たことがあれば役職の案内 */
   function afterLogin() {
+    openDeep(); // 通知から開いて、ログインが切れていたとき：ログインしたら、その画面を開く（2.33.0）
     setTimeout(() => {
-      if (gated() || TOUR || $('#guide-root').innerHTML || $('#sheet-root').innerHTML) return;
+      if (gated() || TOUR || $('#guide-root').innerHTML || $('#sheet-root').innerHTML || $('#cam-root .cam')) return; // カメラを開いている間は、上にかぶせない（次に開いたときに出す：2.34.0）
       if (guideDue()) openGuide(0); else if (!maybeNews() && !maybeIconAsk()) maybeRoleTour();
     }, 900);
   }
@@ -737,9 +768,17 @@
   /** もう登録している人で、アイコンがまだの人に1回だけ聞く（この端末で1回） */
   // ---------- アップデート情報（2.28.1。2.31.0 で「新しくなったこと」から名前を変えた）：本番に新しい機能を出したとき、前から使っている人に1回だけ知らせる ----------
   // 新しい機能を出すたびに NEWS の先頭に1つ足して NEWS_REV を上げる。はじめて使う人（紹介を見る人）には出さない
-  // who：'player'＝選手だけ・'staff'＝幹部だけ・'all'＝全員（見るだけの人を除く）
-  const NEWS_REV = 6;
+  // who：'player'＝選手だけ・'staff'＝幹部だけ・'all'＝全員（見るだけの人を除く）。p：文・l：細かいものを1つにまとめるときの、1行ずつの文
+  const NEWS_REV = 10; // 7〜9 は使わない：2.32.0・2.33.0・2.34.0 は本番に一緒に出すので、テスト環境で3回に分けていたものを1つにまとめた（12/24 ユーザーの決定）
   const NEWS = [
+    { rev: 10, ver: '2.34.0', date: '2026-12', title: 'AIに聞けます・すぐ開いて、すぐ撮れます', items: [
+      { who: 'all', i: 'spark', on: 'ai', t: 'AIに聞く', p: '上のバーの<b>「AI」</b>から、筋トレ・食事・アプリの使い方など<b>何でも</b>聞けます。写真や動画も付けられます。「今日ベンチ80kgを5回3セット」と送ると、<b>記録の下書き</b>も作ります。自分の記録も Google に送って答えます（名前は送りません）。<button type="button" class="linkbtn inline news-vid" data-act="video-open" data-v="ai">▶ 2分の動画で見る</button>' },
+      { who: 'staff', i: 'team', on: 'ai', t: 'AIに部全体の相談', p: '「今週、声をかけたほうがいい人は？」のように、<b>部全体の記録</b>を見て答えます。名前は「部員A」などにかえて送ります。' },
+      { who: 'all', i: 'home', t: 'すぐ開いて、すぐ撮れます', p: '前に見た内容が<b>すぐ</b>出て、そのあと最新になります。開いたらすぐ<b>「撮る」</b>を押せます。' },
+      { who: 'all', i: 'crown', t: '称号が43種類に', p: '<b>隠し称号</b>も増えました。上のバーの<b>自分のアイコン</b>を押して「実績」を開くと、次の称号まであと何回かが見られます。' },
+      { who: 'all', i: 'check', t: '細かな修正', l: ['「戻る」で、開いた画面だけが閉じます', '動画は、<b>左右に払う</b>と次の人に移ります', 'やったメニューは、<b>圏外でも</b>保存できます', '入れかけは、閉じても<b>15分</b>残ります', '打った文字が消える不具合を直しました'] },
+      { who: 'staff', i: 'check', t: '幹部向けの細かな修正', l: ['動画の確認は、<b>次の動画へ自動で</b>進みます', '免除の申し込みは、<b>通知から</b>開けます', '管理者が部員の「編集」で「動画の特例」を付けると、<b>選手でない人も</b>動画を出せます'] }
+    ] },
     { rev: 6, ver: '2.31.6', date: '2026-12', title: '「審議」に理由を書けるようになりました', items: [
       { who: 'all', i: 'flag', t: '「審議」に理由を書けます（任意）', p: '動画の「審議」を押すと、<b>理由を書く欄</b>が出ます。書かなくても押せます。' },
       { who: 'staff', i: 'users', t: '審議を押した人と理由が見られます', p: '審議が押された動画を開くと、<b>押した人と理由</b>が並んで出ます。幹部への通知にも理由が入ります。' },
@@ -776,22 +815,26 @@
   ];
   function newsItems(n) {
     const m = me(), pl = !!mePlayer(), st = !!(m && m.perm !== 'guest' && can('anyStaff'));
-    return n.items.filter((x) => x.who === 'all' ? !!(m && m.perm !== 'guest') : x.who === 'player' ? pl : st);
+    return n.items.filter((x) => (!x.on || (x.on === 'ai' && aiOn())) && (x.who === 'all' ? !!(m && m.perm !== 'guest') : x.who === 'player' ? pl : st));
   }
   /** 前から使っている人に、まだ見ていない「アップデート情報」を出す。出したら true */
   function maybeNews() {
     const m = me();
-    if (!loginAll() || !m || m.perm === 'guest' || m.mustChange || TOUR || SETUP || gated() || $('#guide-root').innerHTML || $('#sheet-root').innerHTML) return false;
+    if (!loginAll() || !m || m.perm === 'guest' || m.mustChange || TOUR || SETUP || gated() || $('#guide-root').innerHTML || $('#sheet-root').innerHTML || $('#cam-root .cam')) return false;
     if (!+store.get('guided', 0)) return false; // はじめて使う人には出さない（紹介を閉じたときに見たことにする）
     const seen = +store.get('newsSeen', 0) || 0;
-    if (seen >= NEWS_REV) return false;
+    // AIの項目は、AIがオンのときだけ出す。オフのあいだに見た人には、オンになってから、その項目だけを1回出す（newsOff。2.34.0）
+    const late = seen >= NEWS_REV && aiOn() && !!store.get('newsOff', 0);
+    if (seen >= NEWS_REV && !late) return false;
     // まだ見ていない回を、まとめて1枚で出す（2.31.0。前は いちばん新しい回だけで、間の回を見ないままになっていた）
-    const list = NEWS.filter((x) => x.rev > seen && newsItems(x).length);
+    const aiN = NEWS.find((x) => x.items.some((y) => y.on === 'ai'));
+    const list = (late ? [Object.assign({}, aiN, { items: aiN.items.filter((y) => y.on === 'ai') })] : NEWS.filter((x) => x.rev > seen)).filter((x) => newsItems(x).length);
     if (!list.length) { store.set('newsSeen', NEWS_REV); return false; }
+    if (swSoon()) { setTimeout(maybeNews, 1000); return true; } // まもなく新しい版への切りかえで読み込み直す：出してもすぐ消えるので、そのあとで出す（2.34.0）
     openNews(list);
     return true;
   }
-  const newsList = (items) => '<ul class="news-l">' + items.map((x) => '<li><span class="news-ic" aria-hidden="true">' + icon(x.i) + '</span><div><b>' + esc(x.t) + '</b><p>' + x.p + '</p>' +
+  const newsList = (items) => '<ul class="news-l">' + items.map((x) => '<li><span class="news-ic" aria-hidden="true">' + icon(x.i) + '</span><div><b>' + esc(x.t) + '</b><p>' + (x.l ? x.l.map((y) => '<span class="news-b">・' + y + '</span>').join('') : x.p) + '</p>' +
     (x.go ? '<button class="btn small news-go" data-act="news-go" data-v="' + esc(x.go[0]) + '">' + icon('next') + esc(x.go[1]) + '</button>' : '') + '</div></li>').join('') + '</ul>';
   /** n：1回分、または まだ見ていない回の並び（新しい順） */
   function openNews(n) {
@@ -803,10 +846,15 @@
         : '<p class="news-v">前に開いてから、' + list.length + '回アップデートしました</p>' + list.map((x) => '<h3 class="news-h">バージョン ' + esc(x.ver) + '</h3>' + newsList(newsItems(x))).join('')) +
       '<div class="actions"><button class="btn primary" data-act="news-close" autofocus>わかりました</button></div>' +
       '<p class="guide-n">あとからでも「設定」→「アップデート情報」で見られます</p></section>';
-    document.body.classList.add('sheet-open');
-    store.set('newsSeen', NEWS_REV);
+    document.body.classList.add('sheet-open'); // 見たことにするのは、閉じたとき（newsDone）：出した直後に読み込み直しになると、見られないまま二度と出なかった（2.34.0）
     const b = $('#guide-root [autofocus]'); if (b) b.focus({ preventScroll: true }); // 長いときも、上（見出し）から読めるように
     const g = $('#guide-root .guide'); if (g) g.scrollTop = 0;
+  }
+  /** 閉じた：見たことにする。AIがオフで、AIの項目を出せていなければ、覚えておく */
+  function newsDone() {
+    const seen = +store.get('newsSeen', 0) || 0;
+    if (aiOn()) store.del('newsOff'); else if (NEWS.some((x) => x.rev > seen && x.items.some((y) => y.on === 'ai'))) store.set('newsOff', 1);
+    store.set('newsSeen', NEWS_REV);
   }
   window.__news = () => openNews();
   /** 設定に「アップデート情報」を出すか（その人に見せる中身があるときだけ） */
@@ -815,13 +863,13 @@
   const newsAny = () => !!(loginAll() && me() && me().perm !== 'guest' && newsLatest());
   function maybeIconAsk() {
     const m = me(), mm = m && memberById(m.id);
-    if (!iconsOn() || !m || m.perm === 'guest' || !mm || mm.ic || store.get('iconAsk', 0) || TOUR || SETUP || gated() || $('#guide-root').innerHTML || $('#sheet-root').innerHTML) return false;
+    if (!iconsOn() || !m || m.perm === 'guest' || !mm || mm.ic || store.get('iconAsk', 0) || TOUR || SETUP || gated() || $('#guide-root').innerHTML || $('#sheet-root').innerHTML || $('#cam-root .cam')) return false;
     store.set('iconAsk', 1);
     $('#guide-root').innerHTML = '<div class="guide-bg"></div><section class="guide icon-ask" role="dialog" aria-modal="true" aria-label="自分のアイコン">' +
       '<div class="guide-av">' + avatar(mm, 'av-lg') + '</div><h2>自分のアイコンを決めませんか？</h2>' +
       '<p>ランキング・応援・動画の一覧で、<b>名前の横</b>に出ます。<b>絵文字</b>か<b>写真</b>で決められます（1分）。</p>' +
       '<div class="actions"><button class="btn" data-act="icon-ask-later">あとで</button><button class="btn primary" data-act="icon-ask-go" autofocus>アイコンを決める</button></div>' +
-      '<p class="guide-n">あとからでも「わたし」→ 自分のページで決められます</p></section>';
+      '<p class="guide-n">あとからでも、上のバーの自分のアイコン → 自分のページで決められます</p></section>';
     document.body.classList.add('sheet-open');
     const b = $('#guide-root [autofocus]'); if (b) b.focus();
     return true;
@@ -829,9 +877,9 @@
   function clearGuideRoot() { $('#guide-root').innerHTML = ''; if (!$('#sheet-root').innerHTML) document.body.classList.remove('sheet-open'); }
   function maybeRoleTour() {
     const m = me(), key = m && TOUR_FOR[m.perm];
-    if (!key || store.get('tour:' + key, 0) || store.get('tourAsk:' + key, 0) || TOUR || $('#guide-root').innerHTML || $('#sheet-root').innerHTML || !store.get('guided', 0)) return;
+    if (!key || store.get('tour:' + key, 0) || store.get('tourAsk:' + key, 0) || TOUR || $('#guide-root').innerHTML || $('#sheet-root').innerHTML || $('#cam-root .cam') || !store.get('guided', 0)) return;
     store.set('tourAsk:' + key, 1);
-    const what = { manager: '記録のつけ方', leader: 'メニューの作り方と部の種目', admin: '部員・役職・部のルールの設定' }[key];
+    const what = { manager: loginAll() ? '動画の確認と免除の登録' : '記録のつけ方', leader: 'メニューの作り方と部の種目', admin: '部員・役職・部のルールの設定' }[key];
     $('#guide-root').innerHTML = '<div class="guide-bg"></div><section class="guide" role="dialog" aria-modal="true" aria-label="' + esc(TOURS[key].name) + 'の使い方">' +
       '<div class="guide-i" aria-hidden="true">' + icon(key === 'manager' ? 'check' : key === 'leader' ? 'menu' : 'gear') + '</div><h2>' + esc(TOURS[key].name) + 'の使い方</h2>' +
       '<p>' + esc(m.name) + ' さん、ようこそ。<b>' + what + '</b>を、実際の画面で案内します（1分）。</p>' +
@@ -843,7 +891,8 @@
 
   function vLogs() {
     if (!can('admin')) return '<p class="empty">操作履歴を見られるのは管理者だけです。</p>';
-    let h = '<div class="sub-h"><a class="ibtn" href="#settings" aria-label="戻る">' + icon('back') + '</a><h1>操作履歴</h1></div>';
+    let h = '<div class="sub-h"><a class="ibtn" href="#settings" aria-label="戻る">' + icon('back') + '</a><h1>操作履歴</h1></div>' +
+      '<div class="toolbar"><button class="btn small" data-act="perf-open">アプリの速さ（部員のスマホ）</button></div>';
     if (!S.logs) { loadLogs(0); return h + '<p class="empty">読み込み中…</p>'; }
     if (!S.logs.list.length) return h + emptyState('list', 'まだ履歴がありません', '');
     h += '<ul class="logs">' + S.logs.list.map((x) =>
@@ -856,7 +905,7 @@
     try {
       const r = await api('logs', { limit: 100, offset: offset });
       S.logs = { list: (offset && S.logs ? S.logs.list : []).concat(r.logs), total: r.total };
-    } catch (e) { S.logs = { list: [], total: 0 }; toast(e.message, 'err'); }
+    } catch (e) { if (e && e.code === 'relogin') return; S.logs = { list: [], total: 0 }; toast(e.message, 'err'); }
     if (S.route.name === 'logs') render();
   }
 

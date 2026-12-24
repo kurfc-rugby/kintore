@@ -74,7 +74,7 @@
     h += '<th class="msum">回</th></tr></thead><tbody>';
     members.forEach((m) => {
       let n = 0;
-      h += '<tr><th class="mname"><a href="#member/' + m.id + '"><span class="pos-tag g-' + (m.group || 'X') + '">' + esc(m.position || m.group || '－') + '</span>' + esc(m.name) + '</a></th>';
+      h += '<tr' + (m.id === selfId() ? ' class="is-me"' : '') + '><th class="mname"><a href="#member/' + m.id + '"><span class="pos-tag g-' + (m.group || 'X') + '">' + esc(m.position || m.group || '－') + '</span>' + esc(m.name) + (m.id === selfId() ? '<span class="sr">（自分）</span>' : '') + '</a></th>';
       dates.forEach((dt) => {
         const st = L.cellState(S.idx, m, dt, today);
         if (st === 'done') n++;

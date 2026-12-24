@@ -75,6 +75,12 @@ function create(opts) {
     deleteColumns(at, n) { this.maxCols = (this.maxCols || 26) - n; this.data.forEach((r) => r.splice(at - 1, n)); }
     getDataRange() { return new Range(this, 1, 1, Math.max(this.getLastRow(), 1), Math.max(this.getLastColumn(), 1)); }
     getRange(r, c, nr, nc) { return new Range(this, r, c, nr || 1, nc || 1); }
+    /** とびとびのマス（'B5' の形）をまとめて（2.32.0-t17） */
+    getRangeList(list) {
+      const cells = list.map((a) => { const m = /^([A-Z]+)(\d+)$/.exec(a); if (!m) throw new Error('範囲が正しくありません: ' + a); let c = 0; for (const ch of m[1]) c = c * 26 + ch.charCodeAt(0) - 64; return new Range(this, +m[2], c, 1, 1); });
+      const rl = { clearContent: () => { cells.forEach((x) => x.clearContent()); return rl; }, setValue: (v) => { cells.forEach((x) => x.setValue(v)); return rl; } };
+      return rl;
+    }
     appendRow(arr) { new Range(this, this.getLastRow() + 1, 1, 1, arr.length).setValues([arr]); return this; }
     deleteRow(r) { this.data.splice(r - 1, 1); this.maxRows--; this.writes++; }
     deleteRows(r, n) { this.data.splice(r - 1, n); this.maxRows -= n; this.writes++; }
@@ -105,7 +111,7 @@ function create(opts) {
     const fits = (next) => { if (size(next) > (api._quota || 500 * 1024)) throw new Error('Exceeded maximum stored data'); };
     const api = { getProperty: (k) => (k in props ? props[k] : null),
       setProperty: (k, v) => { if (String(v).length > 9000) throw new Error('プロパティの値が大きすぎます'); fits(Object.assign({}, props, { [k]: String(v) })); props[k] = String(v); },
-      deleteProperty: (k) => { delete props[k]; }, getProperties: () => Object.assign({}, props),
+      deleteProperty: (k) => { delete props[k]; }, getKeys: () => Object.keys(props), getProperties: () => Object.assign({}, props),
       setProperties: (o, del) => {
         Object.keys(o).forEach((k) => { if (String(o[k]).length > 9000) throw new Error('プロパティの値が大きすぎます'); });
         fits(Object.assign(del ? {} : Object.assign({}, props), o));
@@ -146,6 +152,23 @@ function create(opts) {
   }
   const props = propStore(), cache = cacheStore();
   const push = { sent: [], triggers: [], respond: () => 201 };
+  // AI（Gemini）のまね（2.32.0）。respond(model, body) が { code, json } を返す。sent に送った中身を残す
+  // 2.32.0-t9：添付（Files API のまね）。start → upload（分けて）→ finalize でファイルができる。動画は2回見に来るまで PROCESSING。
+  // files：置いたファイル（name → { mime, size, state, gets }）・ups：途中のアップロード・upFail：次の n 回のアップロードを code で断る
+  const ai = { sent: [], files: {}, ups: {}, upN: 0, upFail: null, fileGets: 0, gran: 262144, respond: (model, body) => {
+    const lp = body.contents[body.contents.length - 1].parts, last = (lp.filter((p) => typeof p.text === 'string').pop() || { text: '' }).text;
+    const who = (last.match(/部員[A-Z]+/) || [])[0];
+    let text = 'テストのAIの答えです。' + (who ? who + 'は今週がんばっています。' : '') + '\n\n## ポイント\n- **フォーム**を先に固める\n- 重さは少しずつ上げる\n\n気になるときはトレーナーに相談してください。（' + model + '）';
+    // 2.32.0-t8：答えの形（JSON：answer・next・title）を頼まれたら、その形で返す。題は【会話の題がいる】のときだけ。答え方（【答え方】）は答えの頭に出す
+    const fds = lp.filter((p) => p.fileData);
+    if (fds.length) text = 'テストのAIの答えです。添付を見ました（' + fds.map((p) => p.fileData.mimeType).join('・') + '）。\n\n- **フォーム**はよいです';
+    if (body.generationConfig && body.generationConfig.responseMimeType === 'application/json') {
+      const st = (last.match(/【答え方】([^。\n]+)/) || [])[1];
+      if (st) text = '（' + st + '）' + text;
+      text = JSON.stringify({ answer: text, next: ['もっとくわしく', '初心者向けにして'], title: /【会話の題がいる】/.test(last) ? (who ? who + 'のこと' : 'テストの会話') : '' });
+    }
+    return { code: 200, json: { modelVersion: model, candidates: [{ content: { parts: [{ text: text }] } }] } };
+  } };
   const libProps = propStore(), libCache = cacheStore();
   const uiLog = [];
   const Utilities = {
@@ -160,12 +183,14 @@ function create(opts) {
     base64Encode: (bytes) => Buffer.from(bytes.map((b) => b & 255)).toString('base64'),
     base64Decode: (str) => Array.from(Buffer.from(str, 'base64')).map((b) => (b > 127 ? b - 256 : b)),
     formatDate: (d, tz, f) => {
-      if (tz !== 'Asia/Tokyo') throw new Error('TZ');
-      const j = new RealDate(d.getTime() + 9 * 3600 * 1000);
+      // 太平洋時間は AI の無料枠が戻る時刻（2.32.0）に使うだけ。夏時間は考えずに -8 時間
+      if (tz !== 'Asia/Tokyo' && tz !== 'America/Los_Angeles') throw new Error('TZ');
+      const j = new RealDate(d.getTime() + (tz === 'Asia/Tokyo' ? 9 : -8) * 3600 * 1000);
       const p = (n) => (n < 10 ? '0' + n : '' + n);
       const day = j.getUTCFullYear() + '-' + p(j.getUTCMonth() + 1) + '-' + p(j.getUTCDate());
       if (f === 'yyyy-MM-dd') return day;
       if (f === 'yyyy-MM-dd HH:mm:ss') return day + ' ' + p(j.getUTCHours()) + ':' + p(j.getUTCMinutes()) + ':' + p(j.getUTCSeconds());
+      if (f === 'HH:mm:ss') return p(j.getUTCHours()) + ':' + p(j.getUTCMinutes()) + ':' + p(j.getUTCSeconds());
       throw new Error('format ' + f);
     }
   };
@@ -212,7 +237,58 @@ function create(opts) {
     // respond が 'throw' を返す宛先があると、まとめて送る fetchAll は全体が例外になる（本物と同じ。存在しないホストなど）
     UrlFetchApp: {
       fetchAll: (reqs) => { if (reqs.some((r) => push.respond(r) === 'throw')) throw new Error('DNS error: ' + reqs.find((r) => push.respond(r) === 'throw').url); return reqs.map((r) => { push.sent.push(r); const code = push.respond(r); return { getResponseCode: () => code }; }); },
-      fetch: (url, o) => { const r = Object.assign({ url: url }, o || {}); const code = push.respond(r); if (code === 'throw') throw new Error('DNS error: ' + url); push.sent.push(r); return { getResponseCode: () => code }; }
+      fetch: (url, o) => {
+        o = o || {};
+        const H = {};
+        Object.keys(o.headers || {}).forEach((k) => { H[k.toLowerCase()] = String(o.headers[k]); });
+        const res = (code, json, hdr) => ({ getResponseCode: () => code, getContentText: () => (json == null ? '' : JSON.stringify(json)), getAllHeaders: () => hdr || {}, getHeaders: () => hdr || {} });
+        // Files API のまね（2.32.0-t9）
+        if (/^https:\/\/generativelanguage\.googleapis\.com\/upload\/v1beta\/files$/.test(url) && H['x-goog-upload-command'] === 'start') {
+          if (ai.upFail && ai.upFail.n > 0) { ai.upFail.n--; return res(ai.upFail.code, { error: { message: 'mock upload error' } }); }
+          const id = 'MOCKUP' + (++ai.upN);
+          ai.ups[id] = { size: +H['x-goog-upload-header-content-length'], mime: H['x-goog-upload-header-content-type'], key: H['x-goog-api-key'], off: 0, puts: 0, name: (JSON.parse(o.payload).file || {}).display_name };
+          return res(200, null, { 'X-Goog-Upload-URL': 'https://generativelanguage.googleapis.com/upload/v1beta/files?upload_id=' + id + '&upload_protocol=resumable', 'X-Goog-Upload-Status': 'active', 'X-Goog-Upload-Chunk-Granularity': String(ai.gran) });
+        }
+        const um = /^https:\/\/generativelanguage\.googleapis\.com\/upload\/v1beta\/files\?upload_id=([A-Z0-9]+)&/.exec(url);
+        if (um) {
+          const u = ai.ups[um[1]], n = (o.payload || []).length, cmd = H['x-goog-upload-command'] || '';
+          if (!u || +H['x-goog-upload-offset'] !== u.off) return res(400, { error: { message: 'bad offset' } });
+          if (!/finalize/.test(cmd) && n % ai.gran) return res(400, { error: { message: 'chunk is not a multiple of granularity' } });
+          u.off += n; u.puts++;
+          if (!/finalize/.test(cmd)) return res(200, null, { 'X-Goog-Upload-Status': 'active' });
+          if (u.off !== u.size) return res(400, { error: { message: 'size mismatch' } });
+          const fid = 'mock-' + Object.keys(ai.files).length + '-' + um[1].toLowerCase();
+          ai.files[fid] = { mime: u.mime, size: u.size, state: /^video\//.test(u.mime) ? 'PROCESSING' : 'ACTIVE', gets: 0, display: u.name };
+          return res(200, { file: { name: 'files/' + fid, uri: 'https://generativelanguage.googleapis.com/v1beta/files/' + fid, mimeType: u.mime, sizeBytes: String(u.size), state: ai.files[fid].state } });
+        }
+        const fm = /^https:\/\/generativelanguage\.googleapis\.com\/v1beta\/files\/([a-z0-9-]+)$/.exec(url);
+        if (fm) {
+          ai.fileGets++;
+          const f = ai.files[fm[1]];
+          if (!f) return res(403, { error: { message: 'You do not have permission to access the File ' + fm[1] + ' or it may not exist.' } });
+          f.gets++;
+          if (f.state === 'PROCESSING' && f.gets >= 2) f.state = 'ACTIVE';
+          return res(200, { name: 'files/' + fm[1], mimeType: f.mime, state: f.state });
+        }
+        const gm = /generativelanguage\.googleapis\.com\/v1beta\/models\/([^:]+):generateContent/.exec(url);
+        if (gm) {
+          const body = JSON.parse(o.payload);
+          // 使えない引数・見出しだと言われるまね（2.32.0-t17）
+          if (ai.reject && ai.reject.indexOf('timeoutSeconds') >= 0 && 'timeoutSeconds' in o) throw new Error('Attribute provided with invalid value: timeoutSeconds');
+          if (ai.reject && ai.reject.indexOf('header') >= 0 && H['x-server-timeout']) throw new Error('Attribute provided with invalid value: Header:X-Server-Timeout');
+          ai.sent.push({ model: gm[1], key: (o.headers || {})['x-goog-api-key'], body, wait: o.timeoutSeconds, srv: H['x-server-timeout'] });
+          const res = ai.respond(gm[1], body) || { code: 500, json: {} };
+          if (res === 'throw') throw new Error('DNS error');
+          // 時間がかかるまね（2.32.0-t17）：sec 秒で返る。Google 側の締め切り（X-Server-Timeout）をこえたら 504、こちらの待つ長さ（timeoutSeconds。はじめは360秒）をこえたら例外。hang なら Google は 504 も返さない
+          if (res.sec) {
+            const srv = res.hang ? 1e9 : +(H['x-server-timeout'] || 1e9), wait = o.timeoutSeconds || 360, t = Math.min(res.sec, srv, wait);
+            clock.offset += t * 1000 - (t === wait && res.sec > wait ? 300 : 0); // 本物は、待つ長さより0.3秒ほど早く打ち切る（12/22 に確かめた：1秒の指定で699ミリ秒）
+            if (res.sec > srv && srv <= wait) return { getResponseCode: () => 504, getContentText: () => JSON.stringify({ error: { code: 504, status: 'DEADLINE_EXCEEDED', message: 'Deadline expired before operation could complete.' } }) };
+            if (res.sec > wait) throw new Error('タイムアウト: ' + url); // 本物の言葉（日本語の部のアカウント）
+          }
+          return { getResponseCode: () => res.code, getContentText: () => JSON.stringify(res.json) };
+        }
+        const r = Object.assign({ url: url }, o || {}); const code = push.respond(r); if (code === 'throw') throw new Error('DNS error: ' + url); push.sent.push(r); return { getResponseCode: () => code }; }
     },
     ScriptApp: { getProjectTriggers: () => push.triggers.slice(), deleteTrigger: (t) => { push.triggers = push.triggers.filter((x) => x !== t); },
       newTrigger: (fn) => { const b = { timeBased: () => b, everyHours: () => b, create: () => { const t = { getHandlerFunction: () => fn }; push.triggers.push(t); return t; } }; return b; } },
@@ -227,12 +303,12 @@ function create(opts) {
   // Apps Script と同じく、logic.js（プロジェクトの「logic.gs」）を先に読み込む。Code.gs は KLogic を使う（F-012）
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'logic.js'), 'utf8'), sandbox, { filename: 'logic.gs' });
   const code = fs.readFileSync(path.join(__dirname, '..', 'gas', 'Code.gs'), 'utf8');
-  vm.runInContext(code + '\n;this.__fn = {handle_, setup, registerAdmin_, onEdit, doPost, doGet, onOpen, menuRegisterAdmin, pinHash_, today_, pushHourly, warmTables_, renameClipFolder_, setupPush, ecSign_, utf8_, pruneStamps_: function (d) { REQ_ = { tables: {}, ss: null, roster: null }; try { pruneStamps_(d); } finally { REQ_ = null; } }, menuBackupNow, menuRestoreBackup, withReq: function (f) { REQ_ = { tables: {}, ss: null, roster: null }; try { return f({ setupTestEnv, purgeClips_, archiveClips_, dailyMaint_, expireClips_, attachPendingMaybe_, clipCode_, backupNow_, restoreBackup_, archiveLogs_, weeklyBackup_, backupBook_, readBackupTab_, goalHist_, weekGoalAt_, pushEmoji_, withEmoji_, insert_, pushTargets_, pushSelfOk_, pushRowsOf_, dayNeedsRecord_, healRecentRecords_, ensureHourly_, weekStatus_, sendPush_, clipThumbsSheet_, milestoneNotes_, milestonesFresh_, logicIdx_, inRoster_, members_, weekGoalAt_, md_, cheerFrom_ }); } finally { REQ_ = null; } }};', sandbox, { filename: 'Code.gs' });
+  vm.runInContext(code + '\n;this.__fn = {handle_, setup, registerAdmin_, aiMasker_, aiHistory_, aiParse_, aiReason_, onEdit, doPost, doGet, onOpen, menuRegisterAdmin, pinHash_, today_, pushHourly, warmTables_, renameClipFolder_, setupPush, ecSign_, utf8_, pruneStamps_: function (d) { REQ_ = { tables: {}, ss: null, roster: null }; try { pruneStamps_(d); } finally { REQ_ = null; } }, menuBackupNow, menuRestoreBackup, withReq: function (f) { REQ_ = { tables: {}, ss: null, roster: null }; try { return f({ setupTestEnv, purgeClips_, archiveClips_, dailyMaint_, expireClips_, attachPendingMaybe_, clipCode_, backupNow_, restoreBackup_, archiveLogs_, weeklyBackup_, backupBook_, readBackupTab_, goalHist_, weekGoalAt_, pushEmoji_, withEmoji_, insert_, pushTargets_, pushSelfOk_, pushRowsOf_, dayNeedsRecord_, healRecentRecords_, ensureHourly_, weekStatus_, sendPush_, clipThumbsSheet_, milestoneNotes_, milestonesFresh_, logicIdx_, inRoster_, members_, weekGoalAt_, md_, cheerFrom_, aiFindMember_ }); } finally { REQ_ = null; } }};', sandbox, { filename: 'Code.gs' });
   const fn = sandbox.__fn;
   vm.runInContext('RL.min = RL.six = RL.umin = RL.usix = 1e9;', sandbox); // 呼び出しの回数の制限（E-010）は、テストでは使うときだけ（setRateLimit）
 
   const api = {
-    ss, master, clock, uiLog, stats, KurfcRoster, libProps, libCache, props, push, cache,
+    ss, master, clock, uiLog, stats, KurfcRoster, libProps, libCache, props, push, cache, ai,
     run: (name, ...args) => fn[name](...args),
     setRateLimit: (o) => vm.runInContext('Object.assign(RL, ' + JSON.stringify(o) + ')', sandbox),
     setBackupMaxCells: (n) => vm.runInContext('BK.maxCells = ' + Number(n), sandbox),

@@ -434,7 +434,30 @@ section('自己ベスト・称号・ピンチ・最近の達成（集計）');
   ok(p.earned.first === '2026-10-05' && p.earned.goal1 === '2026-10-09' && p.earned.s4 === '2026-10-30' && p.earned.m10 === '2026-10-26', '称号を取った日（初記録・初達成・4週連続・月10回）');
   ok(!p.earned.s8 && !p.earned.t50, 'まだの称号は無い');
   ok(p.perfectMonths.indexOf('2026-10') >= 0 && p.earned.pm, '10月は週の目標を全部達成（皆勤の月）');
-  ok(L.badgeList(3).length === 20 && L.badgeList(3)[1].name === '週3回クリア', '称号の一覧（v2.9：通算10回・30回・週5回・復活を追加）');
+  ok(L.badgeList(3).length === 43 && L.badgeList(3)[1].name === '週3回クリア' && L.badgeList(3).filter((x) => x.hidden).length === 4, '称号の一覧（2.32.0：43種。マックス・やったメニュー・時間帯・応援・隠し称号4つ）');
+  ok(new Set(L.badgeList(3).map((x) => x.key)).size === 43 && L.badgeList(3).every((x) => x.cat && x.name && x.desc), '称号のキーは重ならず、どれも種類・名前・説明つき');
+  { // 2.32.0：記録以外の称号
+    const mx = [['x1', m.id, '2026-10-01', 60, 90, 110], ['x2', m.id, '2026-10-20', 80, 130, 160], ['x3', 'other', '2026-10-21', 200, 200, 200]];
+    const bw = [['b1', m.id, '2026-09-30', 78], ['b2', m.id, '2026-10-15', 80]];
+    const xb = { wk: [['2026-10-05', 0], ['2026-10-06', 10000]].concat(Array.from({ length: 8 }, (_, i) => ['2026-10-1' + i, 0])),
+      am: ['2026-10-05', '2026-10-06', '2026-10-07', '2026-10-08', '2026-10-09', '2026-10-12', '2026-10-13', '2026-10-14', '2026-10-15', '2026-10-16'], nt: ['2026-10-20'],
+      sent: Array.from({ length: 12 }, () => '2026-10-10'), got: ['2026-10-03'] };
+    const x = L.badgeExtra(mx, bw, xb, m.id);
+    ok(x.mx.length === 2 && x.bw.length === 2 && x.wk.length === 10, 'その人の分だけ拾う（ほかの人のマックスは入れない）');
+    const q = L.personal(ix, m, '2026-11-13', 3, x);
+    ok(q.earned.bp100 === '2026-10-20' && !q.earned.bp125, 'ベンチ体重×1：80kg・測った日の体重80kg（その日より前でいちばん近い体重）');
+    ok(q.earned.b3300 === '2026-10-20' && q.earned.pr === '2026-10-20' && !q.earned.b3400, 'BIG3 300kg（80+130+160=370）・自己ベスト更新は2回目の測定の日');
+    ok(q.earned.wk1 === '2026-10-05' && q.earned.wk10 === '2026-10-17' && q.earned.ton10 === '2026-10-06' && !q.earned.wk50, 'やったメニュー：初記録・10日・10トン');
+    ok(q.earned.am10 === '2026-10-16' && q.earned.night === '2026-10-20', '朝トレ10本目の日・夜中の動画（隠し称号）');
+    ok(q.earned.cs10 === '2026-10-10' && !q.earned.cs50 && !q.earned.cg10, '応援を10回送った（もらったのは1回だけ）');
+    ok(JSON.stringify(q.prog.b3400) === '[370,400]' && JSON.stringify(q.prog.cg10) === '[1,10]' && JSON.stringify(q.prog.t30) === '[15,30]' && JSON.stringify(q.prog.bp125) === '[100,125]', '次の称号まで（今の値・必要な値）');
+    ok(q.total === p.total && q.earned.first === p.earned.first && q.earned.s4 === p.earned.s4, '前からの称号は変わらない');
+    const z = L.personal(L.buildIndex({ records: [] }), { id: 'nobody', player: true }, '2026-11-13', 3, L.badgeExtra([], [], { sent: Array.from({ length: 10 }, () => '2026-11-01') }, 'nobody'));
+    ok(z.total === 0 && z.earned.cs10 === '2026-11-01', '「実施した」がまだでも、応援の称号は取れる');
+    const d7 = L.buildIndex({ records: ['2026-12-25', '2026-12-26', '2026-12-27', '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01'].map((d) => ['k', d, 1, 0, 'k']) });
+    const y = L.personal(d7, { id: 'k', player: true }, '2027-01-02', 3);
+    ok(y.earned.d7 === '2026-12-31' && y.earned.xmas === '2026-12-25' && y.earned.ny === '2027-01-01', '隠し称号：7日連続・クリスマス・元日');
+  }
   ok(p.earned.t10 && !p.earned.w5 && !p.earned.back, '通算10回の称号。まだの「週5回」「復活」は無い');
   (function () {
     const m2 = { id: 'b', name: 'B', player: true, active: true, start: '', left: '' };
@@ -1499,13 +1522,13 @@ section('版のちがい（F-004・F-005・F-008）');
   ok(L.newerVersion('2.27.3-t12', '2.27.3-t11') && L.newerVersion('2.28.0', '2.27.9') && L.newerVersion('2.27.10', '2.27.9'), '版の比べ方：数字のかたまりを数として比べる（2.27.10 は 2.27.9 より新しい）');
   ok(!L.newerVersion('2.27.3', '2.27.3') && !L.newerVersion('2.27.2', '2.27.3') && !L.newerVersion('', '2.27.3'), '同じ版・古い版・空のときは「新しい」としない');
   const sv = gas.props.getProperty('SCHEMA');
-  ok(sv === '15', 'シートの形の版が記録されている');
+  ok(sv === '21', 'シートの形の版が記録されている');
   gas.props.setProperty('SCHEMA', '99'); gas.forget();
   api({ op: 'state' });
   ok(gas.props.getProperty('SCHEMA') === '99', 'シートの形の版が、このコードより新しいときは、作り直さない（古い版のコードに戻したとき：F-004）');
   gas.props.setProperty('SCHEMA', '14'); gas.forget();
   api({ op: 'state' });
-  ok(gas.props.getProperty('SCHEMA') === '15', 'シートの形の版が古いときは、いまの版に直す');
+  ok(gas.props.getProperty('SCHEMA') === '21', 'シートの形の版が古いときは、いまの版に直す');
   { // 2.31.6-t1 の不具合の再現：列を足したのに版が古いままのシート（「動画」に「審議の理由」が無い）でも、版を上げてあれば列が足されて読める
     const d = gas.dump()['動画'], col = d[0].indexOf('審議の理由');
     if (col >= 0) d.forEach((r) => r.splice(col, 1));
@@ -1695,6 +1718,14 @@ section('画面とサーバーで同じ集計・app.js の作り方（F-012）')
   const fs = require('fs'), path = require('path'), B = require('./build.js');
   const appNow = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
   ok(B.files().length >= 10 && B.build() === appNow, 'app.js は src/app/ の ' + B.files().length + ' ファイルをつないだものと同じ（直すときは src/app/ を直して node dev/build.js）');
+  // 配る app.js からは、説明と行頭の空白を取る（2.34.0・F-025）。文字列・正規表現・テンプレートの中は触らず、行の数も変えない
+  {
+    const t = ["const a = 'http://x'; // せつめい", '  /** 説明', '   * 2行 */', "  const b = /\\/\\/[/]'/g.test(a) ? \"/* のこす */\" : a / 2 / 3; /* とる */ c();", '  const d = `x${ f({ k: 1 /* とる */ }) }// のこす`;   ', '  return /=/.test(d); // おわり'].join('\n');
+    ok(B.slim(t) === ["const a = 'http://x';", '', '', "const b = /\\/\\/[/]'/g.test(a) ? \"/* のこす */\" : a / 2 / 3;   c();", 'const d = `x${ f({ k: 1   }) }// のこす`;', 'return /=/.test(d);'].join('\n'), '説明だけを取り、文字列・正規表現・テンプレートの中は残す', B.slim(t));
+    const src = B.source().split('\n'), i = src.findIndex((l) => /^  function render\(\) \{/.test(l)), at = B.lineOf(i + 1), now = appNow.split('\n');
+    ok(now.length === src.length && now[i] === 'function render() {' && at[0] === '30-render.js' && at[2] === src[i], '行の数はそのまま。app.js の行番号から、元のファイルと行がわかる', at);
+    const big = B.sizes().filter((x) => x.over); ok(!big.length, '配るファイルの大きさが、上限の中', B.sizes());
+  }
   ok(B.files().every((f) => fs.readFileSync(path.join(__dirname, '..', 'src', 'app', f), 'utf8').startsWith(f === '00-core.js' ? '/*' : '  // ===== src/app/' + f + '：')), 'src/app/ のどのファイルも、先頭に名前と中身の見出しがある');
   // サーバーは、週の必要回数・連続・通算の節目・在籍の判定・日付の計算を自分で持たず、logic.js（logic.gs）を使う
   const code = fs.readFileSync(path.join(__dirname, '..', 'gas', 'Code.gs'), 'utf8');

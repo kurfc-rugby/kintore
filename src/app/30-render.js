@@ -4,6 +4,8 @@
   const TITLE = { clips: '動画', home: 'ホーム', rank: 'ランキング', record: '実施記録', cal: 'カレンダー', menus: 'メニュー', members: '部員', member: '部員', settings: '設定', exlist: '種目一覧', logs: '操作履歴', archive: 'これまでのメニュー', help: '使い方', feedback: '要望・不具合' };
   // 長い画面名は、狭いときに区切りの所で2行にする（切れて「これまでの…」にならないように：B-006）
   const TITLE_WRAP = { archive: 'これまでの<wbr>メニュー', feedback: '要望・<wbr>不具合' };
+  // 右上の役割（管理者・マネージャーなど）。長い名前（マネージャー）は、幅が足りない画面では隠す（2.32.0：上のバーに自分のアイコン・AI が増えたため。設定の画面には出ている）
+  const whoChip = (t) => '<span class="who' + (String(t).length > 4 ? ' long' : '') + '">' + esc(t) + '</span>';
   /** 保存した時刻を「今日 10:36」「11/16 21:05」の形に */
   function savedLabel(ms) {
     const j = new Date(ms + 9 * 3600 * 1000).toISOString();
@@ -12,6 +14,8 @@
   function shell(inner) {
     const r = S.route.name, m = me(), hint = m ? null : navHint(); // 確かめている間は、前回の並びのまま（B-011）
     const navOn = r === 'member' ? 'members' : (r === 'logs' || r === 'help' || r === 'feedback') ? 'settings' : r === 'archive' ? 'menus' : r === 'exlist' ? (/^#menus/.test(S.exl.from || '') ? 'menus' : 'home') : r;
+    // 自分のページへの入口（2.32.0）：上のバーの自分のアイコン。全員ログイン版はログインした本人（見るだけの人を除く）、前の版は設定で選んだ名前
+    const self = selfId();
     const shoot = loginAll() && (m ? !!mePlayer() : !!(hint && hint.player));
     const canRec = m ? can('mark') : !!(hint && (hint.perm === 'admin' || (hint.perm === 'manager' && !loginAll())));
     // 選手は真ん中が「撮る」。記録もつける人（選手でもある管理者・マネージャー）は「記録」も残す（「撮る」を真ん中に）
@@ -20,7 +24,9 @@
     return '<header class="top"><a class="brand" href="#home" aria-label="ホーム"><img class="mark" src="crest.webp?v=1" alt="" width="30" height="32"><span class="brand-t"><b>KURFC</b>筋トレ</span></a>' +
       '<span class="top-title">' + (TITLE_WRAP[r] ? '<span class="two">' + TITLE_WRAP[r] + '</span>' : '<span>' + (TITLE[r] || '') + '</span>') + '</span>' +
       '<a class="top-help' + (r === 'help' ? ' on' : '') + '" href="#help" aria-label="使い方ガイド">' + icon('help') + '</a>' +
-      '<a class="top-acct' + (navOn === 'settings' ? ' on' : '') + '" href="#settings" aria-label="設定">' + (m && (STAFF_P[m.perm] || !loginAll()) ? '<span class="who">' + permLabel(memberById(m.id) || m) + '</span>' : hint && hint.who && (STAFF_P[hint.perm] || !loginAll()) ? '<span class="who">' + esc(hint.who) + '</span>' : '') + icon('gear') + '</a></header>' +
+      (aiOn() ? '<button class="top-ai" data-act="ai-open" aria-label="AIに聞く">' + icon('spark') + '<span>AI</span></button>' : '') +
+      (self ? '<a class="top-me' + (r === 'member' && S.route.arg === self ? ' on' : '') + '" href="#member/' + self + '" aria-label="自分のページ"' + (r === 'member' && S.route.arg === self ? ' aria-current="page"' : '') + '>' + (avatar(memberById(self), 'av-sm') || icon('users')) + '</a>' : '') +
+      '<a class="top-acct' + (navOn === 'settings' ? ' on' : '') + '" href="#settings" aria-label="設定">' + (m && (STAFF_P[m.perm] || !loginAll()) ? whoChip(permLabel(memberById(m.id) || m)) : hint && hint.who && (STAFF_P[hint.perm] || !loginAll()) ? whoChip(hint.who) : '') + icon('gear') + '</a></header>' +
       '<div class="hoops" aria-hidden="true"></div>' +
       '<nav class="nav n' + items.length + '" aria-label="画面の切り替え">' + items.map((n) =>
         (n[0] === 'shoot' ? '<button class="rec shoot" data-act="cam-open" aria-label="動画を撮る">' + icon(n[2]) + '<span>' + n[1] + '</span></button>' :
@@ -58,7 +64,28 @@
     const r = S.route.name.replace(/[^a-z]/g, '');
     $$('.seg').forEach((s, i) => { const on = $('[aria-pressed="true"]', s); if (on) on.style.viewTransitionName = 'seg-' + r + '-' + i; });
   }
+  // ---- 裏で届いた情報での描き直し（2.34.0） ----
+  // 画面を作り直すと、文字を打っている欄も作り直される（続きの文字が入らない・変換が途中で決まる・入れかけの暗証番号が消える）。
+  // 押した操作の結果は render()。頼んでいないのに届いた情報（読み込みの返事・通知・電波の回復など）は renderBg() で、打ち終わるまで待つ
+  let bgDraw = 0, typedAt = 0, shownKind = '';
+  /** 画面の種類。ログイン切れなどで変わるときは、打っている途中でも待たない */
+  const screenKind = () => (installGateOn() ? 'install' : !S.data ? 'boot' : S.data.locked ? 'locked' : S.data.needLogin ? 'login' : S.data.pinGate ? 'pin' : 'app');
+  const isField = (el) => !!(el && el.matches && el.matches('input, textarea, select') && !/^(checkbox|radio|button|submit)$/.test(el.type));
+  /** 画面の欄に入れている途中か（最後に打ってから30秒まで。暗証番号は、入れかけがある間ずっと） */
+  function typing() {
+    const app = $('#app'), a = document.activeElement;
+    return (isField(a) && app.contains(a) && Date.now() - typedAt < 30000) || $$('input[type="password"]', app).some((x) => x.value);
+  }
+  function renderBg() {
+    clearTimeout(bgDraw); bgDraw = 0;
+    if (shownKind !== screenKind() || !typing()) { render(); return; }
+    bgDraw = setTimeout(renderBg, 3000);
+  }
+  ['focusin', 'input', 'compositionupdate'].forEach((k) => document.addEventListener(k, (e) => { if (isField(e.target)) typedAt = Date.now(); }));
+  // 欄から離れた：少し待ってから（すぐ作り直すと、いま押したボタンが消えて効かない）
+  document.addEventListener('focusout', () => { if (bgDraw) { clearTimeout(bgDraw); bgDraw = setTimeout(renderBg, 400); } });
   function render() {
+    clearTimeout(bgDraw); bgDraw = 0; shownKind = screenKind();
     const app = $('#app');
     if (installGateOn()) { app.innerHTML = installGateView(); document.title = 'ホーム画面に追加｜KURFC 筋トレ'; return; }
     if (!S.data) {
@@ -106,5 +133,6 @@
     if (me() && me().mustChange && !$('#sheet-root form[data-form="pin"]')) openPinChange(true, pendingOldPin);
     const wrap = $('.matrix-wrap'), th = wrap && $('thead th.today', wrap);
     if (th) wrap.scrollLeft = Math.max(0, th.offsetLeft - wrap.clientWidth + th.offsetWidth + 48);
+    aiSpotKeep(); // AIの「画面の案内」で光らせている所（描き直しても光らせたまま：2.32.0-t11）
   }
 

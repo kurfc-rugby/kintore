@@ -1,12 +1,13 @@
 /* KURFC 筋トレ — Service Worker（ホーム画面に置いたときの起動を速くし、電波が弱くても画面を出す）
- *  画面（index.html）… ネット優先。つながらなければしまっておいた画面
+ *  画面（index.html）… しまっておいたもの優先（2.34.0。前はネット優先で、電波が弱いと何秒も何も出なかった）。新しい版は、ブラウザがこのファイル（sw.js）の変化に気づくと、
+ *    裏で全部取ってそろえてから切りかわる（開いた直後ならすぐ・使っている途中なら「更新する」か、次に開いたとき）
  *  css・js・画像（?v=版 付き）… しまっておいたもの優先。無ければ取りに行ってしまう
  *  フォント … しまっておいたもの優先
  *  サーバー（script.google.com）への通信 … 触らない（いつもネット）
  *  通知（push）… 中身は来ないので、サーバー（pushInbox）に取りに行って表示する
  *  動画（Background Sync・Android）… 画面を閉じても、端末にしまった動画をサーバーに送る
  * 版を上げるときは VERSION と、index.html の ?v= を一緒に変える。 */
-const VERSION = '2.31.6';
+const VERSION = '2.34.0';
 try { importScripts('config.js?v=' + VERSION); } catch (e) { /* 読めなくても画面はしまっておいたもので動く */ }
 // テスト環境（KINTORE_STORE = 'kintoreTest'）は、本番としまう場所の名前を分ける（同じ github.io の中なので）
 const CPREFIX = (self.KINTORE_STORE || 'kintore') + '-';
@@ -14,8 +15,22 @@ const CACHE = CPREFIX + VERSION;
 const SHELL = ['./', 'style.css?v=' + VERSION, 'app.js?v=' + VERSION, 'logic.js?v=' + VERSION, 'config.js?v=' + VERSION,
   'crest.webp?v=1', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 
+// 新しい版をそろえる。どれも、ブラウザの控え（GitHub Pages は10分）を使わずに取り直す。
+// ページは版の番号を付けて取り、中身の版も確かめる：配信網に前のページが残っていると、新しい版の中に古いページをしまってしまい、次の版まで古い画面のままになる。
+// ちがっていたら今回はやめる（前の版のまま動く）。次に開いたとき・表示に戻ったときに、ブラウザがもう一度ためす
+async function fetchShell() {
+  const c = await caches.open(CACHE), fresh = (u) => fetch(new Request(u, { cache: 'reload' })).then((r) => { if (!r.ok) throw new Error(u + ' ' + r.status); return r; });
+  const html = await (await fresh('./?v=' + VERSION)).text();
+  if (html.indexOf('app.js?v=' + VERSION) < 0) throw new Error('ページがまだ前の版');
+  await Promise.all(SHELL.filter((u) => u !== './').map(async (u) => {
+    const r = await fresh(u);
+    if (u.indexOf('app.js') === 0 && (await r.clone().text()).indexOf(VERSION) < 0) throw new Error('app.js がまだ前の版');
+    await c.put(u, r);
+  }));
+  await c.put('./', new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })); // ページは最後に
+}
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)));
+  e.waitUntil(fetchShell());
   // すぐには切り替えない（画面の「更新する」で切り替える）。初めての登録のときだけはすぐ使う
   if (!self.registration.active) self.skipWaiting();
 });
@@ -37,7 +52,7 @@ function fromCacheFirst(req) {
     return res;
   }));
 }
-// ページはネットから。3秒たっても返ってこない（電波が弱い）ときは、保存してあるページを先に出す（ネットの分は裏で保存し直す）
+// しまったページがないとき（ブラウザが消した など）だけ、ネットから取る
 function networkFirst(req, e) {
   const fromCache = () => caches.match('./').then((hit) => hit || caches.match(req));
   const net = fetch(req).then((res) => {
@@ -59,7 +74,12 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (/^fonts\.(googleapis|gstatic)\.com$/.test(url.hostname)) { e.respondWith(fromCacheFirst(req)); return; }
   if (url.origin !== self.location.origin) return;
-  if (req.mode === 'navigate') { e.respondWith(networkFirst(req, e)); return; }
+  if (req.mode === 'navigate') {
+    const root = new URL('./', self.registration.scope).pathname;
+    if (url.pathname !== root && url.pathname !== root + 'index.html') return; // アプリの画面のほか（動画などのファイルを直接開いたとき）は、そのままネットから（2.34.0）
+    e.respondWith(caches.open(CACHE).then((c) => c.match('./')).catch(() => null).then((hit) => hit || networkFirst(req, e)));
+    return;
+  }
   if (/\/sw\.js$/.test(url.pathname)) return;
   if (/\/media\//.test(url.pathname) && !/\.json$/.test(url.pathname)) return; // 動画は分割して読むので、Service Worker を通さない（種目の一覧・辞典の .json はしまっておく）
   e.respondWith(fromCacheFirst(req));
@@ -221,7 +241,7 @@ async function sendClips() {
           g.onsuccess = () => { if (g.result) { if (g.result.draftRes) it.draftRes = g.result.draftRes; st.put(Object.assign(g.result, { started: true })); } };
           return null;
         });
-        await clipTell({ clip: 'started', at: it.at, thumb: it.thumb, r: j }, null);
+        await clipTell({ clip: 'started', at: it.at, m: it.m, thumb: it.thumb, r: j }, null);
       }
     }
     // 下書き（撮ってすぐ画面が送った分）で動画がもう届いていれば、送らない
@@ -259,17 +279,18 @@ async function sendClips() {
     if (j && j.ok) {
       await clipTx(db, 'readwrite', (st) => st.delete(it.at));
       const day = it.at.slice(5, 7).replace(/^0/, '') + '/' + it.at.slice(8, 10).replace(/^0/, '');
-      await clipTell({ clip: 'sent', at: it.at, thumb: it.thumb, r: j, tm: tm }, { title: '🎥 動画を送りました', body: j.pending ? '幹部の確認待ちです（確認されると「実施した」になります）' : day + 'は「実施した」になりました' });
+      await clipTell({ clip: 'sent', at: it.at, m: it.m, thumb: it.thumb, r: j, tm: tm }, { title: '🎥 動画を送りました', body: j.pending ? '幹部の確認待ちです（確認されると「実施した」になります）' : day + 'は「実施した」になりました' });
     } else if (j && /^(bad_|too_|not_|forbidden)/.test(String(j.error || ''))) {
       await clipTx(db, 'readwrite', (st) => st.delete(it.at));
       clipReport(it, stage, j, 'other', true);
-      await clipTell({ clip: 'dropped', at: it.at, message: j.message }, { title: '⚠️ 動画を送れませんでした', body: j.message || '' });
+      await clipTell({ clip: 'dropped', at: it.at, m: it.m, message: j.message }, { title: '⚠️ 動画を送れませんでした', body: j.message || '' });
     } else {
       // 電波が無い・サーバーが混んでいる・返事が来ない → あとでもう一度（ログインが切れたときは、開いたときに画面が送る）
       const why = !j ? 'network' : j.error === 'busy' ? 'busy' : j.error === 'auth' ? 'auth' : j.error === 'timeout' ? 'timeout' : 'other';
       clipReport(it, stage, j, why, false);
-      await clipTell({ clip: 'wait', at: it.at, busy: why === 'busy', why: why }, null); // 画面の言い方を、わけに合わせる（2.31.5）
-      retry = !(j && j.error === 'auth');
+      await clipTell({ clip: 'wait', at: it.at, m: it.m, busy: why === 'busy', why: why }, null); // 画面の言い方を、わけに合わせる（2.31.5）
+      if (why === 'auth') continue; // その人のログインが切れている：次の動画へ（動画ごとに、撮った人の印（token）で送っている。2.32.0-t20）
+      retry = true;
       break;
     }
   }

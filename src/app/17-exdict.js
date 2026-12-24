@@ -125,7 +125,7 @@
   function exdAfterLoad() {
     if (EXS) exsRender();
     if (WK && $('#sheet-root form[data-form="workout"]')) wkLive();
-    if (!$('#sheet-root').innerHTML && S.data && ['menus', 'member', 'exlist'].indexOf(S.route.name) >= 0) render();
+    if (!$('#sheet-root').innerHTML && S.data && ['menus', 'member', 'exlist'].indexOf(S.route.name) >= 0) renderBg();
   }
 
   // ---- 同じ種目かどうか ----
@@ -346,7 +346,7 @@
       '<div class="detail"><p class="detail-meta exparts">' + e.parts.map((p) => '<i>' + p + '</i>').join('') + (e.gear.length ? gearTag(e.gear) : '<span class="nogear">器具なし（自重）</span>') +
       (e.reg ? '<i class="exs-club">部で登録</i>' : '') + '</p>' +
       (e.en ? '<p class="exen">' + esc(e.en) + '</p>' : '') +
-      '<div class="exbtns">' + exVideoButtons(e) + '</div>' +
+      '<div class="exbtns">' + exVideoButtons(e) + (aiOn() ? '<button type="button" class="btn ai-exbtn" data-act="ai-ex" data-k="' + esc(e.key) + '">' + icon('spark') + 'この種目をAIに聞く</button>' : '') + '</div>' +
       (!e.videos.length && !e.sw && e.yt ? '<p class="hint exythint">YouTube にある、この種目のやり方の動画です（' + (e.ytEn ? '英語。日本語の動画は見つかりませんでした' : '日本語') + '）。部で作った動画ではありません。</p>' :
         !e.videos.length && !e.sw ? '<p class="hint">この種目はまだ部の動画がないので、YouTube の検索を開きます。</p>' : '') +
       (guide ? exGuideHtml(guide) : e.dict && !EXGUIDE ? (GUIDE_ERR && !exGuideLoading ? '<p class="hint" role="alert">説明を読み込めませんでした。<button type="button" class="btn small" data-act="guide-retry" data-k="' + esc(e.key) + '">もう一度</button></p>' : '<p class="hint exguide-wait" data-k="' + esc(e.key) + '">説明を読み込んでいます…</p>') : '') +
@@ -376,8 +376,8 @@
     if (S.wkNames === 'loading') return;
     S.wkNames = 'loading';
     api('wkNames', {}, { bg: true }).then((r) => { S.wkNames = { at: Date.now(), list: r.names || [] }; })
-      .catch(() => { S.wkNames = { at: Date.now(), list: [], err: true }; })
-      .then(() => { if (S.route.name === 'exlist' && !$('#sheet-root').innerHTML) render(); }); // 2.31.1：幹部の道具は種目一覧に（F-009）
+      .catch((e) => { S.wkNames = e && e.code === 'relogin' ? null : { at: Date.now(), list: [], err: true }; })
+      .then(() => { if (S.route.name === 'exlist' && !$('#sheet-root').innerHTML) renderBg(); }); // 2.31.1：幹部の道具は種目一覧に（F-009）
   }
   function exUnknownHtml() {
     if (!can('menu') || !loginAll()) return '';

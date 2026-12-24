@@ -4,6 +4,8 @@
 const { chromium } = require('playwright');
 const BASE = 'http://localhost:8766/';
 const SHOT = process.argv[2] || '';
+// 画面がもう待っていない通信に、テストがあとから返事をしたとき（パソコンが重いと起きる）：テスト全体は止めない
+process.on('unhandledRejection', (e) => { if (/Route is already handled/.test(String(e && e.message))) return; throw e; });
 let pass = 0, fail = 0;
 const failed = [], errors = [];
 function ok(cond, label) { if (cond) { pass++; console.log('  ✓ ' + label); } else { fail++; failed.push(label); console.log('  ✗ ' + label); } }
@@ -56,7 +58,7 @@ async function guideOverflow(pg) {
     await c.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
     // Wi‑Fi につながっているスマホのまね（Android の Chrome は navigator.connection.type でわかる）（F-022）
     if (o && o.wifi) await c.addInitScript(() => { Object.defineProperty(navigator, 'connection', { configurable: true, value: { type: 'wifi', saveData: false, effectiveType: '4g', addEventListener() {}, removeEventListener() {} } }); });
-    await c.addInitScript(() => { localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '6'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); });
+    await c.addInitScript(() => { localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '99'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); });
     await c.addInitScript((v) => { if (v) localStorage.setItem('kintoreTest.noOneClip', '1'); }, noOne);
     const p = await c.newPage();
     p.on('pageerror', (e) => errors.push(e.message));
@@ -389,7 +391,7 @@ async function guideOverflow(pg) {
   {
     const c3 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
     await c3.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
-    await c3.addInitScript(() => { localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '6'); localStorage.setItem('kintoreTest.noOneClip', '1'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); });
+    await c3.addInitScript(() => { localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '99'); localStorage.setItem('kintoreTest.noOneClip', '1'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); });
     const q = await c3.newPage(); q.on('pageerror', (e) => { errors.push(e.message); console.log('    画面のエラー：', e.message, String(e.stack || '').split('\n').slice(1, 3).join(' / ')); }); q.on('dialog', (d) => d.accept());
     await q.goto(BASE); await q.waitForSelector('.login-gate');
     await pick(q, '森 健太');
@@ -481,7 +483,7 @@ async function guideOverflow(pg) {
     // ほかの人（マネージャー）から見る・元に戻す
     const c4 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
     await c4.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
-    await c4.addInitScript(() => { localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '6'); localStorage.setItem('kintoreTest.noOneClip', '1'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); });
+    await c4.addInitScript(() => { localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '99'); localStorage.setItem('kintoreTest.noOneClip', '1'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); });
     const g4 = await c4.newPage(); g4.on('pageerror', (e) => errors.push(e.message)); g4.on('dialog', (d) => d.accept());
     await g4.goto(BASE); await g4.waitForSelector('.login-gate');
     await pick(g4, 'マネ 花子');
@@ -520,7 +522,7 @@ async function guideOverflow(pg) {
     for (let i = 0; i < 14 && await q.locator('.tour-tip h2').count(); i++) {
       const h = await q.locator('.tour-tip h2').innerText(); tt.push(h); nums.push(await q.locator('.tour-k span').innerText());
       if (/免除|ランキング|応援/.test(h)) {
-        holeOk[h] = await q.evaluate(() => { const hr = document.querySelector('.tour-hole').getBoundingClientRect(), el = window.__tourEl(); const r = el.getBoundingClientRect(); return { inside: hr.left <= r.left + 1 && hr.right >= r.right - 1 && hr.top <= r.top + 1, ex: !!el.querySelector('[data-act="exreq-new"]'), head: !!el.querySelector('h2') && /すべて見る/.test(el.innerText), onScreen: hr.left >= 0 && hr.right <= innerWidth }; });
+        holeOk[h] = await q.evaluate(() => { const hr = document.querySelector('.tour-hole').getBoundingClientRect(), el = window.__tourEl(); const r = el.getBoundingClientRect(); return { inside: hr.left <= r.left + 1 && hr.right >= r.right - 1 && hr.top <= r.top + 1, ex: el.matches('[data-act="exreq-new"]') || !!el.querySelector('[data-act="exreq-new"]'), head: !!el.querySelector('h2') && /すべて見る/.test(el.innerText), onScreen: hr.left >= 0 && hr.right <= innerWidth }; });
         if (/ランキング/.test(h)) await shot(q, '24-tour-rank');
         if (/免除/.test(h)) await shot(q, '25-tour-exreq');
         if (/免除/.test(h)) { // 後から中身が読み込まれて場所がずれても（動画の一覧など）、光らせる所に合わせ直す。上の見出しは固定のまま
@@ -598,7 +600,7 @@ async function guideOverflow(pg) {
     const pushKinds = async (who, pin) => {
       const cx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
       await cx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
-      await cx.addInitScript(() => { localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '6'); localStorage.setItem('kintoreTest.noOneClip', '1'); localStorage.setItem('kintoreTest.swdev', '1'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); });
+      await cx.addInitScript(() => { localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '99'); localStorage.setItem('kintoreTest.noOneClip', '1'); localStorage.setItem('kintoreTest.swdev', '1'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); });
       await cx.grantPermissions(['notifications']).catch(() => {});
       const px = await cx.newPage(); px.on('pageerror', (e) => errors.push(e.message));
       await px.goto(BASE); await px.waitForSelector('.login-gate');
@@ -675,7 +677,7 @@ async function guideOverflow(pg) {
     { // 紹介の版を上げたので、前に見た人（guided=1）にも1回だけもう一度出る。見たら2度目は出ない
       const cz = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
       await cz.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
-      await cz.addInitScript(() => { if (!sessionStorage.getItem('x')) { sessionStorage.setItem('x', '1'); localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '1'); localStorage.setItem('kintoreTest.newsSeen', '6'); localStorage.setItem('kintoreTest.noOneClip', '1'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); } });
+      await cz.addInitScript(() => { if (!sessionStorage.getItem('x')) { sessionStorage.setItem('x', '1'); localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '1'); localStorage.setItem('kintoreTest.newsSeen', '99'); localStorage.setItem('kintoreTest.noOneClip', '1'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); } });
       const pz = await cz.newPage(); pz.on('pageerror', (e) => errors.push(e.message));
       await pz.goto(BASE); await pz.waitForSelector('.login-gate');
       await pick(pz, '森 健太'); await pz.fill('form[data-form="mlogin"] input[name="pin"]', 'mori-pin-1');
@@ -728,7 +730,7 @@ async function guideOverflow(pg) {
   {
     const cq = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
     await cq.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
-    await cq.addInitScript(() => { localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '6'); localStorage.setItem('kintoreTest.noOneClip', '1'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); });
+    await cq.addInitScript(() => { localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '99'); localStorage.setItem('kintoreTest.noOneClip', '1'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); });
     const pq = await cq.newPage(); pq.on('pageerror', (e) => errors.push(e.message)); pq.on('dialog', (d) => d.accept());
     await pq.goto(BASE); await pq.waitForSelector('.login-gate');
     await pick(pq, '石川 大地'); await pq.fill('form[data-form="mlogin"] input[name="pin"]', 'ishi-pin-1');
@@ -813,7 +815,7 @@ async function guideOverflow(pg) {
     ok(await cp.p.locator('[data-act="exreqs-open"]').count() === 1 && /森 健太/.test(await cp.p.locator('[data-act="exreqs-open"]').innerText()), '副主将のホームに「免除の申し込みが1件（森 健太）」が出る');
     await cp.p.click('[data-act="exreqs-open"]'); await cp.p.waitForSelector('.sheet .exreqs');
     ok(/左肩の痛み/.test(await cp.p.locator('.sheet .exreqs').innerText()), '副主将には、理由とメモが見える');
-    await cp.p.click('.sheet [data-act="exreq-ok"]'); await cp.p.waitForTimeout(1800);
+    await cp.p.click('.sheet [data-act="exreq-ok"]'); await cp.p.click('.sheet [data-act="exreq-ok"]'); await cp.p.waitForTimeout(1800); // 2.33.0：2回押すと決まる
     ok(await cp.p.locator('[data-act="exreqs-open"]').count() === 0, '認めると、ホームの申し込みが消える');
     await pl.p.evaluate(() => { location.hash = '#home'; }); await pl.p.reload(); await pl.p.waitForSelector('.board'); await pl.p.waitForTimeout(600);
     await pl.p.evaluate((id) => { location.hash = '#member/' + id; }, MO); await pl.p.waitForTimeout(900);
@@ -925,6 +927,7 @@ async function guideOverflow(pg) {
     await P.evaluate(() => { document.querySelectorAll('.toast').forEach((t) => t.remove()); const t = document.querySelector('.sheet .wk-tot'); if (t) t.scrollIntoView({ block: 'start' }); }); await shot(P, '40-workout-form');
     await P.click('form[data-form="workout"] button[type="submit"]');
     await P.waitForFunction(() => !document.querySelector('.sheet') && /やったメニュー：/.test((document.querySelector('.home-clips .wk-ask') || {}).textContent || ''), null, { timeout: 5000 }).catch(() => {});
+    await P.waitForFunction(() => /やったメニューを残しました/.test(document.querySelector('#toast-root').textContent), null, { timeout: 5000 }).catch(() => {}); // 2.34.0：押したらすぐ閉じて、裏で保存できたら知らせる
     const svT = await toastsP();
     ok(await P.locator('.sheet').count() === 0 && /今日のトレーニング\s*やったメニュー：3種目・10セット/.test(await P.locator('.home-clips .wk-ask').innerText().catch(() => '')) && /見る・直す/.test(await P.locator('.home-clips .wk-ask [data-act="wk-open"]').innerText().catch(() => '')), '保存すると閉じて、ホームが「今日のやったメニュー（3種目）を見る・直す」になる（種目はカードの数）');
     ok(svT.some((t) => /3種目・10セット・62レップ・総負荷量 2,870kg/.test(t)), '保存したときの知らせに、その日の合計（' + svT.join('／') + '）');
@@ -1233,7 +1236,7 @@ async function guideOverflow(pg) {
     await pl.c.close(); await ad.c.close(); await ot.c.close();
   }
 
-  console.log('■ アップデート情報（2.28.1〜2.31.6）：前から使っている人に1回だけ。見ていない回はまとめて');
+  console.log('■ アップデート情報（2.28.1〜2.34.0）：前から使っている人に1回だけ。見ていない回はまとめて。2.32.0〜2.34.0 は1つにまとめてある');
   {
     const ctxNews = async (who, pin, seen) => {
       const c = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
@@ -1246,33 +1249,45 @@ async function guideOverflow(pg) {
       await p.waitForSelector('.guide.news', { timeout: 6000 }).catch(() => {});
       return { c, p };
     };
-    // 2.31.0 まで見ている選手：2.31.6 と 2.31.1 の2回分が1枚に出る
-    const pl = await ctxNews('森 健太', 'mori-pin-1', 4);
+    // 本番（2.31.6）まで見ている選手：1回分だけ（AI はオフなので AI の項目は出ない）
+    const p6 = await ctxNews('森 健太', 'mori-pin-1', 6), t6 = await p6.p.locator('.guide.news').innerText().catch(() => '');
+    ok(/アップデート情報/.test(t6) && /バージョン 2\.34\.0/.test(t6) && !/回アップデートしました/.test(t6) && await p6.p.locator('.guide.news .news-h').count() === 0 && await p6.p.locator('.guide.news .news-l li').count() === 3 && !/2\.3[123]\.\d/.test(t6), '本番の 2.31.6 から来た選手には、1回分だけ出る（3つ。細かなものは1つにまとめる）（' + t6.replace(/\s+/g, ' ').slice(0, 90) + '）');
+    await shot(p6.p, '45-news-from-2316'); await p6.c.close();
+    // 2.31.1 まで見ている選手：2.34.0・2.31.6 の2回分が1枚に出る（AI はオフなので AI の項目は出ない）
+    const pl = await ctxNews('森 健太', 'mori-pin-1', 5);
     const nt = await pl.p.locator('.guide.news').innerText().catch(() => '');
-    ok(/アップデート情報/.test(nt) && /2回アップデートしました/.test(nt) && await pl.p.locator('.guide.news .news-h').count() === 2 && /バージョン 2\.31\.6/.test(nt) && /バージョン 2\.31\.1/.test(nt) && nt.indexOf('2.31.6') < nt.indexOf('2.31.1') && !/2\.31\.0/.test(nt) && !/夜中（0時〜4時）/.test(nt) && !/2026年/.test(nt),
+    ok(/アップデート情報/.test(nt) && /2回アップデートしました/.test(nt) && await pl.p.locator('.guide.news .news-h').count() === 2 && /バージョン 2\.34\.0/.test(nt) && /バージョン 2\.31\.6/.test(nt) && nt.indexOf('2.34.0') < nt.indexOf('2.31.6') && !/2\.3[23]\.0|2\.31\.1/.test(nt),
       '見ていない回が2つある選手には、2回分をまとめて1枚で出す（新しい順・見た回は出さない）（' + nt.replace(/\s+/g, ' ').slice(0, 90) + '）');
-    ok(/「審議」に理由を書けます（任意）/.test(nt) && /理由を書く欄/.test(nt) && /動画が送れないときの直し/.test(nt) && /早めに自動で送り直す/.test(nt) && /種目の説明を直しました/.test(nt) && /85種目/.test(nt) && !/審議を押した人と理由が見られます/.test(nt) && !/幹部にだけ見えます/.test(nt) && !/自重フロントスクワット/.test(nt) &&
-      /マックスは今の値を見ながら直せます/.test(nt) && /暗証番号のまちがいが続いたとき/.test(nt) && /種目の説明を見直しました/.test(nt) && /効く筋肉の図をぬり直しました/.test(nt) && !/週の途中で入部した人/.test(nt) && !/部の種目は種目一覧に/.test(nt) && await pl.p.locator('.guide.news .news-l li').count() === 7, '中身：2.31.6 の選手向けの3つ（審議の理由・送り直し・種目の説明。幹部向けの「押した人と理由」は出ない）と 2.31.1 の全員向けの4つ');
+    ok(/すぐ開いて、すぐ撮れます/.test(nt) && /称号が43種類に/.test(nt) && /細かな修正/.test(nt) && await pl.p.locator('.guide.news .news-b').count() === 5 && /・「戻る」で、開いた画面だけが閉じます/.test(nt) && /左右に払う/.test(nt) && !/AIに聞く/.test(nt) && !/動画の特例/.test(nt) && !/幹部向け/.test(nt) &&
+      /「審議」に理由を書けます（任意）/.test(nt) && /動画が送れないときの直し/.test(nt) && /種目の説明を直しました/.test(nt) && !/審議を押した人と理由が見られます/.test(nt) && await pl.p.locator('.guide.news .news-l li').count() === 6, '中身：2.34.0 の3つ（細かな修正は1つにまとめて5行・AI はオフなので出さない・幹部向けは出ない）と 2.31.6 の3つ');
     await shot(pl.p, '45-news-player');
+    await pl.p.reload(); await pl.p.waitForSelector('.guide.news', { timeout: 8000 }).catch(() => {}); ok(await pl.p.locator('.guide.news').count() === 1, '閉じる前に画面が読み込み直されても（新しい版への切りかえなど）、もう一度出る（閉じるまで、見たことにしない）');
     await pl.p.click('.guide.news [data-act="news-close"]'); await pl.p.waitForTimeout(600);
     ok(await pl.p.locator('.guide.news').count() === 0, '「わかりました」で閉じる（1回目）');
     await pl.p.reload(); await pl.p.waitForSelector('#main'); await pl.p.waitForTimeout(2500);
     ok(await pl.p.locator('.guide.news').count() === 0, '1回見たら、開き直しても出ない');
     await pl.p.evaluate(() => { location.hash = '#settings'; }); await pl.p.waitForTimeout(500);
-    { const lb = await pl.p.locator('[data-act="news-open"]').innerText().catch(() => ''); ok(/アップデート情報/.test(lb) && /最新 2\.31\.6/.test(lb), '「設定」に「アップデート情報（最新 2.31.6）」（' + lb.replace(/\s+/g, ' ') + '）'); }
+    { const lb = await pl.p.locator('[data-act="news-open"]').innerText().catch(() => ''); ok(/アップデート情報/.test(lb) && /最新 2\.34\.0/.test(lb), '「設定」に「アップデート情報（最新 2.34.0）」（' + lb.replace(/\s+/g, ' ') + '）'); }
     await pl.p.click('[data-act="news-open"]'); await pl.p.waitForSelector('.guide.news');
-    ok(await pl.p.locator('.news-l li').count() === 3 && await pl.p.locator('.guide.news .news-h').count() === 0 && /バージョン 2\.31\.6/.test(await pl.p.locator('.guide.news .news-v').innerText()) && /「設定」→「アップデート情報」/.test(await pl.p.locator('.guide.news').innerText()), '「設定」→「アップデート情報」で、いちばん新しい回をもう一度見られる（選手には3つ・バージョン 2.31.6）');
+    ok(await pl.p.locator('.news-l li').count() === 3 && await pl.p.locator('.guide.news .news-h').count() === 0 && /バージョン 2\.34\.0/.test(await pl.p.locator('.guide.news .news-v').innerText()) && /「設定」→「アップデート情報」/.test(await pl.p.locator('.guide.news').innerText()), '「設定」→「アップデート情報」で、いちばん新しい回をもう一度見られる（選手には3つ・バージョン 2.34.0）');
     await pl.p.click('.guide.news [data-act="news-close"]'); await pl.p.waitForTimeout(300);
     ok(await pl.p.locator('.guide.news').count() === 0, '「わかりました」で閉じる');
-    // 2.31.0 まで見ているマネージャー：2.31.6 のうち幹部向けと全員向け（送り直しは選手だけなので出ない）と、2.31.1 の6つ
-    const mg = await ctxNews('マネ 花子', 'test-mgr-01', 4);
+    { // AI がオフのあいだに見た人には、オンになってから、AI の項目だけを1回出す（本番に出してから、管理者が AI をオンにするまでのあいだに開いた人）
+      const ex = (o) => fetch(new URL('/exec', BASE), { method: 'POST', body: JSON.stringify(o) }).then((r) => r.json());
+      const atk = (await ex({ op: 'login', memberId: (await ex({ op: 'state' })).people.find((x) => x.name === '管理 太郎').id, pin: 'test-admin-1' })).token;
+      const on = await ex({ op: 'aiSettings', token: atk, save: true, on: true, key: 'AIzaUITESTKEY0000000000000000demo', perDay: '', staffPerDay: '', files: true });
+      await pl.p.goto(BASE); await pl.p.reload(); await pl.p.waitForSelector('.guide.news', { timeout: 9000 }).catch(() => {}); const lt = await pl.p.locator('.guide.news').innerText().catch(() => '');
+      ok(on.ok && on.ai.on && await pl.p.locator('.guide.news .news-l li').count() === 1 && /AIに聞く/.test(lt) && !/細かな修正|回アップデート/.test(lt), 'AI がオンになったら、オフのあいだに見た人にも、AI の項目だけが出る（' + lt.replace(/\s+/g, ' ').slice(0, 60) + '）');
+      await pl.p.click('.guide.news [data-act="news-close"]').catch(() => {}); await pl.p.waitForTimeout(500); await pl.p.reload(); await pl.p.waitForSelector('#main'); await pl.p.waitForTimeout(3000); ok(await pl.p.locator('.guide.news').count() === 0, 'それも1回だけ');
+      const off = await ex({ op: 'aiSettings', token: atk, save: true, on: false, key: '', clearKey: true, perDay: '', staffPerDay: '', files: true }); ok(off.ok && !off.ai.on && !off.ai.keySet, '（AI をオフに戻す）', off);
+    }
+    // 2.31.1 まで見ているマネージャー：2.34.0 の4つ（幹部向けの細かな修正つき）・2.31.6 の3つ
+    const mg = await ctxNews('マネ 花子', 'test-mgr-01', 5);
     await mg.p.waitForTimeout(1500);
     const mt = await mg.p.locator('.guide.news').innerText().catch(() => '');
-    ok(/アップデート情報/.test(mt) && /バージョン 2\.31\.6/.test(mt) && /バージョン 2\.31\.1/.test(mt) && /審議を押した人と理由が見られます/.test(mt) && /幹部への通知にも理由/.test(mt) && /「審議」に理由を書けます/.test(mt) && /種目の説明を直しました/.test(mt) && /週の途中で入部した人/.test(mt) && /部の種目は種目一覧に/.test(mt) && !/動画が送れないときの直し/.test(mt) && !/2\.31\.0/.test(mt) && await mg.p.locator('.news-l li').count() === 9 && await mg.p.locator('.guide.news .news-h').count() === 2, 'マネージャー（選手でない幹部）には、2.31.6 の3つ（審議の理由・押した人と理由・種目の説明。送り直しは出ない）と、2.31.1 の6つ（' + mt.replace(/\s+/g, ' ').slice(0, 80) + '）');
-    ok(await mg.p.locator('.guide.news [data-act="news-go"]').count() === 1 && /種目一覧を開く/.test(await mg.p.locator('.guide.news [data-act="news-go"]').innerText()), '「部の種目」の項目に「種目一覧を開く」');
+    ok(/アップデート情報/.test(mt) && /バージョン 2\.34\.0/.test(mt) && /バージョン 2\.31\.6/.test(mt) && /動画の特例/.test(mt) && /幹部向けの細かな修正/.test(mt) && /次の動画へ自動で/.test(mt) && /称号が43種類/.test(mt) && /審議を押した人と理由が見られます/.test(mt) && !/動画が送れないときの直し/.test(mt) && !/2\.3[23]\.0|2\.31\.1/.test(mt) && await mg.p.locator('.news-l li').count() === 7 && await mg.p.locator('.guide.news .news-h').count() === 2, 'マネージャー（選手でない幹部）には、2.34.0 の4つ（幹部向けの細かな修正つき）・2.31.6 の3つ（' + mt.replace(/\s+/g, ' ').slice(0, 80) + '）');
     await shot(mg.p, '45-news-manager');
-    await mg.p.click('.guide.news [data-act="news-go"]'); await mg.p.waitForTimeout(600);
-    ok(await mg.p.locator('.guide.news').count() === 0 && /#exlist/.test(mg.p.url()), '「種目一覧を開く」で、閉じて種目一覧へ');
+    await mg.p.click('.guide.news [data-act="news-close"]'); await mg.p.waitForTimeout(300);
     await pl.c.close(); await mg.c.close();
   }
 
@@ -1342,7 +1357,7 @@ async function guideOverflow(pg) {
   for (const [w, h, lab] of [[360, 560, '縦が短いスマホ'], [844, 390, '横向き'], [768, 1024, 'タブレット']]) {
     const c2 = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, isMobile: w < 700, hasTouch: true, reducedMotion: 'reduce', permissions: ['camera'] });
     await c2.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
-    await c2.addInitScript(() => { localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '6'); localStorage.setItem('kintoreTest.noOneClip', '1'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); });
+    await c2.addInitScript(() => { localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '99'); localStorage.setItem('kintoreTest.noOneClip', '1'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); });
     const q = await c2.newPage(); q.on('pageerror', (e) => errors.push(e.message));
     await q.goto(BASE); await q.waitForSelector('.login-gate');
     await pick(q, '森 健太');
@@ -1646,7 +1661,7 @@ async function guideOverflow(pg) {
     await y.p.click('[data-act="clip-approve"]'); await y.p.waitForTimeout(600);
     const tt3 = await y.p.locator('#toast-root').innerText().catch(() => '');
     await y.p.waitForTimeout(1500);
-    ok(/すでに取り消されています/.test(tt3) && await y.p.locator('[data-act="clip-approve"]').count() === 0, '「問題なし」を押すと「この動画は、すでに取り消されています」と出て、動画の画面が閉じる（A-022）：' + tt3.replace(/\s+/g, ' ').slice(0, 50));
+    ok(/すでに取り消されています/.test(tt3) && await y.p.locator('[data-act="clip-approve"][data-id="' + c0.id + '"]').count() === 0, '「問題なし」を押すと「この動画は、すでに取り消されています」と出て、その動画の画面が閉じる（ほかに確認が要る動画があれば、次へ進む：2.33.0）（A-022）：' + tt3.replace(/\s+/g, ' ').slice(0, 50));
     ok(await y.p.locator('.clip-card[data-id="' + c0.id + '"]').count() === 0 && /確認が要る動画/.test(await y.p.locator('#main').innerText()), '確認の一覧を読み直して、取り消された動画は消える');
     await y.c.close();
   }
@@ -1662,7 +1677,7 @@ async function guideOverflow(pg) {
       await c.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
       await c.addInitScript(([t, z, th]) => {
         localStorage.setItem('kintoreTest.token', JSON.stringify(t)); localStorage.setItem('kintoreTest.size', JSON.stringify(z)); localStorage.setItem('kintoreTest.theme', JSON.stringify(th));
-        localStorage.setItem('kintoreTest.setupDone', '1'); localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '6'); localStorage.setItem('kintoreTest.noOneClip', '1');
+        localStorage.setItem('kintoreTest.setupDone', '1'); localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '99'); localStorage.setItem('kintoreTest.noOneClip', '1');
         ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1'));
       }, [tok, size, theme || 'light']);
       if (extra) await extra(c);
@@ -1740,7 +1755,7 @@ async function guideOverflow(pg) {
     const adTok = (await ex({ op: 'login', memberId: ppl.find((x) => x.name === '管理 太郎').id, pin: 'test-admin-1' })).token;
     const c = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
     await c.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
-    await c.addInitScript((t) => { localStorage.setItem('kintoreTest.token', JSON.stringify(t)); localStorage.setItem('kintoreTest.setupDone', '1'); localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '6'); localStorage.setItem('kintoreTest.noOneClip', '1'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); }, adTok);
+    await c.addInitScript((t) => { localStorage.setItem('kintoreTest.token', JSON.stringify(t)); localStorage.setItem('kintoreTest.setupDone', '1'); localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '99'); localStorage.setItem('kintoreTest.noOneClip', '1'); ['manager', 'leader', 'admin'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); }, adTok);
     const x = await c.newPage(); x.on('pageerror', (e) => errors.push(e.message));
     await x.goto(BASE); await x.waitForSelector('.board', { timeout: 10000 }); await x.waitForTimeout(500);
     const self = await x.locator('.selfcard .self-s').innerText().catch(() => '');
@@ -1829,6 +1844,614 @@ async function guideOverflow(pg) {
     const mb2 = (await x.locator('.maxb').innerText().catch(() => '')).replace(/\s+/g, ' ');
     ok(/ベンチプレス 160kg/.test(mb2) && /合計 445kg/.test(mb2), '同じ日に入れ直すと上書きされ、ベストと合計が変わる（' + mb2.slice(0, 80) + '）');
     await shot(x, '61-max-member');
+    await c.close();
+  }
+
+  console.log('■ 2.32.0：自分のページへの入口・称号・AIに聞く・動画の特例');
+  {
+    const ex = (b) => fetch(new URL('/exec', BASE), { method: 'POST', body: JSON.stringify(b) }).then((r) => r.json());
+    const ppl = (await ex({ op: 'state' })).people;
+    const idOf = (n) => ppl.find((x) => x.name === n).id;
+    const mori = (await ex({ op: 'login', memberId: idOf('森 健太'), pin: 'mori-pin-1' })).token;
+    const adm = (await ex({ op: 'login', memberId: idOf('管理 太郎'), pin: 'test-admin-1' })).token;
+    const ctx = async (tok) => {
+      const c = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+      await c.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+      await c.addInitScript((t) => { localStorage.setItem('kintoreTest.token', JSON.stringify(t)); localStorage.setItem('kintoreTest.setupDone', '1'); localStorage.setItem('kintoreTest.iconAsk', '1'); localStorage.setItem('kintoreTest.guided', '2'); localStorage.setItem('kintoreTest.newsSeen', '99'); ['manager', 'leader', 'admin', 'member'].forEach((k) => localStorage.setItem('kintoreTest.tourAsk:' + k, '1')); }, tok);
+      const x = await c.newPage(); x.on('pageerror', (e) => errors.push(e.message));
+      return { c, x };
+    };
+    // 自分のページへの入口
+    let { c, x } = await ctx(mori);
+    await x.goto(BASE + '#rank'); await x.waitForSelector('.top-me', { timeout: 10000 });
+    ok(await x.locator('.top-ai').count() === 0, 'AI がオフのときは、上のバーに「AI」は出ない');
+    await x.click('.top-me'); await x.waitForTimeout(800);
+    ok(new RegExp('#member/' + idOf('森 健太') + '$').test(x.url()) && await x.locator('.top-me.on').count() === 1, '上のバーの自分のアイコンで、どの画面からでも自分のページ（開いている間は印つき）');
+    await x.evaluate(() => { location.hash = '#members'; }); await x.waitForTimeout(600);
+    ok(/自分/.test(await x.locator('.self-block .block-h').innerText().catch(() => '')) && /森 健太/.test(await x.locator('.self-block').innerText()), '部員の一覧のいちばん上に「自分」');
+    // 称号
+    await x.evaluate((id) => { location.hash = '#member/' + id; }, idOf('森 健太')); await x.waitForSelector('[data-act="member-tab"][data-v="best"]');
+    await x.click('[data-act="member-tab"][data-v="best"]'); await x.waitForSelector('.badge-all', { timeout: 10000 });
+    ok(/43/.test(await x.locator('.badge-all summary').innerText()) && await x.locator('.badge-next li').count() >= 1 && await x.locator('.badge-next .bn-bar').count() >= 1, '称号：すべて（43）と、次の称号の「あと何回」のバー');
+    await x.evaluate(() => { document.querySelector('.badge-all').open = true; }); await x.waitForTimeout(200);
+    ok(await x.locator('.badge-all .badge.secret').count() >= 1 && /？？？/.test(await x.locator('.badge-all .badge.secret').first().innerText()), '隠し称号は、取るまで「？？？」');
+    await shot(x, '62-badges');
+    await c.close();
+    // AIに聞く（管理者がオンにする → 部員が聞く → 履歴）
+    ({ c, x } = await ctx(adm));
+    await x.goto(BASE + '#settings'); await x.waitForSelector('[data-act="ai-settings-open"]', { timeout: 10000 });
+    await x.click('[data-act="ai-settings-open"]'); await x.waitForSelector('form[data-form="aisettings"]');
+    await x.check('form[data-form="aisettings"] input[name="on"]');
+    await x.fill('form[data-form="aisettings"] input[name="key"]', 'AIzaUITESTKEY0000000000000000wxyz');
+    await x.fill('form[data-form="aisettings"] input[name="perDay"]', '5');
+    await x.click('form[data-form="aisettings"] button[type="submit"]'); await x.waitForTimeout(1500);
+    ok(await x.locator('.top-ai').count() === 1, '管理者が設定でオンにしてキーを入れると、上のバーに「AI」');
+    await x.click('[data-act="ai-settings-open"]'); await x.waitForSelector('.ai-usage h3', { timeout: 8000 }).catch(() => {});
+    const us = await x.locator('.sheet').innerText().catch(() => '');
+    ok(/登録済み（…wxyz）/.test(us) && !/AIzaUITESTKEY/.test(await x.content()) && /モデルごとの、前回の結果/.test(us) && /Gemini Helium\s*まだ使っていません/.test(us) && !/使える/.test(await x.locator('.ai-usage').innerText().catch(() => '使える')), '設定の画面：キーは末尾4文字だけ・モデルごとの前回の結果と使った回数（使う前は「まだ使っていません」。2.32.0-t17）');
+    await c.close();
+    ({ c, x } = await ctx(mori));
+    await x.goto(BASE + '#member/' + idOf('森 健太')); await x.waitForSelector('.top-ai', { timeout: 10000 });
+    await x.click('.top-ai'); await x.waitForSelector('form[data-form="ai"]');
+    const hello = await x.locator('.ai-hello').innerText();
+    ok(await x.locator('.ai-kinds, [data-act="ai-kind"]').count() === 0 && /何でも聞いてください/.test(hello) && /自分の記録（回数・マックス・体重・免除の期間など）・部のメニューも一緒に送って答えます/.test(hello) && /アプリで見られるのは自分だけですが、部のスプレッドシートを開ける人は記録を見られます/.test(hello) && !/部全体の記録/.test(hello),
+      '何について聞くかは選ばない（何でも聞ける）。部員には「自分の記録（免除は期間だけ）・部のメニューも一緒に送る」と出る。だれが見られるかも書いてある（2.32.0-t17）');
+    ok(/病名・くわしい症状など人に知られたくないことは書かないでください/.test(hello) && /けがで休むときは「けが」と書けば十分/.test(hello) && !/名前やけがなど/.test(hello) && /人が読むこともあります/.test(hello), '注意書き：送った内容は Google の改善に使われ、人が読むこともある・病名やくわしい症状は書かない（けがで休むときは「けが」で十分：2.32.0-t15）');
+    // 2.32.0-t16：AIでできることの動画（AIの画面の上）。開くと音つきで流れる（muted ではない）・× で閉じると AI の画面にもどる
+    ok(await x.locator('.ai-hello .ai-vid[data-act="video-open"][data-v="ai"]').count() === 1 && /2分の動画で、できることを見る/.test(await x.locator('.ai-vid').innerText()), 'AIの画面に「2分の動画で、できることを見る」');
+    await x.click('.ai-vid'); await x.waitForSelector('.vplayer video', { timeout: 5000 }).catch(() => {});
+    ok(await x.evaluate(() => { const v = document.querySelector('.vplayer video'); return !!v && /media\/ai-howto\.mp4/.test(v.getAttribute('src')) && !v.hasAttribute('muted') && /ai-howto\.jpg/.test(v.getAttribute('poster')); }) &&
+      /AIでできること/.test(await x.getAttribute('.vplayer', 'aria-label')), '押すと、AIの動画が全画面で開く（音あり・表紙つき）');
+    await x.click('.vplayer .vp-x'); await x.waitForTimeout(500);
+    ok(await x.locator('.vplayer').count() === 0 && await x.locator('form[data-form="ai"]').isVisible(), '× で閉じると、AIの画面にもどる');
+    ok(await x.locator('.ai-sugg li').count() === 4 && /胸のメニューを作って/.test(await x.locator('.ai-sugg').innerText()), '「たとえば」は話題を混ぜて4つ（メニュー作り・調子・コツ・アプリ）');
+    ok(await x.evaluate(() => { const s = document.querySelector('.ai-scroll'); return !!s && s.scrollTop === 0; }) && await x.locator('.ai-hello').isVisible(), '開いたときは、上から見せる');
+    const box = await x.locator('.sheet.chat').boundingBox(), cb = await x.locator('.ai-compose').boundingBox();
+    ok(!!box && !!cb && Math.abs((cb.y + cb.height) - (box.y + box.height)) < 40, '入力欄は画面の下に固定（チャットの形）');
+    ok(await x.locator('.ai-send').isDisabled() && (await x.getAttribute('form[data-form="ai"] textarea', 'placeholder')) === '何でも聞く' && await x.locator('.ai-chip').isHidden(), '何も書いていないときは、送るボタンは押せない（案内は「何でも聞く」）');
+    await x.click('.ai-sugg [data-act="ai-eg"]');
+    await x.waitForSelector('.ai-msg.ai .ai-model', { timeout: 15000 }).catch(() => {});
+    const aa = await x.locator('.ai-log').innerText().catch(() => '');
+    ok(await x.locator('.ai-msg.me').count() === 1 && /テストのAIの答え/.test(aa) && /Gemini Helium で回答/.test(aa) && /今日 1\/5回/.test(await x.locator('.ai-used').innerText()), '「たとえば」を押すとそのまま聞けて、答えと使ったモデル（Gemini 3.8 Flash）・今日の回数が出る');
+    ok(/見たもの：自分の記録・部のメニュー/.test(await x.locator('.ai-saw').first().innerText().catch(() => '')), '答えの下に「見たもの：自分の記録・部のメニュー」');
+    ok(await x.locator('.ai-ans ul li').count() >= 1 && await x.locator('.ai-ans ul').evaluate((u) => getComputedStyle(u).listStyleType) === 'disc', 'AI の答えの「・」の並びが、点つきで出る');
+    ok(/テストの会話|のこと/.test(await x.locator('.ai-ctx').innerText()), '会話の途中は、上の帯に会話の題（2.32.0-t8：AIが最初の答えといっしょに付けた題）');
+    const sentAi = await x.evaluate(() => fetch('/__ai-last').then((r) => r.json()).catch(() => null));
+    ok(!!sentAi && /■ アプリの使い方（使い方ガイドの要点）/.test(sentAi.text) && /【このアプリでできること】/.test(sentAi.text) && /■ 自分の記録/.test(sentAi.text) && sentAi.text.indexOf('森 健太') < 0, '使い方ガイドの要点も一緒に送る（名前は送らない）');
+    await shot(x, '63-ai');
+    await x.fill('form[data-form="ai"] textarea', 'ベンチプレスのコツは？');
+    ok(!(await x.locator('.ai-send').isDisabled()), '書くと、送るボタンが押せる');
+    await x.click('.ai-send');
+    await x.waitForFunction(() => document.querySelectorAll('.ai-msg.ai .ai-model').length === 2, null, { timeout: 15000 }).catch(() => {});
+    ok(await x.locator('.ai-msg.me').count() === 2 && (await x.inputValue('form[data-form="ai"] textarea')) === '', '続けて聞ける（送ると、欄は空になる）');
+    const sent2 = await x.evaluate(() => fetch('/__ai-last').then((r) => r.json()).catch(() => null));
+    ok(!!sent2 && /■ 種目の説明：ベンチプレス\n/.test(sent2.text) && /やり方：/.test(sent2.text) && /ベンチプレスの説明/.test(await x.locator('.ai-saw').last().innerText().catch(() => '')), '質問に種目名があると、その種目の説明（部で書いたやり方）も送る（見たものにも出る）');
+    await x.click('[data-act="ai-hist"]'); await x.waitForSelector('.ai-threads li', { timeout: 10000 }).catch(() => {});
+    ok(await x.locator('.ai-threads li').count() === 1 && /2回/.test(await x.locator('.ai-threads li').innerText()) && await x.locator('[data-act="ai-back"]').count() === 1, '履歴（同じ画面の中）に会話が1つ（2回）・「もどる」');
+    await x.click('.ai-threads [data-act="ai-thread"]'); await x.waitForSelector('.ai-msg.me');
+    ok(await x.locator('.ai-msg.me').count() === 2, '履歴から開くと、続きから');
+    await x.click('[data-act="ai-new"]'); await x.waitForSelector('.ai-hello');
+    ok(await x.locator('.ai-msg').count() === 0 && /新しい会話/.test(await x.locator('.ai-ctx').innerText()), '「新しい会話」で、最初の画面にもどる');
+    await x.click('.sheet [data-act="sheet-close"]'); await x.waitForTimeout(400);
+    await x.goto(BASE + '#exlist'); await x.waitForSelector('.exl-q', { timeout: 10000 });
+    await x.fill('.exl-q', 'ベンチプレス'); await x.waitForTimeout(600);
+    await x.locator('.exlib-v', { hasText: 'ベンチプレス' }).first().click(); await x.waitForSelector('[data-act="ai-ex"]', { timeout: 8000 }).catch(() => {});
+    await x.click('[data-act="ai-ex"]'); await x.waitForSelector('form[data-form="ai"]');
+    ok(await x.locator('.ai-chip').isVisible() && /ベンチプレス\s*の説明つき/.test(await x.locator('.ai-chip').innerText()) && /ベンチプレス.*について聞く/.test(await x.locator('.ai-hello h3').innerText()) && /よくあるまちがいは？/.test(await x.locator('.ai-sugg').innerText()),
+      '種目の画面の「この種目をAIに聞く」：入力欄の上に「○○の説明つき」、たとえばはその種目の質問');
+    await x.setViewportSize({ width: 320, height: 640 }); await x.waitForTimeout(300);
+    ok(await x.evaluate(() => { const c = document.querySelector('.ai-chip'), f = document.querySelector('.ai-compose'); return c.getBoundingClientRect().right <= innerWidth + 1 && f.getBoundingClientRect().right <= innerWidth + 1 && document.querySelector('.ai-scroll').scrollWidth <= document.querySelector('.ai-scroll').clientWidth + 1; }), '幅320pxでも、はみ出さない');
+    await x.click('.ai-sugg [data-act="ai-eg"]');
+    await x.waitForSelector('.ai-msg.ai .ai-model', { timeout: 15000 }).catch(() => {});
+    const sent3 = await x.evaluate(() => fetch('/__ai-last').then((r) => r.json()).catch(() => null));
+    ok(!!sent3 && /■ 種目の説明：ベンチプレス.*（この種目の画面から聞いています）/.test(sent3.text), '種目の説明を一緒に送る');
+    await x.click('[data-act="ai-unref"]'); await x.waitForTimeout(200);
+    ok(await x.locator('.ai-chip').isHidden(), '×で「説明つき」を外せる');
+    // どう進んでいるか（2.32.0-t6）：ふだんは1行（いま何をしているか・数える時計）。押すと時刻つきの流れ。ここでは段階の返事を作り、aiAsk の返事を5秒遅らせる
+    await x.setViewportSize({ width: 390, height: 844 }); await x.waitForTimeout(200);
+    await x.route(BASE + 'exec', async (route) => {
+      let op = '';
+      try { op = JSON.parse(route.request().postData() || '{}').op; } catch (e) { /* noop */ }
+      if (op === 'aiProgress') {
+        const now = Date.now();
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, now: now, p: { at: now - 2500, steps: [
+          { k: 'recv', t: 0, prev: 1 }, { k: 'me', t: 300, weeks: 12, max: 3, bw: 5, titles: 4, wk: 8 }, { k: 'menu', t: 400, n: 14, from: '2026-10-29', to: '2026-12-03' },
+          { k: 'guide', t: 450, n: 6200 }, { k: 'mask', t: 500, n: 38 }, { k: 'send', t: 550, n: 12400, keys: ['me', 'menu', 'guide'] },
+          { k: 'ask', t: 600, m: 'gemini-3.8-flash', why: 'busy', code: 503, d: 1400 }, { k: 'ask', t: 2050, m: 'gemini-3.5-flash-lite' }] } }) });
+      }
+      if (op === 'aiAsk') await new Promise((ok) => setTimeout(ok, 12000));
+      return route.continue();
+    });
+    await x.fill('form[data-form="ai"] textarea', 'テスト段階'); await x.click('.ai-send');
+    await x.waitForTimeout(3500);
+    const head = await x.locator('.ai-msg.wait .ai-fh').innerText().catch(() => '');
+    const clk1 = await x.locator('.ai-msg.wait .ai-clock').innerText().catch(() => '');
+    ok(/Gemini 3\.5 Flash-Lite が答えを書いています/.test(head) && /^0:0[2-5]$/.test(clk1) && await x.locator('.ai-msg.wait .ai-steps').isHidden() && (await x.getAttribute('.ai-msg.wait .ai-fh', 'aria-expanded')) === 'false',
+      '待っている間：ふだんは1行（いま何をしているか・送ってからの時間）にたたんである');
+    await x.waitForTimeout(1300);
+    const clk2 = await x.locator('.ai-msg.wait .ai-clock').innerText().catch(() => '');
+    ok(clk2 !== clk1 && /^0:0\d$/.test(clk2), '時間は数えて進む（' + clk1 + ' → ' + clk2 + '）');
+    await x.click('.ai-msg.wait .ai-fh'); await x.waitForTimeout(250);
+    const fl = (await x.locator('.ai-msg.wait .ai-steps').innerText().catch(() => '')).replace(/\u2060/g, '').replace(/\s+/g, ' '); // \u2060：「約」と数のあいだで折らない印
+    const want = ['質問を送った', '質問を受け取った（前のやりとり1つも一緒に）', '自分の記録を集めた（12週分の回数・マックス3回分・体重5回分・称号4個・やったメニュー8日分）', '部のメニューを集めた（14件・10/29〜12/3）',
+      '使い方ガイドを入れた（約6,200字）', '名前を「部員A」などにかえた（部員38人分）', 'Gemini 3.8 Flash に送った（約12,400字）', 'Gemini 3.8 Flash：Google 側が混んでいて使えない（Googleの返事 503） → Gemini 3.5 Flash-Lite へ',
+      'Gemini 3.5 Flash-Lite に送った', 'Gemini 3.5 Flash-Lite が答えを書いています…'];
+    const miss = want.filter((w) => fl.indexOf(w) < 0);
+    const ts = await x.locator('.ai-msg.wait .ai-steps .ai-t').allInnerTexts();
+    const secs = ts.filter(Boolean).map((t) => { const m = /^(\d+):(\d\d)$/.exec(t); return m ? +m[1] * 60 + +m[2] : -1; });
+    ok((await x.getAttribute('.ai-msg.wait .ai-fh', 'aria-expanded')) === 'true' && !miss.length && await x.locator('.ai-msg.wait .ai-steps li.ng').count() === 1 && await x.locator('.ai-msg.wait .ai-steps li.run').count() === 1,
+      '押すと時刻つきの流れが開く（受け取った・集めた記録・名前をかえた・送った字数・混雑で次へ・いま書いている）' + (miss.length ? ' 足りない：' + miss.join('／') : ''));
+    ok(secs.length === 9 && secs[0] === 0 && secs.every((v, i) => v >= 0 && (!i || v >= secs[i - 1])) && secs[secs.length - 1] <= 5, '流れの時刻は送ってからの時間で、順に並ぶ（' + ts.filter(Boolean).join(' ') + '）');
+    await shot(x, '64-ai-steps');
+    await x.waitForTimeout(2600); // 次に段階を見に行ったあとも、開いたまま
+    ok(await x.locator('.ai-msg.wait .ai-steps').isVisible().catch(() => false) && (await x.getAttribute('.ai-msg.wait .ai-fh', 'aria-expanded').catch(() => '')) === 'true', '段階が新しくなっても、開いたまま');
+    await x.click('.ai-msg.wait .ai-fh'); await x.waitForTimeout(200);
+    ok(await x.locator('.ai-msg.wait .ai-steps').isHidden().catch(() => false), 'もう一度押すと閉じる');
+    await x.waitForFunction(() => !document.querySelector('.ai-msg.wait'), null, { timeout: 15000 }).catch(() => {});
+    await x.unroute(BASE + 'exec');
+    const last = x.locator('.ai-msg.ai').last();
+    ok(await x.locator('.ai-msg.wait').count() === 0 && /テストのAIの答え/.test(await last.locator('.ai-ans').innerText()) && /^[0-9]:\d\d で答えました$/.test((await last.locator('.ai-fh').innerText().catch(() => '')).trim()) &&
+      await last.locator('.ai-steps').isHidden(), '答えが来たら、答えの上に「✓ 0:05 で答えました ›」（たたんである）');
+    await last.locator('.ai-fh').click(); await x.waitForTimeout(200);
+    const fl2 = (await last.locator('.ai-steps').innerText().catch(() => '')).replace(/\s+/g, ' ');
+    ok(/0:00 質問を送った/.test(fl2) && /Gemini Helium から答えを受け取った（[\d,]+字）/.test(fl2) && /名前をもとにもどして保存した/.test(fl2) && /\d:\d\d 答えが届いた$/.test(fl2) && await last.locator('.ai-steps li.run').count() === 0,
+      '押すと、答えができるまでの流れ（サーバーの段階と、答えが届いた時刻）が見られる');
+    await shot(x, '65-ai-flow-done');
+    // 返事が画面に届かなくても（Google 側で通信が止まった・アプリが裏に回った）、サーバーが作った答えを受け取る（送り直さない）
+    await fetch(BASE + '__stall?n=1&op=aiAsk&done=1');
+    const nAns = await x.locator('.ai-msg.ai .ai-model').count();
+    await x.fill('form[data-form="ai"] textarea', 'テスト止まる'); await x.click('.ai-send');
+    await x.waitForFunction((n) => document.querySelectorAll('.ai-msg.ai .ai-model').length > n, nAns, { timeout: 15000 }).catch(() => {});
+    const hist = await ex({ op: 'aiChats', token: mori });
+    ok(await x.locator('.ai-msg.ai .ai-model').count() === nAns + 1 && await x.locator('.ai-msg.err').count() === 0 && hist.items.filter((y) => y.q === 'テスト止まる').length === 1,
+      '返事が届かなくても、作られた答えを受け取って出す（エラーにならず、同じ答えを2つ作らない）');
+    ok(/で答えました/.test(await x.locator('.ai-msg.ai').last().locator('.ai-fh').innerText().catch(() => '')), '様子を見て受け取ったときも、かかった時間が出る');
+    // 使えなかったとき（2.32.0-t6）：エラーの上にも「× 0:02 で止まりました ›」。押すと、どのモデルがなぜ使えなかったか
+    await x.route(BASE + 'exec', async (route) => {
+      let op = '';
+      try { op = JSON.parse(route.request().postData() || '{}').op; } catch (e) { /* noop */ }
+      const now = Date.now(), msg = 'いまAIが混み合っています（1分あたりの上限）。1分ほど待ってから、もう一度送ってください。';
+      const steps = [{ k: 'recv', t: 0 }, { k: 'menu', t: 200, n: 3, from: '2026-11-10', to: '2026-11-20' }, { k: 'mask', t: 250, n: 9 }, { k: 'send', t: 300, n: 5000, keys: ['menu'] },
+        { k: 'ask', t: 350, m: 'gemini-3.8-flash', why: 'min', code: 429, d: 400 }, { k: 'ask', t: 800, m: 'gemini-3.5-flash-lite', why: 'busy', code: 503, d: 300 }];
+      if (op === 'aiProgress') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, now: now, p: { at: now - 1200, steps: steps, err: { code: 'ai_busy', message: msg } } }) });
+      if (op === 'aiAsk') { await new Promise((ok) => setTimeout(ok, 2500)); return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'ai_busy', message: msg }) }); }
+      return route.continue();
+    });
+    await x.fill('form[data-form="ai"] textarea', 'テスト使えない'); await x.click('.ai-send');
+    await x.waitForSelector('.ai-msg.err', { timeout: 10000 }).catch(() => {});
+    await x.waitForTimeout(400);
+    const eh = x.locator('.ai-msg.err').last();
+    ok(/^×\s*\d:\d\d で止まりました$/.test((await eh.locator('.ai-fh').innerText().catch(() => '')).trim()) && /混み合っています/.test(await eh.locator('.ai-ans').innerText()) && await eh.locator('[data-act="ai-retry"]').count() === 1,
+      '使えなかったときも、エラーの上に「× 0:02 で止まりました ›」（エラーの中身と「もう一度送る」はそのまま）');
+    await eh.locator('.ai-fh').click(); await x.waitForTimeout(200);
+    const fe = (await eh.locator('.ai-steps').innerText().catch(() => '')).replace(/\s+/g, ' ');
+    ok(/Gemini 3\.8 Flash：1分あたりの上限（Googleの返事 429） → Gemini 3\.5 Flash-Lite へ/.test(fe) && /Gemini 3\.5 Flash-Lite：Google 側が混んでいて使えない（Googleの返事 503）/.test(fe) && await eh.locator('.ai-steps li.ng').count() === 2,
+      '押すと、どのモデルがなぜ使えなかったか（Google の返事）が時刻つきで見られる');
+    await shot(x, '66-ai-flow-err');
+    await x.unroute(BASE + 'exec');
+    await c.close();
+    // 幹部：部全体の記録も一緒に送る
+    ({ c, x } = await ctx(adm));
+    await x.goto(BASE + '#home'); await x.waitForSelector('.top-ai', { timeout: 10000 });
+    await x.click('.top-ai'); await x.waitForSelector('.ai-hello');
+    ok(/部全体の記録も一緒に送って答えます/.test(await x.locator('.ai-sends').innerText()) && /声をかけたほうがいい人/.test(await x.locator('.ai-sugg').innerText()), '幹部：部全体の記録も送る、と出る。たとえばに部全体の質問');
+    await x.click('.ai-sugg [data-act="ai-eg"]');
+    await x.waitForSelector('.ai-msg.ai .ai-model', { timeout: 15000 }).catch(() => {});
+    ok(/部全体の記録（名前なし）/.test(await x.locator('.ai-saw').first().innerText().catch(() => '')), '答えの下に「部全体の記録（名前なし）」');
+    // 2.32.0-t8：題・次に聞くなら・作り直す・質問を直す・止める・表・種目の画面へ・いちばん下へ・少しずつ表示・履歴（さがす・題を変える・消す）
+    const egQ = (await x.locator('.ai-msg.me .ai-bub').first().innerText()).trim();
+    const topT = (await x.locator('.ai-top .ai-ctx b').innerText().catch(() => '')).trim();
+    ok(topT && topT !== egQ && await x.locator('.ai-next button').count() === 2 && /もっとくわしく/.test(await x.locator('.ai-next').innerText()) &&
+      await x.locator('.ai-qedit').count() === 1 && await x.locator('[data-act="ai-redo-open"]').count() === 1 && await x.locator('.ai-reveal').count() === 0,
+      '最初の答えで、上の帯は AI が付けた会話の題。答えの下に「次に聞くなら」（2つ）・「作り直す」、質問の左に ✎（動きを減らす設定では少しずつ表示しない）');
+    await x.click('.ai-next button >> nth=0');
+    await x.waitForFunction(() => document.querySelectorAll('.ai-msg.ai .ai-model').length === 2 && !document.querySelector('.ai-msg.wait'), null, { timeout: 15000 }).catch(() => {});
+    ok(await x.locator('.ai-msg.me').count() === 2 && /もっとくわしく/.test(await x.locator('.ai-msg.me').nth(1).innerText()) && await x.locator('.ai-next').count() === 1 &&
+      await x.locator('[data-act="ai-redo-open"]').count() === 1, '「次に聞くなら」を押すとそのまま聞く。候補と「作り直す」は、いちばん下の答えにだけ');
+    await x.click('[data-act="ai-redo-open"]');
+    ok(await x.locator('.ai-redo .ai-pill').count() === 4 && (await x.getAttribute('[data-act="ai-redo-open"]', 'aria-expanded')) === 'true', '「作り直す」を押すと、もう一度・短く・くわしく・やさしく');
+    await x.click('.ai-redo [data-v="short"]');
+    await x.waitForFunction(() => !document.querySelector('.ai-msg.wait') && /（短く/.test((document.querySelectorAll('.ai-msg.ai .ai-ans')[1] || {}).innerText || ''), null, { timeout: 15000 }).catch(() => {});
+    ok(await x.locator('.ai-msg.ai .ai-model').count() === 2 && /（短く）/.test(await x.locator('.ai-msg.ai .ai-model').nth(1).innerText()) && await x.locator('.ai-redo').count() === 0,
+      '短く作り直すと、前の答えが置きかわる（答えの数は同じ・「（短く）」と出る）');
+    let hs = (await ex({ op: 'aiChats', token: adm })).items;
+    ok(hs.filter((y) => /もっとくわしく/.test(y.q)).length === 1 && /^（短く/.test(hs.find((y) => /もっとくわしく/.test(y.q)).a), 'サーバーでも置きかわっている（前の答えは履歴に出ない）');
+    await x.click('.ai-qedit >> nth=0');
+    ok(await x.locator('.ai-edit textarea').isVisible() && (await x.inputValue('.ai-edit textarea')) === egQ && await x.locator('.ai-down').isHidden(), '✎で、その場で質問を直せる（いちばん下へのボタンは隠す）');
+    await x.fill('.ai-edit textarea', 'テスト直した質問');
+    await x.click('.ai-edit button[type="submit"]');
+    await x.waitForFunction(() => !document.querySelector('.ai-msg.wait') && document.querySelectorAll('.ai-msg.me').length === 1 && document.querySelector('.ai-msg.ai .ai-model'), null, { timeout: 15000 }).catch(() => {});
+    ok(await x.locator('.ai-msg.me').count() === 1 && /テスト直した質問/.test(await x.locator('.ai-msg.me').innerText()) && await x.locator('.ai-msg.ai .ai-model').count() === 1,
+      '最初の質問を直すと、そこから先が新しい答えに置きかわる');
+    // 止める（■）：待っている間は送るボタンが止めるボタン。止めてもすぐ次を聞ける
+    await x.route(BASE + 'exec', async (route) => {
+      let op = '';
+      try { op = JSON.parse(route.request().postData() || '{}').op; } catch (e) { /* noop */ }
+      if (op === 'aiAsk') { await new Promise((ok) => setTimeout(ok, 3000)); return route.abort(); }
+      if (op === 'aiProgress') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, now: Date.now(), p: null }) });
+      return route.continue();
+    });
+    await x.fill('form[data-form="ai"] textarea', 'テスト止める'); await x.click('.ai-send');
+    await x.waitForTimeout(600);
+    ok(await x.locator('.ai-send.stop').isVisible() && (await x.getAttribute('.ai-send', 'aria-label')) === '止める' && !(await x.locator('.ai-send').isDisabled()), '待っている間、送るボタンは「止める」（■）');
+    await x.click('.ai-send.stop'); await x.waitForTimeout(300);
+    ok(/止めました/.test(await x.locator('.ai-msg.parked').innerText().catch(() => '')) && (await x.getAttribute('.ai-send', 'aria-label')) === '送る' && await x.locator('.ai-msg.wait').count() === 0,
+      '止めると「止めました（できたら履歴に）」。すぐに次を聞ける');
+    await x.waitForTimeout(3200); await x.unroute(BASE + 'exec');
+    // 表・種目名（押すと種目の画面。「AIの会話にもどる」で同じ会話へ）
+    await x.route(BASE + 'exec', async (route) => {
+      let op = '';
+      try { op = JSON.parse(route.request().postData() || '{}').op; } catch (e) { /* noop */ }
+      if (op !== 'aiAsk') return route.continue();
+      const res = await route.fetch(), j = await res.json();
+      if (j.ok) j.item.a = '## 胸の日\n\nベンチプレスを軸に。\n\n| 種目 | 重さの目安 | 回数×セット |\n|---|---|---|\n| ベンチプレス | マックスの75% | 8回×4 |\n| ダンベルフライ | 左右10kg | 12回×3 |\n\nくわしくは https://example.com/x も。';
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(j) });
+    });
+    await x.fill('form[data-form="ai"] textarea', 'テスト表'); await x.click('.ai-send');
+    await x.waitForFunction(() => !document.querySelector('.ai-msg.wait') && document.querySelector('.ai-tbl'), null, { timeout: 15000 }).catch(() => {});
+    await x.unroute(BASE + 'exec');
+    const tb = x.locator('.ai-tbl').last();
+    ok(await tb.locator('tbody tr').count() === 2 && (await tb.locator('td').nth(1).getAttribute('data-label')) === '重さの目安' &&
+      await tb.locator('thead').evaluate((el) => getComputedStyle(el).display) === 'none' && await x.locator('.ai-ans a[href="https://example.com/x"]').count() === 1,
+      '表：スマホでは1行ずつのカード（見出しは各行に）。URL はリンク');
+    const exl = x.locator('.ai-msg.ai').last().locator('.ai-exl');
+    ok(await exl.count() === 2 && (await exl.first().innerText()) === 'ベンチプレス', '答えの中の種目名は押せる（同じ種目は1回だけ）');
+    await shot(x, '67-ai-table');
+    const n0 = await x.locator('.ai-msg').count();
+    await exl.first().click(); await x.waitForSelector('.ai-backto', { timeout: 8000 }).catch(() => {});
+    ok(/ベンチプレス/.test(await x.locator('.sheet-h h2').innerText().catch(() => '')) && await x.locator('.ai-backto').count() === 1, '種目名を押すと種目の画面。上に「AIの会話にもどる」');
+    await x.click('.ai-backto'); await x.waitForSelector('.ai-log', { timeout: 8000 }).catch(() => {});
+    ok(await x.locator('.ai-msg').count() === n0, '「AIの会話にもどる」で、同じ会話にもどる');
+    // いちばん下へ
+    await x.setViewportSize({ width: 390, height: 560 }); await x.waitForTimeout(300);
+    await x.evaluate(() => { const s = document.querySelector('.ai-scroll'); s.scrollTop = 0; s.dispatchEvent(new Event('scroll')); });
+    await x.waitForTimeout(200);
+    ok(await x.locator('.ai-down').isVisible(), '上のほうを見ているときは「いちばん下へ」');
+    await x.click('.ai-down'); await x.waitForTimeout(600);
+    ok(await x.locator('.ai-down').isHidden() && await x.evaluate(() => { const s = document.querySelector('.ai-scroll'); return s.scrollHeight - s.scrollTop - s.clientHeight < 40; }), '押すといちばん下へ（ボタンは消える）');
+    await x.setViewportSize({ width: 390, height: 844 });
+    // 少しずつ表示（2.32.0-t9：文字が流れて出る。動きを減らす設定でないとき）・別の会話
+    await x.emulateMedia({ reducedMotion: 'no-preference' });
+    await x.click('[data-act="ai-new"]');
+    const LONGA = '## 長い答え\n\n' + 'ベンチプレスは肩甲骨を寄せて、足で床を押します。'.repeat(14) + '\n\n| 種目 | 回数 |\n|---|---|\n| ベンチプレス | 8回×4 |\n| ダンベルフライ | 12回×3 |\n\n- **フォーム**を先に\n- 少しずつ重く';
+    await x.route(BASE + 'exec', async (route) => {
+      let op = '';
+      try { op = JSON.parse(route.request().postData() || '{}').op; } catch (e) { /* noop */ }
+      if (op !== 'aiAsk') return route.continue();
+      const res = await route.fetch(), j = await res.json();
+      if (j.ok) j.item.a = LONGA;
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(j) });
+    });
+    await x.fill('form[data-form="ai"] textarea', 'テスト別の会話'); await x.click('.ai-send');
+    await x.waitForSelector('.ai-ans.streaming', { timeout: 15000 }).catch(() => {});
+    await x.waitForTimeout(500);
+    const part = await x.locator('.ai-ans.streaming').innerText().catch(() => '');
+    ok(part.length > 5 && part.length < LONGA.length - 100 && await x.locator('.ai-ans.streaming .ai-caret').count() === 1 && await x.locator('.ai-msg.ai .ai-model').count() === 0 &&
+      (await x.getAttribute('.ai-send', 'aria-label')) === '最後まですぐ出す' && await x.locator('.ai-log[aria-busy="true"]').count() === 1,
+      '届いた答えは、先頭から文字が流れて出る（終わりに丸い印。操作とモデルは出し終わってから。送るボタンは■「最後まですぐ出す」）');
+    await x.waitForTimeout(600);
+    const part2 = await x.locator('.ai-ans.streaming').innerText().catch(() => '');
+    ok(part2.length > part.length, '時間とともに増えていく（' + part.length + '字 → ' + part2.length + '字）');
+    await x.click('.ai-send.stop'); await x.waitForTimeout(200);
+    ok(await x.locator('.ai-ans.streaming').count() === 0 && /少しずつ重く/.test(await x.locator('.ai-msg.ai .ai-ans').last().innerText()) && await x.locator('.ai-msg.ai .ai-model').count() === 1 &&
+      await x.locator('.ai-tbl tbody tr').count() === 2 && await x.locator('.ai-log[aria-busy]').count() === 0 && (await x.getAttribute('.ai-send', 'aria-label')) === '送る',
+      '■で、すぐ最後まで出る（表・操作・モデルも）');
+    // 1秒に60字ずつ（ユーザーの決定 12/21「4秒で出し切らなくていい」「1秒で何文字出すとかにして」）。書いているところに画面がついていく
+    await x.setViewportSize({ width: 390, height: 600 }); await x.waitForTimeout(200);
+    await x.fill('form[data-form="ai"] textarea', 'テスト待つ'); await x.click('.ai-send');
+    await x.waitForSelector('.ai-ans.streaming', { timeout: 15000 }).catch(() => {});
+    await x.waitForTimeout(1000);
+    const n1 = (await x.locator('.ai-ans.streaming').innerText().catch(() => '')).length;
+    await x.waitForTimeout(2000);
+    const n2 = (await x.locator('.ai-ans.streaming').innerText().catch(() => '')).length;
+    const atBottom = await x.evaluate(() => { const sc = document.querySelector('.ai-scroll'); return sc.scrollHeight - sc.scrollTop - sc.clientHeight < 40; });
+    ok(n2 - n1 >= 70 && n2 - n1 <= 140 && await x.locator('.ai-ans.streaming').count() === 1, '1秒に60字くらいの速さで出る（2秒で ' + (n2 - n1) + '字。長い答えでも速めない）');
+    ok(atBottom, '書いているところに、画面がついていく（いちばん下を見せる）');
+    await x.locator('.ai-scroll').dispatchEvent('wheel'); await x.evaluate(() => { document.querySelector('.ai-scroll').scrollTop = 0; });
+    await x.waitForTimeout(500);
+    ok(await x.evaluate(() => document.querySelector('.ai-scroll').scrollTop) === 0, '自分で上へ動かしたら、ついていかない');
+    await x.waitForFunction(() => !document.querySelector('.ai-ans.streaming'), null, { timeout: 12000 }).catch(() => {});
+    ok(await x.locator('.ai-ans.streaming').count() === 0 && await x.locator('.ai-msg.ai .ai-model').count() === 2 && await x.evaluate(() => document.querySelector('.ai-scroll').scrollTop) === 0,
+      '待っていれば最後まで出る（上を読んでいたら、そのまま）');
+    await x.setViewportSize({ width: 390, height: 844 });
+    await x.unroute(BASE + 'exec');
+    await x.emulateMedia({ reducedMotion: 'reduce' });
+    // 履歴：さがす・題を変える・消す
+    await x.click('[data-act="ai-hist"]'); await x.waitForSelector('.ai-hs', { timeout: 10000 }).catch(() => {});
+    const nTh = await x.locator('.ai-th').count();
+    await x.fill('input[name="aihq"]', 'ありえない言葉ＸＹＺ'); await x.waitForTimeout(200);
+    ok(nTh >= 2 && await x.locator('.ai-th').count() === 0 && /入った会話はありません/.test(await x.locator('.ai-hlist').innerText()), '履歴をさがす：ないときは「…が入った会話はありません」');
+    await x.fill('input[name="aihq"]', 'テスト直した質問'); await x.waitForTimeout(200);
+    ok(await x.locator('.ai-th').count() === 1 && /1件/.test(await x.locator('.ai-hcount').innerText()), '質問・答え・題でさがせる');
+    await x.click('.ai-th-more'); await x.click('[data-act="ai-th-ren"]');
+    await x.fill('.ai-th-ren input', 'テストの題'); await x.click('.ai-th-ren button[type="submit"]');
+    await x.waitForFunction(() => /テストの題/.test((document.querySelector('.ai-th-q') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
+    hs = (await ex({ op: 'aiChats', token: adm })).items;
+    ok(/テストの題/.test(await x.locator('.ai-th-q').innerText()) && hs.some((y) => y.title === 'テストの題'), '「…」→「題を変える」で、会話の題を変えられる');
+    await shot(x, '68-ai-hist');
+    await x.click('.ai-th-more'); await x.click('[data-act="ai-th-del"]');
+    ok(/消しますか/.test(await x.locator('.ai-th-del').innerText()), '「消す」は、もう一度確かめる');
+    await x.click('[data-act="ai-th-delok"]');
+    await x.waitForFunction(() => document.querySelectorAll('.ai-th').length === 0, null, { timeout: 8000 }).catch(() => {});
+    await x.fill('input[name="aihq"]', ''); await x.waitForTimeout(200);
+    ok(await x.locator('.ai-th').count() === nTh - 1 && !(await ex({ op: 'aiChats', token: adm })).items.some((y) => y.title === 'テストの題'), '消すと履歴から消える（サーバーでも）');
+    await x.click('.sheet [data-act="sheet-close"]'); await x.waitForTimeout(300);
+    await x.goto(BASE + '#settings'); await x.waitForSelector('[data-act="ai-settings-open"]', { timeout: 10000 });
+    await x.click('[data-act="ai-settings-open"]'); await x.waitForSelector('.ai-u-list', { timeout: 8000 }).catch(() => {});
+    const ust = (await x.locator('.ai-usage').innerText().catch(() => '')).replace(/\s+/g, ' ');
+    ok(/Gemini Helium 答えた \d+\/\d+ \d\d:\d\d・[\d.]+秒/.test(ust) && /Gemini 3\.8 Flash まだ使っていません/.test(ust), '設定の「モデルごとの、前回の結果」：いつ・何秒で答えたか（' + ust.slice(0, 160) + '）');
+    await c.close();
+    // 2.32.0-t9：熟考・ファイルを付ける（写真・動画・PDF）・話して入力（ブラウザの音声入力のまね）。森は今日の5回を使ったので、回数は無制限にしておく
+    await ex({ op: 'aiSettings', token: adm, save: true, on: true, perDay: '', staffPerDay: '', files: true });
+    ({ c, x } = await ctx(mori));
+    await c.addInitScript(() => {
+      window.webkitSpeechRecognition = function () {};
+      window.webkitSpeechRecognition.prototype.start = function () {
+        const me = this;
+        setTimeout(() => { me.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: 'ベンチの' }], { isFinal: false })] }); }, 80);
+        setTimeout(() => { me.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: 'ベンチのコツ' }], { isFinal: true })] }); me.onend(); }, 300);
+      };
+      window.webkitSpeechRecognition.prototype.stop = function () { this.onend(); };
+      window.webkitSpeechRecognition.prototype.abort = function () {};
+      window.SpeechRecognition = window.webkitSpeechRecognition; // 新しい Chrome は接頭語なしもある（そちらを先に使う）
+    });
+    await x.goto(BASE + '#home'); await x.waitForSelector('.top-ai', { timeout: 10000 });
+    await x.click('.top-ai'); await x.waitForSelector('form[data-form="ai"]');
+    ok(await x.locator('.ai-add').isVisible() && await x.locator('.ai-think').isVisible() && (await x.getAttribute('.ai-think', 'aria-pressed')) === 'false' && await x.locator('.ai-mic').isVisible(),
+      '入力欄に「＋（ファイル）」「熟考」「話して入力」');
+    await x.click('.ai-mic'); await x.waitForTimeout(150);
+    ok((await x.getAttribute('.ai-mic', 'aria-pressed')) === 'true' && (await x.inputValue('form[data-form="ai"] textarea')) === 'ベンチの', '話して入力：聞いている間はボタンに印。途中の言葉も出る');
+    await x.waitForTimeout(350);
+    ok((await x.getAttribute('.ai-mic', 'aria-pressed')) === 'false' && (await x.inputValue('form[data-form="ai"] textarea')) === 'ベンチのコツ' && !(await x.locator('.ai-send').isDisabled()), '話し終わると、聞いた言葉が入力欄に入る（送る前に直せる）');
+    // 熟考
+    await x.click('.ai-think');
+    ok((await x.getAttribute('.ai-think', 'aria-pressed')) === 'true', '熟考を押すと、押したまま（考える深さ「高」）');
+    await x.click('.ai-send');
+    await x.waitForFunction(() => !document.querySelector('.ai-msg.wait') && document.querySelector('.ai-msg.ai .ai-model'), null, { timeout: 15000 }).catch(() => {});
+    let la = await x.evaluate(() => fetch('/__ai-last').then((r) => r.json()).catch(() => null));
+    ok(!!la && la.gen.thinkingConfig.thinkingLevel === 'high' && la.gen.maxOutputTokens === 32768 && /（熟考）/.test(await x.locator('.ai-model').last().innerText()), '熟考で聞くと、考える深さ「高」で聞き、答えの下に「（熟考）」');
+    await x.click('.ai-think');
+    await x.fill('form[data-form="ai"] textarea', 'テストふつう'); await x.click('.ai-send');
+    await x.waitForFunction(() => !document.querySelector('.ai-msg.wait') && document.querySelectorAll('.ai-msg.ai .ai-model').length === 2, null, { timeout: 15000 }).catch(() => {});
+    la = await x.evaluate(() => fetch('/__ai-last').then((r) => r.json()).catch(() => null));
+    ok(!!la && la.gen.thinkingConfig.thinkingLevel === 'medium' && !/熟考/.test(await x.locator('.ai-model').last().innerText()), 'もう一度押すとオフ（ふだんは考える深さ「中」）');
+    // 熟考のモデルが使えないとき：「熟考をオフにして送る」
+    await x.route(BASE + 'exec', async (route) => {
+      let op = '';
+      try { op = JSON.parse(route.request().postData() || '{}').op; } catch (e) { /* noop */ }
+      if (op === 'aiAsk' && JSON.parse(route.request().postData()).deep) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'ai_deep', message: '熟考に使う Gemini（Helium・4 Hydrogen・3.8 Flash・3.6 Flash）が、いま使えません（今日の上限）。熟考をオフにすると、Flash-Lite で答えます。' }) });
+      if (op === 'aiProgress') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, now: Date.now(), p: null }) });
+      return route.continue();
+    });
+    await x.click('.ai-think');
+    await x.fill('form[data-form="ai"] textarea', 'テスト熟考だめ'); await x.click('.ai-send');
+    await x.waitForSelector('[data-act="ai-retry-light"]', { timeout: 10000 }).catch(() => {});
+    ok(/熟考をオフにすると/.test(await x.locator('.ai-msg.err').innerText().catch(() => '')) && await x.locator('[data-act="ai-retry-light"]').count() === 1, '熟考のモデルが使えないときは「熟考をオフにして送る」');
+    await x.click('[data-act="ai-retry-light"]');
+    await x.waitForFunction(() => !document.querySelector('.ai-msg.wait') && !document.querySelector('.ai-msg.err') && document.querySelectorAll('.ai-msg.ai .ai-model').length === 3, null, { timeout: 15000 }).catch(() => {});
+    ok(await x.locator('.ai-msg.err').count() === 0 && (await x.getAttribute('.ai-think', 'aria-pressed')) === 'false' && /テスト熟考だめ/.test(await x.locator('.ai-msg.me').last().innerText()), '押すと、熟考をオフにして同じ質問を送り直す');
+    await x.unroute(BASE + 'exec');
+    // ファイルを付ける（写真・動画・PDF）。送り終わるまで「送る」は押せない
+    const fsm = require('fs'), osm = require('os'), pm = require('path'), dirm = fsm.mkdtempSync(pm.join(osm.tmpdir(), 'aiatt-'));
+    const jpg = pm.join(__dirname, 'fixtures-face.jpg'), pdf = pm.join(dirm, 'plan.pdf'), big = pm.join(dirm, 'IMG_0042.MOV'), txt = pm.join(dirm, 'memo.txt');
+    fsm.writeFileSync(pdf, '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n');
+    fsm.writeFileSync(txt, 'スクワット 100kg 5回×3\n');
+    fsm.writeFileSync(big, Buffer.alloc(51 * 1048576, 1));
+    await fetch(BASE + '__delay?aiFileStart=1500');
+    await x.setInputFiles('.ai-file', [jpg, pdf]);
+    await x.waitForTimeout(500);
+    ok(await x.locator('.ai-att').count() === 2 && await x.locator('.ai-att[data-st="up"], .ai-att[data-st="wait"], .ai-att[data-st="prep"]').count() >= 1 && await x.locator('.ai-send').isDisabled() &&
+      await x.locator('.ai-att-note').isVisible() && /部員A/.test(await x.locator('.ai-att-note').innerText()), '＋で選ぶと入力欄の上に並び、すぐ送り始める（送り終わるまで「送る」は押せない。写真には顔・名前の注意）');
+    await x.waitForFunction(() => document.querySelectorAll('.ai-att[data-st="ok"]').length === 2, null, { timeout: 20000 }).catch(() => {});
+    await fetch(BASE + '__delay');
+    ok(await x.locator('.ai-att[data-st="ok"]').count() === 2 && /写真・\d+KB/.test(await x.locator('.ai-att').first().innerText()) && !(await x.locator('.ai-send').isDisabled()), '送り終わると、種類と大きさが出て、文がなくても送れる');
+    await x.setInputFiles('.ai-file', [big]);
+    await x.waitForSelector('.ai-att[data-st="err"]', { timeout: 15000 }).catch(() => {});
+    ok(/動画は50MBまでです（これは51MB）/.test(await x.locator('.ai-att[data-st="err"]').innerText().catch(() => '')) && await x.locator('.ai-send').isDisabled() && await x.locator('.ai-add').isDisabled(),
+      '大きすぎる動画は、その場で断る（外すまで送れない。3つ付けたら＋は押せない）');
+    await x.click('.ai-att[data-st="err"] .ai-att-x');
+    ok(await x.locator('.ai-att').count() === 2 && !(await x.locator('.ai-send').isDisabled()) && !(await x.locator('.ai-add').isDisabled()), '×で外せる');
+    await x.click('.ai-send');
+    await x.waitForFunction(() => !document.querySelector('.ai-msg.wait') && document.querySelectorAll('.ai-msg.ai .ai-model').length === 4, null, { timeout: 20000 }).catch(() => {});
+    la = await x.evaluate(() => fetch('/__ai-last').then((r) => r.json()).catch(() => null));
+    const lastMe = x.locator('.ai-msg.me').last();
+    ok(!!la && la.files.join() === 'image/jpeg,application/pdf' && /付けたファイルを見て/.test(la.text) && await lastMe.locator('.ai-qf').count() === 2 && await lastMe.locator('.ai-qf.pic img').count() === 1 &&
+      await lastMe.locator('.ai-bub').count() === 0 && /添付を見ました/.test(await x.locator('.ai-msg.ai .ai-ans').last().innerText()) && await x.locator('.ai-att').count() === 0,
+      '付けたファイルだけでも聞ける（写真は絵、PDF は名前で質問に出る。入力欄からは消える）');
+    await x.setInputFiles('.ai-file', [txt]);
+    await x.waitForFunction(() => document.querySelectorAll('.ai-att[data-st="ok"]').length === 1, null, { timeout: 15000 }).catch(() => {});
+    ok(await x.locator('.ai-att-note').isHidden(), 'テキストだけのときは、顔・名前の注意は出さない');
+    await x.fill('form[data-form="ai"] textarea', 'この記録を見て');
+    await x.click('.ai-send');
+    await x.waitForFunction(() => !document.querySelector('.ai-msg.wait') && document.querySelectorAll('.ai-msg.ai .ai-model').length === 5, null, { timeout: 20000 }).catch(() => {});
+    la = await x.evaluate(() => fetch('/__ai-last').then((r) => r.json()).catch(() => null));
+    ok(!!la && la.files.join() === 'text/plain' && la.histFiles === 2 && /この記録を見て/.test(la.text), '続けて聞くと、前に付けたファイルも一緒に見せる（テキストは text/plain で）');
+    await shot(x, '69-ai-files');
+    await x.click('[data-act="ai-hist"]'); await x.waitForSelector('.ai-threads li', { timeout: 10000 }).catch(() => {});
+    await x.click('.ai-threads [data-act="ai-thread"] >> nth=0'); await x.waitForSelector('.ai-msg.me');
+    ok(await x.locator('.ai-qf').count() === 3 && /plan\.pdf/.test(await x.locator('.ai-log').innerText()), '履歴から開いても、付けたファイル（種類と名前）が出る');
+    fsm.rmSync(dirm, { recursive: true, force: true });
+    await c.close();
+    // 2.32.0-t10：聞き返す（答えの候補）・記録の下書き（やったメニュー・マックス）・グラフ。AI（まね）の答えは /__ai-reply で決める（サーバーを通る）
+    {
+      const reply = (o) => fetch(BASE + '__ai-reply', { method: 'POST', body: JSON.stringify(o) });
+      const st0 = await ex({ op: 'state', token: mori }), today = st0.today, moriId = idOf('森 健太');
+      const dA = (n) => { const t = new Date(today + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+      await ex({ op: 'saveWorkout', token: mori, date: today, items: [{ n: 'ベンチプレス', w: 60, r: 5, s: 1 }], note: '' });
+      await ex({ op: 'saveMax', token: mori, rows: [{ memberId: moriId, date: dA(-30), bp: 80 }, { memberId: moriId, date: dA(-10), bp: 85 }] });
+      ({ c, x } = await ctx(mori));
+      await x.goto(BASE + '#home'); await x.waitForSelector('.top-ai', { timeout: 10000 });
+      await x.click('.top-ai'); await x.waitForSelector('form[data-form="ai"]');
+      if (await x.locator('[data-act="ai-new"]').count()) await x.click('[data-act="ai-new"]');
+      const askR = async (q, o) => {
+        await reply(o);
+        const n = await x.locator('.ai-msg.ai .ai-model').count();
+        await x.fill('form[data-form="ai"] textarea', q); await x.click('.ai-send');
+        await x.waitForFunction((k) => document.querySelectorAll('.ai-msg.ai .ai-model').length > k && !document.querySelector('.ai-msg.wait'), n, { timeout: 15000 }).catch(() => {});
+      };
+      await askR('ベンチを記録して', { answer: 'どのベンチですか？', choices: ['ベンチプレス', 'インクラインベンチプレス'], next: ['次の質問'] });
+      ok(await x.locator('.ai-choice').count() === 2 && await x.locator('.ai-next').count() === 0 && /書いて答えても大丈夫/.test(await x.locator('.ai-choices').innerText()),
+        '聞き返したときは、答えの候補をボタンで出す（書いて答えてもよい。「次に聞くなら」は出さない）');
+      await reply({ answer: 'わかりました。重さと回数を教えてください。', choices: ['80kg 5回3セット', 'あとで言う'] });
+      await x.click('.ai-choice >> nth=0');
+      await x.waitForFunction(() => document.querySelectorAll('.ai-msg.ai .ai-model').length === 2 && !document.querySelector('.ai-msg.wait'), null, { timeout: 15000 }).catch(() => {});
+      ok((await x.locator('.ai-msg.me .ai-bub').last().innerText()).trim() === 'ベンチプレス' && await x.locator('.ai-choice').count() === 2 && /80kg 5回3セット/.test(await x.locator('.ai-choices').innerText()),
+        '候補を押すと、その言葉で答える（答えの候補は、いちばん下の答えにだけ）');
+      // やったメニューの下書き：その日にもう記録がある → 足す・置きかえるを聞く → 足して開く → 保存
+      await askR('ベンチプレス80kg5回3セットと懸垂10回2セット', { answer: '今日の下書きを作りました。', rec: { type: 'workout', date: today, mode: '', items: [
+        { n: 'ベンチプレス', w: 80, r: 5, s: 1 }, { n: 'ベンチプレス', w: 80, r: 5, s: 1 }, { n: 'ベンチプレス', w: 80, r: 5, s: 1 }, { n: '懸垂', w: null, r: 10, s: 1 }, { n: '懸垂', w: null, r: 10, s: 1 }] } });
+      const rc = x.locator('.ai-rec').last(), rct = (await rc.innerText().catch(() => '')).replace(/\s+/g, ' ');
+      ok(/やったメニューの下書き/.test(rct) && /ベンチプレス 80kg×5回 ×3セット/.test(rct) && /懸垂 自重×10回 ×2セット/.test(rct) && /まだ保存していません/.test(rct) && await rc.locator('.ai-rec-go').count() === 1,
+        '記録の下書き：中身（同じセットはまとめる）と「やったメニューに入れる」（まだ保存していない）');
+      await rc.locator('.ai-rec-go').click();
+      await x.waitForSelector('.ai-rec-ask', { timeout: 8000 }).catch(() => {});
+      ok(/もう「.*60kg.*」が入っています/.test(await x.locator('.ai-rec-ask').innerText().catch(() => '')) && await x.locator('.ai-rec-ask [data-mode="add"]').count() === 1,
+        'その日にもう記録があるのに、足すか置きかえるかが決まっていなければ、先に聞く');
+      await x.click('.ai-rec-ask [data-mode="add"]');
+      await x.waitForSelector('form[data-form="workout"]', { timeout: 8000 }).catch(() => {});
+      ok(await x.locator('.ai-draft').isVisible().catch(() => false) && await x.locator('.sheet-b > .ai-backto').count() === 1 && await x.locator('.wk-exs > li').count() === 3,
+        '「足して開く」：やったメニューの画面が、前の分＋下書きで開く（AIの下書きと出る・AIの会話にもどれる）');
+      await x.click('form[data-form="workout"] button[type="submit"]');
+      await x.waitForFunction(() => !document.querySelector('form[data-form="workout"]'), null, { timeout: 10000 }).catch(() => {});
+      const wks = (await ex({ op: 'workouts', token: mori })).workouts.find((w) => w.d === today);
+      ok(!!wks && wks.items.length === 6 && wks.items.filter((it) => it.n === '懸垂').length === 2, '保存を押すと、前の分に足して記録される（保存は本人が押したときだけ）');
+      await x.waitForTimeout(400);
+      if (await x.locator('#sheet-root [data-act="sheet-close"]').count()) await x.locator('#sheet-root [data-act="sheet-close"]').first().click(); // 自己ベスト更新のお祝い
+      await x.waitForTimeout(300);
+      // マックスの下書き → 開いて保存 → グラフに出る
+      await x.click('.top-ai'); await x.waitForSelector('.ai-log', { timeout: 8000 }).catch(() => {});
+      await askR('ベンチのマックスが92.5kg出た', { answer: 'マックスの下書きです。', rec: { type: 'max', date: today, bp: 92.5 } });
+      await x.locator('.ai-rec-go').last().click();
+      await x.waitForSelector('form[data-form="max1"]', { timeout: 8000 }).catch(() => {});
+      ok(await x.inputValue('form[data-form="max1"] input[name="bp"]').catch(() => '') === '92.5' && await x.inputValue('form[data-form="max1"] input[name="sq"]').catch(() => 'x') === '' &&
+        await x.locator('.ai-draft').count() === 1 && await x.locator('.ai-backto').count() === 1, 'マックスの下書き：マックスの画面が、言った種目だけ入って開く');
+      await x.click('form[data-form="max1"] button[type="submit"]');
+      await x.waitForFunction(() => !document.querySelector('form[data-form="max1"]'), null, { timeout: 10000 }).catch(() => {});
+      await x.waitForTimeout(400);
+      if (await x.locator('#sheet-root [data-act="sheet-close"]').count()) await x.locator('#sheet-root [data-act="sheet-close"]').first().click();
+      await x.waitForTimeout(300);
+      await x.click('.top-ai'); await x.waitForSelector('.ai-log', { timeout: 8000 }).catch(() => {});
+      await askR('ベンチの伸びを見せて', { answer: 'ベンチは伸びています。', chart: { kind: 'max', ex: 'bench' } });
+      const ch = x.locator('.ai-chart').last();
+      ok(await ch.locator('svg.ai-line polyline').count() === 1 && /ベンチプレス 92\.5kg/.test(await ch.locator('.ai-last').innerText().catch(() => '')) && /マックス測定/.test(await ch.innerText()),
+        'グラフ：AIは種類だけ。数はアプリの記録から描く（いま保存した 92.5kg も入る）');
+      await askR('週の回数', { answer: '回数です。', chart: { kind: 'count' } });
+      ok(await x.locator('.ai-chart').last().locator('svg.ai-bars rect').count() >= 4, '週ごとの実施回数のグラフ');
+      await shot(x, '70-ai-chart');
+      await x.click('[data-act="ai-hist"]'); await x.waitForSelector('.ai-threads li', { timeout: 10000 }).catch(() => {});
+      await x.click('.ai-threads [data-act="ai-thread"] >> nth=0'); await x.waitForSelector('.ai-msg.me');
+      ok(await x.locator('.ai-rec').count() === 2 && await x.locator('.ai-chart').count() === 2, '履歴から開いても、下書きとグラフが出る（グラフはいまの記録で描く）');
+      await c.close();
+    }
+    // 2.32.0-t11：免除の申し込み・要望・不具合・画面の案内（選手）。管理者は免除をそのまま登録・体重をまとめて入れる
+    {
+      const reply = (o) => fetch(BASE + '__ai-reply', { method: 'POST', body: JSON.stringify(o) });
+      const today = (await ex({ op: 'state', token: mori })).today, moriId = idOf('森 健太'), admId = idOf('管理 太郎'), ishiId = idOf('石川 大地');
+      const dA = (n) => { const t = new Date(today + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+      const openChat = async () => {
+        await x.goto(BASE + '#home'); await x.waitForSelector('.top-ai', { timeout: 10000 });
+        await x.click('.top-ai'); await x.waitForSelector('form[data-form="ai"]');
+        if (await x.locator('[data-act="ai-new"]').count()) await x.click('[data-act="ai-new"]');
+      };
+      const askR = async (q, o) => {
+        await reply(o);
+        const n = await x.locator('.ai-msg.ai .ai-model').count();
+        await x.fill('form[data-form="ai"] textarea', q); await x.click('.ai-send');
+        await x.waitForFunction((k) => document.querySelectorAll('.ai-msg.ai .ai-model').length > k && !document.querySelector('.ai-msg.wait'), n, { timeout: 15000 }).catch(() => {});
+      };
+      const back = async () => { await x.click('.top-ai'); await x.waitForSelector('.ai-log', { timeout: 8000 }).catch(() => {}); };
+      ({ c, x } = await ctx(mori));
+      await openChat();
+      // 免除の申し込み → いつもの「免除を申し込む」が中身入りで開く → 申し込む
+      await askR('来月の試験で3日休む', { answer: '免除の申し込みの下書きです。', rec: { type: 'exempt', from: dA(40), to: dA(42), reason: '試験', note: '後期の定期試験' } });
+      let rc = x.locator('.ai-rec').last(), rct = (await rc.innerText().catch(() => '')).replace(/\s+/g, ' ');
+      ok(/免除の申し込みの下書き/.test(rct) && /（3日）/.test(rct) && /理由 試験/.test(rct) && /後期の定期試験/.test(rct) && /まだ申し込んでいません/.test(rct) && /免除の申し込みに入れる/.test(rct),
+        '免除の申し込みの下書き：期間（日数）・理由・メモと「免除の申し込みに入れる」（まだ申し込んでいない）');
+      await rc.locator('.ai-rec-go').click();
+      await x.waitForSelector('form[data-form="exreq"]', { timeout: 8000 }).catch(() => {});
+      const fv = (n) => x.inputValue('form[data-form="exreq"] [name="' + n + '"]').catch(() => '');
+      ok(await fv('from') === dA(40) && await fv('to') === dA(42) && await fv('reason') === '試験' && await fv('note') === '後期の定期試験' &&
+        /まだ申し込んでいません/.test(await x.locator('.ai-draft').innerText().catch(() => '')) && await x.locator('.sheet-b > .ai-backto').count() === 1,
+        '「免除の申し込みに入れる」：いつもの「免除を申し込む」が中身入りで開く（AIの下書きと出る・AIの会話にもどれる）');
+      await shot(x, '71-ai-exreq');
+      await x.click('form[data-form="exreq"] button[type="submit"]');
+      await x.waitForFunction(() => !document.querySelector('form[data-form="exreq"]'), null, { timeout: 10000 }).catch(() => {});
+      const rq = ((await ex({ op: 'state', token: mori })).exReqs || []).find((q) => q.m === moriId && q.from === dA(40));
+      ok(!!rq && rq.to === dA(42) && rq.reason === '試験' && rq.note === '後期の定期試験' && rq.st === 'pending', '「申し込む」を押すと申し込まれる（申し込むのは本人が押したときだけ）');
+      // 要望・不具合 → いつもの「要望・不具合を送る」 → 送る
+      await back();
+      await askR('部員のページで名前が2行になる', { answer: '下書きを作りました。', rec: { type: 'feedback', kind: 'bug', text: '部員のページで\n名前が2行になる（iPhone）' } });
+      rc = x.locator('.ai-rec').last(); rct = await rc.innerText().catch(() => '');
+      ok(/要望・不具合の下書き/.test(rct) && /不具合・おかしいところ/.test(rct) && /名前が2行になる（iPhone）/.test(rct) && await rc.locator('.ai-rec-text br').count() === 1 && /まだ送っていません/.test(rct),
+        '要望・不具合の下書き：種類と文（改行も）。まだ送っていない');
+      await rc.locator('.ai-rec-go').click();
+      await x.waitForSelector('form[data-form="feedback"]', { timeout: 8000 }).catch(() => {});
+      ok(await x.locator('form[data-form="feedback"] input[name="kind"][value="bug"]').isChecked().catch(() => false) &&
+        await x.inputValue('form[data-form="feedback"] textarea[name="text"]').catch(() => '') === '部員のページで\n名前が2行になる（iPhone）' && /まだ送っていません/.test(await x.locator('.ai-draft').innerText().catch(() => '')),
+        '「送る画面に入れる」：いつもの「要望・不具合を送る」が中身入りで開く');
+      await x.click('form[data-form="feedback"] button[type="submit"]');
+      await x.waitForFunction(() => !document.querySelector('form[data-form="feedback"]'), null, { timeout: 10000 }).catch(() => {});
+      const fb = ((await ex({ op: 'feedbackList', token: adm })).feedback || []).find((f) => /名前が2行になる（iPhone）/.test(f.text));
+      ok(!!fb && fb.kind === 'bug' && fb.from === '森 健太', '「送る」を押すと管理者に届く（本人の名前で）');
+      // 画面の案内：開いて場所を光らせる。会話は上の「AI」でもどれる。使えない画面のボタンは出さない
+      await back();
+      await askR('免除はどこから申し込むの？', { answer: '自分のページの「免除」からです。', go: { to: 'exreq' } });
+      ok(/免除を開く/.test(await x.locator('.ai-go-b').last().innerText().catch(() => '')), '画面の案内：答えの下に「免除を開く」');
+      await x.locator('.ai-go-b').last().click();
+      await x.waitForFunction(() => location.hash.indexOf('#member/') === 0 && !!document.querySelector('.ai-spot'), null, { timeout: 8000 }).catch(() => {});
+      ok(await x.evaluate((id) => location.hash === '#member/' + id, moriId) && await x.locator('.ai-spot[data-act="exreq-new"]').count() === 1 && await x.locator('#sheet-root .ai-wrap').count() === 0,
+        '押すと、その画面（自分のページ）が開いて、場所（免除を申し込む）が光る。会話は閉じる');
+      await shot(x, '72-ai-go');
+      await back();
+      ok(await x.locator('.ai-msg.me').count() === 3, '上の「AI」で、さっきの会話にもどれる');
+      await askR('どこから通知を受け取れる？', { answer: '設定の「通知」です。', go: { to: 'push' } });
+      await x.locator('.ai-go-b').last().click();
+      await x.waitForFunction(() => location.hash === '#settings' && !!document.querySelector('#push.ai-spot'), null, { timeout: 8000 }).catch(() => {});
+      ok(await x.locator('#push.ai-spot').count() === 1, '設定の中の場所（通知）も光らせる');
+      await back();
+      await askR('体重をまとめて入れたい', { answer: 'こちらです。', go: { to: 'bodybulk' } });
+      ok(await x.locator('.ai-msg.ai').last().locator('.ai-go').count() === 0, '幹部だけの画面のボタンは、幹部でない人には出さない');
+      await c.close();
+      // 管理者（選手でもある）：免除はそのまま登録する画面・体重をまとめて入れる
+      ({ c, x } = await ctx(adm));
+      await openChat();
+      await askR('来月の水曜は実習で休む', { answer: '免除の下書きです。', rec: { type: 'exempt', from: dA(50), to: dA(50), reason: '就活・実習', note: '' } });
+      rc = x.locator('.ai-rec').last();
+      ok(/免除の下書き/.test(await rc.innerText().catch(() => '')) && /免除に入れる/.test(await rc.locator('.ai-rec-go').innerText().catch(() => '')), '管理者・マネージャーの免除の下書きは「免除に入れる」（申し込まずに登録）');
+      await rc.locator('.ai-rec-go').click();
+      await x.waitForSelector('form[data-form="exempt"]', { timeout: 8000 }).catch(() => {});
+      ok(await x.inputValue('form[data-form="exempt"] [name="memberId"]').catch(() => '') === admId && await x.inputValue('form[data-form="exempt"] [name="from"]').catch(() => '') === dA(50) &&
+        await x.inputValue('form[data-form="exempt"] [name="reason"]').catch(() => '') === '就活・実習' && /まだ登録していません/.test(await x.locator('.ai-draft').innerText().catch(() => '')), '自分の「免除を追加」が中身入りで開く');
+      await x.click('form[data-form="exempt"] button[type="submit"]');
+      await x.waitForFunction(() => !document.querySelector('form[data-form="exempt"]'), null, { timeout: 10000 }).catch(() => {});
+      ok(((await ex({ op: 'state', token: adm })).exempts || []).some((e) => e.memberId === admId && e.from === dA(50) && e.reason === '就活・実習'), '「登録する」で免除になる');
+      await back();
+      await askR('今日の体重：森 72.5、石川大地 80.2、だれか 60', { answer: '体重の下書きです。', rec: { type: 'body', date: today, people: [{ n: '森 健太', w: 72.5 }, { n: '石川大地', w: 80.2 }, { n: 'だれか', w: 60 }] } });
+      rc = x.locator('.ai-rec').last(); rct = (await rc.innerText().catch(() => '')).replace(/\s+/g, ' ');
+      ok(/体重の下書き/.test(rct) && /2人/.test(rct) && /森 健太 72\.5kg/.test(rct) && /石川 大地 80\.2kg/.test(rct) && /だれか 名簿に見つかりません 60kg/.test(rct),
+        '体重の下書き：名前を名簿の選手に合わせる（空白のちがいもそろえる。合わない名前は「名簿に見つかりません」）');
+      await rc.locator('.ai-rec-go').click();
+      await x.waitForSelector('form[data-form="bodybulk"]', { timeout: 8000 }).catch(() => {});
+      ok(await x.inputValue('form[data-form="bodybulk"] input[name="weight_' + moriId + '"]').catch(() => '') === '72.5' && await x.inputValue('form[data-form="bodybulk"] input[name="weight_' + ishiId + '"]').catch(() => '') === '80.2' &&
+        /だれか 60kg/.test(await x.locator('.ai-draft').innerText().catch(() => '')), '「体重をまとめて入れる」：いつもの画面が体重入りで開く（入らなかった名前も出る）');
+      await shot(x, '73-ai-body');
+      await x.click('form[data-form="bodybulk"] button[type="submit"]');
+      await x.waitForFunction(() => !document.querySelector('form[data-form="bodybulk"]'), null, { timeout: 10000 }).catch(() => {});
+      const bd = (await ex({ op: 'state', token: adm })).body || [];
+      ok(bd.some((b) => b[1] === moriId && b[2] === today && b[3] === 72.5) && bd.some((b) => b[1] === ishiId && b[2] === today && b[3] === 80.2), '「保存」で2人分が入る（保存は押したときだけ）');
+      await c.close();
+    }
+    // 動画の特例（管理者が部員の編集で付ける）
+    ({ c, x } = await ctx(adm));
+    await x.goto(BASE + '#member/' + idOf('マネ 花子')); await x.waitForSelector('[data-act="member-edit"]', { timeout: 10000 });
+    await x.click('[data-act="member-edit"]'); await x.waitForSelector('form[data-form="member"] input[name="clipOk"]');
+    await x.check('form[data-form="member"] input[name="clipOk"]');
+    await x.click('form[data-form="member"] button[type="submit"]'); await x.waitForTimeout(1500);
+    ok(/動画の特例/.test(await x.locator('.profile').innerText().catch(() => '')), '管理者が「動画の特例」を付けると、部員のページに出る');
+    const r = await ex({ op: 'state', token: adm });
+    ok(r.members.find((m) => m.id === idOf('マネ 花子')).extra === 1, 'サーバーにも保存される');
+    await ex({ op: 'saveMember', token: adm, member: { id: idOf('マネ 花子'), clipOk: false } });
+    await ex({ op: 'aiSettings', token: adm, save: true, on: false, clearKey: true });
     await c.close();
   }
 
