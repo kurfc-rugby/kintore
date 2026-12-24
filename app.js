@@ -19,7 +19,7 @@ const slipList = (d, idx, today, g, ts) => memo('slip', idx, [today, g, ts].join
 const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
 const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
 const API = window.KINTORE_API;
-const VERSION = '2.34.0-t3';
+const VERSION = '2.34.0-t4';
 const WD = ['日', '月', '火', '水', '木', '金', '土'];
 const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
 
@@ -394,7 +394,7 @@ home: '<path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/
 rank: '<path d="M4 20V10h4v10zm6 0V4h4v16zm6 0v-7h4v7z"/>',
 cal: '<path d="M7 2v3M17 2v3M3 9h18M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
 menu: '<path d="M2 10h3V7h3v10H5v-3H2zm20 0h-3V7h-3v10h3v-3h3zM9 11h6v2H9z"/>',
-users: '<path d="M8.5 4.5 11 3.5q1 1.6 2 0l2.5 1 3 2.6-1.6 2.6-1.9-1.1V20h-8V8.6l-1.9 1.1L3.5 7.1z"/>',
+users: '<path d="M8.5 4.5 11 3.5q1 1.6 2 0l2.5 1 5 2.6-1.6 2.6-1.9-1.1V20H7V8.6l-1.9 1.1L3.5 7.1z"/>',
 check: '<path d="M4 12.5 9.5 18 20 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>',
 gear: '<path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm9 3.5-2.1-.8a7 7 0 0 0-.6-1.5l.9-2-1.9-1.9-2 .9a7 7 0 0 0-1.5-.6L13 4h-2l-.8 2.1a7 7 0 0 0-1.5.6l-2-.9-1.9 1.9.9 2a7 7 0 0 0-.6 1.5L3 12l2.1.8c.1.5.3 1 .6 1.5l-.9 2 1.9 1.9 2-.9c.5.3 1 .5 1.5.6L11 20h2l.8-2.1c.5-.1 1-.3 1.5-.6l2 .9 1.9-1.9-.9-2c.3-.5.5-1 .6-1.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
 back: '<path d="M15 5 8 12l7 7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>',
@@ -5398,11 +5398,11 @@ const NEWS_REV = 10;
 const NEWS = [
 { rev: 10, ver: '2.34.0', date: '2026-12', title: 'AIに聞けます・すぐ開いて、すぐ撮れます', items: [
 { who: 'all', i: 'spark', on: 'ai', t: 'AIに聞く', p: '上のバーの<b>「AI」</b>から、筋トレ・食事・アプリの使い方など<b>何でも</b>聞けます。写真や動画も付けられます。「今日ベンチ80kgを5回3セット」と送ると、<b>記録の下書き</b>も作ります。自分の記録も Google に送って答えます（名前は送りません）。<button type="button" class="linkbtn inline news-vid" data-act="video-open" data-v="ai">▶ 2分の動画で見る</button>' },
-{ who: 'staff', i: 'users', on: 'ai', t: 'AIに部全体の相談', p: '「今週、声をかけたほうがいい人は？」のように、<b>部全体の記録</b>を見て答えます。名前は「部員A」などにかえて送ります。' },
-{ who: 'all', i: 'home', t: 'すぐ開いて、すぐ撮れます', p: '前に見た内容が<b>すぐ</b>出て、そのあと最新になります。選手は、その日に一度開いていれば<b>電波がなくても</b>撮れます（つながったら送ります）。Android は、アイコンの<b>長押し</b>でも撮れます。' },
+{ who: 'staff', i: 'team', on: 'ai', t: 'AIに部全体の相談', p: '「今週、声をかけたほうがいい人は？」のように、<b>部全体の記録</b>を見て答えます。名前は「部員A」などにかえて送ります。' },
+{ who: 'all', i: 'home', t: 'すぐ開いて、すぐ撮れます', p: '前に見た内容が<b>すぐ</b>出て、そのあと最新になります。開いたらすぐ<b>「撮る」</b>を押せます。' },
 { who: 'all', i: 'crown', t: '称号が43種類に', p: '<b>隠し称号</b>も増えました。上のバーの<b>自分のアイコン</b>を押して「実績」を開くと、次の称号まであと何回かが見られます。' },
 { who: 'all', i: 'check', t: '細かな修正', l: ['「戻る」で、開いた画面だけが閉じます', '動画は、<b>左右に払う</b>と次の人に移ります', 'やったメニューは、<b>圏外でも</b>保存できます', '入れかけは、閉じても<b>15分</b>残ります', '打った文字が消える不具合を直しました'] },
-{ who: 'staff', i: 'users', t: '幹部向けの細かな修正', l: ['動画の確認は、<b>次の動画へ自動で</b>進みます', '免除の申し込みは、<b>通知から</b>開けます', '管理者が部員の「編集」で「動画の特例」を付けると、<b>選手でない人も</b>動画を出せます'] }
+{ who: 'staff', i: 'check', t: '幹部向けの細かな修正', l: ['動画の確認は、<b>次の動画へ自動で</b>進みます', '免除の申し込みは、<b>通知から</b>開けます', '管理者が部員の「編集」で「動画の特例」を付けると、<b>選手でない人も</b>動画を出せます'] }
 ] },
 { rev: 6, ver: '2.31.6', date: '2026-12', title: '「審議」に理由を書けるようになりました', items: [
 { who: 'all', i: 'flag', t: '「審議」に理由を書けます（任意）', p: '動画の「審議」を押すと、<b>理由を書く欄</b>が出ます。書かなくても押せます。' },
