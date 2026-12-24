@@ -14,5 +14,11 @@
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
     { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "今日の1本を撮る", "short_name": "撮る", "url": "./#home/shoot", "icons": [
+      { "src": "icons/shoot-96.png", "sizes": "96x96", "type": "image/png" },
+      { "src": "icons/shoot-192.png", "sizes": "192x192", "type": "image/png" }
+    ] }
   ]
 }

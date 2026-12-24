@@ -1,6 +1,6 @@
 // 開いてすぐ使える・待たせない（2.34.0）の画面テスト
 //   TODAY=2026-11-19 SETLOG=1 node dev/server.js 8773 を動かしてから:
-//   NODE_PATH=... CHROME=... [ONLY=perf,start,cam,home,type,net,login,tap,icon,sw] node dev/ui-test-speed.js [写真を出すフォルダ]
+//   NODE_PATH=... CHROME=... [ONLY=perf,start,cam,short,home,type,net,login,tap,icon,sw] node dev/ui-test-speed.js [写真を出すフォルダ]
 //   （まとめて動かすなら node dev/test-all.js speed）
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -148,6 +148,20 @@ const wait = (ms) => new Promise((k) => setTimeout(k, ms));
     ph = await phone('坂本 大和'); p = await ph.open('', 2500); await p.close(); const gate = async (route) => { await wait(7000); await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, needLogin: true, loginAll: true, people: st0.people, today, version: st0.version, gasVersion: st0.gasVersion }) }); return true; };
     ph.hook.state = gate; ph.hook.clipDraft = async (route) => { await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'login', message: 'ログインしてください' }) }); return true; }; p = await ph.open('', 500); await p.tap('.nav .shoot'); await p.waitForTimeout(500); await shootIt(p); await p.waitForTimeout(6000);
     v = await p.evaluate(() => ({ cam: !!document.querySelector('#cam-root .cam'), t: document.body.innerText.slice(0, 400), q: JSON.parse(localStorage.getItem('kintoreTest.clipQueue') || '[]') })); ok(!v.cam && /自分の名前を選んでください/.test(v.t) && v.q.length === 1 && v.q[0].m === id['坂本 大和'], '撮ったあとでログインが切れていたとわかったら、動画は撮った人の分として端末に残し、ログインの画面になる', v); await p.close();
+  }
+
+  if (want('short')) {
+    console.log('■ アイコンの長押し →「今日の1本を撮る」');
+    const mf = await get('manifest.webmanifest'), sc = (mf.shortcuts || [])[0]; ok(sc && sc.url === './#home/shoot' && (await Promise.all(sc.icons.map((i) => fetch(BASE + i.src).then((r) => r.ok)))).every(Boolean), 'アイコンの近道の指定があり、絵もある', sc);
+    let ph = await phone('長谷川 湊'), p = await ph.open('', 2500); await p.close(); ph.hook.state = slow(4000); p = await ph.open('#home/shoot', 700); let v = await camSee(p); ok(v.open && v.shoot && await p.evaluate(() => location.hash) === '#home', '返事を待たずにカメラが開く（アドレスはふつうのホームに戻す）', [v, await p.evaluate(() => location.hash)]);
+    await p.waitForTimeout(4500); v = await camSee(p); ok(v.open && v.shoot, '最新の情報が届いても、カメラはそのまま', v); await p.tap('[data-act="cam-close"]'); await p.waitForTimeout(500); v = await p.evaluate(() => [!!document.querySelector('#cam-root .cam'), !!document.querySelector('.view-home')]); ok(!v[0] && v[1], '閉じるとホーム', v); delete ph.hook.state;
+    await p.evaluate(() => { location.hash = '#members'; }); await p.waitForTimeout(600); await p.evaluate(() => { location.hash = '#home/shoot'; }); await p.waitForTimeout(900); v = await camSee(p); ok(v.open, 'アプリを開いているときに押しても、カメラが開く', v); await p.close();
+    // もう出した・選手でない・ログインしていない
+    ph = await phone('村上 樹'); p = await ph.open('', 2500); if (!(await myClips('村上 樹'))) { await p.tap('.nav .shoot'); await p.waitForTimeout(600); await shootIt(p); await p.tap('[data-act="cam-send"]'); await p.waitForTimeout(5000); } await p.close(); p = await ph.open('#home/shoot', 1500); v = await camSee(p); ok(!v.open && /もう出しました/.test(v.toast), 'もう出した日は、出したことを知らせる', v); await p.close();
+    ph = await phone('マネ 花子'); p = await ph.open('#home/shoot', 2500); v = await camSee(p); ok(!v.open && /選手だけ/.test(v.toast), '選手でない人には、選手だけだと知らせる', v); await p.close();
+    ph = await phone(''); p = await ph.open('#home/shoot', 2000); v = await camSee(p); ok(!v.open && /自分の名前を選んでください/.test(await text(p, 'body')), 'ログインしていなければ、ログインの画面'); await p.selectOption('.login-name select', id['長谷川 湊']); await p.waitForTimeout(300); await p.fill('input[name="pin"]', PIN['長谷川 湊']); await p.tap('.login-gate button[type="submit"]'); await p.waitForTimeout(2500); v = await camSee(p); ok(v.open, 'ログインしたら、カメラが開く', v); await p.close();
+    // カメラを開いている間は、お知らせを上にかぶせない
+    ph = await phone('長谷川 湊'); p = await ph.open('', 2500); await p.close(); p = await ph.open('#home/shoot', 3500, () => { localStorage.setItem('kintoreTest.newsSeen', '6'); }); v = await p.evaluate(() => [!!document.querySelector('#cam-root .cam'), document.querySelector('#guide-root').innerHTML.length, localStorage.getItem('kintoreTest.newsSeen')]); ok(v[0] && !v[1] && v[2] === '6', 'カメラを開いている間は、アップデート情報を上に出さない（次に開いたときに出す）', v); await p.close();
   }
 
   /** ホームの見出し・カードの位置（あとから中身が届いて、下の物がずれないか） */

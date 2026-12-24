@@ -125,9 +125,18 @@
   }
 
   // ---------- 通知から直接開く先（2.33.0） ----------
+  /** ホーム画面のアイコンの長押し →「今日の1本を撮る」（Android。manifest.webmanifest の shortcuts：#home/shoot。2.34.0）。
+   *  前回のログインがわかっていれば、サーバーの返事を待たずにカメラを開く。ログインしていなければ、ログインの画面のあとで。
+   *  もう出した日・選手でない人には、カメラのボタンを押したときと同じ案内を出す（openCamera） */
+  function openShoot() {
+    if (!S.data || gated() || S.data.pinGate || (!me() && S.loading)) return; // まだだれかわからない：わかったら、もう一度ここに来る
+    naviPut(NAVI.i, NAVI.ov, false, '#home'); prevHash = '#home'; S.route.arg = '';
+    if (!$('#cam-root .cam')) openCamera();
+  }
   // #home/exreq＝免除の申し込み（認める画面）・#member/部員ID/exempt＝その人の免除。開いたらアドレスはふつうの画面に戻す（同じ通知をもう一度押しても開くように）
   let deepBusy = false;
   async function openDeep() {
+    if (S.route.name === 'home' && S.route.arg === 'shoot') { openShoot(); return; }
     const r = S.route, ex = r.name === 'home' && r.arg === 'exreq', own = r.name === 'member' && r.sub === 'exempt';
     if ((!ex && !own) || deepBusy || !S.data || gated() || !me()) return;
     const h = ex ? '#home' : '#member/' + r.arg;

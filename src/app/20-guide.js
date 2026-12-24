@@ -679,7 +679,7 @@
   function afterLogin() {
     openDeep(); // 通知から開いて、ログインが切れていたとき：ログインしたら、その画面を開く（2.33.0）
     setTimeout(() => {
-      if (gated() || TOUR || $('#guide-root').innerHTML || $('#sheet-root').innerHTML) return;
+      if (gated() || TOUR || $('#guide-root').innerHTML || $('#sheet-root').innerHTML || $('#cam-root .cam')) return; // カメラを開いている間は、上にかぶせない（次に開いたときに出す：2.34.0）
       if (guideDue()) openGuide(0); else if (!maybeNews() && !maybeIconAsk()) maybeRoleTour();
     }, 900);
   }
@@ -826,7 +826,7 @@
   /** 前から使っている人に、まだ見ていない「アップデート情報」を出す。出したら true */
   function maybeNews() {
     const m = me();
-    if (!loginAll() || !m || m.perm === 'guest' || m.mustChange || TOUR || SETUP || gated() || $('#guide-root').innerHTML || $('#sheet-root').innerHTML) return false;
+    if (!loginAll() || !m || m.perm === 'guest' || m.mustChange || TOUR || SETUP || gated() || $('#guide-root').innerHTML || $('#sheet-root').innerHTML || $('#cam-root .cam')) return false;
     if (!+store.get('guided', 0)) return false; // はじめて使う人には出さない（紹介を閉じたときに見たことにする）
     const seen = +store.get('newsSeen', 0) || 0;
     if (seen >= NEWS_REV) return false;
@@ -860,7 +860,7 @@
   const newsAny = () => !!(loginAll() && me() && me().perm !== 'guest' && newsLatest());
   function maybeIconAsk() {
     const m = me(), mm = m && memberById(m.id);
-    if (!iconsOn() || !m || m.perm === 'guest' || !mm || mm.ic || store.get('iconAsk', 0) || TOUR || SETUP || gated() || $('#guide-root').innerHTML || $('#sheet-root').innerHTML) return false;
+    if (!iconsOn() || !m || m.perm === 'guest' || !mm || mm.ic || store.get('iconAsk', 0) || TOUR || SETUP || gated() || $('#guide-root').innerHTML || $('#sheet-root').innerHTML || $('#cam-root .cam')) return false;
     store.set('iconAsk', 1);
     $('#guide-root').innerHTML = '<div class="guide-bg"></div><section class="guide icon-ask" role="dialog" aria-modal="true" aria-label="自分のアイコン">' +
       '<div class="guide-av">' + avatar(mm, 'av-lg') + '</div><h2>自分のアイコンを決めませんか？</h2>' +
@@ -874,7 +874,7 @@
   function clearGuideRoot() { $('#guide-root').innerHTML = ''; if (!$('#sheet-root').innerHTML) document.body.classList.remove('sheet-open'); }
   function maybeRoleTour() {
     const m = me(), key = m && TOUR_FOR[m.perm];
-    if (!key || store.get('tour:' + key, 0) || store.get('tourAsk:' + key, 0) || TOUR || $('#guide-root').innerHTML || $('#sheet-root').innerHTML || !store.get('guided', 0)) return;
+    if (!key || store.get('tour:' + key, 0) || store.get('tourAsk:' + key, 0) || TOUR || $('#guide-root').innerHTML || $('#sheet-root').innerHTML || $('#cam-root .cam') || !store.get('guided', 0)) return;
     store.set('tourAsk:' + key, 1);
     const what = { manager: loginAll() ? '動画の確認と免除の登録' : '記録のつけ方', leader: 'メニューの作り方と部の種目', admin: '部員・役職・部のルールの設定' }[key];
     $('#guide-root').innerHTML = '<div class="guide-bg"></div><section class="guide" role="dialog" aria-modal="true" aria-label="' + esc(TOURS[key].name) + 'の使い方">' +

@@ -80,6 +80,7 @@
     perfStart();
     render();
     perfSeen();
+    if (S.route.arg === 'shoot') openDeep(); // アイコンの長押しから：最新の情報を待たずにカメラを開く
     await loadState({});
     // つながらないときは、前に読み込んだ情報を出す（日付が古くても）。全員ログイン版では、ログインしているときだけ（E-011）
     if (S.loadError && cached && cached.members && !(cached.loginAll && !S.token) && (!S.data || S.data === cached)) {
@@ -93,7 +94,7 @@
     perfFresh();
     openDeep(); // 通知から開いたとき
     if (S.data && !gated()) setTimeout(() => { if (document.visibilityState === 'visible') loadDict(); }, 2500); // 種目辞典（メニューの「フォーム」・種目一覧）
-    if (S.data && !gated() && guideDue()) openGuide(0);
+    if (S.data && !gated() && guideDue() && !$('#cam-root .cam')) openGuide(0);
     else if (S.data && !gated()) setTimeout(() => { if (!maybeNews() && !maybeIconAsk()) maybeRoleTour(); }, 1200);
     if (S.data && S.data.loginAll) { clipsResume(); window.addEventListener('online', () => { retryClips(); wkFlush(); }); }
   })();
