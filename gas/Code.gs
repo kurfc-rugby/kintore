@@ -763,7 +763,6 @@ function rowArray_(t, o) {
 const APPEND_ONLY = { logs: 1, clipThumbs: 1, records: 1, clipsOld: 1, aiChats: 1 }; // 書き足すとき、まだ読んでいなければ全部を読まずに最後に足す
 function insert_(tkey, objs) {
   if (!objs.length) return;
-  titlesDirty_(tkey);
   if (tkey === 'clips' && REQ_) REQ_.clipDirty = true;
   if (tkey === 'people') bumpPeopleGen_();
   if (APPEND_ONLY[tkey] && !(REQ_ && REQ_.tables[tkey] && !REQ_.tables[tkey].cached)) { if (REQ_ && REQ_.tables[tkey]) delete REQ_.tables[tkey]; append_(tkey, objs); return; }
@@ -802,7 +801,6 @@ function append_(tkey, objs) {
   touch_(tkey);
 }
 function update_(tkey, o) {
-  titlesDirty_(tkey);
   if (tkey === 'clips' && REQ_) REQ_.clipDirty = true;
   if (tkey === 'sessions') bumpSesGen_();
   if (tkey === 'people') bumpPeopleGen_();
@@ -819,7 +817,6 @@ function update_(tkey, o) {
   touch_(tkey);
 }
 function remove_(tkey, o) {
-  titlesDirty_(tkey);
   if (tkey === 'clips' && REQ_) REQ_.clipDirty = true;
   if (tkey === 'sessions') bumpSesGen_(); // 行が消えると、覚えておいたログイン（行の番号つき）を使わない
   if (tkey === 'people') bumpPeopleGen_();
@@ -930,35 +927,58 @@ function rosterLib_() {
   }
   return KurfcRoster;
 }
-// 名簿とポジションは10分だけ覚えておく（毎回ライブラリを呼ばない）。筋トレアプリから名簿を書き換えたときは、すぐ忘れる。
-// 会計アプリで直した名簿は、最大10分おくれて出る。ロックの中（保存するとき）は、いつもライブラリから読み直す
-const ROSTER_TTL = 600;
+// 名簿とポジションは覚えておく（会計アプリのシートを全部読むと2秒くらいかかる）。筋トレアプリから名簿を書き換えたときは、すぐ忘れる。
+// 2.33.0-t2：前は10分で忘れていたので、10分だれも使わないと、次に開いた人が読み直しを待っていた。今は6時間覚えておき、1分以上たっていたら名簿の「版」だけを確かめる。
+// 版は、会計アプリ・筋トレアプリのどちらで直しても、部員シートを手で直しても変わる。ちがっていれば読み直すので、会計アプリで直した名簿は1分以内に出る（前は最大10分）。
+// 版が変わらない直し方（行ごと消した・シートの版の履歴から戻した など）のために、1時間ごとの処理（pushHourly）がリクエストの外で全部を読み直す。
+// ロックの中（保存するとき）は、いつもライブラリから読み直す
+const ROSTER_TTL = 21600, ROSTER_VER_MS = 60000;
+const ROSTER_SYNC_TTL = 600; // 名簿の変化を取り込む確かめ（syncRoster_）は、今までどおり10分ごと
 function rosterInfo_() {
   if (REQ_ && REQ_.rinfo) return REQ_.rinfo;
   let info = null;
   if (!(REQ_ && REQ_.fresh)) {
     const hit = cget_('k:roster');
     if (hit) { try { info = JSON.parse(hit); } catch (x) { info = null; } }
+    if (info && !info.stale) info = rosterSame_(info);
   }
-  if (!info) {
-    const tl = Date.now();
-    try {
-      const list = rosterLib_().list(), pos = rosterLib_().positions();
-      info = { list: list, pos: pos, sig: sha256Hex_(JSON.stringify([list, pos])).slice(0, 16) };
-      rosterBakSave_(info);
-      if (prop_('ROSTER_DOWN')) rosterUp_();
-      try { cput_('k:roster', JSON.stringify(info), ROSTER_TTL); } catch (x) { /* 覚えられなくても動く */ }
-    } catch (x) {
-      // 名簿が読めない（会計アプリの見出し・共有・Google の障害など）：最後に読めた控えで動き、管理者に知らせる（F-026）
-      const bak = rosterBakLoad_();
-      if (!bak) throw x;
-      info = { list: bak.list, pos: bak.pos, sig: bak.sig, stale: bak.at };
-      rosterDown_(bak.at, x);
-      try { cput_('k:roster', JSON.stringify(info), ROSTER_STALE_TTL); } catch (y) { /* noop */ }
-    }
-    if (REQ_) REQ_.lib = Date.now() - tl;
-  }
+  if (!info) info = rosterRead_();
   if (REQ_) REQ_.rinfo = info;
+  return info;
+}
+/** 覚えてある名簿を、まだ使ってよいか。1分以内に確かめてあればそのまま。たっていれば版を見て、同じなら使い、ちがう・確かめられないなら null（読み直す） */
+function rosterSame_(info) {
+  const now = Date.now();
+  if (!info.ver || !(now - info.at < ROSTER_TTL * 1000)) return null; // 前の版が覚えたもの・6時間たったもの（1時間ごとの処理が止まっているとき）
+  if (now - info.vAt < ROSTER_VER_MS && now >= info.vAt) return info;
+  let v = '';
+  try { v = String(rosterLib_().version()); } catch (x) { console.error(x); }
+  if (REQ_) REQ_.lib = Date.now() - now;
+  if (v !== info.ver) return null;
+  info.vAt = now;
+  try { cput_('k:roster', JSON.stringify(info), ROSTER_TTL); } catch (x) { /* 覚えられなくても動く */ }
+  return info;
+}
+/** 名簿を全部読んで覚える。読めなければ、最後に読めた控えで動く */
+function rosterRead_() {
+  const tl = Date.now();
+  let info = null;
+  try {
+    const ver = String(rosterLib_().version()); // 版を先に読む：読んでいる間に名簿が変わったら、次に確かめたときに読み直す
+    const list = rosterLib_().list(), pos = rosterLib_().positions();
+    info = { list: list, pos: pos, sig: sha256Hex_(JSON.stringify([list, pos])).slice(0, 16), ver: ver, at: tl, vAt: tl };
+    rosterBakSave_(info);
+    if (prop_('ROSTER_DOWN')) rosterUp_();
+    try { cput_('k:roster', JSON.stringify(info), ROSTER_TTL); } catch (x) { /* 覚えられなくても動く */ }
+  } catch (x) {
+    // 名簿が読めない（会計アプリの見出し・共有・Google の障害など）：最後に読めた控えで動き、管理者に知らせる（F-026）
+    const bak = rosterBakLoad_();
+    if (!bak) throw x;
+    info = { list: bak.list, pos: bak.pos, sig: bak.sig, stale: bak.at };
+    rosterDown_(bak.at, x);
+    try { cput_('k:roster', JSON.stringify(info), ROSTER_STALE_TTL); } catch (y) { /* noop */ }
+  }
+  if (REQ_) REQ_.lib = Date.now() - tl;
   return info;
 }
 // ---- 名簿の控え（F-026）：名簿が読めるたびに、変わっていればこのスプレッドシートの「名簿の控え」に残す ----
@@ -1108,7 +1128,7 @@ function syncRoster_() {
   // 名簿が前に確かめたときと同じなら、10分のあいだは確かめ直さない（筋トレアプリの中の変更は、その操作が自分で履歴を足す）
   if (cget_('k:synced') === rosterInfo_().sig) return;
   syncRosterNow_();
-  try { cput_('k:synced', rosterInfo_().sig, ROSTER_TTL); } catch (x) { /* noop */ }
+  try { cput_('k:synced', rosterInfo_().sig, ROSTER_SYNC_TTL); } catch (x) { /* noop */ }
 }
 // 名簿を一度でも全部取り込んだか（ROSTER_SYNCED）。取り込んだあとに名簿に増えた人だけ、その日を開始日にする（D-001）
 function rosterSynced_() { return prop_('ROSTER_SYNCED') === '1'; }
@@ -3140,16 +3160,12 @@ function opMemberHistory_(ctx) {
 // ---------------------------------------------------------------------------
 // 称号（2.32.0）：記録以外から取れる称号の材料と、部員ごとの「いちばん新しい称号」
 // ---------------------------------------------------------------------------
-// 記録・動画・応援は書く回数が多いので捨てない（10分ごとに数え直す）。マックス・体重・やったメニューは入れた人がすぐ見たいので捨てる
-const TITLE_TABLES = { workouts: 1, maxes: 1, body: 1 };
-const TITLES_SEC = 600;
-const TITLES_KEY = 'k:titles';
-/** 称号にかかわる表を書いたら、覚えておいた「いちばん新しい称号」を捨てる（1回のリクエストで1回だけ） */
-function titlesDirty_(tkey) {
-  if (!TITLE_TABLES[tkey] || (REQ_ && REQ_.titlesDirty)) return;
-  if (REQ_) REQ_.titlesDirty = true;
-  try { CacheService.getScriptCache().remove(TITLES_KEY); } catch (x) { /* noop */ }
-}
+// 「いちばん新しい称号」は、全部の記録・動画・応援・やったメニュー・マックス・体重を読んで数えるので、本物のサーバーで2秒くらいかかる（記録が増えるほど長くなる）。
+// 2.33.0-t2：1時間ごとの処理（pushHourly）が数えて、スクリプトのプロパティ TITLES にしまっておく。画面を開いたときは読むだけ
+// （前は10分ごと、やったメニュー・マックス・体重を書くたびに、次に開いた人が数え終わるのを待っていた）。
+// しまった分がない・古いときだけ、その場で数える：1時間ごとの処理が止まっているとき・1時間ごとの処理を入れないテスト環境。
+// 名前の横の称号は、取ってから最大1時間おくれて変わる。自分のページの称号は、開くたびに数えるのですぐ出る
+const TITLES_OLD_MS = 3 * 3600000, TITLES_OLD_TEST_MS = 3600000;
 /**
  * 称号の材料（logic.js の badgeExtra の xb）。only … { 部員ID: 1 }（なければ全員）
  *  wk … やったメニューを残した日と、その日が10トン以上か（中身は本人と幹部にしか見せないので、重さそのものは返さない）
@@ -3184,10 +3200,14 @@ function badgeExtras_(only) {
   });
   return out;
 }
-/** 部員ごとの、いちばん新しく取った称号 { 部員ID: 称号のキー }。10分（マックス・体重・やったメニューを書くまで）覚えておく */
+/** 部員ごとの、いちばん新しく取った称号 { 部員ID: 称号のキー } */
 function titlesMap_() {
-  const c = CacheService.getScriptCache();
-  try { const hit = c.get(TITLES_KEY); if (hit) return JSON.parse(hit); } catch (x) { /* noop */ }
+  let v = null;
+  try { v = JSON.parse(prop_('TITLES') || 'null'); } catch (x) { v = null; }
+  return v && v.m && Math.abs(Date.now() - v.at) < (hourlyWanted_() ? TITLES_OLD_MS : TITLES_OLD_TEST_MS) ? v.m : titlesCount_();
+}
+/** 数えて、しまっておく */
+function titlesCount_() {
   const today = today_(), goal = weekGoal_(), idx = logicIdx_(), xb = badgeExtras_(null);
   const maxes = maxWire_(null), body = bodyWire_(null);
   const order = {};
@@ -3204,7 +3224,11 @@ function titlesMap_() {
     });
     if (best) out[m.id] = best;
   });
-  try { c.put(TITLES_KEY, JSON.stringify(out), TITLES_SEC); } catch (x) { /* noop */ }
+  try {
+    const s = JSON.stringify({ at: Date.now(), m: out });
+    PropertiesService.getScriptProperties().setProperty('TITLES', s);
+    if (REQ_ && REQ_.props) REQ_.props.TITLES = s;
+  } catch (x) { console.error(x); } // しまえなくても、数えた分は返す
   return out;
 }
 /** 部員ごとの通算の実施回数と最初の記録日 { id: [回数, 最初の日] } */
@@ -4221,7 +4245,8 @@ function pushHourly() {
     ensureSchema_();
     if (setlogOn_()) flushCommits_(); // 「送る」のメモが残っていればシートに書く
     // 毎日の作業・毎週のバックアップ・毎月の操作の記録の整理（失敗しても通知は続ける）。それぞれにかかった時間も覚える（F-021）
-    [['daily', dailyMaint_], ['backup', weeklyBackup_], ['logs', archiveLogs_]].forEach(function (f) { const t = Date.now(); try { f[1](); } catch (x) { console.error(x); } T[f[0]] = Date.now() - t; });
+    // 名簿の読み直し（最初に）と称号の数え直し（最後に）も、ここでしておく：画面を開いた人が待たないように（2.33.0-t2）
+    [['roster', rosterRead_], ['daily', dailyMaint_], ['backup', weeklyBackup_], ['logs', archiveLogs_], ['titles', function () { if (setlogOn_()) titlesCount_(); }]].forEach(function (f) { const t = Date.now(); try { f[1](); } catch (x) { console.error(x); } T[f[0]] = Date.now() - t; });
     const now = new Date();
     const hour = +Utilities.formatDate(now, TZ, 'yyyy-MM-dd HH:mm:ss').slice(11, 13);
     const today = today_();

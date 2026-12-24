@@ -1754,7 +1754,7 @@
     if (key === 'am10') return pr[0] + '本・あと' + left + '本';
     return pr[0] + '回・あと' + left + '回';
   }
-  /** 名前の横に出す、いちばん新しい称号（2.32.0。サーバーが10分ごとに数え直す） */
+  /** 名前の横に出す、いちばん新しい称号（2.32.0。サーバーが1時間ごとに数え直す：2.33.0-t2） */
   function titleTag(id) {
     const k = S.data && S.data.titles && S.data.titles[id];
     const b = k && L.badgeList(goal()).find((x) => x.key === k);

@@ -266,6 +266,41 @@ section('1時間ごとの処理：変わっていない表は読み直さない�
   let hl = null; try { hl = JSON.parse(gas.props.getProperty('HOURLY_LAST') || 'null'); } catch (e) { hl = null; }
   ok(hl && hl.ms >= 0 && hl.steps && 'daily' in hl.steps && 'backup' in hl.steps && hl.warm && 'read' in hl.warm, '1時間ごとの処理にかかった時間を、スクリプトのプロパティ（HOURLY_LAST）に残す');
 }
+section('しばらくだれも使わなくても、次に開いた人が待たない（名簿と称号。2.33.0-t2）');
+{
+  const lib = gas.KurfcRoster, o = { list: lib.list, version: lib.version }, n = { list: 0, version: 0 };
+  lib.list = function () { n.list++; return o.list.apply(this, arguments); };
+  lib.version = function () { n.version++; return o.version.apply(this, arguments); };
+  let counted = 0;
+  const later = (min) => { gas.clock.offset += min * 60000; n.list = 0; n.version = 0; counted = 0; };
+  const wasTitles = () => { gas.spy('titlesCount_', () => { counted++; }); }; // 1回だけ数える
+  const open = () => api({ op: 'state', token: A });
+  const grade = (st2, nm) => (st2.members.find((m) => m.name === nm) || {}).grade;
+  // 名簿
+  gas.forget(); open(); later(0.5); open(); ok(n.list === 0 && n.version === 0, '1分以内なら、覚えてある名簿をそのまま使う', n);
+  later(11); open(); ok(n.list === 0 && n.version === 1, '10分以上あいても、名簿の「版」だけを確かめる（シートを読み直さない）');
+  const sh = gas.masterSheet(), row = () => sh.data.find((x) => x[0] === '長谷川 湊'), g0 = row()[col('学年')];
+  row()[col('学年')] = '3年'; lib.touch(); // 会計アプリで直した（筋トレアプリは知らされない）
+  open(); ok(grade(open(), '長谷川 湊') === g0, '（1分以内はまだ前のまま）');
+  later(1.1); ok(grade(open(), '長谷川 湊') === '3年' && n.list === 1, '会計アプリで直した名簿は、1分たてば次に開いたときに出る（前は最大10分）');
+  row()[col('学年')] = g0; lib.touch(); later(1.1); ok(grade(open(), '長谷川 湊') === g0, '（元に戻す）');
+  row()[col('学年')] = '4年'; gas.libCache.clear && gas.libCache.clear(); later(30); open(); ok(grade(open(), '長谷川 湊') === g0 && n.list === 0, '版が変わらない直し方（シートの版の履歴から戻した など）は、すぐには出ない');
+  gas.run('pushHourly'); ok(grade(open(), '長谷川 湊') === '4年', 'そのときも、1時間ごとの処理が全部を読み直すので、次に開くと出る'); row()[col('学年')] = g0; lib.touch(); later(1.1); open();
+  later(6 * 60 + 5); open(); ok(n.list >= 1, '1時間ごとの処理が止まっていても、6時間に1回は全部を読み直す');
+  lib.version = function () { throw new Error('名簿を読めません'); }; lib.list = function () { throw new Error('名簿を読めません'); }; later(2);
+  let d = open(); ok(d.ok && d.rosterDown && grade(d, '長谷川 湊') === g0, '名簿が読めなくなったら、最後に読めた控えで動き、管理者に知らせる（今までどおり）');
+  lib.version = function () { n.version++; return o.version.apply(this, arguments); }; lib.list = function () { n.list++; return o.list.apply(this, arguments); }; later(2); gas.cache.remove('k:roster'); d = open(); ok(d.ok && !d.rosterDown, '読めるようになったら、知らせは消える');
+  // 称号
+  gas.props.deleteProperty('TITLES'); wasTitles(); d = open(); ok(counted === 1 && d.titles && JSON.parse(gas.props.getProperty('TITLES')).m, '称号：しまった分がないときは、その場で数えてしまう');
+  wasTitles(); later(25); open(); ok(counted === 0, '10分以上あいても、しまった分を読むだけ（数え直さない）');
+  const today = gas.run('today_'); ok(api({ op: 'saveMax', token: PL, rows: [{ memberId: id['小川 陽向'], date: today, bp: '105', sq: '150', dl: '150', note: '' }] }).ok, '（マックスを入れる）');
+  api({ op: 'saveWorkout', token: PL, date: today, items: [{ n: 'ベンチプレス', w: 60, r: 5, s: 1 }], note: '' }); d = open(); ok(counted === 0, 'マックス・やったメニューを入れたあとに開いた人も、数え終わるのを待たない');
+  const own = api({ op: 'memberHistory', token: PL, memberId: id['小川 陽向'] }); ok(own.ok && own.xb && own.xb.wk.length === 1, '自分のページの称号の材料には、入れた分がすぐ入る');
+  const b4 = d.titles[id['小川 陽向']]; gas.run('pushHourly'); d = open(); ok(counted === 1 && d.titles[id['小川 陽向']] && d.titles[id['小川 陽向']] !== b4, '1時間ごとの処理が数え直し、名前の横の称号に出る（' + b4 + ' → ' + d.titles[id['小川 陽向']] + '）');
+  wasTitles(); later(170); open(); ok(counted === 0, '1時間ごとの処理が2回休んでも、しまった分を使う'); later(20); open(); ok(counted === 1, '3時間より古ければ、その場で数え直す（1時間ごとの処理が止まっているとき）');
+  Object.assign(lib, o);
+  const hl = JSON.parse(gas.props.getProperty('HOURLY_LAST')); ok('roster' in hl.steps && 'titles' in hl.steps, '1時間ごとの処理の時間の記録に、名簿と称号も入る');
+}
 section('サムネイルは要る行だけ読む（F-015）・保存のロックの中で全部の記録を読まない（F-016）');
 {
   // 読む量をはかる（シートの getValues を数える）
