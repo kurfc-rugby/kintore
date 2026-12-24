@@ -691,7 +691,7 @@
           const r = await api('login', { memberId: f.memberId.value, pin: pin, deviceName: deviceName() });
           loginAs(r.token); S.loginErr = '';
           pendingOldPin = r.me.mustChange ? pin : '';
-          await loadState(); render(); clipsResume();
+          await loadState(); render(); window.scrollTo(0, 0); clipsResume(); // ログイン画面を下へ送った分を、次の画面に残さない（2.34.0）
           if (!r.me.mustChange) { toast(r.me.name + ' さんでログインしました'); afterLogin(); }
         } catch (e) { sheetErrorIn(f, e.message); }
       });
@@ -702,7 +702,7 @@
         try {
           const r = await api('register', { memberId: f.memberId.value, pin: f.pin.value, deviceName: deviceName() });
           loginAs(r.token); S.loginErr = '';
-          await loadState(); render(); clipsResume(); toast('登録しました。ようこそ、' + r.me.name + ' さん'); openSetup(afterLogin);
+          await loadState(); render(); window.scrollTo(0, 0); clipsResume(); toast('登録しました。ようこそ、' + r.me.name + ' さん'); openSetup(afterLogin);
         } catch (e) { sheetErrorIn(f, e.message); }
       });
     },

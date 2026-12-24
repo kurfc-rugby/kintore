@@ -246,6 +246,10 @@ const wait = (ms) => new Promise((k) => setTimeout(k, ms));
     ph = await phone(''); p = await ph.open('', 2000); await p.selectOption('.login-name select', id['森 健太']); await p.waitForTimeout(300); await p.fill('input[name="pin"]', 'chigau-99'); await p.tap('.login-gate button[type="submit"]'); await p.waitForTimeout(1200); ok(/暗証番号が違います/.test(await text(p, 'body')) && !(await p.$('.nav')), '暗証番号がちがうときは、これまでどおり');
     // はじめての登録
     const nw = st0.people.find((x) => x.name === '遠藤 朝陽'); await p.selectOption('.login-name select', nw.id); await p.waitForTimeout(300); await p.fill('input[name="pin"]', 'spd-pin-099'); await p.fill('input[name="pin2"]', 'spd-pin-099'); ph.ops.length = 0; await p.tap('.login-gate button[type="submit"]'); await p.waitForSelector('.nav', { timeout: 15000 }); await p.waitForTimeout(500); ok(names(ph).filter((x) => x === 'state').length === 0 && /ようこそ/.test(await p.evaluate(() => document.body.innerText)), 'はじめての登録も、1往復でホームが出る', names(ph)); await p.close();
+    // 小さい画面では、ログイン画面を下へ送ってから押す。次の画面は、いちばん上から
+    ph = await phone('', { ctx: { viewport: { width: 640, height: 340 } } }); p = await ph.open('', 2000); await p.selectOption('.login-name select', id['森 健太']); await p.waitForTimeout(300); await p.fill('input[name="pin"]', PIN['森 健太']);
+    await p.evaluate(() => window.scrollTo(0, 9999)); await p.waitForTimeout(100); const y0 = await p.evaluate(() => scrollY); await p.tap('.login-gate button[type="submit"]'); await p.waitForSelector('.nav', { timeout: 15000 }); await p.waitForTimeout(500);
+    ok(y0 > 60 && await p.evaluate(() => scrollY) === 0, 'ログイン画面を下へ送って押しても、ホームはいちばん上から始まる', [y0, await p.evaluate(() => scrollY)]); await p.close();
   }
 
   if (want('tap')) {
