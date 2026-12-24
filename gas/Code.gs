@@ -3538,6 +3538,13 @@ function opSaveWorkout_(ctx) {
   return withLock_(function () {
     const now = now_();
     const ex = table_('workouts').rows.filter(function (r) { return r.memberId === me.id && r.date === date && !r.deletedAt; })[0] || null;
+    // base（2.33.0-t2）：画面が元にした記録の時刻（at。その日の記録がなければ空）。そのあとで変わっていて、中身もちがうときは上書きしない。
+    // ＝途中で止まっていた前の「保存」がおくれて届いたとき・ほかの端末で直したあとに古い画面から保存したときに、新しい中身が消えないように。base の無い前の版の画面は、今までどおり上書きする
+    if (typeof ctx.req.base === 'string' && (items.length || note || ex)) {
+      const same = !!ex && ex.items === JSON.stringify(items) && String(ex.note || '') === note;
+      if (same) return { ok: true, workout: wkWire_(ex) }; // 同じ中身がもう入っている（送り直しで2回届いたときなど）
+      if ((ex ? wkWire_(ex).at : '') !== ctx.req.base) throw err_('conflict', 'この日の記録が、そのあいだに変わっています。もう一度「保存」を押すと、この内容に置きかえます。');
+    }
     if (!items.length && !note) {
       if (ex) { ex.deletedAt = now; ex.updatedBy = me.id; ex.updatedAt = now; update_('workouts', ex); log_(me, 'やったメニューを消した', date); }
       return { ok: true, removed: true, date: date };

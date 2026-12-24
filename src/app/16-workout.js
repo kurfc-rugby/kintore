@@ -210,6 +210,24 @@
   }
   function wkDraftDrop(d) { const o = wkDraftAll(), k = wkDraftKey(d); if (o[k]) { delete o[k]; store.set('wkDraft', o); } }
   const wkSig = (ex, note) => JSON.stringify([wkFromEx(ex).map((it) => [it.n || '', wkNum(it.w), wkNum(it.r), wkNum(it.s)]), String(note || '').trim()]);
+  /** 保存する。base（2.33.0-t2）：元にした記録の時刻（at。なければ空）。そのあいだに変わっていたら、サーバーが断る（conflict）
+   *  保存できたら、読み込み済みの一覧に入れて、新しい時刻を返す。待っている間にログインが変わっていたら null */
+  async function wkSend(d, items, note, base) {
+    const m = me(), ln = loginN;
+    const r = await api('saveWorkout', { date: d, items: items.map((it) => ({ n: it.n, w: it.w, r: it.r, s: it.s })), note: note, base: base || '' });
+    if (loginN !== ln) return null;
+    const list = wkList(m.id).filter((x) => x.d !== d);
+    if (r.workout) list.push(r.workout);
+    S.wk[m.id] = list.sort((a, b) => (a.d < b.d ? 1 : -1));
+    S.wkPR = null; // 幹部の「ベストを更新した人」を読み直す
+    return r.workout ? r.workout.at || '' : '';
+  }
+  /** 保存できたあとの下書き：送っている間に直していたら（送った中身 sent とちがえば）残し、そうでなければ片づける */
+  function wkSaved(d, sent, at) {
+    const dr = wkDraftAll()[wkDraftKey(d)];
+    if (dr && wkSig(dr.ex, dr.note) !== sent) wkDraftMark(d, { q: 2, msg: '', base: at }); else wkDraftDrop(d);
+    if (WK && WK.d === d) { WK.base = at; WK.had = true; }
+  }
   let wkDraftTimer = 0;
   // 2.30.0：1セット目に入れた数を下のセットに写すのはやめた（セットごとに自分で入れる）
   document.addEventListener('input', (ev) => {
@@ -237,6 +255,7 @@
     const m = me(), o = m ? wkDraftAll() : {};
     return Object.keys(o).filter((k) => o[k] && o[k].q && k.indexOf(m.id + '|') === 0 && Date.now() - (+o[k].t || 0) < 14 * 864e5).map((k) => ({ d: k.slice(m.id.length + 1), q: o[k].q, msg: o[k].msg || '' })).sort((a, b) => (a.d < b.d ? 1 : -1));
   }
+  const WK_CHANGED = 'そのあいだに、同じ日の記録がほかの端末で変わっています。';
   const wkOpenOn = (d) => !!(WK && WK.d === d && $('#sheet-root form[data-form="workout"]'));
   let wkFlushing = false, wkFlushT = 0, wkFlushN = 0;
   /** 保存待ちの分を保存する（開いたとき・表示に戻ったとき・電波がもどったとき・ホームの「保存する」）。上書きなので、2回送っても二重にはならない */
@@ -260,18 +279,15 @@
         if (!dr || dr.q !== 1 || wkOpenOn(d)) continue;
         const items = wkFromEx(dr.ex), note = String(dr.note || '').trim();
         if (cur && wkSig(wkToEx(cur.items), cur.note) === wkSig(dr.ex, note)) { wkDraftDrop(d); ok.push(d); continue; }
-        if ((cur ? cur.at || '' : '') !== (dr.base || '')) { wkDraftMark(d, { q: 2, msg: 'そのあいだに、同じ日の記録がほかの端末で変わっています。' }); continue; }
+        if ((cur ? cur.at || '' : '') !== (dr.base || '')) { wkDraftMark(d, { q: 2, msg: WK_CHANGED }); continue; }
         try {
-          const r = await api('saveWorkout', { date: d, items: items.map((it) => ({ n: it.n, w: it.w, r: it.r, s: it.s })), note: note });
+          const at = await wkSend(d, items, note, dr.base);
           if (loginN !== ln) return;
-          const list = wkList(m.id).filter((x) => x.d !== d);
-          if (r.workout) list.push(r.workout);
-          S.wk[m.id] = list.sort((a, b) => (a.d < b.d ? 1 : -1)); S.wkPR = null;
-          wkDraftDrop(d); ok.push(d);
+          wkSaved(d, wkSig(dr.ex, note), at); ok.push(d);
         } catch (e) {
           if (loginN !== ln) return;
           if (wkWaitErr(e)) throw e;
-          wkDraftMark(d, { q: 2, msg: e.message || '' });
+          wkDraftMark(d, { q: 2, msg: e.code === 'conflict' ? WK_CHANGED : e.message || '' });
         }
       }
       wkFlushN = 0;
@@ -587,27 +603,41 @@
     const m = me(), d = WK.d;
     clearTimeout(wkDraftTimer); wkDraftTimer = 0;
     if (!clear) wkDraftSave(); // 送れなかったときのために、送る前に下書きにしておく
-    const sent = wkSig(WK.ex, note), base = WK.base || '';
+    const sent = wkSig(WK.ex, note), base = WK.base || '', wk0 = WK;
+    const here = () => WK === wk0 && wkOpenOn(d); // 待っている間に閉じたり、ほかの画面を開いたりしていないか
+    const say = (t) => { if (here()) sheetError(t); else toast(t, 'err'); };
     await busy(btn, async () => {
       try {
         const prs = clear ? [] : wkPRsFor(wkList(m.id), d, items);
-        const r = await api('saveWorkout', { date: d, items: items.map((it) => ({ n: it.n, w: it.w, r: it.r, s: it.s })), note: note });
-        const list = wkList(m.id).filter((x) => x.d !== d);
-        if (r.workout) list.push(r.workout);
-        S.wk[m.id] = list.sort((a, b) => (a.d < b.d ? 1 : -1));
-        wkDraftDrop(d);
-        S.wkPR = null; // 幹部の「ベストを更新した人」を読み直す
-        WK = null; closeSheet(); render();
-        if (prs.length) wkCelebrate(prs);
+        const at = await wkSend(d, items, note, base);
+        if (at === null) return;
+        if (clear) wkDraftDrop(d);
+        else if (here()) {
+          wkRead(); wkDraftDrop(d);
+          if (wkSig(WK.ex, WK.note) !== sent) { // 待っている間に直していた（2.33.0-t2）：閉じずに残す。前は、直した分が消えていた
+            WK.base = at; WK.had = true; wkDraftSave(); render();
+            sheetError('ここまでの内容は保存しました。そのあと直した分は、もう一度「保存」を押してください。');
+            return;
+          }
+        } else wkSaved(d, sent, at); // 閉じたあとに直した分があれば、下書きに残す
+        if (here()) { WK = null; closeSheet(); }
+        render();
+        if (prs.length && !$('#sheet-root .sheet')) wkCelebrate(prs);
         else toast(clear ? mdw(d) + 'のやったメニューを消しました' : 'やったメニューを残しました（' + wkTotText(wkTotals(items)) + '）');
       } catch (e) {
-        if (clear || !wkWaitErr(e)) { sheetError(e.message + (clear ? '' : '（入れた内容はこのスマホに残してあります）')); return; }
+        if (e.code === 'conflict') { // そのあいだに、同じ日の記録が変わっていた：今の記録を読んでおく（もう一度押すと、この内容に置きかわる）
+          await loadWk(m.id, true);
+          const cur = wkOf(m.id, d);
+          if (WK && WK.d === d) { WK.base = cur ? cur.at || '' : ''; WK.had = !!cur; }
+          say(e.message); return;
+        }
+        if (clear || !wkWaitErr(e)) { say(e.message + (clear ? '' : '（入れた内容はこのスマホに残してあります）')); return; }
         // つながらない・混んでいる・ログインが切れた：保存待ちにする（2.33.0）。このあと直したら、直した分をもう一度「保存」してもらう（下書きを書き直すと印が消える）
         const dr = wkDraftAll()[wkDraftKey(d)];
         wkDraftMark(d, { q: dr && wkSig(dr.ex, dr.note) === sent ? 1 : 2, msg: '', base: base }); // 送っている間に直していたら、直した分は自動では保存しない
         const why = e.code === 'auth' ? 'ログインが切れていて、まだ保存できていません。ログインし直すと、自動で保存します。' : (e.code === 'timeout' || e.busy ? 'サーバーから返事がなく、まだ保存できていません。' : '電波が弱くて、まだ保存できていません。') + 'つながったら自動で保存します。';
         if (S.route.name === 'home') render(); // うしろのホームに「まだ保存できていません」を出しておく
-        if (wkOpenOn(d)) sheetError(why + '入れた内容は残してあるので、このまま閉じても大丈夫です。'); else toast(why, 'err');
+        if (here()) sheetError(why + '入れた内容は残してあるので、このまま閉じても大丈夫です。'); else toast(why, 'err');
         if (e.code !== 'auth' && navigator.onLine) { clearTimeout(wkFlushT); wkFlushT = setTimeout(wkFlush, 30000); }
       }
     });

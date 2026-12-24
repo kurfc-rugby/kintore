@@ -1159,6 +1159,22 @@ section('やったメニュー（トレーニング内容・任意）：本人�
   ok(api({ op: 'saveWorkout', token: GU, date: today, items: items }).error === 'forbidden', '見るだけの人は残せない');
   w = api({ op: 'saveWorkout', token: MR, date: today, items: [], note: '' });
   ok(w.ok && w.removed && api({ op: 'workouts', token: MR }).workouts.length === 1, '種目もメモも空にして保存すると、その日の分を消す');
+  // 2.33.0-t2：元にした記録の時刻（base）が変わっていて、中身もちがえば上書きしない（おくれて届いた前の「保存」・ほかの端末で直したあとの古い画面）
+  {
+    const d = L.addDays(today, -4), put = (kg, base, note) => { gas.clock.offset += 2000; return api(Object.assign({ op: 'saveWorkout', token: MR, date: d, items: [{ n: 'ベンチプレス', w: kg, r: 5, s: 1 }], note: note || '' }, base === undefined ? {} : { base: base })); };
+    const now = () => api({ op: 'workouts', token: MR, from: d, to: d }).workouts[0] || null, logs = () => gas.sheet('操作履歴').data.filter((r) => r.join('|').includes('やったメニューを記録')).length;
+    const w1 = put(60, ''); ok(w1.ok && w1.workout.at, '初めて入れる日は base が空で保存できる・時刻（at）が返る');
+    const n1 = logs(), w2 = put(60, ''); ok(w2.ok && w2.workout.at === w1.workout.at && logs() === n1, '同じ中身がもう一度届いても（送り直し）、うまくいったことにして、書き直さない・履歴も増やさない');
+    const w3 = put(65, w1.workout.at); ok(w3.ok && w3.workout.items[0].w === 65 && w3.workout.at > w1.workout.at, '今の記録を元に直すと保存できる');
+    const late = put(60, ''); ok(late.error === 'conflict' && now().items[0].w === 65, '途中で止まっていた前の「保存」がおくれて届いても、新しい中身を元に戻さない');
+    ok(put(65, w1.workout.at, 'メモ').error === 'conflict' && now().note === '', 'メモだけちがっても、古い画面からは上書きしない');
+    ok(put(70, now().at).ok && now().items[0].w === 70, '読み直した時刻なら保存できる（もう一度「保存」を押したとき）');
+    ok(put(72.5).ok && now().items[0].w === 72.5, '時刻を送らない前の版の画面は、今までどおり上書きできる');
+    ok(api({ op: 'saveWorkout', token: MR, date: d, items: [], note: '', base: w1.workout.at }).error === 'conflict' && now(), '古い画面からは消せない');
+    gas.clock.offset += 2000; ok(api({ op: 'saveWorkout', token: MR, date: d, items: [], note: '', base: now().at }).removed && !now(), '今の記録を元にすれば消せる');
+    ok(api({ op: 'saveWorkout', token: MR, date: d, items: [], note: '', base: w3.workout.at }).removed, '消したあとにもう一度届いても、消えていることにする（エラーにしない）');
+    ok(put(60, w3.workout.at).error === 'conflict' && !now(), 'ほかの端末で消した日に、古い画面からは入れ直さない');
+  }
   ok(gas.sheet('操作履歴').data.some((row) => row.join('|').includes('やったメニューを記録')) && gas.sheet('操作履歴').data.some((row) => row.join('|').includes('やったメニューを消した')), '操作履歴に残る');
   ok(!('workouts' in api({ op: 'state', token: MR })), 'state には入れない（部員のページを開いたときだけ読む）');
 
