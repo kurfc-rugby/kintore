@@ -1365,6 +1365,7 @@
     CLIPSEQ.list.splice(i, 1);
     if (!n) { closeSheet(); return false; }
     openClip(n.id, CLIPSEQ, 1);
+    const b = $('#sheet-root .sheet-b'); if (b) b.scrollTop = 0; // 下のボタンを押すために動かしていても、次の動画は頭から見せる
     return true;
   }
   (function clipSwipe() { // 指で横に払う（動画の上で）。動画は指についてくる
@@ -1416,6 +1417,28 @@
     return '<div class="clip-flag-by"><p>審議を押した人<small>（名前と理由は幹部にだけ見えます）</small></p><ul class="clip-flag-why">' +
       c.fb.map((id) => '<li><b>' + nm(id) + '</b>' + (fw[id] ? '<span>' + esc(fw[id]) + '</span>' : '<span class="none">理由なし</span>') + '</li>').join('') + '</ul></div>';
   }
+  /** 動画の画面を出す。続けて見ているとき（もう開いているとき）は、シートはそのままで、動画と下の説明だけを入れかえる。動画は、払った向きに横へ動く。
+   *  前は1本ごとにシートを丸ごと作り直していたので、後ろの画面が一瞬すけて、下の説明の長さのちがいで動画が上下にずれていた（2.34.1） */
+  function clipPut(title, player, info, dir) {
+    const sh = CLIPSEQ && $('#sheet-root .sheet.clip');
+    if (!sh) { openSheet(title, '<div class="clip-stage"><div class="clip-slide">' + player + '</div></div><div class="clip-info">' + info + '</div>', { cls: CLIPSEQ ? 'clip' : '' }); return; }
+    const stage = $('.clip-stage', sh), nw = document.createElement('div');
+    $$('.clip-slide.out', stage).forEach((x) => x.remove()); // 続けて速く払ったとき：前の動きの残り
+    const old = $('.clip-slide', stage), ov = $('video', old), focused = old.contains(document.activeElement);
+    nw.className = 'clip-slide'; nw.innerHTML = player;
+    if (ov) { ov.onerror = null; ov.pause(); }
+    stage.insertBefore(nw, old);
+    if (dir && !reduceMotion()) {
+      nw.classList.add(dir > 0 ? 'in-next' : 'in-prev');
+      old.classList.add('out', dir > 0 ? 'to-next' : 'to-prev');
+      old.inert = true; old.setAttribute('aria-hidden', 'true');
+      $$('[id],[data-act]', old).forEach((x) => { x.removeAttribute('id'); x.removeAttribute('data-act'); }); // 出ていく動画が、操作や「次の動画の中身」に拾われないように
+      setTimeout(() => old.remove(), 340);
+    } else old.remove();
+    $('.clip-info', sh).innerHTML = info;
+    $('.sheet-h h2', sh).textContent = title; sh.setAttribute('aria-label', title);
+    if (focused) { const b = $('.clip-nav.' + (dir < 0 ? 'prev' : 'next'), nw); if (b && !b.disabled) b.focus({ preventScroll: true }); } // キーボードで「＞」を続けて押せるように
+  }
   /** seq：続けて見る並び（clipSeqOf）。dir：次へ（1）・前へ（-1）で開いたとき */
   async function openClip(id, seq, dir) {
     const c = findClip(id);
@@ -1433,10 +1456,10 @@
       if (c.st === 'pending' || c.nf) acts.push('<button class="btn primary" data-act="clip-approve" data-id="' + esc(c.id) + '">' + (c.st === 'pending' ? '確認して「実施した」に' : '問題なし') + '</button>');
       acts.push('<button class="btn danger" data-act="clip-cancel-open" data-id="' + esc(c.id) + '">取り消す</button>');
     }
-    openSheet(name + '・' + mdw(c.d) + ' ' + (c.at || '').slice(11, 16),
-      '<div class="clip-player' + (dir && !reduceMotion() ? (dir > 0 ? ' in-next' : ' in-prev') : '') + '"><video id="clip-v" data-id="' + esc(c.id) + '" playsinline muted loop autoplay' + (b64ok(S.clipThumb[c.id]) ? ' poster="data:image/jpeg;base64,' + S.clipThumb[c.id] + '"' : '') + '></video><p class="clip-load" id="clip-load"><span class="spin"></span>読み込んでいます…</p>' +
+    clipPut(name + '・' + mdw(c.d) + ' ' + (c.at || '').slice(11, 16),
+      '<div class="clip-player"><video id="clip-v" data-id="' + esc(c.id) + '" playsinline muted loop autoplay' + (b64ok(S.clipThumb[c.id]) ? ' poster="data:image/jpeg;base64,' + S.clipThumb[c.id] + '"' : '') + '></video><p class="clip-load" id="clip-load"><span class="spin"></span>読み込んでいます…</p>' +
       (many ? '<button type="button" class="clip-nav prev" data-act="clip-prev" aria-label="前の動画"' + (at <= 0 ? ' disabled' : '') + '>' + icon('back') + '</button><button type="button" class="clip-nav next" data-act="clip-next" aria-label="次の動画"' + (at >= CLIPSEQ.list.length - 1 ? ' disabled' : '') + '>' + icon('next') + '</button>' +
-        '<span class="clip-pos num" aria-label="' + CLIPSEQ.list.length + '本のうち' + (at + 1) + '本目">' + (at + 1) + ' / ' + CLIPSEQ.list.length + '</span>' : '') + '</div>' +
+        '<span class="clip-pos num" aria-label="' + CLIPSEQ.list.length + '本のうち' + (at + 1) + '本目">' + (at + 1) + ' / ' + CLIPSEQ.list.length + '</span>' : '') + '</div>',
       (c.st === 'pending' ? '<p class="note">取り消された日に撮り直した動画です。幹部が確認すると「実施した」になります。</p>' : '') +
       (c.st === 'canceled' ? '<p class="note err">取り消されました' + (c.why ? '（' + esc(c.why) + '）' : '') + '。</p>' : '') +
       (c.gone && c.st !== 'canceled' ? '<p class="note">3か月たったので、動画は消えました。</p>' : '') +
@@ -1452,7 +1475,7 @@
       '<label>取り消す理由<span class="opt">任意・本人に届きます</span><input name="reason" maxlength="80" placeholder="例：ジムで撮った動画ではない"></label>' +
       '<p class="form-err" role="alert" hidden></p><div class="actions"><button type="button" class="btn" data-act="clip-cancel-close">やめる</button><button class="btn danger" type="submit">取り消す</button></div></form></div>' +
       (wkb ? '<div class="toolbar clip-wk">' + wkb + '</div>' : '') +
-      '<p class="hint clip-who"><a href="#member/' + encodeURIComponent(c.m) + '">' + avatarOf(c.m, 'av-sm') + esc(name) + ' さんのページへ</a></p>');
+      '<p class="hint clip-who"><a href="#member/' + encodeURIComponent(c.m) + '">' + avatarOf(c.m, 'av-sm') + esc(name) + ' さんのページへ</a></p>', dir);
     try {
       let url = S.clipUrl[c.id];
       if (!url && c.nv && own) {
