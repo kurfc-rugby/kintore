@@ -19,7 +19,7 @@ const slipList = (d, idx, today, g, ts) => memo('slip', idx, [today, g, ts].join
 const pinchList = (d, idx, today, g, from) => memo('pinch', idx, [today, g, from].join('|'), () => L.pinchList(d, idx, today, g, from));
 const feedEvents = (d, idx, today, g, life, n) => memo('feed', idx, [today, g, n].join('|'), () => L.feedEvents(d, idx, today, g, life, n));
 const API = window.KINTORE_API;
-const VERSION = '2.34.0';
+const VERSION = '2.34.1';
 const WD = ['日', '月', '火', '水', '木', '金', '土'];
 const PERM = { admin: '管理者', manager: 'マネージャー', captain: '主将', leader: '副主将', member: '一般部員', guest: '見るだけ' };
 
@@ -8932,6 +8932,7 @@ const n = CLIPSEQ.list.slice(i + 1).find((c) => c.m !== my);
 CLIPSEQ.list.splice(i, 1);
 if (!n) { closeSheet(); return false; }
 openClip(n.id, CLIPSEQ, 1);
+const b = $('#sheet-root .sheet-b'); if (b) b.scrollTop = 0;
 return true;
 }
 (function clipSwipe() {
@@ -8984,6 +8985,28 @@ return '<div class="clip-flag-by"><p>審議を押した人<small>（名前と理
 c.fb.map((id) => '<li><b>' + nm(id) + '</b>' + (fw[id] ? '<span>' + esc(fw[id]) + '</span>' : '<span class="none">理由なし</span>') + '</li>').join('') + '</ul></div>';
 }
 
+
+function clipPut(title, player, info, dir) {
+const sh = CLIPSEQ && $('#sheet-root .sheet.clip');
+if (!sh) { openSheet(title, '<div class="clip-stage"><div class="clip-slide">' + player + '</div></div><div class="clip-info">' + info + '</div>', { cls: CLIPSEQ ? 'clip' : '' }); return; }
+const stage = $('.clip-stage', sh), nw = document.createElement('div');
+$$('.clip-slide.out', stage).forEach((x) => x.remove());
+const old = $('.clip-slide', stage), ov = $('video', old), focused = old.contains(document.activeElement);
+nw.className = 'clip-slide'; nw.innerHTML = player;
+if (ov) { ov.onerror = null; ov.pause(); }
+stage.insertBefore(nw, old);
+if (dir && !reduceMotion()) {
+nw.classList.add(dir > 0 ? 'in-next' : 'in-prev');
+old.classList.add('out', dir > 0 ? 'to-next' : 'to-prev');
+old.inert = true; old.setAttribute('aria-hidden', 'true');
+$$('[id],[data-act]', old).forEach((x) => { x.removeAttribute('id'); x.removeAttribute('data-act'); });
+setTimeout(() => old.remove(), 340);
+} else old.remove();
+$('.clip-info', sh).innerHTML = info;
+$('.sheet-h h2', sh).textContent = title; sh.setAttribute('aria-label', title);
+if (focused) { const b = $('.clip-nav.' + (dir < 0 ? 'prev' : 'next'), nw); if (b && !b.disabled) b.focus({ preventScroll: true }); }
+}
+
 async function openClip(id, seq, dir) {
 const c = findClip(id);
 if (!c) return;
@@ -9000,10 +9023,10 @@ if (staff && live && !own) {
 if (c.st === 'pending' || c.nf) acts.push('<button class="btn primary" data-act="clip-approve" data-id="' + esc(c.id) + '">' + (c.st === 'pending' ? '確認して「実施した」に' : '問題なし') + '</button>');
 acts.push('<button class="btn danger" data-act="clip-cancel-open" data-id="' + esc(c.id) + '">取り消す</button>');
 }
-openSheet(name + '・' + mdw(c.d) + ' ' + (c.at || '').slice(11, 16),
-'<div class="clip-player' + (dir && !reduceMotion() ? (dir > 0 ? ' in-next' : ' in-prev') : '') + '"><video id="clip-v" data-id="' + esc(c.id) + '" playsinline muted loop autoplay' + (b64ok(S.clipThumb[c.id]) ? ' poster="data:image/jpeg;base64,' + S.clipThumb[c.id] + '"' : '') + '></video><p class="clip-load" id="clip-load"><span class="spin"></span>読み込んでいます…</p>' +
+clipPut(name + '・' + mdw(c.d) + ' ' + (c.at || '').slice(11, 16),
+'<div class="clip-player"><video id="clip-v" data-id="' + esc(c.id) + '" playsinline muted loop autoplay' + (b64ok(S.clipThumb[c.id]) ? ' poster="data:image/jpeg;base64,' + S.clipThumb[c.id] + '"' : '') + '></video><p class="clip-load" id="clip-load"><span class="spin"></span>読み込んでいます…</p>' +
 (many ? '<button type="button" class="clip-nav prev" data-act="clip-prev" aria-label="前の動画"' + (at <= 0 ? ' disabled' : '') + '>' + icon('back') + '</button><button type="button" class="clip-nav next" data-act="clip-next" aria-label="次の動画"' + (at >= CLIPSEQ.list.length - 1 ? ' disabled' : '') + '>' + icon('next') + '</button>' +
-'<span class="clip-pos num" aria-label="' + CLIPSEQ.list.length + '本のうち' + (at + 1) + '本目">' + (at + 1) + ' / ' + CLIPSEQ.list.length + '</span>' : '') + '</div>' +
+'<span class="clip-pos num" aria-label="' + CLIPSEQ.list.length + '本のうち' + (at + 1) + '本目">' + (at + 1) + ' / ' + CLIPSEQ.list.length + '</span>' : '') + '</div>',
 (c.st === 'pending' ? '<p class="note">取り消された日に撮り直した動画です。幹部が確認すると「実施した」になります。</p>' : '') +
 (c.st === 'canceled' ? '<p class="note err">取り消されました' + (c.why ? '（' + esc(c.why) + '）' : '') + '。</p>' : '') +
 (c.gone && c.st !== 'canceled' ? '<p class="note">3か月たったので、動画は消えました。</p>' : '') +
@@ -9019,7 +9042,7 @@ openSheet(name + '・' + mdw(c.d) + ' ' + (c.at || '').slice(11, 16),
 '<label>取り消す理由<span class="opt">任意・本人に届きます</span><input name="reason" maxlength="80" placeholder="例：ジムで撮った動画ではない"></label>' +
 '<p class="form-err" role="alert" hidden></p><div class="actions"><button type="button" class="btn" data-act="clip-cancel-close">やめる</button><button class="btn danger" type="submit">取り消す</button></div></form></div>' +
 (wkb ? '<div class="toolbar clip-wk">' + wkb + '</div>' : '') +
-'<p class="hint clip-who"><a href="#member/' + encodeURIComponent(c.m) + '">' + avatarOf(c.m, 'av-sm') + esc(name) + ' さんのページへ</a></p>');
+'<p class="hint clip-who"><a href="#member/' + encodeURIComponent(c.m) + '">' + avatarOf(c.m, 'av-sm') + esc(name) + ' さんのページへ</a></p>', dir);
 try {
 let url = S.clipUrl[c.id];
 if (!url && c.nv && own) {

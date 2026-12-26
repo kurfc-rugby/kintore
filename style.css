@@ -2481,10 +2481,22 @@ html[data-theme="dark"] .bchart.ai-bars rect:not(.hit) { fill: #3a2025; }
 .clip-player { touch-action: pan-y; transition: transform .22s var(--ease-out); }
 .clip-player.dragging { transition: none; }
 .clip-player.nudge { animation: nudge .36s var(--ease-out); }
-.clip-player.in-next { animation: clip-in-next .26s var(--ease-out); }
-.clip-player.in-prev { animation: clip-in-prev .26s var(--ease-out); }
-@keyframes clip-in-next { from { transform: translateX(56px); opacity: .2; } to { transform: none; opacity: 1; } }
-@keyframes clip-in-prev { from { transform: translateX(-56px); opacity: .2; } to { transform: none; opacity: 1; } }
+/* 続けて見る画面は、どの動画でも同じ高さ（下の説明の長さで、動画が上下にずれないように）。切りかえるときは、動画だけが横に動く（2.34.1） */
+.sheet.clip, .gsheet.clip { height: calc(92vh / var(--zoom)); height: calc(92dvh / var(--zoom)); max-height: none; }
+.sheet.clip .sheet-b, .gsheet.clip .gsheet-b { flex: 1 1 auto; min-height: 0; }
+.sheet.clip .sheet-h h2, .gsheet.clip .gsheet-h h2 { font-size: min(17px, calc((100vw / var(--zoom) - 84px) / 15.5)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* 名前の長い人だけ2行になると、そこから下が動くので、いつも1行に */
+@media (min-width: 560px) { .sheet.clip, .gsheet.clip { height: min(calc(88vh / var(--zoom)), 780px); } }
+.clip-stage { position: relative; overflow: hidden; margin: 0 -16px; }
+.clip-slide { padding: 0 16px; }
+.clip-slide.out { position: absolute; top: 0; left: 0; right: 0; pointer-events: none; }
+.clip-slide.in-next { animation: clip-in-next .3s var(--ease-out); }
+.clip-slide.in-prev { animation: clip-in-prev .3s var(--ease-out); }
+.clip-slide.to-next { animation: clip-to-next .3s var(--ease-out) forwards; }
+.clip-slide.to-prev { animation: clip-to-prev .3s var(--ease-out) forwards; }
+@keyframes clip-in-next { from { transform: translateX(100%); } }
+@keyframes clip-in-prev { from { transform: translateX(-100%); } }
+@keyframes clip-to-next { to { transform: translateX(-100%); } }
+@keyframes clip-to-prev { to { transform: translateX(100%); } }
 .clip-nav { position: absolute; top: 50%; width: 44px; height: 64px; margin-top: -32px; border: 0; padding: 0; display: grid; place-items: center; background: rgba(0, 0, 0, .38); color: #fff; }
 .clip-nav.prev { left: 0; border-radius: 0 12px 12px 0; }
 .clip-nav.next { right: 0; border-radius: 12px 0 0 12px; }
