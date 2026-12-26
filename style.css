@@ -2483,7 +2483,7 @@ html[data-theme="dark"] .bchart.ai-bars rect:not(.hit) { fill: #3a2025; }
 .clip-player.nudge { animation: nudge .36s var(--ease-out); }
 /* 続けて見る画面は、どの動画でも同じ高さ（下の説明の長さで、動画が上下にずれないように）。切りかえるときは、動画だけが横に動く（2.34.1） */
 .sheet.clip, .gsheet.clip { height: calc(92vh / var(--zoom)); height: calc(92dvh / var(--zoom)); max-height: none; }
-.sheet.clip .sheet-b, .gsheet.clip .gsheet-b { flex: 1 1 auto; min-height: 0; }
+.sheet.clip .sheet-b, .gsheet.clip .gsheet-b { flex: 1 1 auto; min-height: 0; scrollbar-gutter: stable both-edges; } /* パソコン：スクロールの棒が出る動画と出ない動画で、横にずれないように（棒の場所をいつも空けておく。2.34.2） */
 .sheet.clip .sheet-h h2, .gsheet.clip .gsheet-h h2 { font-size: min(17px, calc((100vw / var(--zoom) - 84px) / 15.5)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* 名前の長い人だけ2行になると、そこから下が動くので、いつも1行に */
 @media (min-width: 560px) { .sheet.clip, .gsheet.clip { height: min(calc(88vh / var(--zoom)), 780px); } }
 .clip-stage { position: relative; overflow: hidden; margin: 0 -16px; }

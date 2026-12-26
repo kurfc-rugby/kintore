@@ -384,6 +384,17 @@ const JPG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).toString('base64');
         ok(xo.length > 6 && xo.every((v, i) => !i || v <= xo[i - 1] + 2) && xn.length > 3 && xn.every((v, i) => !i || v <= xn[i - 1] + 2) && Math.abs(xn[xn.length - 1] - v0.x) <= 1, lab + '：払うと、見ていた動画は出ていき、次の動画がとなりから入ってくる（行ったり来たりしない）', { xo: xo.filter((v, i) => i % 4 === 0), xn: xn.filter((v, i) => i % 3 === 0) });
       } if (o.vp.width === 412) await shot(m, 'clip-next'); await m.context().close();
     }
+    // パソコンの、いつも見えるスクロールの棒：棒が出る動画と出ない動画で、横にずれない（2.34.2。ふだんのテストのブラウザは棒を隠すので、隠さないものを別に開く）
+    {
+      const b2 = await chromium.launch({ executablePath: process.env.CHROME, args: ['--no-sandbox'], ignoreDefaultArgs: ['--hide-scrollbars'] }); await require('./ui-clock').fixClock(b2, BASE);
+      const c2 = await b2.newContext({ viewport: { width: 1280, height: 820 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
+      await c2.addInitScript((t) => { const set = (k, v) => localStorage.setItem('kintoreTest.' + k, JSON.stringify(v)); set('token', t); set('gateOff', 1); set('guided', 9); set('newsSeen', 99); set('iconAsk', 1); set('setupDone', 1); set('kcSeen', 1); ['member', 'all'].forEach((x) => set('tourAsk:' + x, 1)); }, T['藤井 翔']);
+      await c2.route(/fonts\.(googleapis|gstatic)\.com|youtube|instagram|accounts\.google|gvt1/, (r) => r.abort());
+      const m = await c2.newPage(); await m.goto(BASE); await m.waitForSelector('.home-clips .clip-card', { timeout: 20000 }); await m.waitForTimeout(1200); await m.click('.home-clips .clip-card'); await m.waitForTimeout(700);
+      const at = () => m.evaluate(() => { const sb = document.querySelector('#sheet-root .sheet-b'), q = document.querySelector('#sheet-root .clip-player').getBoundingClientRect(), sh = document.querySelector('#sheet-root .sheet').getBoundingClientRect(); return { x: Math.round(q.left), mid: Math.round(q.left + q.width / 2 - sh.left - sh.width / 2), over: sb.scrollHeight > sb.clientHeight, bar: sb.offsetWidth - sb.clientWidth }; });
+      const g = [await at()]; for (let k = 0; k < 4; k++) { await m.click('.clip-nav.next'); await m.waitForTimeout(250); g.push(await at()); }
+      ok(g.some((v) => v.over) && g.some((v) => !v.over) && g.some((v) => v.bar > 0) && new Set(g.map((v) => v.x)).size === 1 && g.every((v) => Math.abs(v.mid) <= 1), 'パソコン：スクロールの棒が出る動画と出ない動画で、横にずれない（真ん中のまま）', g); await b2.close();
+    }
     // 確認
     for (const n of ['石川 大地', '森 健太', '藤井 翔']) await must({ op: 'clipFlag', token: T['近藤 蒼'], id: clipA[n].id, on: true, reason: '' });
     const m = await open('マネ 花子'); await m.click('a[href="#clips/queue"]'); await m.waitForTimeout(1100); await m.click('.clip-grid .clip-card'); await m.waitForTimeout(600);
